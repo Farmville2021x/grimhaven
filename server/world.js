@@ -413,7 +413,11 @@ export function createWorld(defs) {
   function equip(id, uidToEquip) {
     const p = players.get(id);
     if (!p || p.dead) return;
-    const slot = p.inventory.find((s) => s.uid === String(uidToEquip));
+    // A weapon changes only when you equip an item already in the pack.
+    // A style name or a hotbar number is not an item, so keys 1–5 cannot be faked.
+    if (typeof uidToEquip !== "string" || uidToEquip.length === 0 || uidToEquip.length > 24) return;
+    if (uidToEquip === "sword" || uidToEquip === "dual" || uidToEquip === "bow" || uidToEquip === "magic" || uidToEquip === "necro") return;
+    const slot = p.inventory.find((s) => s.uid === uidToEquip);
     if (!slot) return;
     const def = itemsById[slot.itemId];
     if (!def || def.equip !== "weapon") return;
@@ -1450,7 +1454,6 @@ export function createWorld(defs) {
     p.gotKit = ownsAll || p.gotKit;
     const lines = firstTime ? bram.kit : bram.later;
     for (const line of lines || []) whisper(p, line);
-    if (firstTime) whisper(p, "Press 1, 2, 3, 4, and 5 to switch how you fight.");
     touch(p);
   }
 
