@@ -67,6 +67,7 @@ export function mountTree({ send }) {
   let open = false;
   let active = false;
   let hover = null;
+  let lastTip = null;
   let selected = null;
   let status = "";
   const cam = { x: 0, y: 0, z: 1 };
@@ -342,14 +343,36 @@ export function mountTree({ send }) {
       p.textContent = gate;
       tip.append(p);
     }
+    const live = liveLine(node);
+    if (live) {
+      const p = document.createElement("p");
+      p.className = "live";
+      p.textContent = live;
+      tip.append(p);
+    }
     const foot = document.createElement("p");
     foot.textContent = stateText;
     tip.append(foot);
+    if (ev && ev.clientX != null) lastTip = { clientX: ev.clientX, clientY: ev.clientY };
     tip.classList.remove("grim-hidden");
-    const x = Math.min(ev.clientX + 16, window.innerWidth - 300);
-    const y = Math.min(ev.clientY + 16, window.innerHeight - 180);
+    const x = Math.min((ev.clientX || 0) + 16, window.innerWidth - 300);
+    const y = Math.min((ev.clientY || 0) + 16, window.innerHeight - 180);
     tip.style.left = `${x}px`;
     tip.style.top = `${y}px`;
+  }
+
+  function liveLine(node) {
+    const stats = node?.stats;
+    if (!stats || !you) return "";
+    if (stats.soulMax) return `Right now: ${you.souls || 0} / ${you.soulsMax || stats.soulMax} Souls.`;
+    if (stats.momentum) return `Right now: Momentum +${Math.round((you.momentum || 0) * 100)}%.`;
+    if (stats.witherStack) {
+      const max = you.targetWitherMax || stats.witherMax || 10;
+      return `Right now: your target has ${you.targetWither || 0} / ${max} wither stacks.`;
+    }
+    if (stats.painStore) return `Right now: ${Math.round(you.painStored || 0)} damage stored, up to your maximum life.`;
+    if (stats.killFrenzy) return `Right now: Frenzy ${you.frenzy || 0} / ${you.frenzyMax || stats.killFrenzyMax || 10}.`;
+    return "";
   }
 
   function costLine(price) {
@@ -522,6 +545,7 @@ export function mountTree({ send }) {
       if (open) {
         refreshChrome();
         poke();
+        if (hover && !tip.classList.contains("grim-hidden")) showTip(byId.get(hover), lastTip || { clientX: 24, clientY: 24 });
       }
     },
     setStatus(text) {

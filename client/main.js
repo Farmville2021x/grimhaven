@@ -619,6 +619,8 @@ function updateHud() {
   ui.xpText.textContent = `XP ${you.xp} / ${you.xpNext}`;
   const safe = state.map && isSafePosition(state.map, state.ghost.ready ? state.ghost.x : you.x, state.ghost.ready ? state.ghost.y : you.y);
   ui.safeTag.classList.toggle("hidden", !safe);
+  const build = document.getElementById("build-line") || document.getElementById("stats")?.appendChild(Object.assign(document.createElement("div"), { id: "build-line" }));
+  if (build) build.textContent = buildCounters(you);
   ui.styleLine.textContent = weapon
     ? `${STYLE_LABELS[weapon.style] || weapon.style}: ${weapon.name} — ${weapon.description || ""}`
     : "";
@@ -658,6 +660,17 @@ function updateHud() {
   }
 
   if (state.showBag) renderBag(false);
+}
+
+function buildCounters(you) {
+  const parts = [];
+  if (you.soulsMax) parts.push(`Souls ${you.souls || 0}/${you.soulsMax}`);
+  if (you.momentumOn) parts.push(`Momentum +${Math.round((you.momentum || 0) * 100)}%`);
+  if (you.painOn && you.painStored) parts.push(`Pain stored ${you.painStored}`);
+  if (you.frenzyMax && you.frenzy) parts.push(`Frenzy ${you.frenzy}/${you.frenzyMax}`);
+  const foe = state.focusId ? state.enemies.get(state.focusId) : null;
+  if (foe && foe.wither) parts.push(`Wither ${foe.wither}/${foe.witherMax || 10}`);
+  return parts.join("  ·  ");
 }
 
 function nearestBoss() {

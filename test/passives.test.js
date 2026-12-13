@@ -428,6 +428,9 @@ test("Deathless Pact delays damage and Momentum builds while you hit", () => {
   world.handleInput(fighter.id, { attack: true, aim, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
   for (let i = 0; i < 30; i++) world.step(0.05);
   assert.ok(fighter.momentum >= 0.05, `momentum ${fighter.momentum}`);
+  const shown = world.snapshotFor(fighter.id).you;
+  assert.equal(shown.momentumOn, 1);
+  assert.ok(shown.momentum >= 0.05, `shown momentum ${shown.momentum}`);
   assert.ok(world.debug.steadyDamage(fighter.id) > plain);
   world.handleInput(fighter.id, { attack: false, aim, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
   for (let i = 0; i < 50; i++) world.step(0.05);
@@ -478,6 +481,9 @@ test("Mark of Doom, Soul Harvest, Death's Echo, and Pain Conduit", () => {
   world.debug.hurtEnemy(rat.id, 50, reaper.id);
   assert.equal(rat.dead, true);
   assert.equal(reaper.souls, 1);
+  const shown = world.snapshotFor(reaper.id).you;
+  assert.equal(shown.souls, 1);
+  assert.equal(shown.soulsMax, 10);
   assert.ok(world.debug.steadyDamage(reaper.id) > beforeSouls);
   world.debug.hurtPlayer(reaper.id, reaper.maxHp);
   assert.equal(reaper.souls, 0);
@@ -516,4 +522,23 @@ test("Mark of Doom, Soul Harvest, Death's Echo, and Pain Conduit", () => {
   world.debug.hurtEnemy(fodder.id, 40, conduit.id);
   const plain = left - fodder.hp;
   assert.ok(charged > plain, `stored hit ${charged} should beat the next hit ${plain}`);
+});
+
+test("keystone and notable descriptions state a number when the stats have one", () => {
+  const { passives } = loadDefs(root);
+  for (const node of passives.nodes) {
+    if (node.type !== "keystone" && node.type !== "notable") continue;
+    const numeric = Object.values(node.stats || {}).some((value) => typeof value === "number");
+    if (!numeric) continue;
+    const blob = `${node.text || ""} ${node.drawback || ""}`;
+    assert.match(blob, /\d/, `${node.name} has a numeric stat but the description has no number`);
+  }
+  const soul = passives.nodes.find((node) => node.id === "soul_harvest_key");
+  const told = `${soul.text} ${soul.drawback}`;
+  assert.match(told, /max 10/);
+  assert.match(told, /4%/);
+  assert.match(told, /2%/);
+  assert.match(told, /20%/);
+  const wolf = passives.nodes.find((node) => node.id === "lone_wolf");
+  assert.match(`${wolf.text} ${wolf.drawback}`, /400 units/);
 });

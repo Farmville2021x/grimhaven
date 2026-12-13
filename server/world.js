@@ -1049,6 +1049,7 @@ export function createWorld(defs) {
       if (!info.fromMinion && mods.witherStack) {
         if (!(e.witherTouchUntil > clock)) e.witherStacks = 0;
         e.witherStacks = Math.min(mods.witherMax || 10, (e.witherStacks || 0) + 1);
+        e.witherMax = mods.witherMax || 10;
         e.witherTouchUntil = clock + (mods.witherTime || 4);
         e.witherPer = mods.witherStack;
       }
@@ -1709,6 +1710,14 @@ export function createWorld(defs) {
     return out;
   }
 
+  function focusWither(p) {
+    const id = p?.input?.focusId;
+    if (!id) return { stacks: 0, max: 0 };
+    const enemy = enemies.find((e) => e.id === id && !e.dead);
+    if (!enemy || !(enemy.witherTouchUntil > clock)) return { stacks: 0, max: enemy?.witherMax || 0 };
+    return { stacks: enemy.witherStacks || 0, max: enemy.witherMax || 10 };
+  }
+
   function snapshotFor(viewerId) {
     const p = players.get(viewerId);
     if (!p) return null;
@@ -1717,6 +1726,7 @@ export function createWorld(defs) {
     const scale = baseWeapon ? haste(p, weapon) : 1;
     const startId = classById(passives, p.classId)?.startNode;
     const spent = (p.passives || []).filter((id) => id !== startId).length;
+    const focus = focusWither(p);
     const bramItems = dialogue.bram?.items || [];
     const gotKit = !!p.gotKit || bramItems.every((itemId) => p.inventory.some((slot) => slot.itemId === itemId));
     return {
@@ -1741,6 +1751,16 @@ export function createWorld(defs) {
         spent,
         nearBram: nearBram(p),
         moveSpeed: r(moveMult(p)),
+        souls: p.souls || 0,
+        soulsMax: p.mods?.soulMax || 0,
+        momentum: r(currentMomentum(p)),
+        momentumOn: p.mods?.momentum ? 1 : 0,
+        painStored: Math.round(p.painStored || 0),
+        painOn: p.mods?.painStore ? 1 : 0,
+        frenzy: p.mods?.killFrenzy && clock < (p.frenzyUntil || 0) ? (p.frenzy || 0) : 0,
+        frenzyMax: p.mods?.killFrenzyMax || 0,
+        targetWither: focus.stacks,
+        targetWitherMax: focus.max,
         respec: {
           refund: respecCost(passives, p.level, "refund"),
           reset: respecCost(passives, p.level, "reset"),
@@ -1763,6 +1783,8 @@ export function createWorld(defs) {
           slamRadius: e.slamRadius || 0,
           boss: e.miniBoss ? 1 : 0,
           radius: e.radius,
+          wither: e.witherTouchUntil > clock ? (e.witherStacks || 0) : 0,
+          witherMax: e.witherMax || 0,
         })),
       minions: minions
         .filter((m) => !m.dead)

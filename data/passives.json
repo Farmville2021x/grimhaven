@@ -1320,7 +1320,7 @@
       "id": "sweeping_arc",
       "type": "notable",
       "name": "Sweeping Arc",
-      "text": "Sword swings are 20% wider, so they catch more enemies.",
+      "text": "Sword swings are 27% wider.",
       "stats": {
         "arc": 0.27
       },
@@ -1905,7 +1905,7 @@
       "id": "bulwark",
       "type": "notable",
       "name": "Bulwark",
-      "text": "Take 12% less damage while below half life.",
+      "text": "Take 12% less damage while below 50% life.",
       "stats": {
         "lowLifeDR": 0.12
       },
@@ -1961,7 +1961,7 @@
       "id": "cleave",
       "type": "notable",
       "name": "Cleave",
-      "text": "+10 sword reach and swings are 10% wider.",
+      "text": "+10 units of sword reach and swings are 13% wider.",
       "stats": {
         "range": 10,
         "arc": 0.13
@@ -2833,7 +2833,7 @@
       "id": "unflinching",
       "type": "notable",
       "name": "Unflinching",
-      "text": "Life regeneration never pauses after a hit.",
+      "text": "After a hit, life regeneration restarts after 0 seconds.",
       "stats": {
         "regenDelay": 0
       },
@@ -3215,7 +3215,7 @@
       "id": "wounded_fury",
       "type": "notable",
       "name": "Wounded Fury",
-      "text": "+25% melee damage while below half life.",
+      "text": "+25% melee damage while below 50% life.",
       "stats": {
         "lowLifeDamage": 0.25
       },
@@ -4137,7 +4137,7 @@
       "id": "relentless",
       "type": "notable",
       "name": "Relentless",
-      "text": "+4% move speed and blade swings are 15% wider.",
+      "text": "+4% move speed and blade swings are 10% wider.",
       "stats": {
         "moveSpeed": 0.04,
         "arc": 0.1
@@ -4195,7 +4195,7 @@
       "id": "executioner",
       "type": "notable",
       "name": "Executioner",
-      "text": "+20% damage to enemies below half life.",
+      "text": "+20% damage to enemies below 50% life.",
       "stats": {
         "execute": 0.2
       },
@@ -4778,7 +4778,7 @@
       "id": "red_mist",
       "type": "notable",
       "name": "Red Mist",
-      "text": "Blades attack 20% faster while you are below half life.",
+      "text": "Blades attack 20% faster while you are below 50% life.",
       "stats": {
         "lowLifeAttackSpeed": 0.2
       },
@@ -5507,7 +5507,7 @@
       "id": "gash",
       "type": "notable",
       "name": "Gash",
-      "text": "Your bleeds deal +2 damage per second and last 2 seconds longer.",
+      "text": "Your bleeds deal +2 damage per second and last 6 seconds.",
       "stats": {
         "bleedDps": 2,
         "bleedDuration": 6
@@ -9747,7 +9747,7 @@
       "id": "arcane_ward",
       "type": "notable",
       "name": "Arcane Ward",
-      "text": "The first hit you take every 8 seconds is halved.",
+      "text": "The first hit you take every 8 seconds deals 50% damage.",
       "stats": {
         "arcaneWard": 8
       },
@@ -10166,7 +10166,7 @@
       "id": "kindling",
       "type": "notable",
       "name": "Kindling",
-      "text": "Your burns deal +3 damage per second and last 1 second longer.",
+      "text": "Your burns deal +3 damage per second and last 4 seconds.",
       "stats": {
         "burnDps": 3,
         "burnDuration": 4
@@ -10875,7 +10875,7 @@
       "id": "combustion",
       "type": "notable",
       "name": "Combustion",
-      "text": "Enemies killed by magic explode for 20% of their max life.",
+      "text": "Enemies killed by magic explode for 20% of their maximum life. Enemies within 56 units (about 2 tiles) take that damage.",
       "stats": {
         "explodeOnKill": 0.2
       },
@@ -11434,7 +11434,7 @@
       "id": "corpse_bloom",
       "type": "notable",
       "name": "Corpse Bloom",
-      "text": "Enemies killed by magic or bolts explode for 30% of their max life.",
+      "text": "Enemies killed by magic or bolts explode for 30% of their maximum life. Enemies within 56 units (about 2 tiles) take that damage.",
       "stats": {
         "explodeOnKill": 0.3
       },
@@ -11512,7 +11512,7 @@
       "id": "rite_of_echoes",
       "type": "notable",
       "name": "Rite of Echoes",
-      "text": "Bone bolts burst on impact, hitting enemies beside the target.",
+      "text": "Bone bolts burst on impact and hit enemies within 24 units (about 1 tile).",
       "stats": {
         "boltSplash": 24
       },
@@ -13168,7 +13168,7 @@
       "id": "splintering_bolts",
       "type": "notable",
       "name": "Splintering Bolts",
-      "text": "Bone bolts burst on impact.",
+      "text": "Bone bolts burst on impact and hit enemies within 20 units (about 1 tile).",
       "stats": {
         "boltSplash": 20
       },
@@ -18807,7 +18807,7 @@
       "id": "colossus",
       "type": "keystone",
       "name": "Colossus",
-      "text": "Your maximum life is doubled.",
+      "text": "Your maximum life is doubled (+100% maximum life).",
       "stats": {
         "maxLifeMore": 1,
         "noMoveBonus": true,
@@ -18842,7 +18842,7 @@
       "id": "vengeance_oath",
       "type": "keystone",
       "name": "Vengeance Oath",
-      "text": "Every enemy that hits you takes twice that damage back.",
+      "text": "Every enemy that hits you takes 200% of that damage back.",
       "stats": {
         "thorns": 2,
         "damageTaken": 0.1
@@ -18876,7 +18876,7 @@
       "id": "last_stand",
       "type": "keystone",
       "name": "Last Stand",
-      "text": "Below 35% life you deal double damage and take 30% less damage.",
+      "text": "Below 35% life you deal 100% more damage and take 30% less damage.",
       "stats": {
         "lowLifeDamage": 1,
         "lowLifeDR": 0.3,
@@ -18888,7 +18888,7 @@
       "edges": [
         "t250"
       ],
-      "drawback": "Outside town your life never regenerates above half."
+      "drawback": "Outside town your life never regenerates above 50%."
     },
     {
       "id": "t250",
@@ -19017,7 +19017,7 @@
       "id": "crimson_dance",
       "type": "keystone",
       "name": "Crimson Dance",
-      "text": "Your bleeds stack without limit and deal triple damage.",
+      "text": "Your bleeds stack without limit and deal 3 times as much damage.",
       "stats": {
         "bleedStacks": true,
         "bleedMore": 2,
@@ -19099,7 +19099,7 @@
       "edges": [
         "t256"
       ],
-      "drawback": "You deal 30% less damage to enemies above half life."
+      "drawback": "You deal 30% less damage to enemies above 50% life."
     },
     {
       "id": "t256",
@@ -19133,7 +19133,7 @@
       "edges": [
         "t257"
       ],
-      "drawback": "25% less damage while standing still."
+      "drawback": "25% less damage after you have stood still for 0.25 seconds."
     },
     {
       "id": "t257",
@@ -19156,7 +19156,7 @@
       "id": "fated_strike",
       "type": "keystone",
       "name": "Fated Strike",
-      "text": "Every 4th attack is a guaranteed critical hit that deals triple damage.",
+      "text": "Every 4th attack is a guaranteed critical hit that deals 3 times normal damage.",
       "stats": {
         "critEveryN": 4,
         "critMoreFated": 2,
@@ -19191,7 +19191,7 @@
       "id": "deadeye",
       "type": "keystone",
       "name": "Deadeye",
-      "text": "Arrows deal 40% more damage to far targets (over 200 units).",
+      "text": "Arrows deal 40% more damage to targets farther than 200 units.",
       "stats": {
         "farDamage": 0.4,
         "farRange": 200,
@@ -19205,7 +19205,7 @@
         "t259"
       ],
       "weaponStyle": "bow",
-      "drawback": "Arrows deal 40% less damage to close targets (under 100 units)."
+      "drawback": "Arrows deal 40% less damage to targets closer than 100 units."
     },
     {
       "id": "t259",
@@ -19274,7 +19274,7 @@
       "edges": [
         "t261"
       ],
-      "drawback": "Your maximum life is halved."
+      "drawback": "Your maximum life is halved (50% less)."
     },
     {
       "id": "t261",
@@ -19310,7 +19310,7 @@
       "edges": [
         "t262"
       ],
-      "drawback": "The bonus refreshes and does not stack. You deal 15% less damage while it is down."
+      "drawback": "The bonus lasts 4 seconds, refreshes on a new kill, and does not stack. You deal 15% less damage while it is down."
     },
     {
       "id": "t262",
@@ -19333,7 +19333,7 @@
       "id": "lone_wolf",
       "type": "keystone",
       "name": "Lone Wolf",
-      "text": "40% more damage and 20% less damage taken when no other player is within 400 units.",
+      "text": "40% more damage and 20% less damage taken when no other player is within 400 units (about 12 tiles, close to one screen across on a small window).",
       "stats": {
         "loneDamage": 0.4,
         "loneDR": 0.2,
@@ -19346,7 +19346,7 @@
       "edges": [
         "t263"
       ],
-      "drawback": "You deal 30% less damage when another player is that close."
+      "drawback": "You deal 30% less damage when another player is within that 400 units."
     },
     {
       "id": "t263",
@@ -19369,7 +19369,7 @@
       "id": "mark_of_doom",
       "type": "keystone",
       "name": "Mark of Doom",
-      "text": "Your first hit on each enemy deals triple damage.",
+      "text": "Your first hit on each enemy deals 3 times normal damage.",
       "stats": {
         "markFirst": 3,
         "markLater": 0.2
@@ -19439,7 +19439,7 @@
       "id": "pain_conduit",
       "type": "keystone",
       "name": "Pain Conduit",
-      "text": "30% of the damage you take is stored, up to your maximum life, and added to your next hit.",
+      "text": "30% of the damage you take is stored, up to 100% of your maximum life, and added to your next hit.",
       "stats": {
         "painStore": 0.3,
         "painCap": 1,
@@ -19509,7 +19509,7 @@
       "id": "glass_archon",
       "type": "keystone",
       "name": "Glass Archon",
-      "text": "Magic damage is doubled.",
+      "text": "Magic damage is doubled (+100% magic damage).",
       "stats": {
         "damage": 1,
         "damageTaken": 0.5
@@ -19583,7 +19583,7 @@
       "id": "soul_harvest_key",
       "type": "keystone",
       "name": "Soul Harvest",
-      "text": "Each kill grants a soul, up to 10. Each soul gives +4% damage and 2% less damage taken.",
+      "text": "Each kill grants a Soul (max 10). Each Soul: +4% damage and 2% less damage taken.",
       "stats": {
         "soulDamage": 0.04,
         "soulDR": 0.02,
@@ -19596,7 +19596,7 @@
       "edges": [
         "t270"
       ],
-      "drawback": "One hit that takes more than 20% of your maximum life makes you lose every soul."
+      "drawback": "You lose all Souls when a single hit deals more than 20% of your maximum life."
     },
     {
       "id": "t270",
@@ -19619,7 +19619,7 @@
       "id": "withering_touch",
       "type": "keystone",
       "name": "Withering Touch",
-      "text": "Your hits apply wither. Each stack makes the enemy take 3% more damage, up to 10 stacks, for 4 seconds.",
+      "text": "Your hits apply wither. Each stack makes the enemy take 3% more damage, up to 10 stacks. Each stack lasts 4 seconds, and a new hit refreshes that timer.",
       "stats": {
         "witherStack": 0.03,
         "witherMax": 10,
@@ -19690,7 +19690,7 @@
       "id": "death_s_echo",
       "type": "keystone",
       "name": "Death's Echo",
-      "text": "Enemies you kill explode for 25% of their maximum life, hurting enemies nearby.",
+      "text": "Enemies you kill explode for 25% of their maximum life. Enemies within 56 units (about 2 tiles) take that damage.",
       "stats": {
         "killExplode": 0.25,
         "damageTaken": 0.1

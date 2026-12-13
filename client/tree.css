@@ -265,6 +265,17 @@
 #grim-tip .kind { color: var(--bronze); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
 #grim-tip p { margin: 6px 0 0; line-height: 1.35; }
 #grim-tip .bad { color: #e07070; }
+#grim-tip .live { color: var(--bronze); }
+
+#build-line {
+  margin-top: 6px;
+  color: #e6d7c3;
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+}
+#build-line:empty { display: none; }
 
 #grim-classes {
   position: absolute;
