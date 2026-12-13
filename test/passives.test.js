@@ -356,15 +356,6 @@ test("new keystones change a fight in a simple way", () => {
   assert.ok(player.hp < player.maxHp, "the rat should land a hit");
   assert.ok(rat.hp < rat.maxHp, "vengeance oath should hurt the rat back");
 
-  const archer = takePath(world, "Ben", passives, "rain_of_arrows");
-  world.debug.equipItem(archer.id, "hunters_bow");
-  world.debug.place(archer.id, rat.x + 80, rat.y + 80);
-  world.debug.resetCombat(archer.id);
-  world.debug.clearCombat();
-  world.handleInput(archer.id, { attack: true, aim: 0, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
-  world.step(0.05);
-  assert.ok(world.debug.projectiles().length >= 3, "rain of arrows fires three shots");
-
   const slayer = takePath(world, "Cara", passives, "executioner_s_vow");
   world.debug.equipItem(slayer.id, "rusty_sword");
   const bandit = world.debug.enemies().find((enemy) => enemy.kind === "bandit");
@@ -389,7 +380,7 @@ test("removed keystones refund only those points", () => {
     classId: "knight",
     level: 20,
     xp: 0,
-    passives: ["start_knight", defs.passives.nodes.find((node) => node.id === "start_knight").edges[0], "lich_form", "berserker_s_oath"],
+    passives: ["start_knight", defs.passives.nodes.find((node) => node.id === "start_knight").edges[0], "lich_form", "berserker_s_oath", "rain_of_arrows", "legion"],
     inventory: [],
     bonusPoints: 0,
   });
@@ -441,4 +432,88 @@ test("Deathless Pact delays damage and Momentum builds while you hit", () => {
   world.handleInput(fighter.id, { attack: false, aim, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
   for (let i = 0; i < 50; i++) world.step(0.05);
   assert.equal(world.debug.steadyDamage(fighter.id), plain);
+});
+
+function wildRat(world) {
+  const rat = world.debug.enemies().find((enemy) => enemy.kind === "grave_rat");
+  for (const enemy of world.debug.enemies()) {
+    enemy.dead = true;
+    enemy.respawnIn = 9999;
+  }
+  rat.dead = false;
+  rat.hp = rat.maxHp;
+  rat.respawnIn = 0;
+  return rat;
+}
+
+test("Mark of Doom, Soul Harvest, Death's Echo, and Pain Conduit", () => {
+  const defs = loadDefs(root);
+  const passives = defs.passives;
+  for (const id of ["mark_of_doom", "soul_harvest_key", "death_s_echo", "pain_conduit"]) {
+    const node = passives.nodes.find((entry) => entry.id === id);
+    assert.equal(node.type, "keystone");
+    assert.equal(node.weaponStyle, undefined);
+  }
+
+  const world = createWorld(defs);
+  const marker = takePath(world, "Ada", passives, "mark_of_doom");
+  const rat = wildRat(world);
+  const bandit = world.debug.enemies().find((enemy) => enemy.kind === "bandit");
+  bandit.dead = false;
+  bandit.maxHp = 100000;
+  bandit.hp = 80000;
+  bandit.respawnIn = 0;
+  world.debug.place(marker.id, rat.x, rat.y);
+  world.debug.hurtEnemy(bandit.id, 100, marker.id);
+  const first = 80000 - bandit.hp;
+  const afterFirst = bandit.hp;
+  world.debug.hurtEnemy(bandit.id, 100, marker.id);
+  const second = afterFirst - bandit.hp;
+  assert.ok(first > second * 2, `first hit ${first} should be much larger than the next ${second}`);
+
+  const reaper = takePath(world, "Ben", passives, "soul_harvest_key");
+  world.debug.place(reaper.id, rat.x, rat.y);
+  const beforeSouls = world.debug.steadyDamage(reaper.id);
+  rat.hp = 1;
+  world.debug.hurtEnemy(rat.id, 50, reaper.id);
+  assert.equal(rat.dead, true);
+  assert.equal(reaper.souls, 1);
+  assert.ok(world.debug.steadyDamage(reaper.id) > beforeSouls);
+  world.debug.hurtPlayer(reaper.id, reaper.maxHp);
+  assert.equal(reaper.souls, 0);
+
+  const bomber = takePath(world, "Cara", passives, "death_s_echo");
+  const rats = world.debug.enemies().filter((enemy) => enemy.kind === "grave_rat");
+  const victim = rats[0];
+  const neighbor = rats[1];
+  neighbor.dead = false;
+  neighbor.x = victim.x + 28;
+  neighbor.y = victim.y;
+  neighbor.hp = neighbor.maxHp;
+  neighbor.respawnIn = 0;
+  victim.dead = false;
+  victim.hp = 1;
+  victim.respawnIn = 0;
+  world.debug.place(bomber.id, victim.x, victim.y);
+  world.debug.hurtEnemy(victim.id, 50, bomber.id);
+  assert.equal(victim.dead, true);
+  assert.ok(neighbor.hp < neighbor.maxHp, "the corpse should hurt a nearby enemy");
+
+  const conduit = takePath(world, "Dora", passives, "pain_conduit");
+  world.debug.place(conduit.id, rat.x + 40, rat.y);
+  const fodder = world.debug.enemies().find((enemy) => enemy.kind === "bandit" && enemy !== bandit) || bandit;
+  fodder.dead = false;
+  fodder.maxHp = 100000;
+  fodder.hp = 80000;
+  fodder.respawnIn = 0;
+  world.debug.hurtPlayer(conduit.id, 100);
+  const stored = conduit.painStored;
+  assert.ok(stored > 0 && stored <= conduit.maxHp, `stored ${stored}`);
+  world.debug.hurtEnemy(fodder.id, 40, conduit.id);
+  const charged = 80000 - fodder.hp;
+  assert.equal(conduit.painStored, 0);
+  const left = fodder.hp;
+  world.debug.hurtEnemy(fodder.id, 40, conduit.id);
+  const plain = left - fodder.hp;
+  assert.ok(charged > plain, `stored hit ${charged} should beat the next hit ${plain}`);
 });

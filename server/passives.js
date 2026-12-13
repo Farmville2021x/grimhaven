@@ -9,29 +9,32 @@ const GATED = new Set([
   "damage", "attackSpeed", "castSpeed", "arc", "range", "splash", "splashMore",
   "projectileSpeed", "lifeLeech", "critChance", "critMore", "spellDamage", "boltDamage",
   "summonSpeed", "pierce", "slow", "slowDuration", "doubleChance", "counterstrike",
-  "burnDps", "burnDuration", "arrowSplash", "boltSplash", "farDamage", "nearDamage",
+  "burnDps", "burnDuration", "boltSplash", "farDamage", "nearDamage",
   "farRange", "nearRange", "lowLifeDamage", "execute", "lifeOnKill", "lifeOnKillSpell",
   "explodeOnKill", "styledMoveSpeed", "hitAndRun", "hitAndRunTime", "stillPenalty",
   "battleRhythm", "battleRhythmMax", "battleRhythmDuration", "fullLifeDamage",
   "bleedDps", "bleedDuration", "bleedVuln", "bleedMore", "bleedStacks", "hitDamageLess",
-  "lowLifeAttackSpeed", "shockVuln", "witherVuln", "extraArrows", "chain", "rangeMore",
-  "hexMark", "markedDamage", "unmarkedDamageLess", "elementalAll", "echo",
+  "lowLifeAttackSpeed", "shockVuln", "witherVuln",
   "critEveryN", "critMoreFated", "noCrit",
 ]);
 
 const TAKE_MAX = new Set([
   "dreadRange", "farRange", "nearRange", "slowDuration", "burnDuration",
   "hitAndRunTime", "killMoveDuration", "battleRhythmDuration", "battleRhythmMax",
-  "killFrenzyMax", "extraArrows", "chain", "echo", "boneWardDelay", "critEveryN", "minionSacrifice",
+  "killFrenzyMax", "boneWardDelay", "critEveryN", "minionSacrifice",
 ]);
 
 const TAKE_MIN = new Set(["regenDelay", "cheatDeath", "arcaneWard", "regenCap", "maxMinionsCap"]);
 const FLAGS = new Set([
-  "noRegenOutside", "noMoveBonus", "styleShare", "bleedStacks", "noCrit", "hexMark",
-  "elementalAll", "boneWard", "noHealing", "noMinionHeal", "minionsUseMagic",
+  "noRegenOutside", "noMoveBonus", "styleShare", "bleedStacks", "noCrit",
+  "boneWard", "noHealing",
 ]);
 
-const REMOVED_NODES = new Set(["lich_form", "berserker_s_oath"]);
+const REMOVED_NODES = new Set([
+  "lich_form", "berserker_s_oath",
+  "rain_of_arrows", "ricochet", "arcane_quiver", "hunter_s_hex",
+  "arcane_echo", "elemental_overload", "ash_servants", "corpse_bomb", "legion",
+]);
 
 function indexOf(data) {
   let found = indexes.get(data);
@@ -74,15 +77,12 @@ function styleMatches(styles, style, share) {
   return false;
 }
 
-function addStats(mods, stats, style, weaponStyle, share, grantMagic) {
+function addStats(mods, stats, style, weaponStyle, share) {
   if (!stats || typeof stats !== "object") return;
   const styles = stylesOf(weaponStyle);
   const styleOk = styleMatches(styles, style, share);
   for (const [key, value] of Object.entries(stats)) {
     if (typeof value !== "number" && typeof value !== "boolean") continue;
-    if (grantMagic && key === "damage" && styles?.includes("magic") && typeof value === "number") {
-      mods.minionMagicDamage = (mods.minionMagicDamage || 0) + value;
-    }
     if (GATED.has(key) && styles && !styleOk) continue;
     if (FLAGS.has(key)) {
       if (value) mods[key] = true;
@@ -106,17 +106,15 @@ export function aggregate(data, allocated, classId, style) {
   if (!data) return mods;
   const { nodes, classes } = indexOf(data);
   let share = false;
-  let grantMagic = false;
   for (const id of allocated || []) {
     const stats = nodes.get(id)?.stats;
     if (stats?.styleShare) share = true;
-    if (stats?.minionsUseMagic) grantMagic = true;
   }
   const cls = classId ? classes.get(classId) : null;
-  if (cls?.startBonus) addStats(mods, cls.startBonus, style, cls.bonusStyle || null, share, grantMagic);
+  if (cls?.startBonus) addStats(mods, cls.startBonus, style, cls.bonusStyle || null, share);
   for (const id of allocated || []) {
     const node = nodes.get(id);
-    if (node) addStats(mods, node.stats, style, node.weaponStyle || null, share, grantMagic);
+    if (node) addStats(mods, node.stats, style, node.weaponStyle || null, share);
   }
   if (mods.dodge) mods.dodge = Math.min(0.75, mods.dodge);
   if (mods.critChance) mods.critChance = Math.min(0.75, mods.critChance);

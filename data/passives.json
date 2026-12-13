@@ -23,7 +23,6 @@
         "maxLife": 40,
         "damage": 0.1
       },
-      "keystone": "immovable_oath",
       "neighbors": [
         "necromancer",
         "reaver"
@@ -47,7 +46,6 @@
         "attackSpeed": 0.1,
         "moveSpeed": 0.03
       },
-      "keystone": "bloodthirst",
       "neighbors": [
         "knight",
         "ranger"
@@ -72,7 +70,6 @@
         "range": 20,
         "moveSpeed": 0.03
       },
-      "keystone": "deadeye",
       "neighbors": [
         "reaver",
         "mage"
@@ -80,9 +77,9 @@
       "startNode": "start_ranger",
       "keystones": [
         "deadeye",
-        "rain_of_arrows",
+        "hunter_s_focus_key",
         "ghost_stalker",
-        "ricochet"
+        "predator_s_pace"
       ]
     },
     {
@@ -96,7 +93,6 @@
         "damage": 0.15,
         "splashMore": 0.1
       },
-      "keystone": "cataclysm",
       "neighbors": [
         "ranger",
         "necromancer"
@@ -104,8 +100,8 @@
       "startNode": "start_mage",
       "keystones": [
         "cataclysm",
-        "elemental_overload",
-        "arcane_echo",
+        "pain_conduit",
+        "unstable_power",
         "glass_archon"
       ]
     },
@@ -120,16 +116,15 @@
         "minionDamage": 0.15,
         "minionLife": 0.15
       },
-      "keystone": "legion",
       "neighbors": [
         "mage",
         "knight"
       ],
       "startNode": "start_necromancer",
       "keystones": [
-        "legion",
+        "withering_touch",
         "bone_ward",
-        "corpse_bomb",
+        "death_s_echo",
         "deathless_pact"
       ]
     }
@@ -19230,13 +19225,14 @@
       "travel": true
     },
     {
-      "id": "rain_of_arrows",
+      "id": "hunter_s_focus_key",
       "type": "keystone",
-      "name": "Rain of Arrows",
-      "text": "Every bow shot fires 3 arrows in a spread.",
+      "name": "Hunter's Focus",
+      "text": "After you stand still for 1 second, you deal 50% more damage until you move.",
       "stats": {
-        "extraArrows": 2,
-        "damage": -0.45
+        "focusWait": 1,
+        "focusDamage": 0.5,
+        "movingDamageLess": 0.25
       },
       "zone": 4,
       "x": 411.4,
@@ -19244,8 +19240,7 @@
       "edges": [
         "t260"
       ],
-      "weaponStyle": "bow",
-      "drawback": "Each arrow deals 45% less damage."
+      "drawback": "You deal 25% less damage while moving."
     },
     {
       "id": "t260",
@@ -19260,7 +19255,7 @@
       "y": 1565.1,
       "edges": [
         "w52_4",
-        "rain_of_arrows"
+        "hunter_s_focus_key"
       ],
       "travel": true
     },
@@ -19299,13 +19294,15 @@
       "travel": true
     },
     {
-      "id": "ricochet",
+      "id": "predator_s_pace",
       "type": "keystone",
-      "name": "Ricochet",
-      "text": "Arrows bounce on to a second and third enemy.",
+      "name": "Predator's Pace",
+      "text": "Each kill gives +20% move speed and +20% damage for 4 seconds.",
       "stats": {
-        "chain": 2,
-        "rangeMore": -0.4
+        "predatorDamage": 0.2,
+        "predatorSpeed": 0.2,
+        "predatorTime": 4,
+        "predatorIdleLess": 0.15
       },
       "zone": 4,
       "x": 1141.2,
@@ -19313,8 +19310,7 @@
       "edges": [
         "t262"
       ],
-      "weaponStyle": "bow",
-      "drawback": "Bow range is 40% shorter."
+      "drawback": "The bonus refreshes and does not stack. You deal 15% less damage while it is down."
     },
     {
       "id": "t262",
@@ -19329,18 +19325,20 @@
       "y": 1149.2,
       "edges": [
         "w53_3",
-        "ricochet"
+        "predator_s_pace"
       ],
       "travel": true
     },
     {
-      "id": "arcane_quiver",
+      "id": "lone_wolf",
       "type": "keystone",
-      "name": "Arcane Quiver",
-      "text": "Arrows burst like small spells, hitting enemies beside the target.",
+      "name": "Lone Wolf",
+      "text": "40% more damage and 20% less damage taken when no other player is within 400 units.",
       "stats": {
-        "arrowSplash": 36,
-        "damage": -0.25
+        "loneDamage": 0.4,
+        "loneDR": 0.2,
+        "loneRange": 400,
+        "packDamageLess": 0.3
       },
       "zone": 5,
       "x": -269.3,
@@ -19348,8 +19346,7 @@
       "edges": [
         "t263"
       ],
-      "weaponStyle": "bow",
-      "drawback": "Arrows deal 25% less damage."
+      "drawback": "You deal 30% less damage when another player is that close."
     },
     {
       "id": "t263",
@@ -19364,19 +19361,18 @@
       "y": 1432.9,
       "edges": [
         "w55_4",
-        "arcane_quiver"
+        "lone_wolf"
       ],
       "travel": true
     },
     {
-      "id": "hunter_s_hex",
+      "id": "mark_of_doom",
       "type": "keystone",
-      "name": "Hunter's Hex",
-      "text": "Your magic bursts mark enemies, and arrows deal double damage to marked enemies.",
+      "name": "Mark of Doom",
+      "text": "Your first hit on each enemy deals triple damage.",
       "stats": {
-        "hexMark": true,
-        "markedDamage": 1,
-        "unmarkedDamageLess": 0.3
+        "markFirst": 3,
+        "markLater": 0.2
       },
       "zone": 5,
       "x": 106.9,
@@ -19384,11 +19380,7 @@
       "edges": [
         "t264"
       ],
-      "weaponStyle": [
-        "bow",
-        "magic"
-      ],
-      "drawback": "Arrows deal 30% less damage to unmarked enemies."
+      "drawback": "Every later hit on that enemy deals 20% less."
     },
     {
       "id": "t264",
@@ -19403,7 +19395,7 @@
       "y": 1036.7,
       "edges": [
         "w56_4",
-        "hunter_s_hex"
+        "mark_of_doom"
       ],
       "travel": true
     },
@@ -19444,13 +19436,14 @@
       "travel": true
     },
     {
-      "id": "elemental_overload",
+      "id": "pain_conduit",
       "type": "keystone",
-      "name": "Elemental Overload",
-      "text": "Every burst burns, freezes and shocks everything it hits.",
+      "name": "Pain Conduit",
+      "text": "30% of the damage you take is stored, up to your maximum life, and added to your next hit.",
       "stats": {
-        "elementalAll": true,
-        "damage": -0.25
+        "painStore": 0.3,
+        "painCap": 1,
+        "damageTaken": 0.1
       },
       "zone": 6,
       "x": -1350.7,
@@ -19458,8 +19451,7 @@
       "edges": [
         "t266"
       ],
-      "weaponStyle": "magic",
-      "drawback": "Magic damage is 25% lower."
+      "drawback": "You take 10% more damage."
     },
     {
       "id": "t266",
@@ -19474,18 +19466,19 @@
       "y": 876.9,
       "edges": [
         "w61_4",
-        "elemental_overload"
+        "pain_conduit"
       ],
       "travel": true
     },
     {
-      "id": "arcane_echo",
+      "id": "unstable_power",
       "type": "keystone",
-      "name": "Arcane Echo",
-      "text": "Every burst goes off a second time at the same spot, for free.",
+      "name": "Unstable Power",
+      "text": "Each hit deals a random amount from 50% to 200% of normal.",
       "stats": {
-        "echo": 1,
-        "castSpeed": -0.6
+        "unstableMin": 0.5,
+        "unstableMax": 2,
+        "noCrit": true
       },
       "zone": 6,
       "x": -751.9,
@@ -19493,8 +19486,7 @@
       "edges": [
         "t267"
       ],
-      "weaponStyle": "magic",
-      "drawback": "Casts take 60% longer."
+      "drawback": "You cannot land a critical hit."
     },
     {
       "id": "t267",
@@ -19509,7 +19501,7 @@
       "y": 830,
       "edges": [
         "w60_4",
-        "arcane_echo"
+        "unstable_power"
       ],
       "travel": true
     },
@@ -19588,14 +19580,15 @@
       "travel": true
     },
     {
-      "id": "ash_servants",
+      "id": "soul_harvest_key",
       "type": "keystone",
-      "name": "Ash Servants",
-      "text": "Skeletons use all your magic damage bonuses and their hits burst.",
+      "name": "Soul Harvest",
+      "text": "Each kill grants a soul, up to 10. Each soul gives +4% damage and 2% less damage taken.",
       "stats": {
-        "minionsUseMagic": true,
-        "minionSplash": 30,
-        "minionLife": -0.5
+        "soulDamage": 0.04,
+        "soulDR": 0.02,
+        "soulMax": 10,
+        "soulBreak": 0.2
       },
       "zone": 7,
       "x": -1185.5,
@@ -19603,7 +19596,7 @@
       "edges": [
         "t270"
       ],
-      "drawback": "Skeletons have 50% less life."
+      "drawback": "One hit that takes more than 20% of your maximum life makes you lose every soul."
     },
     {
       "id": "t270",
@@ -19618,19 +19611,20 @@
       "y": 338.5,
       "edges": [
         "w72_4",
-        "ash_servants"
+        "soul_harvest_key"
       ],
       "travel": true
     },
     {
-      "id": "legion",
+      "id": "withering_touch",
       "type": "keystone",
-      "name": "Legion",
-      "text": "+2 maximum skeletons.",
+      "name": "Withering Touch",
+      "text": "Your hits apply wither. Each stack makes the enemy take 3% more damage, up to 10 stacks, for 4 seconds.",
       "stats": {
-        "maxMinions": 2,
-        "minionLife": -0.35,
-        "minionDamage": -0.35
+        "witherStack": 0.03,
+        "witherMax": 10,
+        "witherTime": 4,
+        "hitDamageLess": 0.2
       },
       "zone": 8,
       "x": -1567.5,
@@ -19638,7 +19632,7 @@
       "edges": [
         "t271"
       ],
-      "drawback": "Skeletons have 35% less life and damage."
+      "drawback": "Your hits deal 20% less damage."
     },
     {
       "id": "t271",
@@ -19653,7 +19647,7 @@
       "y": -174.9,
       "edges": [
         "w83_3",
-        "legion"
+        "withering_touch"
       ],
       "travel": true
     },
@@ -19693,13 +19687,13 @@
       "travel": true
     },
     {
-      "id": "corpse_bomb",
+      "id": "death_s_echo",
       "type": "keystone",
-      "name": "Corpse Bomb",
-      "text": "Skeletons explode when they die, dealing 150% of their max life to everything nearby.",
+      "name": "Death's Echo",
+      "text": "Enemies you kill explode for 25% of their maximum life, hurting enemies nearby.",
       "stats": {
-        "minionDeathBlast": 1.5,
-        "noMinionHeal": true
+        "killExplode": 0.25,
+        "damageTaken": 0.1
       },
       "zone": 8,
       "x": -1165.5,
@@ -19707,7 +19701,7 @@
       "edges": [
         "t273"
       ],
-      "drawback": "Your skeletons can never be healed or brought back early."
+      "drawback": "You take 10% more damage."
     },
     {
       "id": "t273",
@@ -19722,7 +19716,7 @@
       "y": -295.5,
       "edges": [
         "w87_3",
-        "corpse_bomb"
+        "death_s_echo"
       ],
       "travel": true
     },
