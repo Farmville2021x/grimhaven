@@ -158,7 +158,7 @@ Open `server/map.js`. It paints rectangles of tiles. **Any stone floor is safe.*
 | `shared/` | Numbers both sides agree on, such as walk speed and rarity colors. |
 | `npm start` | Serves the page and runs the world together. One command. |
 
-Walk speed and bag size live in `shared/balance.js`. Experience needed for the next level is there too.
+Walk speed and bag size live in `shared/balance.js`. The level cap is 100. Through level 40, life, damage, and experience use the original numbers. After that they rise more slowly. One passive point comes with each level from 2 to 100.
 
 ## See that it still works
 

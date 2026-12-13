@@ -1,7 +1,7 @@
 {
-  "_help": "One shared passive tree. A class is only a starting node. pointsPerLevel is 1 from level 2 through levelCap (39 points at level 40). Nodes with weaponStyle apply their weapon stats only while that style is equipped. Life, regeneration, move speed, and other general stats apply all the time. Edit with care, or regenerate with: node tools/gen-passives.mjs",
+  "_help": "One shared passive tree. A class is only a starting node. pointsPerLevel is 1 from level 2 through levelCap (99 points at level 100), plus any bonusPoints saved on the character. Nodes with weaponStyle apply their weapon stats only while that style is equipped. Life, regeneration, move speed, and other general stats apply all the time. Edit with care, or regenerate with: node tools/gen-passives.mjs",
   "pointsPerLevel": 1,
-  "levelCap": 40,
+  "levelCap": 100,
   "respec": {
     "freeUntilLevel": 10,
     "refundItem": "bandit_token",

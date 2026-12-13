@@ -1,7 +1,7 @@
 // The running game. Positions, hits, loot, and chat are decided here.
 // Browsers only send keys and mouse aim. They cannot decide that a hit landed.
 
-import { attackStopRange, DROP_LOCK_MS, inAttackRange, INVENTORY_SLOTS, maxHpFor, PLAYER_RADIUS, PLAYER_SPEED, TALK_RANGE, xpToNext, PICKUP_RANGE } from "../shared/balance.js";
+import { attackStopRange, DROP_LOCK_MS, inAttackRange, INVENTORY_SLOTS, levelDamageMult, maxHpFor, PLAYER_RADIUS, PLAYER_SPEED, TALK_RANGE, xpToNext, PICKUP_RANGE } from "../shared/balance.js";
 import { angleDiff, angleTo, blockedCircle, hasLineOfSight, isSafePosition, moveToward, tryMove } from "../shared/move.js";
 import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
@@ -13,7 +13,7 @@ const RARITY_RANK = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
 
 export function createWorld(defs) {
   const { itemsById, enemiesById, lootTables, spawns, dialogue, game } = defs;
-  const passives = defs.passives || { pointsPerLevel: 1, levelCap: 40, respec: {}, classes: [], nodes: [] };
+  const passives = defs.passives || { pointsPerLevel: 1, levelCap: 100, respec: {}, classes: [], nodes: [] };
   const map = buildMap();
   const players = new Map();
   const enemies = [];
@@ -272,6 +272,7 @@ export function createWorld(defs) {
       gotKit: false,
       classId: null,
       passives: [],
+      bonusPoints: 0,
       accountId: record?.accountId || null,
       dirty: false,
       mods: {},
@@ -303,10 +304,11 @@ export function createWorld(defs) {
       input: blankInput(),
     };
     if (record) {
-      const cap = passives.levelCap || 40;
+      const cap = passives.levelCap || 100;
       p.level = clamp(record.level | 0 || 1, 1, cap);
-      p.xp = clamp(record.xp | 0 || 0, 0, 100000);
-      const build = sanitizeBuild(passives, record.classId, record.passives, p.level);
+      p.xp = clamp(record.xp | 0 || 0, 0, 1000000);
+      p.bonusPoints = Math.max(0, record.bonusPoints | 0);
+      const build = sanitizeBuild(passives, record.classId, record.passives, p.level, p.bonusPoints);
       p.classId = build.classId;
       p.passives = build.passives;
       p.gotKit = !!record.gotKit;
@@ -1139,7 +1141,7 @@ export function createWorld(defs) {
     const bonus = p.mods?.xpBonus || 0;
     p.xp += bonus ? Math.max(1, Math.round(amount * (1 + bonus))) : amount;
     let leveled = false;
-    const cap = passives.levelCap || 40;
+    const cap = passives.levelCap || 100;
     while (p.level < cap && p.xp >= xpToNext(p.level)) {
       p.xp -= xpToNext(p.level);
       p.level += 1;
@@ -1269,7 +1271,7 @@ export function createWorld(defs) {
 
   function scaledDamage(p, weapon, opts = {}) {
     const mods = p.mods || {};
-    let mult = 1 + (p.level - 1) * 0.06;
+    let mult = levelDamageMult(p.level);
     if (mods.damage) mult *= 1 + mods.damage;
     if (weapon.style === "magic" && mods.spellDamage) mult *= 1 + mods.spellDamage;
     if (weapon.style === "necro") {
@@ -1358,7 +1360,7 @@ export function createWorld(defs) {
   function allocate(id, nodeId) {
     const p = players.get(id);
     if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
-    const result = tryAllocate(passives, p.passives, p.classId, p.level, String(nodeId || ""));
+    const result = tryAllocate(passives, p.passives, p.classId, p.level, String(nodeId || ""), p.bonusPoints || 0);
     if (!result.ok) {
       whisper(p, result.error);
       return result;
@@ -1450,6 +1452,7 @@ export function createWorld(defs) {
       weaponId: p.weaponId,
       equippedUid: p.equippedUid,
       gotKit: !!p.gotKit,
+      bonusPoints: p.bonusPoints || 0,
     };
   }
 
@@ -1490,7 +1493,8 @@ export function createWorld(defs) {
         inventory: p.inventory.map((slot) => ({ uid: slot.uid, itemId: slot.itemId, qty: slot.qty })),
         classId: p.classId,
         passives: p.passives || [],
-        points: pointsForLevel(p.level, passives),
+        points: pointsForLevel(p.level, passives, p.bonusPoints || 0),
+        bonusPoints: p.bonusPoints || 0,
         spent,
         nearBram: nearBram(p),
         moveSpeed: r(moveMult(p)),
@@ -1586,7 +1590,7 @@ export function createWorld(defs) {
     setLevel: (id, level) => {
       const p = players.get(id);
       if (!p) return;
-      p.level = clamp(level | 0, 1, passives.levelCap || 40);
+      p.level = clamp(level | 0, 1, passives.levelCap || 100);
       p.xp = 0;
       rebuild(p, { fill: true });
     },

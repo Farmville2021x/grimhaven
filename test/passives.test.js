@@ -4,8 +4,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "url";
 import { openAccounts } from "../server/accounts.js";
 import { loadDefs } from "../server/defs.js";
-import { tryRefund } from "../server/passives.js";
+import { pointsForLevel, respecCost, tryRefund } from "../server/passives.js";
 import { createWorld } from "../server/world.js";
+import { levelDamageMult, maxHpFor, xpToNext } from "../shared/balance.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -81,10 +82,14 @@ function nearest(passives, startId, pred) {
   return null;
 }
 
-test("passives.json is one connected tree and keystones stay within a 39-point budget", () => {
+test("passives.json is one connected tree and keystones stay a short walk from each class", () => {
   const { passives } = loadDefs(root);
   assert.equal(passives.pointsPerLevel, 1);
-  assert.equal(passives.levelCap, 40);
+  assert.equal(passives.levelCap, 100);
+  assert.equal(pointsForLevel(1, passives), 0);
+  assert.equal(pointsForLevel(40, passives), 39);
+  assert.equal(pointsForLevel(100, passives), 99);
+  assert.equal(pointsForLevel(100, passives, 4), 103);
   assert.ok(passives.nodes.length >= 340 && passives.nodes.length <= 380);
   const counts = {};
   for (const node of passives.nodes) counts[node.type] = (counts[node.type] || 0) + 1;
@@ -211,10 +216,49 @@ test("respec is free through level 10 and spends the right tokens after that", (
   assert.equal(player.inventory.some((slot) => slot.itemId === "ancient_coin"), false);
 });
 
+test("level 100 keeps the old early curve, then grows more slowly", () => {
+  assert.equal(xpToNext(1), 28);
+  assert.equal(xpToNext(40), 28 + 39 * 22);
+  assert.equal(maxHpFor(1), 100);
+  assert.equal(maxHpFor(40), 100 + 39 * 12);
+  assert.equal(levelDamageMult(1), 1);
+  assert.equal(levelDamageMult(40), 1 + 39 * 0.06);
+  assert.equal(maxHpFor(100), 568 + 60 * 6);
+  assert.equal(levelDamageMult(100), 1 + 39 * 0.06 + 60 * 0.02);
+  assert.ok(xpToNext(100) < 28 + 99 * 22);
+  assert.ok(maxHpFor(100) < 100 + 99 * 12);
+  assert.ok(levelDamageMult(100) < 1 + 99 * 0.06);
+
+  const { passives } = loadDefs(root);
+  assert.equal(respecCost(passives, 100, "reset").costs[0].qty, 10);
+  assert.equal(respecCost(passives, 100, "class").costs[1].qty, 1);
+  assert.equal(respecCost(passives, 10, "reset").free, true);
+
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada");
+  world.chooseClass(player.id, "knight");
+  world.debug.setLevel(player.id, 150);
+  assert.equal(player.level, 100);
+  assert.equal(world.snapshotFor(player.id).you.points, 99);
+  const warden = world.debug.enemies().find((enemy) => enemy.kind === "crypt_warden");
+  world.debug.hurtEnemy(warden.id, 99999, player.id);
+  assert.equal(player.level, 100);
+
+  const newbie = world.addPlayer("Ned");
+  world.chooseClass(newbie.id, "knight");
+  const neighbor = passives.nodes.find((node) => node.id === "start_knight").edges[0];
+  assert.equal(world.allocate(newbie.id, neighbor).ok, false);
+  newbie.bonusPoints = 1;
+  assert.equal(world.allocate(newbie.id, neighbor).ok, true);
+  assert.equal(world.snapshotFor(newbie.id).you.points, 1);
+  assert.equal(world.snapshotFor(newbie.id).you.bonusPoints, 1);
+});
+
 test("an in-memory account saves and loads a character", async () => {
   const accounts = await openAccounts("", { warn() {}, info() {} });
   const created = await accounts.register("Ada_1", "secret12", "Ada");
   assert.equal(created.ok, true);
+  assert.equal(created.character.bonusPoints, 0);
   assert.equal((await accounts.register("ada_1", "otherpass", "Other")).ok, false);
   assert.equal((await accounts.login("ada_1", "wrong-password")).ok, false);
   await accounts.save({
@@ -228,9 +272,11 @@ test("an in-memory account saves and loads a character", async () => {
     weaponId: "ash_staff",
     equippedUid: "staff1",
     gotKit: true,
+    bonusPoints: 4,
   });
   const loaded = await accounts.login("Ada_1", "secret12");
   assert.equal(loaded.ok, true);
+  assert.equal(loaded.character.bonusPoints, 4);
   assert.equal(loaded.character.level, 6);
   assert.equal(loaded.character.xp, 4);
   assert.equal(loaded.character.classId, "mage");
@@ -244,9 +290,12 @@ test("an in-memory account saves and loads a character", async () => {
   assert.equal(player.classId, "mage");
   assert.equal(player.weaponId, "ash_staff");
   assert.equal(player.equippedUid, "staff1");
+  assert.equal(player.bonusPoints, 4);
+  assert.equal(world.snapshotFor(player.id).you.points, 5 + 4);
   assert.ok(player.inventory.some((slot) => slot.itemId === "bandit_token" && slot.qty === 2));
   const saved = world.exportCharacter(player.id);
   assert.equal(saved.accountId, loaded.accountId);
   assert.equal(saved.classId, "mage");
+  assert.equal(saved.bonusPoints, 4);
   assert.ok(saved.passives.includes("start_mage"));
 });

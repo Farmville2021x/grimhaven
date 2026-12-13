@@ -260,8 +260,10 @@ export function mountTree({ send }) {
   function refreshChrome() {
     const points = you?.points || 0;
     const spent = you?.spent || 0;
+    const bonus = you?.bonusPoints || 0;
+    const extra = bonus > 0 ? ` · ${bonus} extra` : "";
     pointsEl.textContent = you?.classId
-      ? `${points - spent} points left · ${spent} spent of ${points}`
+      ? `${points - spent} points left · ${spent} spent of ${points}${extra}`
       : "Choose a class to start the tree.";
     const near = !!you?.nearBram;
     if (!you?.classId) noteEl.textContent = "Your class is only where you start. Any weapon still works.";

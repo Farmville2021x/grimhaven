@@ -44,11 +44,12 @@ export function nodeById(data, nodeId) {
   return indexOf(data).nodes.get(String(nodeId)) || null;
 }
 
-export function pointsForLevel(level, data) {
-  const cap = data?.levelCap || 40;
+export function pointsForLevel(level, data, bonusPoints = 0) {
+  const cap = data?.levelCap || 100;
   const per = data?.pointsPerLevel || 1;
   const lv = Math.max(1, Math.min(cap, level | 0));
-  return (lv - 1) * per;
+  const bonus = Math.max(0, bonusPoints | 0);
+  return (lv - 1) * per + bonus;
 }
 
 function stylesOf(weaponStyle) {
@@ -118,7 +119,7 @@ export function allocationConnected(data, allocated, startId) {
   return (allocated || []).every((id) => seen.has(id));
 }
 
-export function sanitizeBuild(data, classId, allocated, level) {
+export function sanitizeBuild(data, classId, allocated, level, bonusPoints = 0) {
   const cls = classById(data, classId);
   if (!cls) return { classId: null, passives: [] };
   const start = cls.startNode;
@@ -131,13 +132,13 @@ export function sanitizeBuild(data, classId, allocated, level) {
   }
   if (!have.has(start)) unique.unshift(start);
   const spent = unique.filter((id) => id !== start).length;
-  if (!allocationConnected(data, unique, start) || spent > pointsForLevel(level, data)) {
+  if (!allocationConnected(data, unique, start) || spent > pointsForLevel(level, data, bonusPoints)) {
     return { classId: cls.id, passives: [start] };
   }
   return { classId: cls.id, passives: unique };
 }
 
-export function tryAllocate(data, passives, classId, level, nodeId) {
+export function tryAllocate(data, passives, classId, level, nodeId, bonusPoints = 0) {
   const cls = classById(data, classId);
   if (!cls) return { ok: false, error: "Choose a class before spending points." };
   const node = nodeById(data, nodeId);
@@ -150,7 +151,7 @@ export function tryAllocate(data, passives, classId, level, nodeId) {
   const touches = (node.edges || []).some((id) => owned.includes(id));
   if (!touches) return { ok: false, error: "That point does not touch your tree." };
   const spent = owned.filter((id) => id !== cls.startNode).length;
-  if (spent >= pointsForLevel(level, data)) return { ok: false, error: "You have no points left." };
+  if (spent >= pointsForLevel(level, data, bonusPoints)) return { ok: false, error: "You have no points left." };
   return { ok: true, next: [...owned, node.id] };
 }
 
