@@ -1,0 +1,4 @@
+{
+  "_help": "starterWeapon is put in every new player's pack and equipped. Use any weapon id from items.json.",
+  "starterWeapon": "rusty_sword"
+}

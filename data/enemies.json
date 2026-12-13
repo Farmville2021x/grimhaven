@@ -1,0 +1,61 @@
+{
+  "_help": "id must match the enemy name used in spawns.json and loot-tables.json. miniBoss true marks the crypt fight (slam plus a tossed bolt). tint is the coat color the browser paints. respawn is seconds lying dead before they return. Restart the server after edits.",
+  "enemies": [
+    {
+      "id": "grave_rat",
+      "name": "Grave Rat",
+      "blurb": "Fast and brittle. They nip in packs.",
+      "tint": "#6a4a38",
+      "hp": 34,
+      "damage": 8,
+      "speed": 146,
+      "attackRange": 22,
+      "attackCooldown": 0.8,
+      "aggroRange": 150,
+      "xp": 14,
+      "respawn": 10,
+      "radius": 11,
+      "lootTable": "grave_rat"
+    },
+    {
+      "id": "bandit",
+      "name": "Road Bandit",
+      "blurb": "A hood and a knife. Meaner than the rats.",
+      "tint": "#6a2434",
+      "hp": 86,
+      "damage": 13,
+      "speed": 104,
+      "attackRange": 36,
+      "attackCooldown": 1.05,
+      "aggroRange": 190,
+      "xp": 32,
+      "respawn": 16,
+      "radius": 13,
+      "lootTable": "bandit"
+    },
+    {
+      "id": "crypt_warden",
+      "name": "Crypt Warden",
+      "blurb": "The crypt's keeper. Dodge the red circle. Step aside from the dark bolts.",
+      "tint": "#3a2848",
+      "miniBoss": true,
+      "hp": 300,
+      "damage": 14,
+      "speed": 78,
+      "attackRange": 42,
+      "attackCooldown": 1.55,
+      "aggroRange": 260,
+      "xp": 140,
+      "respawn": 36,
+      "radius": 18,
+      "lootTable": "crypt_warden",
+      "slamDamage": 24,
+      "slamRadius": 78,
+      "windup": 0.62,
+      "boltDamage": 15,
+      "boltSpeed": 250,
+      "boltRange": 300,
+      "boltCooldown": 1.4
+    }
+  ]
+}

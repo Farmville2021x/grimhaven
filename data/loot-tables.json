@@ -1,0 +1,47 @@
+{
+  "_help": "The name of each table matches lootTable on a monster. always drops every kill. rolls is how many extra tries. weight is the chance compared with the other lines in that table (higher is more likely). itemId null means that try drops nothing. firstKillPity true: the first time that monster dies after a server start, it also drops one very-rare item from its table, so you can see the gold beam. Set firstKillPity to false for a plain rare drop. veryRare itself is set on the item, not here.",
+  "grave_rat": {
+    "rolls": 1,
+    "always": [{ "itemId": "bone_chip", "min": 1, "max": 2 }],
+    "entries": [
+      { "itemId": null, "weight": 52 },
+      { "itemId": "frayed_cloth", "weight": 30, "min": 1, "max": 2 },
+      { "itemId": "iron_sword", "weight": 8 },
+      { "itemId": "elm_bow", "weight": 6 },
+      { "itemId": "twin_daggers", "weight": 4 }
+    ]
+  },
+  "bandit": {
+    "rolls": 2,
+    "always": [{ "itemId": "bandit_token", "min": 1, "max": 1 }],
+    "entries": [
+      { "itemId": "frayed_cloth", "weight": 22, "min": 1, "max": 2 },
+      { "itemId": "bone_chip", "weight": 14 },
+      { "itemId": "iron_sword", "weight": 14 },
+      { "itemId": "elm_bow", "weight": 12 },
+      { "itemId": "ash_staff", "weight": 8 },
+      { "itemId": "grave_charm", "weight": 8 },
+      { "itemId": "paired_sabers", "weight": 7 },
+      { "itemId": "staff_of_embers", "weight": 4 },
+      { "itemId": "ancient_coin", "weight": 3 },
+      { "itemId": null, "weight": 7 },
+      { "itemId": "shadowfang", "weight": 1 }
+    ]
+  },
+  "crypt_warden": {
+    "rolls": 2,
+    "firstKillPity": true,
+    "always": [{ "itemId": "warden_crest", "min": 1, "max": 1 }],
+    "entries": [
+      { "itemId": "ancient_coin", "weight": 14 },
+      { "itemId": "staff_of_embers", "weight": 16 },
+      { "itemId": "paired_sabers", "weight": 14 },
+      { "itemId": "iron_sword", "weight": 10 },
+      { "itemId": "elm_bow", "weight": 10 },
+      { "itemId": "warden_crest", "weight": 12 },
+      { "itemId": "nightpiercer", "weight": 8 },
+      { "itemId": "shadowfang", "weight": 8 },
+      { "itemId": "lichbone", "weight": 8 }
+    ]
+  }
+}

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Grimhaven</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23110e0c' width='16' height='16'/%3E%3Cpath fill='%23e0b040' d='M8 1l1.4 4.2H14l-3.6 2.6 1.4 4.2L8 9.6 4.2 12l1.4-4.2L2 5.2h4.6z'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <canvas id="view" tabindex="0"></canvas>
+
+    <section id="login">
+      <div class="panel">
+        <p class="eyebrow">A small multiplayer world</p>
+        <h1>GRIMHAVEN</h1>
+        <p class="lede">A dark town, a graveyard, and a crypt that does not stay quiet.</p>
+        <form id="login-form">
+          <label for="name">Your name</label>
+          <input id="name" maxlength="16" autocomplete="nickname" placeholder="Wanderer" />
+          <button type="submit">Enter the town</button>
+        </form>
+        <ul class="howto">
+          <li><b>WASD</b> walk. The mouse aims.</li>
+          <li><b>Left click</b> the ground to walk there. Left click an enemy to attack it.</li>
+          <li><b>Hold right click</b> or <b>Space</b> to fight toward the cursor.</li>
+          <li><b>1–5</b> sword, two blades, bow, magic, necromancy.</li>
+          <li><b>F</b> talk to Bram. <b>E</b> pick up loot. <b>I</b> bag. <b>Enter</b> chat.</li>
+        </ul>
+        <p class="fine">Talk to Bram in the square before you leave. Stone streets are safe. Past the south gate, they are not.</p>
+      </div>
+    </section>
+
+    <div id="hud" class="hidden">
+      <header id="stats">
+        <div id="who"></div>
+        <div class="bar hp"><div id="hp-fill"></div><span id="hp-text"></span></div>
+        <div class="bar xp"><div id="xp-fill"></div><span id="xp-text"></span></div>
+        <div id="safe-tag" class="hidden">Town — safe</div>
+      </header>
+
+      <div id="bossbar" class="hidden">
+        <div id="boss-name"></div>
+        <div class="bar boss"><div id="boss-fill"></div></div>
+        <div id="boss-blurb"></div>
+      </div>
+
+      <div id="banner"></div>
+
+      <div id="corners">
+        <button type="button" id="btn-bag">Bag <kbd>I</kbd></button>
+        <button type="button" id="btn-help">Help</button>
+        <button type="button" id="btn-mute">Sound on</button>
+      </div>
+
+      <section id="chat">
+        <div id="log"></div>
+        <form id="chat-form">
+          <input id="chat-input" maxlength="180" placeholder="Press Enter to speak" autocomplete="off" />
+        </form>
+      </section>
+
+      <div id="style-line"></div>
+      <div id="hotbar"></div>
+      <p id="hint">Left click walks or targets · Right click or Space fights · 1–5 styles · F talk · E loot · Enter chat</p>
+
+      <aside id="bag" class="hidden" aria-label="Pack">
+        <header>
+          <h2>Pack</h2>
+          <button type="button" id="bag-close">Close</button>
+        </header>
+        <div id="bag-grid"></div>
+        <p id="bag-detail">Click a weapon to equip it.</p>
+      </aside>
+
+      <aside id="help" class="hidden" aria-label="How to play">
+        <header>
+          <h2>How to play</h2>
+          <button type="button" id="help-close">Close</button>
+        </header>
+        <ul>
+          <li>Walk with <b>WASD</b>, or left-click the ground.</li>
+          <li>Left-click an enemy to chase and attack it.</li>
+          <li>Hold <b>right click</b> or <b>Space</b> to attack toward the mouse. Useful with a bow.</li>
+          <li>Find <b>Bram</b> (gold mark) and press <b>F</b>. He gives you the other four styles.</li>
+          <li><b>1</b> sword (wide swings) · <b>2</b> dual blades (fast) · <b>3</b> bow · <b>4</b> magic (slow burst) · <b>5</b> necromancy (skeletons).</li>
+          <li>Colored piles on the ground are loot. <b>E</b> picks up the nearest. Gold light is a very rare drop.</li>
+          <li>If you die, you wake up in town. Your pack stays with you.</li>
+          <li><b>M</b> hides the map. Nothing is saved when the server stops.</li>
+        </ul>
+      </aside>
+
+      <div id="death" class="hidden">
+        <div class="panel narrow">
+          <h2>You fell.</h2>
+          <p>The town will pull you back. Your pack stays with you.</p>
+          <p id="death-count"></p>
+          <button type="button" id="respawn-btn">Return now</button>
+        </div>
+      </div>
+
+      <div id="disconnect" class="hidden">
+        <div class="panel narrow">
+          <h2>The link broke.</h2>
+          <p>Refresh the page to enter again. This prototype does not save characters — when you leave, that life is gone.</p>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

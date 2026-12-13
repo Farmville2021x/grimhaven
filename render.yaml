@@ -1,0 +1,13 @@
+# Render Blueprint. In the Render dashboard: New → Blueprint, and point it at this repo.
+# A free web service sleeps when nobody is using it, which drops anyone still connected.
+services:
+  - type: web
+    name: grimhaven
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

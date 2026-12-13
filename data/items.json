@@ -1,0 +1,201 @@
+{
+  "_help": "Each item needs a unique id. Weapons set equip to \"weapon\" and a style: sword, dual, bow, magic, or necro. veryRare true shows the gold beam and tells the whole server. Rarity is only the color and the label: common, uncommon, rare, epic, legendary. stackable items pile up in one bag slot. Restart the server after edits.",
+  "items": [
+    {
+      "id": "rusty_sword",
+      "name": "Rusty Sword",
+      "rarity": "common",
+      "description": "A worn one-handed blade. Wide, steady swings.",
+      "equip": "weapon",
+      "style": "sword",
+      "damage": 13,
+      "cooldown": 0.46,
+      "range": 50,
+      "arc": 1.35
+    },
+    {
+      "id": "iron_sword",
+      "name": "Iron Sword",
+      "rarity": "uncommon",
+      "description": "A proper blade. Still cuts a wide arc.",
+      "equip": "weapon",
+      "style": "sword",
+      "damage": 18,
+      "cooldown": 0.42,
+      "range": 52,
+      "arc": 1.35
+    },
+    {
+      "id": "shadowfang",
+      "name": "Shadowfang",
+      "rarity": "legendary",
+      "veryRare": true,
+      "description": "A black blade that drinks the light around it.",
+      "equip": "weapon",
+      "style": "sword",
+      "damage": 30,
+      "cooldown": 0.34,
+      "range": 56,
+      "arc": 1.45
+    },
+    {
+      "id": "twin_daggers",
+      "name": "Twin Daggers",
+      "rarity": "common",
+      "description": "One in each hand. Fast, and you have to stand close.",
+      "equip": "weapon",
+      "style": "dual",
+      "damage": 7,
+      "cooldown": 0.2,
+      "range": 38,
+      "arc": 0.62
+    },
+    {
+      "id": "paired_sabers",
+      "name": "Paired Sabers",
+      "rarity": "rare",
+      "description": "Matched blades. Quicker than the daggers, and they bite harder.",
+      "equip": "weapon",
+      "style": "dual",
+      "damage": 11,
+      "cooldown": 0.17,
+      "range": 42,
+      "arc": 0.72
+    },
+    {
+      "id": "hunters_bow",
+      "name": "Hunter's Bow",
+      "rarity": "common",
+      "description": "Shoots a single arrow. Keep your distance.",
+      "equip": "weapon",
+      "style": "bow",
+      "damage": 14,
+      "cooldown": 0.5,
+      "range": 320,
+      "projectileSpeed": 520
+    },
+    {
+      "id": "elm_bow",
+      "name": "Elm Bow",
+      "rarity": "uncommon",
+      "description": "A taller bow. The arrows leave it quicker.",
+      "equip": "weapon",
+      "style": "bow",
+      "damage": 18,
+      "cooldown": 0.46,
+      "range": 350,
+      "projectileSpeed": 560
+    },
+    {
+      "id": "nightpiercer",
+      "name": "Nightpiercer",
+      "rarity": "legendary",
+      "veryRare": true,
+      "description": "Arrows from this bow punch through the dark in a straight gold line.",
+      "equip": "weapon",
+      "style": "bow",
+      "damage": 26,
+      "cooldown": 0.38,
+      "range": 400,
+      "projectileSpeed": 660
+    },
+    {
+      "id": "ash_staff",
+      "name": "Ash Staff",
+      "rarity": "common",
+      "description": "A slow spell that bursts and catches anyone standing beside the target.",
+      "equip": "weapon",
+      "style": "magic",
+      "damage": 22,
+      "cooldown": 1.0,
+      "range": 300,
+      "projectileSpeed": 280,
+      "splash": 46,
+      "castTime": 0.2
+    },
+    {
+      "id": "staff_of_embers",
+      "name": "Staff of Embers",
+      "rarity": "epic",
+      "description": "The burst is wider and meaner. Still slow to cast.",
+      "equip": "weapon",
+      "style": "magic",
+      "damage": 36,
+      "cooldown": 0.9,
+      "range": 330,
+      "projectileSpeed": 320,
+      "splash": 62,
+      "castTime": 0.18
+    },
+    {
+      "id": "grave_charm",
+      "name": "Grave Charm",
+      "rarity": "common",
+      "description": "Calls a skeleton to fight beside you. Bone bolts cover the wait.",
+      "equip": "weapon",
+      "style": "necro",
+      "damage": 8,
+      "cooldown": 0.4,
+      "range": 230,
+      "projectileSpeed": 340,
+      "summonCooldown": 7,
+      "maxMinions": 2,
+      "minionHp": 42,
+      "minionDamage": 7,
+      "minionSpeed": 148
+    },
+    {
+      "id": "lichbone",
+      "name": "Lichbone",
+      "rarity": "legendary",
+      "veryRare": true,
+      "description": "Three skeletons answer, and they last longer.",
+      "equip": "weapon",
+      "style": "necro",
+      "damage": 14,
+      "cooldown": 0.32,
+      "range": 260,
+      "projectileSpeed": 400,
+      "summonCooldown": 5,
+      "maxMinions": 3,
+      "minionHp": 74,
+      "minionDamage": 12,
+      "minionSpeed": 156
+    },
+    {
+      "id": "bone_chip",
+      "name": "Bone Chips",
+      "rarity": "common",
+      "stackable": true,
+      "description": "Gnawed remains. Not useful yet — proof something died."
+    },
+    {
+      "id": "frayed_cloth",
+      "name": "Frayed Cloth",
+      "rarity": "common",
+      "stackable": true,
+      "description": "Torn from a sleeve or a shroud."
+    },
+    {
+      "id": "bandit_token",
+      "name": "Bandit Token",
+      "rarity": "uncommon",
+      "stackable": true,
+      "description": "A stamped bit of tin the road-thieves carry."
+    },
+    {
+      "id": "warden_crest",
+      "name": "Warden Crest",
+      "rarity": "rare",
+      "stackable": true,
+      "description": "Proof you stood in the crypt and the crypt lost."
+    },
+    {
+      "id": "ancient_coin",
+      "name": "Ancient Coin",
+      "rarity": "epic",
+      "stackable": true,
+      "description": "Warm to the touch, as if it remembers a hand."
+    }
+  ]
+}
