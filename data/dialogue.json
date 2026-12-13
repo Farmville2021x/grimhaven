@@ -5,10 +5,12 @@
     "kit": [
       "Quartermaster Bram: Take these, and try not to die past the gate.",
       "A second blade, a bow, a staff, and a charm I don't like holding.",
-      "Keys 1 to 5 swap how you fight. The crypt is southeast, past the bridge."
+      "Keys 1 to 5 swap how you fight. Press P for the passive tree. The crypt is southeast, past the bridge."
     ],
     "later": [
       "Quartermaster Bram: Stone under your boots is safe. One step south, it isn't.",
+      "Press P to open your tree. I can refund a point, reset the tree, or change your class.",
+      "That is free through level 10. After that I take a bandit token, warden crests, or an ancient coin.",
       "If the sky lights up gold, someone just found a very rare drop."
     ]
   }

@@ -5,6 +5,7 @@ import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange } from "/shared/balance.js
 import { RARITY_COLORS, STYLE_HINTS, STYLE_LABELS, STYLE_ORDER } from "/shared/codex.js";
 import { isSafePosition, moveToward, tryMove } from "/shared/move.js";
 import { createAudio } from "./audio.js";
+import { bootProgression } from "./login.js";
 import { buildGround, drawTitle, drawWorld } from "./render.js";
 
 const canvas = document.getElementById("view");
@@ -79,6 +80,9 @@ const state = {
 };
 
 ui.name.value = localStorage.getItem("grimhaven-name") || "";
+
+// Accounts, class choice, and the passive tree live in their own files.
+let onNet = () => {};
 
 function resize() {
   state.dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -313,22 +317,23 @@ function toggleBag() {
   if (state.showBag) renderBag(true);
 }
 
-function connect(name) {
+function connect(payload) {
+  const msg = typeof payload === "string" ? { type: "join", name: payload } : payload;
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}`);
   state.ws = ws;
   const early = [];
   ws.addEventListener("open", () => {
-    ws.send(JSON.stringify({ type: "join", name }));
+    ws.send(JSON.stringify(msg));
   });
   ws.addEventListener("message", (ev) => {
-    const msg = JSON.parse(ev.data);
-    if (!state.welcomed && msg.type !== "welcome" && msg.type !== "full") {
-      early.push(msg);
+    const incoming = JSON.parse(ev.data);
+    if (!state.welcomed && incoming.type !== "welcome" && incoming.type !== "full" && incoming.type !== "auth" && incoming.type !== "treeResult") {
+      early.push(incoming);
       return;
     }
-    onMessage(msg);
-    if (msg.type === "welcome") {
+    onMessage(incoming);
+    if (incoming.type === "welcome") {
       for (const queued of early) onMessage(queued);
       early.length = 0;
     }
@@ -339,6 +344,7 @@ function connect(name) {
 }
 
 function onMessage(msg) {
+  onNet(msg);
   if (msg.type === "full") {
     addChat("The town is full (20 adventurers). Try again in a little while.", "sys");
     return;
@@ -603,7 +609,8 @@ function updateHud() {
   const you = state.you;
   if (!you) return;
   const weapon = state.itemsById[you.weaponId];
-  ui.who.textContent = `${you.name}  ·  level ${you.level}`;
+  const rank = you.classId ? you.classId.charAt(0).toUpperCase() + you.classId.slice(1) : "";
+  ui.who.textContent = rank ? `${you.name}  ·  ${rank}  ·  level ${you.level}` : `${you.name}  ·  level ${you.level}`;
   const hpRatio = you.maxHp ? you.hp / you.maxHp : 0;
   ui.hpFill.style.width = `${Math.max(0, hpRatio) * 100}%`;
   ui.hpText.textContent = `${Math.max(0, you.hp)} / ${you.maxHp}`;
@@ -727,6 +734,7 @@ function predict(dt) {
     state.ghost.y = you.y;
   }
   const speedScale = you.castingTime > 0 ? 0.55 : 1;
+  const pace = PLAYER_SPEED * (you.moveSpeed || 1);
   const body = { x: state.ghost.x, y: state.ghost.y, radius: PLAYER_RADIUS };
   const typing = isTyping();
   const up = !typing && !!(state.keys.w || state.keys.arrowup);
@@ -741,7 +749,7 @@ function predict(dt) {
     if (up) dy -= 1;
     if (down) dy += 1;
     const len = Math.hypot(dx, dy) || 1;
-    tryMove(body, (dx / len) * PLAYER_SPEED * speedScale * dt, (dy / len) * PLAYER_SPEED * speedScale * dt, state.map);
+    tryMove(body, (dx / len) * pace * speedScale * dt, (dy / len) * pace * speedScale * dt, state.map);
     state.ghost.x = body.x;
     state.ghost.y = body.y;
     if (err > 28) nudge(0.18);
@@ -751,13 +759,13 @@ function predict(dt) {
     const tx = foe.rx ?? foe.x;
     const ty = foe.ry ?? foe.y;
     if (Math.hypot(tx - body.x, ty - body.y) > attackStopRange(weapon)) {
-      moveToward(body, tx, ty, PLAYER_SPEED, dt, state.map, speedScale);
+      moveToward(body, tx, ty, pace, dt, state.map, speedScale);
     }
     state.ghost.x = body.x;
     state.ghost.y = body.y;
     if (err > 36) nudge(0.2);
   } else if (state.moveTo) {
-    moveToward(body, state.moveTo.x, state.moveTo.y, PLAYER_SPEED, dt, state.map, speedScale);
+    moveToward(body, state.moveTo.x, state.moveTo.y, pace, dt, state.map, speedScale);
     state.ghost.x = body.x;
     state.ghost.y = body.y;
     if (Math.hypot(state.moveTo.x - state.ghost.x, state.moveTo.y - state.ghost.y) < 8) state.moveTo = null;
@@ -864,3 +872,4 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+onNet = bootProgression({ state, connect, ui, unlock: () => audio.unlock() });

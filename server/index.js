@@ -7,6 +7,7 @@ import { fileURLToPath } from "url";
 import express from "express";
 import { WebSocketServer } from "ws";
 import { TICK_HZ } from "../shared/balance.js";
+import { openAccounts } from "./accounts.js";
 import { loadDefs } from "./defs.js";
 import { createWorld } from "./world.js";
 
@@ -15,9 +16,11 @@ const root = path.join(__dirname, "..");
 const STEP_MS = 1000 / TICK_HZ;
 const STEP_SEC = 1 / TICK_HZ;
 
-export async function startServer({ port = 3000 } = {}) {
+export async function startServer({ port = 3000, databaseUrl = process.env.DATABASE_URL } = {}) {
   const defs = loadDefs(root);
   const world = createWorld(defs);
+  const accounts = await openAccounts(databaseUrl);
+  const online = new Map();
   const app = express();
   app.use((req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
@@ -29,8 +32,52 @@ export async function startServer({ port = 3000 } = {}) {
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server });
 
+  function welcomePayload(player) {
+    return {
+      type: "welcome",
+      id: player.id,
+      classId: player.classId || null,
+      map: world.mapPayload(),
+      items: defs.items,
+      passives: defs.passives,
+      enemies: defs.enemies.map((enemy) => ({
+        id: enemy.id,
+        name: enemy.name,
+        blurb: enemy.blurb || "",
+        miniBoss: !!enemy.miniBoss,
+        tint: enemy.tint || "#888888",
+        xp: enemy.xp || 0,
+      })),
+    };
+  }
+
+  function enter(ws, name, saved) {
+    const player = world.addPlayer(name, saved);
+    if (!player) {
+      ws.send(JSON.stringify({ type: "full" }));
+      return;
+    }
+    ws.playerId = player.id;
+    if (saved?.accountId) {
+      ws.accountId = saved.accountId;
+      online.set(saved.accountId, ws);
+    }
+    ws.send(JSON.stringify(welcomePayload(player)));
+  }
+
+  async function saveAccount(ws) {
+    if (!ws?.accountId || !ws.playerId) return;
+    const blob = world.exportCharacter(ws.playerId);
+    if (!blob) return;
+    try {
+      await accounts.save(blob);
+    } catch (err) {
+      console.error("Grimhaven could not save that character.", err.message);
+    }
+  }
+
   wss.on("connection", (ws) => {
-    ws.on("message", (buf, isBinary) => {
+    ws.on("message", async (buf, isBinary) => {
       if (isBinary || buf.length > 6000) return;
       let msg;
       try {
@@ -40,29 +87,28 @@ export async function startServer({ port = 3000 } = {}) {
       }
       if (!msg || typeof msg !== "object") return;
 
-      if (msg.type === "join" && !ws.playerId) {
-        const player = world.addPlayer(msg.name);
-        if (!player) {
-          ws.send(JSON.stringify({ type: "full" }));
+      if (!ws.playerId && (msg.type === "join" || msg.type === "login" || msg.type === "register")) {
+        if (msg.type === "join") {
+          enter(ws, msg.name);
           return;
         }
-        ws.playerId = player.id;
-        ws.send(
-          JSON.stringify({
-            type: "welcome",
-            id: player.id,
-            map: world.mapPayload(),
-            items: defs.items,
-            enemies: defs.enemies.map((enemy) => ({
-              id: enemy.id,
-              name: enemy.name,
-              blurb: enemy.blurb || "",
-              miniBoss: !!enemy.miniBoss,
-              tint: enemy.tint || "#888888",
-              xp: enemy.xp || 0,
-            })),
-          }),
-        );
+        try {
+          const result = msg.type === "register"
+            ? await accounts.register(msg.username, msg.password, msg.name)
+            : await accounts.login(msg.username, msg.password);
+          if (!result.ok) {
+            ws.send(JSON.stringify({ type: "auth", ok: false, error: result.error }));
+            return;
+          }
+          if (online.has(result.accountId)) {
+            ws.send(JSON.stringify({ type: "auth", ok: false, error: "That account is already in the town. Close the other window first." }));
+            return;
+          }
+          enter(ws, result.character.name, { ...result.character, accountId: result.accountId });
+        } catch (err) {
+          ws.send(JSON.stringify({ type: "auth", ok: false, error: "The account book could not be opened. Try again." }));
+          console.error("Grimhaven account error.", err.message);
+        }
         return;
       }
 
@@ -71,15 +117,33 @@ export async function startServer({ port = 3000 } = {}) {
       else if (msg.type === "equip") world.equip(ws.playerId, msg.uid);
       else if (msg.type === "chat") world.playerChat(ws.playerId, msg.text);
       else if (msg.type === "respawn") world.respawnNow(ws.playerId);
+      else if (msg.type === "chooseClass" || msg.type === "allocate" || msg.type === "respec") {
+        const result = msg.type === "chooseClass"
+          ? world.chooseClass(ws.playerId, msg.classId)
+          : msg.type === "allocate"
+            ? world.allocate(ws.playerId, msg.nodeId)
+            : world.respec(ws.playerId, msg);
+        ws.send(JSON.stringify({ type: "treeResult", ok: !!result?.ok, error: result?.error || "" }));
+        if (result?.ok) saveAccount(ws);
+      }
     });
 
     ws.on("close", () => {
-      if (ws.playerId) world.removePlayer(ws.playerId);
+      if (ws.accountId) online.delete(ws.accountId);
+      saveAccount(ws).finally(() => {
+        if (ws.playerId) world.removePlayer(ws.playerId);
+      });
     });
   });
 
   let last = Date.now();
   let acc = 0;
+  const saveTimer = setInterval(() => {
+    for (const blob of world.consumeDirty()) {
+      accounts.save(blob).catch((err) => console.error("Grimhaven could not save that character.", err.message));
+    }
+  }, 15000);
+
   const timer = setInterval(() => {
     const now = Date.now();
     acc += now - last;
@@ -117,6 +181,16 @@ export async function startServer({ port = 3000 } = {}) {
     world,
     close: async () => {
       clearInterval(timer);
+      clearInterval(saveTimer);
+      for (const client of wss.clients) {
+        if (client.accountId) {
+          try {
+            await saveAccount(client);
+          } catch {
+            /* already logged */
+          }
+        }
+      }
       for (const client of wss.clients) client.terminate();
       await new Promise((resolve) => wss.close(() => resolve()));
       await new Promise((resolve) => server.close(() => resolve()));

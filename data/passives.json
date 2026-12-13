@@ -1,0 +1,6657 @@
+{
+  "_help": "One shared passive tree. A class is only a starting node. pointsPerLevel is 1 from level 2 through levelCap (39 points at level 40). Nodes with weaponStyle apply their weapon stats only while that style is equipped. Life, regeneration, move speed, and other general stats apply all the time. Edit with care, or regenerate with: node tools/gen-passives.mjs",
+  "pointsPerLevel": 1,
+  "levelCap": 40,
+  "respec": {
+    "freeUntilLevel": 10,
+    "refundItem": "bandit_token",
+    "refundQty": 1,
+    "resetItem": "warden_crest",
+    "resetPerLevels": 10,
+    "classItem": "ancient_coin",
+    "classQty": 1
+  },
+  "classes": [
+    {
+      "id": "knight",
+      "name": "Knight",
+      "weapon": "Sword",
+      "bonusStyle": "sword",
+      "blurb": "Hold the line. Extra life, and the sword hits harder. Any weapon still works.",
+      "gift": "+40 max life, +10% sword damage",
+      "startBonus": {
+        "maxLife": 40,
+        "damage": 0.1
+      },
+      "keystone": "immovable_oath",
+      "neighbors": [
+        "necromancer",
+        "reaver"
+      ],
+      "startNode": "start_knight"
+    },
+    {
+      "id": "reaver",
+      "name": "Reaver",
+      "weapon": "Dual blades",
+      "bonusStyle": "dual",
+      "blurb": "Fast blades and little armor. You heal by hitting, and you die if the fight drags.",
+      "gift": "+10% blade attack speed, +3% move speed",
+      "startBonus": {
+        "attackSpeed": 0.1,
+        "moveSpeed": 0.03
+      },
+      "keystone": "bloodthirst",
+      "neighbors": [
+        "knight",
+        "ranger"
+      ],
+      "startNode": "start_reaver"
+    },
+    {
+      "id": "ranger",
+      "name": "Ranger",
+      "weapon": "Bow",
+      "bonusStyle": "bow",
+      "blurb": "Keep the fight at a distance. Bows hit harder and reach farther.",
+      "gift": "+10% bow damage, +20 bow range, +3% move speed",
+      "startBonus": {
+        "damage": 0.1,
+        "range": 20,
+        "moveSpeed": 0.03
+      },
+      "keystone": "deadeye",
+      "neighbors": [
+        "reaver",
+        "mage"
+      ],
+      "startNode": "start_ranger"
+    },
+    {
+      "id": "mage",
+      "name": "Mage",
+      "weapon": "Staff",
+      "bonusStyle": "magic",
+      "blurb": "Slow, heavy bursts that splash into packs. Fragile if something reaches you.",
+      "gift": "+15% magic damage, +10% burst radius",
+      "startBonus": {
+        "damage": 0.15,
+        "splashMore": 0.1
+      },
+      "keystone": "cataclysm",
+      "neighbors": [
+        "ranger",
+        "necromancer"
+      ],
+      "startNode": "start_mage"
+    },
+    {
+      "id": "necromancer",
+      "name": "Necromancer",
+      "weapon": "Grave charm",
+      "bonusStyle": null,
+      "blurb": "Skeletons fight for you. You stay behind them and throw bone bolts.",
+      "gift": "+15% skeleton damage, +15% skeleton life",
+      "startBonus": {
+        "minionDamage": 0.15,
+        "minionLife": 0.15
+      },
+      "keystone": "legion",
+      "neighbors": [
+        "mage",
+        "knight"
+      ],
+      "startNode": "start_necromancer"
+    }
+  ],
+  "nodes": [
+    {
+      "type": "small",
+      "name": "Heart Regen",
+      "text": "+0.6 life regeneration per second outside town",
+      "stats": {
+        "lifeRegen": 0.6
+      },
+      "zone": -1,
+      "x": 0,
+      "y": -70,
+      "id": "s_1_0",
+      "edges": [
+        "s_1_9",
+        "s_2_1",
+        "unyielding",
+        "vital_spark"
+      ]
+    },
+    {
+      "type": "keystone",
+      "name": "Unyielding",
+      "text": "Once every 60 seconds, a deadly hit leaves you at 1 life instead.",
+      "stats": {
+        "cheatDeath": 60,
+        "maxLifeMore": -0.2
+      },
+      "drawback": "Maximum life is 20% lower.",
+      "zone": -1,
+      "x": 41.1,
+      "y": -56.6,
+      "id": "unyielding",
+      "edges": [
+        "s_1_0",
+        "s_1_2",
+        "s_2_2",
+        "s_2_3"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Life",
+      "text": "+12 max life",
+      "stats": {
+        "maxLife": 12
+      },
+      "zone": -1,
+      "x": 66.6,
+      "y": -21.6,
+      "id": "s_1_2",
+      "edges": [
+        "s_1_3",
+        "s_2_5",
+        "traveler_s_boots",
+        "unyielding"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Regen",
+      "text": "+0.6 life regeneration per second outside town",
+      "stats": {
+        "lifeRegen": 0.6
+      },
+      "zone": -1,
+      "x": 66.6,
+      "y": 21.6,
+      "id": "s_1_3",
+      "edges": [
+        "s_1_2",
+        "s_1_4",
+        "s_2_6",
+        "s_2_7"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Pace",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": -1,
+      "x": 41.1,
+      "y": 56.6,
+      "id": "s_1_4",
+      "edges": [
+        "s_1_3",
+        "s_1_5",
+        "s_2_9",
+        "scavenger"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Life",
+      "text": "+12 max life",
+      "stats": {
+        "maxLife": 12
+      },
+      "zone": -1,
+      "x": 0,
+      "y": 70,
+      "id": "s_1_5",
+      "edges": [
+        "fortune_s_fool",
+        "s_1_4",
+        "s_2_10",
+        "s_2_11"
+      ]
+    },
+    {
+      "type": "keystone",
+      "name": "Fortune's Fool",
+      "text": "+25% experience from kills.",
+      "stats": {
+        "xpBonus": 0.25,
+        "damageTaken": 0.2
+      },
+      "drawback": "Take 20% more damage.",
+      "zone": -1,
+      "x": -41.1,
+      "y": 56.6,
+      "id": "fortune_s_fool",
+      "edges": [
+        "cold_iron_skin",
+        "s_1_5",
+        "s_1_7",
+        "s_2_13"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Pace",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": -1,
+      "x": -66.6,
+      "y": 21.6,
+      "id": "s_1_7",
+      "edges": [
+        "fortune_s_fool",
+        "s_1_8",
+        "s_2_14",
+        "s_2_15"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Life",
+      "text": "+12 max life",
+      "stats": {
+        "maxLife": 12
+      },
+      "zone": -1,
+      "x": -66.6,
+      "y": -21.6,
+      "id": "s_1_8",
+      "edges": [
+        "hearth_fire",
+        "s_1_7",
+        "s_1_9",
+        "s_2_17"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Regen",
+      "text": "+0.6 life regeneration per second outside town",
+      "stats": {
+        "lifeRegen": 0.6
+      },
+      "zone": -1,
+      "x": -41.1,
+      "y": -56.6,
+      "id": "s_1_9",
+      "edges": [
+        "s_1_0",
+        "s_1_8",
+        "s_2_18",
+        "s_2_19"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Vital Spark",
+      "text": "+40 max life.",
+      "stats": {
+        "maxLife": 40
+      },
+      "zone": -1,
+      "x": 0,
+      "y": -130,
+      "id": "vital_spark",
+      "edges": [
+        "s_1_0",
+        "s_2_1",
+        "s_2_19",
+        "start_knight"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Life",
+      "text": "+12 max life",
+      "stats": {
+        "maxLife": 12
+      },
+      "zone": -1,
+      "x": 40.2,
+      "y": -123.6,
+      "id": "s_2_1",
+      "edges": [
+        "s_1_0",
+        "s_2_2",
+        "s_3_1",
+        "vital_spark"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Regen",
+      "text": "+0.6 life regeneration per second outside town",
+      "stats": {
+        "lifeRegen": 0.6
+      },
+      "zone": -1,
+      "x": 76.4,
+      "y": -105.2,
+      "id": "s_2_2",
+      "edges": [
+        "s_2_1",
+        "s_2_3",
+        "s_3_3",
+        "unyielding"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Pace",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": -1,
+      "x": 105.2,
+      "y": -76.4,
+      "id": "s_2_3",
+      "edges": [
+        "s_2_2",
+        "s_3_4",
+        "traveler_s_boots",
+        "unyielding"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Traveler's Boots",
+      "text": "+5% move speed.",
+      "stats": {
+        "moveSpeed": 0.05
+      },
+      "zone": -1,
+      "x": 123.6,
+      "y": -40.2,
+      "id": "traveler_s_boots",
+      "edges": [
+        "s_1_2",
+        "s_2_3",
+        "s_2_5",
+        "start_reaver"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Regen",
+      "text": "+0.6 life regeneration per second outside town",
+      "stats": {
+        "lifeRegen": 0.6
+      },
+      "zone": -1,
+      "x": 130,
+      "y": 0,
+      "id": "s_2_5",
+      "edges": [
+        "s_1_2",
+        "s_2_6",
+        "s_3_7",
+        "traveler_s_boots"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Pace",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": -1,
+      "x": 123.6,
+      "y": 40.2,
+      "id": "s_2_6",
+      "edges": [
+        "s_1_3",
+        "s_2_5",
+        "s_2_7",
+        "s_3_9"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Life",
+      "text": "+12 max life",
+      "stats": {
+        "maxLife": 12
+      },
+      "zone": -1,
+      "x": 105.2,
+      "y": 76.4,
+      "id": "s_2_7",
+      "edges": [
+        "s_1_3",
+        "s_2_6",
+        "s_3_10",
+        "scavenger"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Scavenger",
+      "text": "+10% experience from kills.",
+      "stats": {
+        "xpBonus": 0.1
+      },
+      "zone": -1,
+      "x": 76.4,
+      "y": 105.2,
+      "id": "scavenger",
+      "edges": [
+        "s_1_4",
+        "s_2_7",
+        "s_2_9",
+        "start_ranger"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Pace",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": -1,
+      "x": 40.2,
+      "y": 123.6,
+      "id": "s_2_9",
+      "edges": [
+        "s_1_4",
+        "s_2_10",
+        "s_3_13",
+        "scavenger"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Life",
+      "text": "+12 max life",
+      "stats": {
+        "maxLife": 12
+      },
+      "zone": -1,
+      "x": 0,
+      "y": 130,
+      "id": "s_2_10",
+      "edges": [
+        "s_1_5",
+        "s_2_11",
+        "s_2_9",
+        "s_3_15"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Regen",
+      "text": "+0.6 life regeneration per second outside town",
+      "stats": {
+        "lifeRegen": 0.6
+      },
+      "zone": -1,
+      "x": -40.2,
+      "y": 123.6,
+      "id": "s_2_11",
+      "edges": [
+        "cold_iron_skin",
+        "s_1_5",
+        "s_2_10",
+        "s_3_16"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Cold Iron Skin",
+      "text": "Take 5% less damage.",
+      "stats": {
+        "damageTaken": -0.05
+      },
+      "zone": -1,
+      "x": -76.4,
+      "y": 105.2,
+      "id": "cold_iron_skin",
+      "edges": [
+        "fortune_s_fool",
+        "s_2_11",
+        "s_2_13",
+        "start_mage"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Life",
+      "text": "+12 max life",
+      "stats": {
+        "maxLife": 12
+      },
+      "zone": -1,
+      "x": -105.2,
+      "y": 76.4,
+      "id": "s_2_13",
+      "edges": [
+        "cold_iron_skin",
+        "fortune_s_fool",
+        "s_2_14",
+        "s_3_19"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Regen",
+      "text": "+0.6 life regeneration per second outside town",
+      "stats": {
+        "lifeRegen": 0.6
+      },
+      "zone": -1,
+      "x": -123.6,
+      "y": 40.2,
+      "id": "s_2_14",
+      "edges": [
+        "s_1_7",
+        "s_2_13",
+        "s_2_15",
+        "s_3_21"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Pace",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": -1,
+      "x": -130,
+      "y": 0,
+      "id": "s_2_15",
+      "edges": [
+        "hearth_fire",
+        "s_1_7",
+        "s_2_14",
+        "s_3_22"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Hearth Fire",
+      "text": "+2 life regeneration per second outside town.",
+      "stats": {
+        "lifeRegen": 2
+      },
+      "zone": -1,
+      "x": -123.6,
+      "y": -40.2,
+      "id": "hearth_fire",
+      "edges": [
+        "s_1_8",
+        "s_2_15",
+        "s_2_17",
+        "start_necromancer"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Regen",
+      "text": "+0.6 life regeneration per second outside town",
+      "stats": {
+        "lifeRegen": 0.6
+      },
+      "zone": -1,
+      "x": -105.2,
+      "y": -76.4,
+      "id": "s_2_17",
+      "edges": [
+        "hearth_fire",
+        "s_1_8",
+        "s_2_18",
+        "s_3_25"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Pace",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": -1,
+      "x": -76.4,
+      "y": -105.2,
+      "id": "s_2_18",
+      "edges": [
+        "s_1_9",
+        "s_2_17",
+        "s_2_19",
+        "s_3_27"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Heart Life",
+      "text": "+12 max life",
+      "stats": {
+        "maxLife": 12
+      },
+      "zone": -1,
+      "x": -40.2,
+      "y": -123.6,
+      "id": "s_2_19",
+      "edges": [
+        "s_1_9",
+        "s_2_18",
+        "s_3_28",
+        "vital_spark"
+      ]
+    },
+    {
+      "type": "start",
+      "name": "Knight start",
+      "text": "Class starting point. It costs nothing and does not spend a point.",
+      "stats": {},
+      "zone": 0,
+      "x": 0,
+      "y": -190,
+      "id": "start_knight",
+      "edges": [
+        "s_3_1",
+        "s_3_29",
+        "shield_wall",
+        "vital_spark"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 0,
+      "x": 39.5,
+      "y": -185.8,
+      "id": "s_3_1",
+      "edges": [
+        "s_2_1",
+        "s_3_2",
+        "s_4_2",
+        "start_knight"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Stamina",
+      "text": "+10 max life",
+      "stats": {
+        "maxLife": 10
+      },
+      "zone": 1,
+      "x": 77.3,
+      "y": -173.6,
+      "id": "s_3_2",
+      "edges": [
+        "s_3_1",
+        "s_3_3"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Damage",
+      "text": "+4% melee damage (sword and blades)",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 111.7,
+      "y": -153.7,
+      "id": "s_3_3",
+      "edges": [
+        "quick_cuts",
+        "s_2_2",
+        "s_3_2",
+        "s_3_4"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Speed",
+      "text": "+3% faster melee swings",
+      "stats": {
+        "attackSpeed": 0.03
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 141.2,
+      "y": -127.1,
+      "id": "s_3_4",
+      "edges": [
+        "s_2_3",
+        "s_3_3",
+        "s_3_5",
+        "s_4_6"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Light Step",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": 2,
+      "x": 164.5,
+      "y": -95,
+      "id": "s_3_5",
+      "edges": [
+        "s_3_4",
+        "start_reaver"
+      ]
+    },
+    {
+      "type": "start",
+      "name": "Reaver start",
+      "text": "Class starting point. It costs nothing and does not spend a point.",
+      "stats": {},
+      "zone": 2,
+      "x": 180.7,
+      "y": -58.7,
+      "id": "start_reaver",
+      "edges": [
+        "flurry",
+        "s_3_5",
+        "s_3_7",
+        "traveler_s_boots"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Blade Speed",
+      "text": "+4% faster blade attacks",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 189,
+      "y": -19.9,
+      "id": "s_3_7",
+      "edges": [
+        "s_2_5",
+        "s_3_8",
+        "s_4_10",
+        "start_reaver"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Battle Pace",
+      "text": "+4% attack speed (any weapon)",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "zone": 3,
+      "x": 189,
+      "y": 19.9,
+      "id": "s_3_8",
+      "edges": [
+        "s_3_7",
+        "s_3_9"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Step",
+      "text": "+3% move speed",
+      "stats": {
+        "moveSpeed": 0.03
+      },
+      "zone": 3,
+      "x": 180.7,
+      "y": 58.7,
+      "id": "s_3_9",
+      "edges": [
+        "light_feet",
+        "s_2_6",
+        "s_3_10",
+        "s_3_8"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Keen Edge",
+      "text": "+2% critical chance",
+      "stats": {
+        "critChance": 0.02
+      },
+      "zone": 3,
+      "x": 164.5,
+      "y": 95,
+      "id": "s_3_10",
+      "edges": [
+        "s_2_7",
+        "s_3_11",
+        "s_3_9",
+        "s_4_14"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Range",
+      "text": "+10 bow range",
+      "stats": {
+        "range": 10
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 141.2,
+      "y": 127.1,
+      "id": "s_3_11",
+      "edges": [
+        "s_3_10",
+        "start_ranger"
+      ]
+    },
+    {
+      "type": "start",
+      "name": "Ranger start",
+      "text": "Class starting point. It costs nothing and does not spend a point.",
+      "stats": {},
+      "zone": 4,
+      "x": 111.7,
+      "y": 153.7,
+      "id": "start_ranger",
+      "edges": [
+        "s_3_11",
+        "s_3_13",
+        "scavenger",
+        "steady_aim"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Arrow Speed",
+      "text": "+8% arrow speed",
+      "stats": {
+        "projectileSpeed": 0.08
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 77.3,
+      "y": 173.6,
+      "id": "s_3_13",
+      "edges": [
+        "s_2_9",
+        "s_3_14",
+        "s_4_18",
+        "start_ranger"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Release",
+      "text": "+2% faster casts and shots",
+      "stats": {
+        "attackSpeed": 0.02,
+        "castSpeed": 0.02
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 39.5,
+      "y": 185.8,
+      "id": "s_3_14",
+      "edges": [
+        "s_3_13",
+        "s_3_15"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Projectile Damage",
+      "text": "+4% projectile damage (bow and magic)",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 0,
+      "y": 190,
+      "id": "s_3_15",
+      "edges": [
+        "s_2_10",
+        "s_3_14",
+        "s_3_16",
+        "spellshot"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Projectile Speed",
+      "text": "+6% projectile speed (bow and magic)",
+      "stats": {
+        "projectileSpeed": 0.06
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": -39.5,
+      "y": 185.8,
+      "id": "s_3_16",
+      "edges": [
+        "s_2_11",
+        "s_3_15",
+        "s_3_17",
+        "s_4_22"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Cast Speed",
+      "text": "+3% faster casting",
+      "stats": {
+        "castSpeed": 0.03
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -77.3,
+      "y": 173.6,
+      "id": "s_3_17",
+      "edges": [
+        "s_3_16",
+        "start_mage"
+      ]
+    },
+    {
+      "type": "start",
+      "name": "Mage start",
+      "text": "Class starting point. It costs nothing and does not spend a point.",
+      "stats": {},
+      "zone": 6,
+      "x": -111.7,
+      "y": 153.7,
+      "id": "start_mage",
+      "edges": [
+        "ashen_power",
+        "cold_iron_skin",
+        "s_3_17",
+        "s_3_19"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Burst Radius",
+      "text": "+4 burst radius",
+      "stats": {
+        "splash": 4
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -141.2,
+      "y": 127.1,
+      "id": "s_3_19",
+      "edges": [
+        "s_2_13",
+        "s_3_20",
+        "s_4_26",
+        "start_mage"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Faster Summons",
+      "text": "+2% faster summoning",
+      "stats": {
+        "summonSpeed": 0.02
+      },
+      "weaponStyle": "necro",
+      "zone": 7,
+      "x": -164.5,
+      "y": 95,
+      "id": "s_3_20",
+      "edges": [
+        "s_3_19",
+        "s_3_21"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Damage",
+      "text": "+4% spell damage (magic and bone bolts)",
+      "stats": {
+        "spellDamage": 0.04
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -180.7,
+      "y": 58.7,
+      "id": "s_3_21",
+      "edges": [
+        "dark_study",
+        "s_2_14",
+        "s_3_20",
+        "s_3_22"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Range",
+      "text": "+8 spell range",
+      "stats": {
+        "range": 8
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -189,
+      "y": 19.9,
+      "id": "s_3_22",
+      "edges": [
+        "s_2_15",
+        "s_3_21",
+        "s_3_23",
+        "s_4_30"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bone Bolt",
+      "text": "+4% bone bolt damage",
+      "stats": {
+        "boltDamage": 0.04
+      },
+      "weaponStyle": "necro",
+      "zone": 8,
+      "x": -189,
+      "y": -19.9,
+      "id": "s_3_23",
+      "edges": [
+        "s_3_22",
+        "start_necromancer"
+      ]
+    },
+    {
+      "type": "start",
+      "name": "Necromancer start",
+      "text": "Class starting point. It costs nothing and does not spend a point.",
+      "stats": {},
+      "zone": 8,
+      "x": -180.7,
+      "y": -58.7,
+      "id": "start_necromancer",
+      "edges": [
+        "brittle_hosts",
+        "hearth_fire",
+        "s_3_23",
+        "s_3_25"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 8,
+      "x": -164.5,
+      "y": -95,
+      "id": "s_3_25",
+      "edges": [
+        "s_2_17",
+        "s_3_26",
+        "s_4_34",
+        "start_necromancer"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Grave Steel",
+      "text": "+4% melee damage",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 9,
+      "x": -141.2,
+      "y": -127.1,
+      "id": "s_3_26",
+      "edges": [
+        "s_3_25",
+        "s_3_27"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 9,
+      "x": -111.7,
+      "y": -153.7,
+      "id": "s_3_27",
+      "edges": [
+        "graveplate",
+        "s_2_18",
+        "s_3_26",
+        "s_3_28"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 9,
+      "x": -77.3,
+      "y": -173.6,
+      "id": "s_3_28",
+      "edges": [
+        "s_2_19",
+        "s_3_27",
+        "s_3_29",
+        "s_4_38"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Thick Skin",
+      "text": "+2% less damage taken",
+      "stats": {
+        "damageTaken": -0.02
+      },
+      "zone": 0,
+      "x": -39.5,
+      "y": -185.8,
+      "id": "s_3_29",
+      "edges": [
+        "s_3_28",
+        "start_knight"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Shield Wall",
+      "text": "Take 8% less damage. +20 max life.",
+      "stats": {
+        "damageTaken": -0.08,
+        "maxLife": 20
+      },
+      "zone": 0,
+      "x": 0,
+      "y": -250,
+      "id": "shield_wall",
+      "edges": [
+        "s_4_1",
+        "s_4_39",
+        "start_knight",
+        "sweeping_arc"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Thick Skin",
+      "text": "+2% less damage taken",
+      "stats": {
+        "damageTaken": -0.02
+      },
+      "zone": 0,
+      "x": 39.1,
+      "y": -246.9,
+      "id": "s_4_1",
+      "edges": [
+        "s_4_2",
+        "shield_wall"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Damage",
+      "text": "+4% melee damage (sword and blades)",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 77.3,
+      "y": -237.8,
+      "id": "s_4_2",
+      "edges": [
+        "s_3_1",
+        "s_4_1",
+        "s_4_3",
+        "s_5_2"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Speed",
+      "text": "+3% faster melee swings",
+      "stats": {
+        "attackSpeed": 0.03
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 113.5,
+      "y": -222.8,
+      "id": "s_4_3",
+      "edges": [
+        "quick_cuts",
+        "s_4_2"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Quick Cuts",
+      "text": "Sword and blade swings are 10% faster.",
+      "stats": {
+        "attackSpeed": 0.1
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 146.9,
+      "y": -202.3,
+      "id": "quick_cuts",
+      "edges": [
+        "battle_rhythm",
+        "s_3_3",
+        "s_4_3",
+        "s_4_5"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Damage",
+      "text": "+4% melee damage (sword and blades)",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 176.8,
+      "y": -176.8,
+      "id": "s_4_5",
+      "edges": [
+        "quick_cuts",
+        "s_4_6"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Blade Speed",
+      "text": "+4% faster blade attacks",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 202.3,
+      "y": -146.9,
+      "id": "s_4_6",
+      "edges": [
+        "s_3_4",
+        "s_4_5",
+        "s_4_7",
+        "s_5_7"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Light Step",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": 2,
+      "x": 222.8,
+      "y": -113.5,
+      "id": "s_4_7",
+      "edges": [
+        "flurry",
+        "s_4_6"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Flurry",
+      "text": "Dual blades attack 12% faster.",
+      "stats": {
+        "attackSpeed": 0.12
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 237.8,
+      "y": -77.3,
+      "id": "flurry",
+      "edges": [
+        "bloody_edge",
+        "s_4_7",
+        "s_4_9",
+        "start_reaver"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Blade Speed",
+      "text": "+4% faster blade attacks",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 246.9,
+      "y": -39.1,
+      "id": "s_4_9",
+      "edges": [
+        "flurry",
+        "s_4_10"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Battle Pace",
+      "text": "+4% attack speed (any weapon)",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "zone": 3,
+      "x": 250,
+      "y": 0,
+      "id": "s_4_10",
+      "edges": [
+        "s_3_7",
+        "s_4_11",
+        "s_4_9",
+        "s_5_12"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Step",
+      "text": "+3% move speed",
+      "stats": {
+        "moveSpeed": 0.03
+      },
+      "zone": 3,
+      "x": 246.9,
+      "y": 39.1,
+      "id": "s_4_11",
+      "edges": [
+        "light_feet",
+        "s_4_10"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Light Feet",
+      "text": "+6% move speed.",
+      "stats": {
+        "moveSpeed": 0.06
+      },
+      "zone": 3,
+      "x": 237.8,
+      "y": 77.3,
+      "id": "light_feet",
+      "edges": [
+        "first_strike",
+        "s_3_9",
+        "s_4_11",
+        "s_4_13"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Battle Pace",
+      "text": "+4% attack speed (any weapon)",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "zone": 3,
+      "x": 222.8,
+      "y": 113.5,
+      "id": "s_4_13",
+      "edges": [
+        "light_feet",
+        "s_4_14"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Damage",
+      "text": "+6% bow damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 202.3,
+      "y": 146.9,
+      "id": "s_4_14",
+      "edges": [
+        "s_3_10",
+        "s_4_13",
+        "s_4_15",
+        "s_5_17"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Arrow Speed",
+      "text": "+8% arrow speed",
+      "stats": {
+        "projectileSpeed": 0.08
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 176.8,
+      "y": 176.8,
+      "id": "s_4_15",
+      "edges": [
+        "s_4_14",
+        "steady_aim"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Steady Aim",
+      "text": "+15% bow damage.",
+      "stats": {
+        "damage": 0.15
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 146.9,
+      "y": 202.3,
+      "id": "steady_aim",
+      "edges": [
+        "eagle_eye",
+        "s_4_15",
+        "s_4_17",
+        "start_ranger"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Damage",
+      "text": "+6% bow damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 113.5,
+      "y": 222.8,
+      "id": "s_4_17",
+      "edges": [
+        "s_4_18",
+        "steady_aim"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Projectile Speed",
+      "text": "+6% projectile speed (bow and magic)",
+      "stats": {
+        "projectileSpeed": 0.06
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 77.3,
+      "y": 237.8,
+      "id": "s_4_18",
+      "edges": [
+        "s_3_13",
+        "s_4_17",
+        "s_4_19",
+        "s_5_22"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Release",
+      "text": "+2% faster casts and shots",
+      "stats": {
+        "attackSpeed": 0.02,
+        "castSpeed": 0.02
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 39.1,
+      "y": 246.9,
+      "id": "s_4_19",
+      "edges": [
+        "s_4_18",
+        "spellshot"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Spellshot",
+      "text": "+12% projectile damage (bow and magic).",
+      "stats": {
+        "damage": 0.12
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 0,
+      "y": 250,
+      "id": "spellshot",
+      "edges": [
+        "flying_fire",
+        "s_3_15",
+        "s_4_19",
+        "s_4_21"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Projectile Speed",
+      "text": "+6% projectile speed (bow and magic)",
+      "stats": {
+        "projectileSpeed": 0.06
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": -39.1,
+      "y": 246.9,
+      "id": "s_4_21",
+      "edges": [
+        "s_4_22",
+        "spellshot"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Cast Speed",
+      "text": "+3% faster casting",
+      "stats": {
+        "castSpeed": 0.03
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -77.3,
+      "y": 237.8,
+      "id": "s_4_22",
+      "edges": [
+        "s_3_16",
+        "s_4_21",
+        "s_4_23",
+        "s_5_27"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Magic Damage",
+      "text": "+6% magic damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -113.5,
+      "y": 222.8,
+      "id": "s_4_23",
+      "edges": [
+        "ashen_power",
+        "s_4_22"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Ashen Power",
+      "text": "+15% magic damage.",
+      "stats": {
+        "damage": 0.15
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -146.9,
+      "y": 202.3,
+      "id": "ashen_power",
+      "edges": [
+        "s_4_23",
+        "s_4_25",
+        "start_mage",
+        "wide_blast"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Cast Speed",
+      "text": "+3% faster casting",
+      "stats": {
+        "castSpeed": 0.03
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -176.8,
+      "y": 176.8,
+      "id": "s_4_25",
+      "edges": [
+        "ashen_power",
+        "s_4_26"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Damage",
+      "text": "+4% spell damage (magic and bone bolts)",
+      "stats": {
+        "spellDamage": 0.04
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -202.3,
+      "y": 146.9,
+      "id": "s_4_26",
+      "edges": [
+        "s_3_19",
+        "s_4_25",
+        "s_4_27",
+        "s_5_32"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Range",
+      "text": "+8 spell range",
+      "stats": {
+        "range": 8
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -222.8,
+      "y": 113.5,
+      "id": "s_4_27",
+      "edges": [
+        "dark_study",
+        "s_4_26"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Dark Study",
+      "text": "+10% magic and bone-bolt damage.",
+      "stats": {
+        "spellDamage": 0.1
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -237.8,
+      "y": 77.3,
+      "id": "dark_study",
+      "edges": [
+        "s_3_21",
+        "s_4_27",
+        "s_4_29",
+        "siphon_soul"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Damage",
+      "text": "+4% spell damage (magic and bone bolts)",
+      "stats": {
+        "spellDamage": 0.04
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -246.9,
+      "y": 39.1,
+      "id": "s_4_29",
+      "edges": [
+        "dark_study",
+        "s_4_30"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 8,
+      "x": -250,
+      "y": 0,
+      "id": "s_4_30",
+      "edges": [
+        "s_3_22",
+        "s_4_29",
+        "s_4_31",
+        "s_5_37"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bone Bolt",
+      "text": "+4% bone bolt damage",
+      "stats": {
+        "boltDamage": 0.04
+      },
+      "weaponStyle": "necro",
+      "zone": 8,
+      "x": -246.9,
+      "y": -39.1,
+      "id": "s_4_31",
+      "edges": [
+        "brittle_hosts",
+        "s_4_30"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Brittle Hosts",
+      "text": "+15% skeleton life.",
+      "stats": {
+        "minionLife": 0.15
+      },
+      "zone": 8,
+      "x": -237.8,
+      "y": -77.3,
+      "id": "brittle_hosts",
+      "edges": [
+        "quick_summons",
+        "s_4_31",
+        "s_4_33",
+        "start_necromancer"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 8,
+      "x": -222.8,
+      "y": -113.5,
+      "id": "s_4_33",
+      "edges": [
+        "brittle_hosts",
+        "s_4_34"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Grave Steel",
+      "text": "+4% melee damage",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 9,
+      "x": -202.3,
+      "y": -146.9,
+      "id": "s_4_34",
+      "edges": [
+        "s_3_25",
+        "s_4_33",
+        "s_4_35",
+        "s_5_42"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 9,
+      "x": -176.8,
+      "y": -176.8,
+      "id": "s_4_35",
+      "edges": [
+        "graveplate",
+        "s_4_34"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Graveplate",
+      "text": "Skeletons take 15% less damage and you take 4% less.",
+      "stats": {
+        "minionDamageTaken": -0.15,
+        "damageTaken": -0.04
+      },
+      "zone": 9,
+      "x": -146.9,
+      "y": -202.3,
+      "id": "graveplate",
+      "edges": [
+        "s_3_27",
+        "s_4_35",
+        "s_4_37",
+        "shared_burden"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Grave Steel",
+      "text": "+4% melee damage",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 9,
+      "x": -113.5,
+      "y": -222.8,
+      "id": "s_4_37",
+      "edges": [
+        "graveplate",
+        "s_4_38"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Sword Damage",
+      "text": "+6% sword damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "sword",
+      "zone": 0,
+      "x": -77.3,
+      "y": -237.8,
+      "id": "s_4_38",
+      "edges": [
+        "s_3_28",
+        "s_4_37",
+        "s_4_39",
+        "s_5_47"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 0,
+      "x": -39.1,
+      "y": -246.9,
+      "id": "s_4_39",
+      "edges": [
+        "s_4_38",
+        "shield_wall"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Sweeping Arc",
+      "text": "Sword swings are 20% wider, so they catch more enemies.",
+      "stats": {
+        "arc": 0.2
+      },
+      "weaponStyle": "sword",
+      "zone": 0,
+      "x": 0,
+      "y": -310,
+      "id": "sweeping_arc",
+      "edges": [
+        "s_5_1",
+        "s_5_49",
+        "second_wind",
+        "shield_wall"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Sword Damage",
+      "text": "+6% sword damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "sword",
+      "zone": 0,
+      "x": 38.9,
+      "y": -307.6,
+      "id": "s_5_1",
+      "edges": [
+        "s_5_2",
+        "sweeping_arc"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 0,
+      "x": 77.1,
+      "y": -300.3,
+      "id": "s_5_2",
+      "edges": [
+        "s_4_2",
+        "s_5_1",
+        "s_5_3",
+        "s_6_3"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Stamina",
+      "text": "+10 max life",
+      "stats": {
+        "maxLife": 10
+      },
+      "zone": 1,
+      "x": 114.1,
+      "y": -288.2,
+      "id": "s_5_3",
+      "edges": [
+        "s_5_2",
+        "s_5_4"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Damage",
+      "text": "+4% melee damage (sword and blades)",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 149.3,
+      "y": -271.7,
+      "id": "s_5_4",
+      "edges": [
+        "battle_rhythm",
+        "s_5_3"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Battle Rhythm",
+      "text": "Each hit gives +3% attack speed for 3 seconds, stacking up to 5 times.",
+      "stats": {
+        "battleRhythm": 0.03,
+        "battleRhythmMax": 5,
+        "battleRhythmDuration": 3
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 182.2,
+      "y": -250.8,
+      "id": "battle_rhythm",
+      "edges": [
+        "long_reach",
+        "quick_cuts",
+        "s_5_4",
+        "s_5_6"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Stamina",
+      "text": "+10 max life",
+      "stats": {
+        "maxLife": 10
+      },
+      "zone": 1,
+      "x": 212.2,
+      "y": -226,
+      "id": "s_5_6",
+      "edges": [
+        "battle_rhythm",
+        "s_5_7"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Damage",
+      "text": "+4% melee damage (sword and blades)",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 238.9,
+      "y": -197.6,
+      "id": "s_5_7",
+      "edges": [
+        "s_4_6",
+        "s_5_6",
+        "s_5_8",
+        "s_6_9"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Blade Speed",
+      "text": "+4% faster blade attacks",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 261.7,
+      "y": -166.1,
+      "id": "s_5_8",
+      "edges": [
+        "s_5_7",
+        "s_5_9"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Light Step",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": 2,
+      "x": 280.5,
+      "y": -132,
+      "id": "s_5_9",
+      "edges": [
+        "bloody_edge",
+        "s_5_8"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Bloody Edge",
+      "text": "Heal 2% of the damage your blades deal.",
+      "stats": {
+        "lifeLeech": 0.02
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 294.8,
+      "y": -95.8,
+      "id": "bloody_edge",
+      "edges": [
+        "executioner",
+        "flurry",
+        "s_5_11",
+        "s_5_9"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Blade Speed",
+      "text": "+4% faster blade attacks",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 304.5,
+      "y": -58.1,
+      "id": "s_5_11",
+      "edges": [
+        "bloody_edge",
+        "s_5_12"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Light Step",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": 2,
+      "x": 309.4,
+      "y": -19.5,
+      "id": "s_5_12",
+      "edges": [
+        "s_4_10",
+        "s_5_11",
+        "s_5_13",
+        "s_6_15"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Step",
+      "text": "+3% move speed",
+      "stats": {
+        "moveSpeed": 0.03
+      },
+      "zone": 3,
+      "x": 309.4,
+      "y": 19.5,
+      "id": "s_5_13",
+      "edges": [
+        "s_5_12",
+        "s_5_14"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Keen Edge",
+      "text": "+2% critical chance",
+      "stats": {
+        "critChance": 0.02
+      },
+      "zone": 3,
+      "x": 304.5,
+      "y": 58.1,
+      "id": "s_5_14",
+      "edges": [
+        "first_strike",
+        "s_5_13"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "First Strike",
+      "text": "+40% damage against enemies at full life.",
+      "stats": {
+        "fullLifeDamage": 0.4
+      },
+      "zone": 3,
+      "x": 294.8,
+      "y": 95.8,
+      "id": "first_strike",
+      "edges": [
+        "hit_and_run",
+        "light_feet",
+        "s_5_14",
+        "s_5_16"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Step",
+      "text": "+3% move speed",
+      "stats": {
+        "moveSpeed": 0.03
+      },
+      "zone": 3,
+      "x": 280.5,
+      "y": 132,
+      "id": "s_5_16",
+      "edges": [
+        "first_strike",
+        "s_5_17"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Keen Edge",
+      "text": "+2% critical chance",
+      "stats": {
+        "critChance": 0.02
+      },
+      "zone": 3,
+      "x": 261.7,
+      "y": 166.1,
+      "id": "s_5_17",
+      "edges": [
+        "s_4_14",
+        "s_5_16",
+        "s_5_18",
+        "s_6_21"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Range",
+      "text": "+10 bow range",
+      "stats": {
+        "range": 10
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 238.9,
+      "y": 197.6,
+      "id": "s_5_18",
+      "edges": [
+        "s_5_17",
+        "s_5_19"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Damage",
+      "text": "+6% bow damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 212.2,
+      "y": 226,
+      "id": "s_5_19",
+      "edges": [
+        "eagle_eye",
+        "s_5_18"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Eagle Eye",
+      "text": "+40 bow range and +10% arrow speed.",
+      "stats": {
+        "range": 40,
+        "projectileSpeed": 0.1
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 182.2,
+      "y": 250.8,
+      "id": "eagle_eye",
+      "edges": [
+        "quickdraw",
+        "s_5_19",
+        "s_5_21",
+        "steady_aim"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Range",
+      "text": "+10 bow range",
+      "stats": {
+        "range": 10
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 149.3,
+      "y": 271.7,
+      "id": "s_5_21",
+      "edges": [
+        "eagle_eye",
+        "s_5_22"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Damage",
+      "text": "+6% bow damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 114.1,
+      "y": 288.2,
+      "id": "s_5_22",
+      "edges": [
+        "s_4_18",
+        "s_5_21",
+        "s_5_23",
+        "s_6_27"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Projectile Speed",
+      "text": "+6% projectile speed (bow and magic)",
+      "stats": {
+        "projectileSpeed": 0.06
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 77.1,
+      "y": 300.3,
+      "id": "s_5_23",
+      "edges": [
+        "s_5_22",
+        "s_5_24"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Release",
+      "text": "+2% faster casts and shots",
+      "stats": {
+        "attackSpeed": 0.02,
+        "castSpeed": 0.02
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 38.9,
+      "y": 307.6,
+      "id": "s_5_24",
+      "edges": [
+        "flying_fire",
+        "s_5_23"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Flying Fire",
+      "text": "+20% projectile speed (bow and magic).",
+      "stats": {
+        "projectileSpeed": 0.2
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 0,
+      "y": 310,
+      "id": "flying_fire",
+      "edges": [
+        "long_sight",
+        "s_5_24",
+        "s_5_26",
+        "spellshot"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Projectile Speed",
+      "text": "+6% projectile speed (bow and magic)",
+      "stats": {
+        "projectileSpeed": 0.06
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": -38.9,
+      "y": 307.6,
+      "id": "s_5_26",
+      "edges": [
+        "flying_fire",
+        "s_5_27"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Release",
+      "text": "+2% faster casts and shots",
+      "stats": {
+        "attackSpeed": 0.02,
+        "castSpeed": 0.02
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": -77.1,
+      "y": 300.3,
+      "id": "s_5_27",
+      "edges": [
+        "s_4_22",
+        "s_5_26",
+        "s_5_28",
+        "s_6_33"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Magic Damage",
+      "text": "+6% magic damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -114.1,
+      "y": 288.2,
+      "id": "s_5_28",
+      "edges": [
+        "s_5_27",
+        "s_5_29"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Burst Radius",
+      "text": "+4 burst radius",
+      "stats": {
+        "splash": 4
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -149.3,
+      "y": 271.7,
+      "id": "s_5_29",
+      "edges": [
+        "s_5_28",
+        "wide_blast"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Wide Blast",
+      "text": "+25% burst radius.",
+      "stats": {
+        "splashMore": 0.25
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -182.2,
+      "y": 250.8,
+      "id": "wide_blast",
+      "edges": [
+        "ashen_power",
+        "quick_incantation",
+        "s_5_29",
+        "s_5_31"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Magic Damage",
+      "text": "+6% magic damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -212.2,
+      "y": 226,
+      "id": "s_5_31",
+      "edges": [
+        "s_5_32",
+        "wide_blast"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Burst Radius",
+      "text": "+4 burst radius",
+      "stats": {
+        "splash": 4
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -238.9,
+      "y": 197.6,
+      "id": "s_5_32",
+      "edges": [
+        "s_4_26",
+        "s_5_31",
+        "s_5_33",
+        "s_6_39"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Faster Summons",
+      "text": "+2% faster summoning",
+      "stats": {
+        "summonSpeed": 0.02
+      },
+      "weaponStyle": "necro",
+      "zone": 7,
+      "x": -261.7,
+      "y": 166.1,
+      "id": "s_5_33",
+      "edges": [
+        "s_5_32",
+        "s_5_34"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Damage",
+      "text": "+4% spell damage (magic and bone bolts)",
+      "stats": {
+        "spellDamage": 0.04
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -280.5,
+      "y": 132,
+      "id": "s_5_34",
+      "edges": [
+        "s_5_33",
+        "siphon_soul"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Siphon Soul",
+      "text": "Kills with spells or bolts restore 5 life.",
+      "stats": {
+        "lifeOnKillSpell": 5
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -294.8,
+      "y": 95.8,
+      "id": "siphon_soul",
+      "edges": [
+        "corpse_bloom",
+        "dark_study",
+        "s_5_34",
+        "s_5_36"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Faster Summons",
+      "text": "+2% faster summoning",
+      "stats": {
+        "summonSpeed": 0.02
+      },
+      "weaponStyle": "necro",
+      "zone": 7,
+      "x": -304.5,
+      "y": 58.1,
+      "id": "s_5_36",
+      "edges": [
+        "s_5_37",
+        "siphon_soul"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Damage",
+      "text": "+4% spell damage (magic and bone bolts)",
+      "stats": {
+        "spellDamage": 0.04
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -309.4,
+      "y": 19.5,
+      "id": "s_5_37",
+      "edges": [
+        "s_4_30",
+        "s_5_36",
+        "s_5_38",
+        "s_6_45"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 8,
+      "x": -309.4,
+      "y": -19.5,
+      "id": "s_5_38",
+      "edges": [
+        "s_5_37",
+        "s_5_39"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bone Bolt",
+      "text": "+4% bone bolt damage",
+      "stats": {
+        "boltDamage": 0.04
+      },
+      "weaponStyle": "necro",
+      "zone": 8,
+      "x": -304.5,
+      "y": -58.1,
+      "id": "s_5_39",
+      "edges": [
+        "quick_summons",
+        "s_5_38"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Quick Summons",
+      "text": "Skeleton summon cooldown is 20% shorter.",
+      "stats": {
+        "summonSpeed": 0.2
+      },
+      "weaponStyle": "necro",
+      "zone": 8,
+      "x": -294.8,
+      "y": -95.8,
+      "id": "quick_summons",
+      "edges": [
+        "brittle_hosts",
+        "marrow_lord",
+        "s_5_39",
+        "s_5_41"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 8,
+      "x": -280.5,
+      "y": -132,
+      "id": "s_5_41",
+      "edges": [
+        "quick_summons",
+        "s_5_42"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bone Bolt",
+      "text": "+4% bone bolt damage",
+      "stats": {
+        "boltDamage": 0.04
+      },
+      "weaponStyle": "necro",
+      "zone": 8,
+      "x": -261.7,
+      "y": -166.1,
+      "id": "s_5_42",
+      "edges": [
+        "s_4_34",
+        "s_5_41",
+        "s_5_43",
+        "s_6_51"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 9,
+      "x": -238.9,
+      "y": -197.6,
+      "id": "s_5_43",
+      "edges": [
+        "s_5_42",
+        "s_5_44"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 9,
+      "x": -212.2,
+      "y": -226,
+      "id": "s_5_44",
+      "edges": [
+        "s_5_43",
+        "shared_burden"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Shared Burden",
+      "text": "Take 10% less damage while at least one skeleton lives.",
+      "stats": {
+        "sharedBurden": 0.1
+      },
+      "zone": 9,
+      "x": -182.2,
+      "y": -250.8,
+      "id": "shared_burden",
+      "edges": [
+        "graveplate",
+        "marrow_transfer",
+        "s_5_44",
+        "s_5_46"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 9,
+      "x": -149.3,
+      "y": -271.7,
+      "id": "s_5_46",
+      "edges": [
+        "s_5_47",
+        "shared_burden"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 9,
+      "x": -114.1,
+      "y": -288.2,
+      "id": "s_5_47",
+      "edges": [
+        "s_4_38",
+        "s_5_46",
+        "s_5_48",
+        "s_6_57"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Thick Skin",
+      "text": "+2% less damage taken",
+      "stats": {
+        "damageTaken": -0.02
+      },
+      "zone": 0,
+      "x": -77.1,
+      "y": -300.3,
+      "id": "s_5_48",
+      "edges": [
+        "s_5_47",
+        "s_5_49"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Sword Damage",
+      "text": "+6% sword damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "sword",
+      "zone": 0,
+      "x": -38.9,
+      "y": -307.6,
+      "id": "s_5_49",
+      "edges": [
+        "s_5_48",
+        "sweeping_arc"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Second Wind",
+      "text": "After being hit, life regeneration restarts after 2 seconds instead of 4.",
+      "stats": {
+        "regenDelay": 2
+      },
+      "zone": 0,
+      "x": 0,
+      "y": -370,
+      "id": "second_wind",
+      "edges": [
+        "heavy_hand",
+        "s_6_1",
+        "s_6_59",
+        "sweeping_arc"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 0,
+      "x": 38.7,
+      "y": -368,
+      "id": "s_6_1",
+      "edges": [
+        "s_6_2",
+        "second_wind"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Thick Skin",
+      "text": "+2% less damage taken",
+      "stats": {
+        "damageTaken": -0.02
+      },
+      "zone": 0,
+      "x": 76.9,
+      "y": -361.9,
+      "id": "s_6_2",
+      "edges": [
+        "s_6_1",
+        "s_6_3"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Damage",
+      "text": "+4% melee damage (sword and blades)",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 114.3,
+      "y": -351.9,
+      "id": "s_6_3",
+      "edges": [
+        "s_5_2",
+        "s_6_2",
+        "s_6_4",
+        "s_7_3"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Speed",
+      "text": "+3% faster melee swings",
+      "stats": {
+        "attackSpeed": 0.03
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 150.5,
+      "y": -338,
+      "id": "s_6_4",
+      "edges": [
+        "s_6_3",
+        "s_6_5"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Stamina",
+      "text": "+10 max life",
+      "stats": {
+        "maxLife": 10
+      },
+      "zone": 1,
+      "x": 185,
+      "y": -320.4,
+      "id": "s_6_5",
+      "edges": [
+        "long_reach",
+        "s_6_4"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Long Reach",
+      "text": "Sword and blade reach +8.",
+      "stats": {
+        "range": 8
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 217.5,
+      "y": -299.3,
+      "id": "long_reach",
+      "edges": [
+        "battle_rhythm",
+        "s_6_5",
+        "s_6_7",
+        "wounded_fury"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Speed",
+      "text": "+3% faster melee swings",
+      "stats": {
+        "attackSpeed": 0.03
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 247.6,
+      "y": -275,
+      "id": "s_6_7",
+      "edges": [
+        "long_reach",
+        "s_6_8"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Stamina",
+      "text": "+10 max life",
+      "stats": {
+        "maxLife": 10
+      },
+      "zone": 1,
+      "x": 275,
+      "y": -247.6,
+      "id": "s_6_8",
+      "edges": [
+        "s_6_7",
+        "s_6_9"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Blade Damage",
+      "text": "+6% dual-blade damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 299.3,
+      "y": -217.5,
+      "id": "s_6_9",
+      "edges": [
+        "s_5_7",
+        "s_6_10",
+        "s_6_8",
+        "s_7_10"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Blade Speed",
+      "text": "+4% faster blade attacks",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 320.4,
+      "y": -185,
+      "id": "s_6_10",
+      "edges": [
+        "s_6_11",
+        "s_6_9"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Light Step",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": 2,
+      "x": 338,
+      "y": -150.5,
+      "id": "s_6_11",
+      "edges": [
+        "executioner",
+        "s_6_10"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Executioner",
+      "text": "+20% damage to enemies below half life.",
+      "stats": {
+        "execute": 0.2
+      },
+      "zone": 2,
+      "x": 351.9,
+      "y": -114.3,
+      "id": "executioner",
+      "edges": [
+        "bloody_edge",
+        "relentless",
+        "s_6_11",
+        "s_6_13"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Blade Speed",
+      "text": "+4% faster blade attacks",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 361.9,
+      "y": -76.9,
+      "id": "s_6_13",
+      "edges": [
+        "executioner",
+        "s_6_14"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Light Step",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": 2,
+      "x": 368,
+      "y": -38.7,
+      "id": "s_6_14",
+      "edges": [
+        "s_6_13",
+        "s_6_15"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Step",
+      "text": "+3% move speed",
+      "stats": {
+        "moveSpeed": 0.03
+      },
+      "zone": 3,
+      "x": 370,
+      "y": 0,
+      "id": "s_6_15",
+      "edges": [
+        "s_5_12",
+        "s_6_14",
+        "s_6_16",
+        "s_7_17"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Keen Edge",
+      "text": "+2% critical chance",
+      "stats": {
+        "critChance": 0.02
+      },
+      "zone": 3,
+      "x": 368,
+      "y": 38.7,
+      "id": "s_6_16",
+      "edges": [
+        "s_6_15",
+        "s_6_17"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Battle Pace",
+      "text": "+4% attack speed (any weapon)",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "zone": 3,
+      "x": 361.9,
+      "y": 76.9,
+      "id": "s_6_17",
+      "edges": [
+        "hit_and_run",
+        "s_6_16"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Hit and Run",
+      "text": "+15% damage for 2 seconds after you were last moving.",
+      "stats": {
+        "hitAndRun": 0.15,
+        "hitAndRunTime": 2
+      },
+      "zone": 3,
+      "x": 351.9,
+      "y": 114.3,
+      "id": "hit_and_run",
+      "edges": [
+        "first_strike",
+        "keen_eyes",
+        "s_6_17",
+        "s_6_19"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Keen Edge",
+      "text": "+2% critical chance",
+      "stats": {
+        "critChance": 0.02
+      },
+      "zone": 3,
+      "x": 338,
+      "y": 150.5,
+      "id": "s_6_19",
+      "edges": [
+        "hit_and_run",
+        "s_6_20"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Battle Pace",
+      "text": "+4% attack speed (any weapon)",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "zone": 3,
+      "x": 320.4,
+      "y": 185,
+      "id": "s_6_20",
+      "edges": [
+        "s_6_19",
+        "s_6_21"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Damage",
+      "text": "+6% bow damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 299.3,
+      "y": 217.5,
+      "id": "s_6_21",
+      "edges": [
+        "s_5_17",
+        "s_6_20",
+        "s_6_22",
+        "s_7_24"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Arrow Speed",
+      "text": "+8% arrow speed",
+      "stats": {
+        "projectileSpeed": 0.08
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 275,
+      "y": 247.6,
+      "id": "s_6_22",
+      "edges": [
+        "s_6_21",
+        "s_6_23"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Range",
+      "text": "+10 bow range",
+      "stats": {
+        "range": 10
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 247.6,
+      "y": 275,
+      "id": "s_6_23",
+      "edges": [
+        "quickdraw",
+        "s_6_22"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Quickdraw",
+      "text": "Bow shots are 10% faster.",
+      "stats": {
+        "attackSpeed": 0.1
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 217.5,
+      "y": 299.3,
+      "id": "quickdraw",
+      "edges": [
+        "eagle_eye",
+        "pinning_shot",
+        "s_6_23",
+        "s_6_25"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Arrow Speed",
+      "text": "+8% arrow speed",
+      "stats": {
+        "projectileSpeed": 0.08
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 185,
+      "y": 320.4,
+      "id": "s_6_25",
+      "edges": [
+        "quickdraw",
+        "s_6_26"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Range",
+      "text": "+10 bow range",
+      "stats": {
+        "range": 10
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 150.5,
+      "y": 338,
+      "id": "s_6_26",
+      "edges": [
+        "s_6_25",
+        "s_6_27"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Projectile Damage",
+      "text": "+4% projectile damage (bow and magic)",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 114.3,
+      "y": 351.9,
+      "id": "s_6_27",
+      "edges": [
+        "s_5_22",
+        "s_6_26",
+        "s_6_28",
+        "s_7_31"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Projectile Speed",
+      "text": "+6% projectile speed (bow and magic)",
+      "stats": {
+        "projectileSpeed": 0.06
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 76.9,
+      "y": 361.9,
+      "id": "s_6_28",
+      "edges": [
+        "s_6_27",
+        "s_6_29"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Release",
+      "text": "+2% faster casts and shots",
+      "stats": {
+        "attackSpeed": 0.02,
+        "castSpeed": 0.02
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 38.7,
+      "y": 368,
+      "id": "s_6_29",
+      "edges": [
+        "long_sight",
+        "s_6_28"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Long Sight",
+      "text": "+30 range for bow and magic.",
+      "stats": {
+        "range": 30
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 0,
+      "y": 370,
+      "id": "long_sight",
+      "edges": [
+        "flying_fire",
+        "quick_mind",
+        "s_6_29",
+        "s_6_31"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Projectile Speed",
+      "text": "+6% projectile speed (bow and magic)",
+      "stats": {
+        "projectileSpeed": 0.06
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": -38.7,
+      "y": 368,
+      "id": "s_6_31",
+      "edges": [
+        "long_sight",
+        "s_6_32"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Release",
+      "text": "+2% faster casts and shots",
+      "stats": {
+        "attackSpeed": 0.02,
+        "castSpeed": 0.02
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": -76.9,
+      "y": 361.9,
+      "id": "s_6_32",
+      "edges": [
+        "s_6_31",
+        "s_6_33"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Magic Damage",
+      "text": "+6% magic damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -114.3,
+      "y": 351.9,
+      "id": "s_6_33",
+      "edges": [
+        "s_5_27",
+        "s_6_32",
+        "s_6_34",
+        "s_7_38"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Burst Radius",
+      "text": "+4 burst radius",
+      "stats": {
+        "splash": 4
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -150.5,
+      "y": 338,
+      "id": "s_6_34",
+      "edges": [
+        "s_6_33",
+        "s_6_35"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Cast Speed",
+      "text": "+3% faster casting",
+      "stats": {
+        "castSpeed": 0.03
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -185,
+      "y": 320.4,
+      "id": "s_6_35",
+      "edges": [
+        "quick_incantation",
+        "s_6_34"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Quick Incantation",
+      "text": "Casts are 10% faster.",
+      "stats": {
+        "castSpeed": 0.1
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -217.5,
+      "y": 299.3,
+      "id": "quick_incantation",
+      "edges": [
+        "s_6_35",
+        "s_6_37",
+        "searing_burst",
+        "wide_blast"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Burst Radius",
+      "text": "+4 burst radius",
+      "stats": {
+        "splash": 4
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -247.6,
+      "y": 275,
+      "id": "s_6_37",
+      "edges": [
+        "quick_incantation",
+        "s_6_38"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Cast Speed",
+      "text": "+3% faster casting",
+      "stats": {
+        "castSpeed": 0.03
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -275,
+      "y": 247.6,
+      "id": "s_6_38",
+      "edges": [
+        "s_6_37",
+        "s_6_39"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Damage",
+      "text": "+4% spell damage (magic and bone bolts)",
+      "stats": {
+        "spellDamage": 0.04
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -299.3,
+      "y": 217.5,
+      "id": "s_6_39",
+      "edges": [
+        "s_5_32",
+        "s_6_38",
+        "s_6_40",
+        "s_7_45"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Range",
+      "text": "+8 spell range",
+      "stats": {
+        "range": 8
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -320.4,
+      "y": 185,
+      "id": "s_6_40",
+      "edges": [
+        "s_6_39",
+        "s_6_41"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Faster Summons",
+      "text": "+2% faster summoning",
+      "stats": {
+        "summonSpeed": 0.02
+      },
+      "weaponStyle": "necro",
+      "zone": 7,
+      "x": -338,
+      "y": 150.5,
+      "id": "s_6_41",
+      "edges": [
+        "corpse_bloom",
+        "s_6_40"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Corpse Bloom",
+      "text": "Enemies killed by magic explode for 30% of their max life.",
+      "stats": {
+        "explodeOnKill": 0.3
+      },
+      "weaponStyle": "magic",
+      "zone": 7,
+      "x": -351.9,
+      "y": 114.3,
+      "id": "corpse_bloom",
+      "edges": [
+        "binding_words",
+        "s_6_41",
+        "s_6_43",
+        "siphon_soul"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Range",
+      "text": "+8 spell range",
+      "stats": {
+        "range": 8
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -361.9,
+      "y": 76.9,
+      "id": "s_6_43",
+      "edges": [
+        "corpse_bloom",
+        "s_6_44"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Faster Summons",
+      "text": "+2% faster summoning",
+      "stats": {
+        "summonSpeed": 0.02
+      },
+      "weaponStyle": "necro",
+      "zone": 7,
+      "x": -368,
+      "y": 38.7,
+      "id": "s_6_44",
+      "edges": [
+        "s_6_43",
+        "s_6_45"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Damage",
+      "text": "+6% skeleton damage",
+      "stats": {
+        "minionDamage": 0.06
+      },
+      "zone": 8,
+      "x": -370,
+      "y": 0,
+      "id": "s_6_45",
+      "edges": [
+        "s_5_37",
+        "s_6_44",
+        "s_6_46",
+        "s_7_52"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 8,
+      "x": -368,
+      "y": -38.7,
+      "id": "s_6_46",
+      "edges": [
+        "s_6_45",
+        "s_6_47"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bone Bolt",
+      "text": "+4% bone bolt damage",
+      "stats": {
+        "boltDamage": 0.04
+      },
+      "weaponStyle": "necro",
+      "zone": 8,
+      "x": -361.9,
+      "y": -76.9,
+      "id": "s_6_47",
+      "edges": [
+        "marrow_lord",
+        "s_6_46"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Marrow Lord",
+      "text": "+1 maximum skeleton.",
+      "stats": {
+        "maxMinions": 1
+      },
+      "zone": 8,
+      "x": -351.9,
+      "y": -114.3,
+      "id": "marrow_lord",
+      "edges": [
+        "quick_summons",
+        "s_6_47",
+        "s_6_49",
+        "sharpened_bones"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 8,
+      "x": -338,
+      "y": -150.5,
+      "id": "s_6_49",
+      "edges": [
+        "marrow_lord",
+        "s_6_50"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bone Bolt",
+      "text": "+4% bone bolt damage",
+      "stats": {
+        "boltDamage": 0.04
+      },
+      "weaponStyle": "necro",
+      "zone": 8,
+      "x": -320.4,
+      "y": -185,
+      "id": "s_6_50",
+      "edges": [
+        "s_6_49",
+        "s_6_51"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 9,
+      "x": -299.3,
+      "y": -217.5,
+      "id": "s_6_51",
+      "edges": [
+        "s_5_42",
+        "s_6_50",
+        "s_6_52",
+        "s_7_59"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 9,
+      "x": -275,
+      "y": -247.6,
+      "id": "s_6_52",
+      "edges": [
+        "s_6_51",
+        "s_6_53"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Grave Steel",
+      "text": "+4% melee damage",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 9,
+      "x": -247.6,
+      "y": -275,
+      "id": "s_6_53",
+      "edges": [
+        "marrow_transfer",
+        "s_6_52"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Marrow Transfer",
+      "text": "Sword and blade kills restore 4 life.",
+      "stats": {
+        "lifeOnKill": 4
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 9,
+      "x": -217.5,
+      "y": -299.3,
+      "id": "marrow_transfer",
+      "edges": [
+        "boneplate",
+        "s_6_53",
+        "s_6_55",
+        "shared_burden"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 9,
+      "x": -185,
+      "y": -320.4,
+      "id": "s_6_55",
+      "edges": [
+        "marrow_transfer",
+        "s_6_56"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Grave Steel",
+      "text": "+4% melee damage",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 9,
+      "x": -150.5,
+      "y": -338,
+      "id": "s_6_56",
+      "edges": [
+        "s_6_55",
+        "s_6_57"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Sword Damage",
+      "text": "+6% sword damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "sword",
+      "zone": 0,
+      "x": -114.3,
+      "y": -351.9,
+      "id": "s_6_57",
+      "edges": [
+        "s_5_47",
+        "s_6_56",
+        "s_6_58",
+        "s_7_66"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 0,
+      "x": -76.9,
+      "y": -361.9,
+      "id": "s_6_58",
+      "edges": [
+        "s_6_57",
+        "s_6_59"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Thick Skin",
+      "text": "+2% less damage taken",
+      "stats": {
+        "damageTaken": -0.02
+      },
+      "zone": 0,
+      "x": -38.7,
+      "y": -368,
+      "id": "s_6_59",
+      "edges": [
+        "s_6_58",
+        "second_wind"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Heavy Hand",
+      "text": "+20% sword damage.",
+      "stats": {
+        "damage": 0.2
+      },
+      "weaponStyle": "sword",
+      "zone": 0,
+      "x": 0,
+      "y": -430,
+      "id": "heavy_hand",
+      "edges": [
+        "immovable_oath",
+        "s_7_1",
+        "s_7_69",
+        "second_wind"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Thick Skin",
+      "text": "+2% less damage taken",
+      "stats": {
+        "damageTaken": -0.02
+      },
+      "zone": 0,
+      "x": 38.5,
+      "y": -428.3,
+      "id": "s_7_1",
+      "edges": [
+        "heavy_hand",
+        "s_7_2"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Sword Damage",
+      "text": "+6% sword damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "sword",
+      "zone": 0,
+      "x": 76.8,
+      "y": -423.1,
+      "id": "s_7_2",
+      "edges": [
+        "s_7_1",
+        "s_7_3"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 0,
+      "x": 114.4,
+      "y": -414.5,
+      "id": "s_7_3",
+      "edges": [
+        "s_6_3",
+        "s_7_2",
+        "s_7_4",
+        "s_8_4"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Stamina",
+      "text": "+10 max life",
+      "stats": {
+        "maxLife": 10
+      },
+      "zone": 1,
+      "x": 151.1,
+      "y": -402.6,
+      "id": "s_7_4",
+      "edges": [
+        "s_7_3",
+        "s_7_5"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Damage",
+      "text": "+4% melee damage (sword and blades)",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 186.6,
+      "y": -387.4,
+      "id": "s_7_5",
+      "edges": [
+        "s_7_4",
+        "s_7_6"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Speed",
+      "text": "+3% faster melee swings",
+      "stats": {
+        "attackSpeed": 0.03
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 220.5,
+      "y": -369.1,
+      "id": "s_7_6",
+      "edges": [
+        "s_7_5",
+        "wounded_fury"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Wounded Fury",
+      "text": "+25% melee damage while below half life.",
+      "stats": {
+        "lowLifeDamage": 0.25
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 252.7,
+      "y": -347.9,
+      "id": "wounded_fury",
+      "edges": [
+        "glass_fencer",
+        "long_reach",
+        "s_7_6",
+        "s_7_8"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Damage",
+      "text": "+4% melee damage (sword and blades)",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 282.9,
+      "y": -323.8,
+      "id": "s_7_8",
+      "edges": [
+        "s_7_9",
+        "wounded_fury"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Speed",
+      "text": "+3% faster melee swings",
+      "stats": {
+        "attackSpeed": 0.03
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 310.8,
+      "y": -297.2,
+      "id": "s_7_9",
+      "edges": [
+        "s_7_10",
+        "s_7_8"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Stamina",
+      "text": "+10 max life",
+      "stats": {
+        "maxLife": 10
+      },
+      "zone": 1,
+      "x": 336.2,
+      "y": -268.1,
+      "id": "s_7_10",
+      "edges": [
+        "s_6_9",
+        "s_7_11",
+        "s_7_9",
+        "s_8_12"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Blade Damage",
+      "text": "+6% dual-blade damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 358.9,
+      "y": -236.9,
+      "id": "s_7_11",
+      "edges": [
+        "s_7_10",
+        "s_7_12"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Blade Speed",
+      "text": "+4% faster blade attacks",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 378.7,
+      "y": -203.8,
+      "id": "s_7_12",
+      "edges": [
+        "s_7_11",
+        "s_7_13"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Light Step",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": 2,
+      "x": 395.4,
+      "y": -169,
+      "id": "s_7_13",
+      "edges": [
+        "relentless",
+        "s_7_12"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Relentless",
+      "text": "+4% move speed and blade swings are 15% wider.",
+      "stats": {
+        "moveSpeed": 0.04,
+        "arc": 0.15
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 409,
+      "y": -132.9,
+      "id": "relentless",
+      "edges": [
+        "bloodthirst",
+        "executioner",
+        "s_7_13",
+        "s_7_15"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Blade Speed",
+      "text": "+4% faster blade attacks",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 419.2,
+      "y": -95.7,
+      "id": "s_7_15",
+      "edges": [
+        "relentless",
+        "s_7_16"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Light Step",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": 2,
+      "x": 426.1,
+      "y": -57.7,
+      "id": "s_7_16",
+      "edges": [
+        "s_7_15",
+        "s_7_17"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Blade Damage",
+      "text": "+6% dual-blade damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 429.6,
+      "y": -19.3,
+      "id": "s_7_17",
+      "edges": [
+        "s_6_15",
+        "s_7_16",
+        "s_7_18",
+        "s_8_20"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Keen Edge",
+      "text": "+2% critical chance",
+      "stats": {
+        "critChance": 0.02
+      },
+      "zone": 3,
+      "x": 429.6,
+      "y": 19.3,
+      "id": "s_7_18",
+      "edges": [
+        "s_7_17",
+        "s_7_19"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Battle Pace",
+      "text": "+4% attack speed (any weapon)",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "zone": 3,
+      "x": 426.1,
+      "y": 57.7,
+      "id": "s_7_19",
+      "edges": [
+        "s_7_18",
+        "s_7_20"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Step",
+      "text": "+3% move speed",
+      "stats": {
+        "moveSpeed": 0.03
+      },
+      "zone": 3,
+      "x": 419.2,
+      "y": 95.7,
+      "id": "s_7_20",
+      "edges": [
+        "keen_eyes",
+        "s_7_19"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Keen Eyes",
+      "text": "+8% critical chance.",
+      "stats": {
+        "critChance": 0.08
+      },
+      "zone": 3,
+      "x": 409,
+      "y": 132.9,
+      "id": "keen_eyes",
+      "edges": [
+        "hit_and_run",
+        "s_7_20",
+        "s_7_22",
+        "wind_runner"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Battle Pace",
+      "text": "+4% attack speed (any weapon)",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "zone": 3,
+      "x": 395.4,
+      "y": 169,
+      "id": "s_7_22",
+      "edges": [
+        "keen_eyes",
+        "s_7_23"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Step",
+      "text": "+3% move speed",
+      "stats": {
+        "moveSpeed": 0.03
+      },
+      "zone": 3,
+      "x": 378.7,
+      "y": 203.8,
+      "id": "s_7_23",
+      "edges": [
+        "s_7_22",
+        "s_7_24"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Keen Edge",
+      "text": "+2% critical chance",
+      "stats": {
+        "critChance": 0.02
+      },
+      "zone": 3,
+      "x": 358.9,
+      "y": 236.9,
+      "id": "s_7_24",
+      "edges": [
+        "s_6_21",
+        "s_7_23",
+        "s_7_25",
+        "s_8_28"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Range",
+      "text": "+10 bow range",
+      "stats": {
+        "range": 10
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 336.2,
+      "y": 268.1,
+      "id": "s_7_25",
+      "edges": [
+        "s_7_24",
+        "s_7_26"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Damage",
+      "text": "+6% bow damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 310.8,
+      "y": 297.2,
+      "id": "s_7_26",
+      "edges": [
+        "s_7_25",
+        "s_7_27"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Arrow Speed",
+      "text": "+8% arrow speed",
+      "stats": {
+        "projectileSpeed": 0.08
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 282.9,
+      "y": 323.8,
+      "id": "s_7_27",
+      "edges": [
+        "pinning_shot",
+        "s_7_26"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Pinning Shot",
+      "text": "Arrows slow enemies by 15% for 1.5 seconds.",
+      "stats": {
+        "slow": 0.15,
+        "slowDuration": 1.5
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 252.7,
+      "y": 347.9,
+      "id": "pinning_shot",
+      "edges": [
+        "deadeye",
+        "quickdraw",
+        "s_7_27",
+        "s_7_29"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Damage",
+      "text": "+6% bow damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 220.5,
+      "y": 369.1,
+      "id": "s_7_29",
+      "edges": [
+        "pinning_shot",
+        "s_7_30"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Arrow Speed",
+      "text": "+8% arrow speed",
+      "stats": {
+        "projectileSpeed": 0.08
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 186.6,
+      "y": 387.4,
+      "id": "s_7_30",
+      "edges": [
+        "s_7_29",
+        "s_7_31"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Range",
+      "text": "+10 bow range",
+      "stats": {
+        "range": 10
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 151.1,
+      "y": 402.6,
+      "id": "s_7_31",
+      "edges": [
+        "s_6_27",
+        "s_7_30",
+        "s_7_32",
+        "s_8_36"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Projectile Damage",
+      "text": "+4% projectile damage (bow and magic)",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 114.4,
+      "y": 414.5,
+      "id": "s_7_32",
+      "edges": [
+        "s_7_31",
+        "s_7_33"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Projectile Speed",
+      "text": "+6% projectile speed (bow and magic)",
+      "stats": {
+        "projectileSpeed": 0.06
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 76.8,
+      "y": 423.1,
+      "id": "s_7_33",
+      "edges": [
+        "s_7_32",
+        "s_7_34"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Release",
+      "text": "+2% faster casts and shots",
+      "stats": {
+        "attackSpeed": 0.02,
+        "castSpeed": 0.02
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 38.5,
+      "y": 428.3,
+      "id": "s_7_34",
+      "edges": [
+        "quick_mind",
+        "s_7_33"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Quick Mind",
+      "text": "Casts and shots are 8% faster.",
+      "stats": {
+        "attackSpeed": 0.08,
+        "castSpeed": 0.08
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 0,
+      "y": 430,
+      "id": "quick_mind",
+      "edges": [
+        "arcane_quiver",
+        "long_sight",
+        "s_7_34",
+        "s_7_36"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Projectile Speed",
+      "text": "+6% projectile speed (bow and magic)",
+      "stats": {
+        "projectileSpeed": 0.06
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": -38.5,
+      "y": 428.3,
+      "id": "s_7_36",
+      "edges": [
+        "quick_mind",
+        "s_7_37"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Release",
+      "text": "+2% faster casts and shots",
+      "stats": {
+        "attackSpeed": 0.02,
+        "castSpeed": 0.02
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": -76.8,
+      "y": 423.1,
+      "id": "s_7_37",
+      "edges": [
+        "s_7_36",
+        "s_7_38"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Projectile Damage",
+      "text": "+4% projectile damage (bow and magic)",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": -114.4,
+      "y": 414.5,
+      "id": "s_7_38",
+      "edges": [
+        "s_6_33",
+        "s_7_37",
+        "s_7_39",
+        "s_8_44"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Burst Radius",
+      "text": "+4 burst radius",
+      "stats": {
+        "splash": 4
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -151.1,
+      "y": 402.6,
+      "id": "s_7_39",
+      "edges": [
+        "s_7_38",
+        "s_7_40"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Cast Speed",
+      "text": "+3% faster casting",
+      "stats": {
+        "castSpeed": 0.03
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -186.6,
+      "y": 387.4,
+      "id": "s_7_40",
+      "edges": [
+        "s_7_39",
+        "s_7_41"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Magic Damage",
+      "text": "+6% magic damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -220.5,
+      "y": 369.1,
+      "id": "s_7_41",
+      "edges": [
+        "s_7_40",
+        "searing_burst"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Searing Burst",
+      "text": "Enemies hit by bursts burn for 3 damage per second for 3 seconds.",
+      "stats": {
+        "burnDps": 3,
+        "burnDuration": 3
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -252.7,
+      "y": 347.9,
+      "id": "searing_burst",
+      "edges": [
+        "cataclysm",
+        "quick_incantation",
+        "s_7_41",
+        "s_7_43"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Cast Speed",
+      "text": "+3% faster casting",
+      "stats": {
+        "castSpeed": 0.03
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -282.9,
+      "y": 323.8,
+      "id": "s_7_43",
+      "edges": [
+        "s_7_44",
+        "searing_burst"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Magic Damage",
+      "text": "+6% magic damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -310.8,
+      "y": 297.2,
+      "id": "s_7_44",
+      "edges": [
+        "s_7_43",
+        "s_7_45"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Burst Radius",
+      "text": "+4 burst radius",
+      "stats": {
+        "splash": 4
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -336.2,
+      "y": 268.1,
+      "id": "s_7_45",
+      "edges": [
+        "s_6_39",
+        "s_7_44",
+        "s_7_46",
+        "s_8_52"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Faster Summons",
+      "text": "+2% faster summoning",
+      "stats": {
+        "summonSpeed": 0.02
+      },
+      "weaponStyle": "necro",
+      "zone": 7,
+      "x": -358.9,
+      "y": 236.9,
+      "id": "s_7_46",
+      "edges": [
+        "s_7_45",
+        "s_7_47"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Damage",
+      "text": "+4% spell damage (magic and bone bolts)",
+      "stats": {
+        "spellDamage": 0.04
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -378.7,
+      "y": 203.8,
+      "id": "s_7_47",
+      "edges": [
+        "s_7_46",
+        "s_7_48"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Range",
+      "text": "+8 spell range",
+      "stats": {
+        "range": 8
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -395.4,
+      "y": 169,
+      "id": "s_7_48",
+      "edges": [
+        "binding_words",
+        "s_7_47"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Binding Words",
+      "text": "Skeleton summon cooldown is 15% shorter.",
+      "stats": {
+        "summonSpeed": 0.15
+      },
+      "weaponStyle": "necro",
+      "zone": 7,
+      "x": -409,
+      "y": 132.9,
+      "id": "binding_words",
+      "edges": [
+        "corpse_bloom",
+        "s_7_48",
+        "s_7_50",
+        "soul_conduit"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Damage",
+      "text": "+4% spell damage (magic and bone bolts)",
+      "stats": {
+        "spellDamage": 0.04
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -419.2,
+      "y": 95.7,
+      "id": "s_7_50",
+      "edges": [
+        "binding_words",
+        "s_7_51"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Range",
+      "text": "+8 spell range",
+      "stats": {
+        "range": 8
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -426.1,
+      "y": 57.7,
+      "id": "s_7_51",
+      "edges": [
+        "s_7_50",
+        "s_7_52"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Faster Summons",
+      "text": "+2% faster summoning",
+      "stats": {
+        "summonSpeed": 0.02
+      },
+      "weaponStyle": "necro",
+      "zone": 7,
+      "x": -429.6,
+      "y": 19.3,
+      "id": "s_7_52",
+      "edges": [
+        "s_6_45",
+        "s_7_51",
+        "s_7_53",
+        "s_8_60"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Damage",
+      "text": "+6% skeleton damage",
+      "stats": {
+        "minionDamage": 0.06
+      },
+      "zone": 8,
+      "x": -429.6,
+      "y": -19.3,
+      "id": "s_7_53",
+      "edges": [
+        "s_7_52",
+        "s_7_54"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 8,
+      "x": -426.1,
+      "y": -57.7,
+      "id": "s_7_54",
+      "edges": [
+        "s_7_53",
+        "s_7_55"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bone Bolt",
+      "text": "+4% bone bolt damage",
+      "stats": {
+        "boltDamage": 0.04
+      },
+      "weaponStyle": "necro",
+      "zone": 8,
+      "x": -419.2,
+      "y": -95.7,
+      "id": "s_7_55",
+      "edges": [
+        "s_7_54",
+        "sharpened_bones"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Sharpened Bones",
+      "text": "+25% skeleton damage and +10% skeleton speed.",
+      "stats": {
+        "minionDamage": 0.25,
+        "minionSpeed": 0.1
+      },
+      "zone": 8,
+      "x": -409,
+      "y": -132.9,
+      "id": "sharpened_bones",
+      "edges": [
+        "legion",
+        "marrow_lord",
+        "s_7_55",
+        "s_7_57"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 8,
+      "x": -395.4,
+      "y": -169,
+      "id": "s_7_57",
+      "edges": [
+        "s_7_58",
+        "sharpened_bones"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bone Bolt",
+      "text": "+4% bone bolt damage",
+      "stats": {
+        "boltDamage": 0.04
+      },
+      "weaponStyle": "necro",
+      "zone": 8,
+      "x": -378.7,
+      "y": -203.8,
+      "id": "s_7_58",
+      "edges": [
+        "s_7_57",
+        "s_7_59"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Damage",
+      "text": "+6% skeleton damage",
+      "stats": {
+        "minionDamage": 0.06
+      },
+      "zone": 8,
+      "x": -358.9,
+      "y": -236.9,
+      "id": "s_7_59",
+      "edges": [
+        "s_6_51",
+        "s_7_58",
+        "s_7_60",
+        "s_8_68"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 9,
+      "x": -336.2,
+      "y": -268.1,
+      "id": "s_7_60",
+      "edges": [
+        "s_7_59",
+        "s_7_61"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Grave Steel",
+      "text": "+4% melee damage",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 9,
+      "x": -310.8,
+      "y": -297.2,
+      "id": "s_7_61",
+      "edges": [
+        "s_7_60",
+        "s_7_62"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 9,
+      "x": -282.9,
+      "y": -323.8,
+      "id": "s_7_62",
+      "edges": [
+        "boneplate",
+        "s_7_61"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Boneplate",
+      "text": "+40 max life and +1 life regeneration per living skeleton.",
+      "stats": {
+        "maxLife": 40,
+        "regenPerMinion": 1
+      },
+      "zone": 9,
+      "x": -252.7,
+      "y": -347.9,
+      "id": "boneplate",
+      "edges": [
+        "death_s_vanguard",
+        "marrow_transfer",
+        "s_7_62",
+        "s_7_64"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Grave Steel",
+      "text": "+4% melee damage",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 9,
+      "x": -220.5,
+      "y": -369.1,
+      "id": "s_7_64",
+      "edges": [
+        "boneplate",
+        "s_7_65"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 9,
+      "x": -186.6,
+      "y": -387.4,
+      "id": "s_7_65",
+      "edges": [
+        "s_7_64",
+        "s_7_66"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 9,
+      "x": -151.1,
+      "y": -402.6,
+      "id": "s_7_66",
+      "edges": [
+        "s_6_57",
+        "s_7_65",
+        "s_7_67",
+        "s_8_76"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Thick Skin",
+      "text": "+2% less damage taken",
+      "stats": {
+        "damageTaken": -0.02
+      },
+      "zone": 0,
+      "x": -114.4,
+      "y": -414.5,
+      "id": "s_7_67",
+      "edges": [
+        "s_7_66",
+        "s_7_68"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Sword Damage",
+      "text": "+6% sword damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "sword",
+      "zone": 0,
+      "x": -76.8,
+      "y": -423.1,
+      "id": "s_7_68",
+      "edges": [
+        "s_7_67",
+        "s_7_69"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 0,
+      "x": -38.5,
+      "y": -428.3,
+      "id": "s_7_69",
+      "edges": [
+        "heavy_hand",
+        "s_7_68"
+      ]
+    },
+    {
+      "type": "keystone",
+      "name": "Immovable Oath",
+      "text": "Take 35% less damage.",
+      "stats": {
+        "damageTaken": -0.35,
+        "moveSpeed": -0.15,
+        "attackSpeed": -0.1
+      },
+      "drawback": "You move 15% slower and swing 10% slower.",
+      "zone": 0,
+      "x": 0,
+      "y": -490,
+      "id": "immovable_oath",
+      "edges": [
+        "heavy_hand",
+        "s_8_1",
+        "s_8_79"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Sword Damage",
+      "text": "+6% sword damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "sword",
+      "zone": 0,
+      "x": 38.4,
+      "y": -488.5,
+      "id": "s_8_1",
+      "edges": [
+        "immovable_oath",
+        "s_8_2"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 0,
+      "x": 76.7,
+      "y": -484,
+      "id": "s_8_2",
+      "edges": [
+        "counterstrike",
+        "s_8_1"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Counterstrike",
+      "text": "After you take a hit, your next sword swing deals 50% more damage.",
+      "stats": {
+        "counterstrike": 0.5
+      },
+      "weaponStyle": "sword",
+      "zone": 0,
+      "x": 114.4,
+      "y": -476.5,
+      "id": "counterstrike",
+      "edges": [
+        "s_8_2",
+        "s_8_4"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Damage",
+      "text": "+4% melee damage (sword and blades)",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 151.4,
+      "y": -466,
+      "id": "s_8_4",
+      "edges": [
+        "counterstrike",
+        "s_7_3",
+        "steel_resolve"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Steel Resolve",
+      "text": "+40 max life and 5% less damage taken.",
+      "stats": {
+        "maxLife": 40,
+        "damageTaken": -0.05
+      },
+      "zone": 1,
+      "x": 187.5,
+      "y": -452.7,
+      "id": "steel_resolve",
+      "edges": [
+        "s_8_4",
+        "s_8_6"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Stamina",
+      "text": "+10 max life",
+      "stats": {
+        "maxLife": 10
+      },
+      "zone": 1,
+      "x": 222.5,
+      "y": -436.6,
+      "id": "s_8_6",
+      "edges": [
+        "s_8_7",
+        "steel_resolve"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Damage",
+      "text": "+4% melee damage (sword and blades)",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 256,
+      "y": -417.8,
+      "id": "s_8_7",
+      "edges": [
+        "glass_fencer",
+        "s_8_6"
+      ]
+    },
+    {
+      "type": "keystone",
+      "name": "Glass Fencer",
+      "text": "Sword and blade attacks are 25% faster.",
+      "stats": {
+        "attackSpeed": 0.25,
+        "maxLifeMore": -0.3
+      },
+      "drawback": "Maximum life is 30% lower.",
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 288,
+      "y": -396.4,
+      "id": "glass_fencer",
+      "edges": [
+        "s_8_7",
+        "s_8_9",
+        "wounded_fury"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Stamina",
+      "text": "+10 max life",
+      "stats": {
+        "maxLife": 10
+      },
+      "zone": 1,
+      "x": 318.2,
+      "y": -372.6,
+      "id": "s_8_9",
+      "edges": [
+        "glass_fencer",
+        "s_8_10"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Melee Damage",
+      "text": "+4% melee damage (sword and blades)",
+      "stats": {
+        "damage": 0.04
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 346.5,
+      "y": -346.5,
+      "id": "s_8_10",
+      "edges": [
+        "s_8_9",
+        "tempered_edge"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Tempered Edge",
+      "text": "+12% melee damage.",
+      "stats": {
+        "damage": 0.12
+      },
+      "weaponStyle": [
+        "sword",
+        "dual"
+      ],
+      "zone": 1,
+      "x": 372.6,
+      "y": -318.2,
+      "id": "tempered_edge",
+      "edges": [
+        "s_8_10",
+        "s_8_12"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Light Step",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": 2,
+      "x": 396.4,
+      "y": -288,
+      "id": "s_8_12",
+      "edges": [
+        "razor_s_kiss",
+        "s_7_10",
+        "tempered_edge"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Razor's Kiss",
+      "text": "+8% critical chance with blades.",
+      "stats": {
+        "critChance": 0.08
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 417.8,
+      "y": -256,
+      "id": "razor_s_kiss",
+      "edges": [
+        "s_8_12",
+        "s_8_14"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Blade Speed",
+      "text": "+4% faster blade attacks",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 436.6,
+      "y": -222.5,
+      "id": "s_8_14",
+      "edges": [
+        "razor_s_kiss",
+        "s_8_15"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Light Step",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": 2,
+      "x": 452.7,
+      "y": -187.5,
+      "id": "s_8_15",
+      "edges": [
+        "bloodthirst",
+        "s_8_14"
+      ]
+    },
+    {
+      "type": "keystone",
+      "name": "Bloodthirst",
+      "text": "Heal 4% of all damage you deal.",
+      "stats": {
+        "lifeLeechAll": 0.04,
+        "noRegenOutside": 1
+      },
+      "drawback": "No passive life regeneration outside town.",
+      "zone": 2,
+      "x": 466,
+      "y": -151.4,
+      "id": "bloodthirst",
+      "edges": [
+        "relentless",
+        "s_8_15",
+        "s_8_17"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Blade Speed",
+      "text": "+4% faster blade attacks",
+      "stats": {
+        "attackSpeed": 0.04
+      },
+      "weaponStyle": "dual",
+      "zone": 2,
+      "x": 476.5,
+      "y": -114.4,
+      "id": "s_8_17",
+      "edges": [
+        "bloodthirst",
+        "s_8_18"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Light Step",
+      "text": "+2% move speed",
+      "stats": {
+        "moveSpeed": 0.02
+      },
+      "zone": 2,
+      "x": 484,
+      "y": -76.7,
+      "id": "s_8_18",
+      "edges": [
+        "dervish",
+        "s_8_17"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Dervish",
+      "text": "After a kill, +20% move speed for 3 seconds.",
+      "stats": {
+        "killMoveSpeed": 0.2,
+        "killMoveDuration": 3
+      },
+      "zone": 2,
+      "x": 488.5,
+      "y": -38.4,
+      "id": "dervish",
+      "edges": [
+        "s_8_18",
+        "s_8_20"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Keen Edge",
+      "text": "+2% critical chance",
+      "stats": {
+        "critChance": 0.02
+      },
+      "zone": 3,
+      "x": 490,
+      "y": 0,
+      "id": "s_8_20",
+      "edges": [
+        "dervish",
+        "knife_in_the_dark",
+        "s_7_17"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Knife in the Dark",
+      "text": "Critical hits deal 40% more damage.",
+      "stats": {
+        "critMore": 0.4
+      },
+      "zone": 3,
+      "x": 488.5,
+      "y": 38.4,
+      "id": "knife_in_the_dark",
+      "edges": [
+        "s_8_20",
+        "s_8_22"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Step",
+      "text": "+3% move speed",
+      "stats": {
+        "moveSpeed": 0.03
+      },
+      "zone": 3,
+      "x": 484,
+      "y": 76.7,
+      "id": "s_8_22",
+      "edges": [
+        "knife_in_the_dark",
+        "s_8_23"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Keen Edge",
+      "text": "+2% critical chance",
+      "stats": {
+        "critChance": 0.02
+      },
+      "zone": 3,
+      "x": 476.5,
+      "y": 114.4,
+      "id": "s_8_23",
+      "edges": [
+        "s_8_22",
+        "wind_runner"
+      ]
+    },
+    {
+      "type": "keystone",
+      "name": "Wind Runner",
+      "text": "+25% move speed.",
+      "stats": {
+        "moveSpeed": 0.25,
+        "stillPenalty": 0.25
+      },
+      "drawback": "25% less damage dealt while standing still.",
+      "zone": 3,
+      "x": 466,
+      "y": 151.4,
+      "id": "wind_runner",
+      "edges": [
+        "keen_eyes",
+        "s_8_23",
+        "s_8_25"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Step",
+      "text": "+3% move speed",
+      "stats": {
+        "moveSpeed": 0.03
+      },
+      "zone": 3,
+      "x": 452.7,
+      "y": 187.5,
+      "id": "s_8_25",
+      "edges": [
+        "s_8_26",
+        "wind_runner"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Keen Edge",
+      "text": "+2% critical chance",
+      "stats": {
+        "critChance": 0.02
+      },
+      "zone": 3,
+      "x": 436.6,
+      "y": 222.5,
+      "id": "s_8_26",
+      "edges": [
+        "s_8_25",
+        "slippery"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Slippery",
+      "text": "10% chance to dodge a hit completely.",
+      "stats": {
+        "dodge": 0.1
+      },
+      "zone": 3,
+      "x": 417.8,
+      "y": 256,
+      "id": "slippery",
+      "edges": [
+        "s_8_26",
+        "s_8_28"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Damage",
+      "text": "+6% bow damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 396.4,
+      "y": 288,
+      "id": "s_8_28",
+      "edges": [
+        "piercing_arrows",
+        "s_7_24",
+        "slippery"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Piercing Arrows",
+      "text": "25% chance for an arrow to pass through the first enemy.",
+      "stats": {
+        "pierce": 0.25
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 372.6,
+      "y": 318.2,
+      "id": "piercing_arrows",
+      "edges": [
+        "s_8_28",
+        "s_8_30"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Range",
+      "text": "+10 bow range",
+      "stats": {
+        "range": 10
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 346.5,
+      "y": 346.5,
+      "id": "s_8_30",
+      "edges": [
+        "piercing_arrows",
+        "s_8_31"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Damage",
+      "text": "+6% bow damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 318.2,
+      "y": 372.6,
+      "id": "s_8_31",
+      "edges": [
+        "deadeye",
+        "s_8_30"
+      ]
+    },
+    {
+      "type": "keystone",
+      "name": "Deadeye",
+      "text": "Arrows deal 40% more damage to far targets (over 200 units).",
+      "stats": {
+        "farDamage": 0.4,
+        "farRange": 200,
+        "nearDamage": -0.4,
+        "nearRange": 100
+      },
+      "drawback": "Arrows deal 40% less damage to close targets (under 100 units).",
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 288,
+      "y": 396.4,
+      "id": "deadeye",
+      "edges": [
+        "pinning_shot",
+        "s_8_31",
+        "s_8_33"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Range",
+      "text": "+10 bow range",
+      "stats": {
+        "range": 10
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 256,
+      "y": 417.8,
+      "id": "s_8_33",
+      "edges": [
+        "deadeye",
+        "s_8_34"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bow Damage",
+      "text": "+6% bow damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 222.5,
+      "y": 436.6,
+      "id": "s_8_34",
+      "edges": [
+        "fleet_archer",
+        "s_8_33"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Fleet Archer",
+      "text": "+8% move speed while holding a bow.",
+      "stats": {
+        "styledMoveSpeed": 0.08
+      },
+      "weaponStyle": "bow",
+      "zone": 4,
+      "x": 187.5,
+      "y": 452.7,
+      "id": "fleet_archer",
+      "edges": [
+        "s_8_34",
+        "s_8_36"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Release",
+      "text": "+2% faster casts and shots",
+      "stats": {
+        "attackSpeed": 0.02,
+        "castSpeed": 0.02
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 151.4,
+      "y": 466,
+      "id": "s_8_36",
+      "edges": [
+        "ember_tips",
+        "fleet_archer",
+        "s_7_31"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Ember Tips",
+      "text": "Bow and magic hits burn for 4 damage per second for 3 seconds.",
+      "stats": {
+        "burnDps": 4,
+        "burnDuration": 3
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 114.4,
+      "y": 476.5,
+      "id": "ember_tips",
+      "edges": [
+        "s_8_36",
+        "s_8_38"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Projectile Speed",
+      "text": "+6% projectile speed (bow and magic)",
+      "stats": {
+        "projectileSpeed": 0.06
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 76.7,
+      "y": 484,
+      "id": "s_8_38",
+      "edges": [
+        "ember_tips",
+        "s_8_39"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Release",
+      "text": "+2% faster casts and shots",
+      "stats": {
+        "attackSpeed": 0.02,
+        "castSpeed": 0.02
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": 38.4,
+      "y": 488.5,
+      "id": "s_8_39",
+      "edges": [
+        "arcane_quiver",
+        "s_8_38"
+      ]
+    },
+    {
+      "type": "keystone",
+      "name": "Arcane Quiver",
+      "text": "Arrows burst like small spells, hitting enemies beside the target.",
+      "stats": {
+        "arrowSplash": 36,
+        "damage": -0.25
+      },
+      "drawback": "Arrows deal 25% less damage.",
+      "weaponStyle": "bow",
+      "zone": 5,
+      "x": 0,
+      "y": 490,
+      "id": "arcane_quiver",
+      "edges": [
+        "quick_mind",
+        "s_8_39",
+        "s_8_41"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Projectile Speed",
+      "text": "+6% projectile speed (bow and magic)",
+      "stats": {
+        "projectileSpeed": 0.06
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": -38.4,
+      "y": 488.5,
+      "id": "s_8_41",
+      "edges": [
+        "arcane_quiver",
+        "s_8_42"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Quick Release",
+      "text": "+2% faster casts and shots",
+      "stats": {
+        "attackSpeed": 0.02,
+        "castSpeed": 0.02
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": -76.7,
+      "y": 484,
+      "id": "s_8_42",
+      "edges": [
+        "lucky_shot",
+        "s_8_41"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Lucky Shot",
+      "text": "10% chance for a projectile to deal double damage.",
+      "stats": {
+        "doubleChance": 0.1
+      },
+      "weaponStyle": [
+        "bow",
+        "magic"
+      ],
+      "zone": 5,
+      "x": -114.4,
+      "y": 476.5,
+      "id": "lucky_shot",
+      "edges": [
+        "s_8_42",
+        "s_8_44"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Burst Radius",
+      "text": "+4 burst radius",
+      "stats": {
+        "splash": 4
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -151.4,
+      "y": 466,
+      "id": "s_8_44",
+      "edges": [
+        "lucky_shot",
+        "s_7_38",
+        "staff_mastery"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Staff Mastery",
+      "text": "+20% magic damage and +30 cast range.",
+      "stats": {
+        "damage": 0.2,
+        "range": 30
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -187.5,
+      "y": 452.7,
+      "id": "staff_mastery",
+      "edges": [
+        "s_8_44",
+        "s_8_46"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Magic Damage",
+      "text": "+6% magic damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -222.5,
+      "y": 436.6,
+      "id": "s_8_46",
+      "edges": [
+        "s_8_47",
+        "staff_mastery"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Burst Radius",
+      "text": "+4 burst radius",
+      "stats": {
+        "splash": 4
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -256,
+      "y": 417.8,
+      "id": "s_8_47",
+      "edges": [
+        "cataclysm",
+        "s_8_46"
+      ]
+    },
+    {
+      "type": "keystone",
+      "name": "Cataclysm",
+      "text": "+60% magic damage and +50% burst radius.",
+      "stats": {
+        "damage": 0.6,
+        "splashMore": 0.5,
+        "castSpeed": -0.4
+      },
+      "drawback": "Casts take 40% longer.",
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -288,
+      "y": 396.4,
+      "id": "cataclysm",
+      "edges": [
+        "s_8_47",
+        "s_8_49",
+        "searing_burst"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Magic Damage",
+      "text": "+6% magic damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -318.2,
+      "y": 372.6,
+      "id": "s_8_49",
+      "edges": [
+        "cataclysm",
+        "s_8_50"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Burst Radius",
+      "text": "+4 burst radius",
+      "stats": {
+        "splash": 4
+      },
+      "weaponStyle": "magic",
+      "zone": 6,
+      "x": -346.5,
+      "y": 346.5,
+      "id": "s_8_50",
+      "edges": [
+        "arcane_ward",
+        "s_8_49"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Arcane Ward",
+      "text": "The first hit you take every 8 seconds is halved.",
+      "stats": {
+        "arcaneWard": 8
+      },
+      "zone": 6,
+      "x": -372.6,
+      "y": 318.2,
+      "id": "arcane_ward",
+      "edges": [
+        "s_8_50",
+        "s_8_52"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Damage",
+      "text": "+4% spell damage (magic and bone bolts)",
+      "stats": {
+        "spellDamage": 0.04
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -396.4,
+      "y": 288,
+      "id": "s_8_52",
+      "edges": [
+        "arcane_ward",
+        "occult_focus",
+        "s_7_45"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Occult Focus",
+      "text": "+12% spell damage and +4% skeleton damage.",
+      "stats": {
+        "spellDamage": 0.12,
+        "minionDamage": 0.04
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -417.8,
+      "y": 256,
+      "id": "occult_focus",
+      "edges": [
+        "s_8_52",
+        "s_8_54"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Faster Summons",
+      "text": "+2% faster summoning",
+      "stats": {
+        "summonSpeed": 0.02
+      },
+      "weaponStyle": "necro",
+      "zone": 7,
+      "x": -436.6,
+      "y": 222.5,
+      "id": "s_8_54",
+      "edges": [
+        "occult_focus",
+        "s_8_55"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Damage",
+      "text": "+4% spell damage (magic and bone bolts)",
+      "stats": {
+        "spellDamage": 0.04
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -452.7,
+      "y": 187.5,
+      "id": "s_8_55",
+      "edges": [
+        "s_8_54",
+        "soul_conduit"
+      ]
+    },
+    {
+      "type": "keystone",
+      "name": "Soul Conduit",
+      "text": "Bone bolts and magic bursts deal 30% more damage.",
+      "stats": {
+        "damage": 0.3,
+        "minionDamage": -0.4,
+        "minionLife": -0.4
+      },
+      "drawback": "Your skeletons are 40% weaker.",
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -466,
+      "y": 151.4,
+      "id": "soul_conduit",
+      "edges": [
+        "binding_words",
+        "s_8_55",
+        "s_8_57"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Faster Summons",
+      "text": "+2% faster summoning",
+      "stats": {
+        "summonSpeed": 0.02
+      },
+      "weaponStyle": "necro",
+      "zone": 7,
+      "x": -476.5,
+      "y": 114.4,
+      "id": "s_8_57",
+      "edges": [
+        "s_8_58",
+        "soul_conduit"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Spell Damage",
+      "text": "+4% spell damage (magic and bone bolts)",
+      "stats": {
+        "spellDamage": 0.04
+      },
+      "weaponStyle": [
+        "magic",
+        "necro"
+      ],
+      "zone": 7,
+      "x": -484,
+      "y": 76.7,
+      "id": "s_8_58",
+      "edges": [
+        "rite_of_echoes",
+        "s_8_57"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Rite of Echoes",
+      "text": "Bone bolts burst on impact, hitting enemies beside the target.",
+      "stats": {
+        "boltSplash": 34
+      },
+      "weaponStyle": "necro",
+      "zone": 7,
+      "x": -488.5,
+      "y": 38.4,
+      "id": "rite_of_echoes",
+      "edges": [
+        "s_8_58",
+        "s_8_60"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bone Bolt",
+      "text": "+4% bone bolt damage",
+      "stats": {
+        "boltDamage": 0.04
+      },
+      "weaponStyle": "necro",
+      "zone": 8,
+      "x": -490,
+      "y": 0,
+      "id": "s_8_60",
+      "edges": [
+        "bone_bolt_mastery",
+        "rite_of_echoes",
+        "s_7_52"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Bone Bolt Mastery",
+      "text": "+25% bone-bolt damage and +30 bolt range.",
+      "stats": {
+        "boltDamage": 0.25,
+        "range": 30
+      },
+      "weaponStyle": "necro",
+      "zone": 8,
+      "x": -488.5,
+      "y": -38.4,
+      "id": "bone_bolt_mastery",
+      "edges": [
+        "s_8_60",
+        "s_8_62"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 8,
+      "x": -484,
+      "y": -76.7,
+      "id": "s_8_62",
+      "edges": [
+        "bone_bolt_mastery",
+        "s_8_63"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bone Bolt",
+      "text": "+4% bone bolt damage",
+      "stats": {
+        "boltDamage": 0.04
+      },
+      "weaponStyle": "necro",
+      "zone": 8,
+      "x": -476.5,
+      "y": -114.4,
+      "id": "s_8_63",
+      "edges": [
+        "legion",
+        "s_8_62"
+      ]
+    },
+    {
+      "type": "keystone",
+      "name": "Legion",
+      "text": "+2 maximum skeletons.",
+      "stats": {
+        "maxMinions": 2,
+        "minionLife": -0.35,
+        "minionDamage": -0.35
+      },
+      "drawback": "Skeletons have 35% less life and damage.",
+      "zone": 8,
+      "x": -466,
+      "y": -151.4,
+      "id": "legion",
+      "edges": [
+        "s_8_63",
+        "s_8_65",
+        "sharpened_bones"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 8,
+      "x": -452.7,
+      "y": -187.5,
+      "id": "s_8_65",
+      "edges": [
+        "legion",
+        "s_8_66"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Bone Bolt",
+      "text": "+4% bone bolt damage",
+      "stats": {
+        "boltDamage": 0.04
+      },
+      "weaponStyle": "necro",
+      "zone": 8,
+      "x": -436.6,
+      "y": -222.5,
+      "id": "s_8_66",
+      "edges": [
+        "rattling_return",
+        "s_8_65"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Rattling Return",
+      "text": "30% chance for a slain skeleton to rise again at once.",
+      "stats": {
+        "minionRattle": 0.3
+      },
+      "zone": 8,
+      "x": -417.8,
+      "y": -256,
+      "id": "rattling_return",
+      "edges": [
+        "s_8_66",
+        "s_8_68"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 9,
+      "x": -396.4,
+      "y": -288,
+      "id": "s_8_68",
+      "edges": [
+        "grave_blade",
+        "rattling_return",
+        "s_7_59"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Grave Blade",
+      "text": "+15% sword damage and +15% skeleton damage.",
+      "stats": {
+        "damage": 0.15,
+        "minionDamage": 0.15
+      },
+      "weaponStyle": "sword",
+      "zone": 9,
+      "x": -372.6,
+      "y": -318.2,
+      "id": "grave_blade",
+      "edges": [
+        "s_8_68",
+        "s_8_70"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 9,
+      "x": -346.5,
+      "y": -346.5,
+      "id": "s_8_70",
+      "edges": [
+        "grave_blade",
+        "s_8_71"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 9,
+      "x": -318.2,
+      "y": -372.6,
+      "id": "s_8_71",
+      "edges": [
+        "death_s_vanguard",
+        "s_8_70"
+      ]
+    },
+    {
+      "type": "keystone",
+      "name": "Death's Vanguard",
+      "text": "Skeletons deal 40% more damage and have 40% more life.",
+      "stats": {
+        "minionDamage": 0.4,
+        "minionLife": 0.4,
+        "weaponDamageLess": 0.3
+      },
+      "drawback": "Your own weapon hits deal 30% less damage.",
+      "zone": 9,
+      "x": -288,
+      "y": -396.4,
+      "id": "death_s_vanguard",
+      "edges": [
+        "boneplate",
+        "s_8_71",
+        "s_8_73"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Skeleton Life",
+      "text": "+8% skeleton life",
+      "stats": {
+        "minionLife": 0.08
+      },
+      "zone": 9,
+      "x": -256,
+      "y": -417.8,
+      "id": "s_8_73",
+      "edges": [
+        "death_s_vanguard",
+        "s_8_74"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Vitality",
+      "text": "+14 max life",
+      "stats": {
+        "maxLife": 14
+      },
+      "zone": 9,
+      "x": -222.5,
+      "y": -436.6,
+      "id": "s_8_74",
+      "edges": [
+        "dread_presence",
+        "s_8_73"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Dread Presence",
+      "text": "Enemies within 80 units deal 10% less damage.",
+      "stats": {
+        "dreadAura": 0.1,
+        "dreadRange": 80
+      },
+      "zone": 9,
+      "x": -187.5,
+      "y": -452.7,
+      "id": "dread_presence",
+      "edges": [
+        "s_8_74",
+        "s_8_76"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Sword Damage",
+      "text": "+6% sword damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "sword",
+      "zone": 0,
+      "x": -151.4,
+      "y": -466,
+      "id": "s_8_76",
+      "edges": [
+        "dread_presence",
+        "oathkeeper",
+        "s_7_66"
+      ]
+    },
+    {
+      "type": "notable",
+      "name": "Oathkeeper",
+      "text": "+60 max life.",
+      "stats": {
+        "maxLife": 60
+      },
+      "zone": 0,
+      "x": -114.4,
+      "y": -476.5,
+      "id": "oathkeeper",
+      "edges": [
+        "s_8_76",
+        "s_8_78"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Thick Skin",
+      "text": "+2% less damage taken",
+      "stats": {
+        "damageTaken": -0.02
+      },
+      "zone": 0,
+      "x": -76.7,
+      "y": -484,
+      "id": "s_8_78",
+      "edges": [
+        "oathkeeper",
+        "s_8_79"
+      ]
+    },
+    {
+      "type": "small",
+      "name": "Sword Damage",
+      "text": "+6% sword damage",
+      "stats": {
+        "damage": 0.06
+      },
+      "weaponStyle": "sword",
+      "zone": 0,
+      "x": -38.4,
+      "y": -488.5,
+      "id": "s_8_79",
+      "edges": [
+        "immovable_oath",
+        "s_8_78"
+      ]
+    }
+  ]
+}

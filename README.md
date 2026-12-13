@@ -58,6 +58,7 @@ Both of you have to be on the same network. This copy of the project does not pu
 | I | Open or close your pack. Click a weapon to equip it |
 | Enter | Talk in chat. Enter again to send |
 | M | Show or hide the map |
+| P | Open the passive tree |
 | H | How to play |
 
 Talk to Bram before you leave. He hands you the other four ways to fight.
@@ -72,7 +73,7 @@ The five styles:
 - **Magic** — a slow spell that bursts and hits anyone next to the target.
 - **Necromancy** — calls a skeleton that fights for you. While it is on cooldown you throw bone bolts. Press the key again to call another, up to the charm's limit.
 
-If you die, you wake up in town. Your pack stays with you. Nothing is written to disk: when you stop the server, levels and items are gone.
+If you die, you wake up in town. Your pack stays with you. An account keeps your level, class, tree, and pack. Without a database, that memory lasts only until the server stops.
 
 ![Ada and Ben in town, with the training weapons in the pack](docs/screenshots/town-and-pack.png)
 
@@ -151,7 +152,7 @@ Open `server/map.js`. It paints rectangles of tiles. **Any stone floor is safe.*
 
 | Folder or file | What it is |
 | --- | --- |
-| `data/` | Items, monsters, loot, spawns, and Bram's lines. Start here. |
+| `data/` | Items, monsters, loot, spawns, Bram's lines, and the passive tree. Start here. |
 | `server/` | The rules: movement, hits, drops, chat. |
 | `client/` | The page: picture, buttons, keys. |
 | `shared/` | Numbers both sides agree on, such as walk speed and rarity colors. |
@@ -167,11 +168,23 @@ npm test
 
 That starts a tiny world, fights a rat, checks all five styles, and connects two pretend browsers.
 
+## Saving a character
+
+On the title screen, create an account with a name and a password. The server stores the password as a scrambled hash. It never keeps the password itself.
+
+To keep characters after a restart, the server needs a `DATABASE_URL`. Grimhaven uses a free [Neon](https://neon.tech) Postgres database for that. Do not use Render's free Postgres: it expires after 30 days and would delete every character.
+
+1. Create a free Neon project and copy its connection string. It starts with `postgresql://`.
+2. In the Render dashboard, open the Grimhaven service, then Environment.
+3. Add a variable named `DATABASE_URL` and paste the Neon string.
+4. Save. Render restarts the server. The game creates the tables by itself.
+
+Until that variable is set, the game still runs. Accounts work, but a restart forgets them. The server log says so when it starts.
+
 ## What is not in this version
 
-- Characters are not saved. Restarting the server resets everyone.
-- There is no shop yet. Bone chips, tokens, and crests are for a later version.
+- There is no shop yet. Bone chips are still only proof something died. Tokens, crests, and ancient coins pay for respecs at Bram.
 - There is one map.
-- The art is drawn with colored squares in `client/render.js`, not with image files. There is nothing to license. The server uses two free libraries, [Express](https://github.com/expressjs/express) and [ws](https://github.com/websockets/ws), both under the MIT license.
+- The art is drawn with colored squares in `client/render.js`, not with image files. There is nothing to license. The server uses three free libraries, [Express](https://github.com/expressjs/express), [ws](https://github.com/websockets/ws), and [pg](https://node-postgres.com/), all under the MIT license.
 
-Sensible next steps, when you want them: save characters between sessions, a shop that spends the materials, another map past the crypt, and real drawings dropped in beside the squares.
+Sensible next steps, when you want them: a shop that spends bone chips, another map past the crypt, and real drawings dropped in beside the squares.
