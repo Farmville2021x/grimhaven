@@ -46,7 +46,7 @@ canvas#labels {
   inset: 0;
   pointer-events: none;
   z-index: 1;
-  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 38%, rgba(0, 0, 0, 0.78) 100%);
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 18%, rgba(4, 2, 6, 0.45) 58%, rgba(0, 0, 0, 0.94) 100%);
 }
 
 .hidden { display: none !important; }

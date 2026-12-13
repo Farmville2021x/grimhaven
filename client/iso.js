@@ -7,7 +7,8 @@ export const TILE_W = 64;
 export const TILE_H = 32;
 
 // Pixels on screen for one world unit, once it is lined up with the camera.
-export const SCALE = 1.35;
+// Closer than the first 3D pass so a person fills the view the way they do in Diablo.
+export const SCALE = 3.15;
 
 // Camera sits east, above, and south of the focus, and looks back at it.
 const EYE = normalize({ x: 1, y: 1.65, z: 1 });

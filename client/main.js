@@ -892,6 +892,17 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  if (state.ghost && state.ghost.ready) {
+    window.__grim = {
+      x: state.ghost.x,
+      y: state.ghost.y,
+      name: state.you && state.you.name,
+      hp: state.you && state.you.hp,
+      dead: !!(state.you && state.you.dead),
+      drops: state.drops || [],
+      enemies: [...state.enemies.values()].map((e) => ({ id: e.id, kind: e.kind, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp })),
+    };
+  }
   if (!state.welcomed) {
     drawTitle(now / 1000);
   } else {

@@ -171,6 +171,6 @@ That starts a tiny world, fights a rat, checks all five styles, and connects two
 - Characters are not saved. Restarting the server resets everyone.
 - There is no shop yet. Bone chips, tokens, and crests are for a later version.
 - There is one map.
-- People, monsters, graves, trees, and torches are free 3D models by Kenney, drawn with thick ink outlines. The grave rat is a simple shape made in the game. Names, licenses, and links are in `CREDITS.md`. The server uses two free libraries, [Express](https://github.com/expressjs/express) and [ws](https://github.com/websockets/ws), both under the MIT license, and the picture uses [Three.js](https://github.com/mrdoob/three.js), also MIT.
+- People, monsters, graves, trees, and torches are free 3D models with thick ink outlines and hard bands of light. Names, licenses, and links are in `CREDITS.md`. The server uses two free libraries, [Express](https://github.com/expressjs/express) and [ws](https://github.com/websockets/ws), both under the MIT license, and the picture uses [Three.js](https://github.com/mrdoob/three.js), also MIT.
 
 Sensible next steps, when you want them: save characters between sessions, a shop that spends the materials, another map past the crypt, and real drawings dropped in beside the squares.
