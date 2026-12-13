@@ -6,10 +6,10 @@ import { RARITY_COLORS, STYLE_HINTS, STYLE_LABELS, STYLE_ORDER } from "/shared/c
 import { isSafePosition, moveToward, tryMove } from "/shared/move.js";
 import { createAudio } from "./audio.js";
 import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
-import { buildGround, drawTitle, drawWorld } from "./render.js";
+import { buildGround, drawTitle, drawWorld, initRenderer, resizeRenderer } from "./render.js";
 
 const canvas = document.getElementById("view");
-const ctx = canvas.getContext("2d");
+initRenderer(canvas);
 const audio = createAudio();
 
 const ui = {
@@ -87,8 +87,7 @@ function resize() {
   state.dpr = Math.min(2, window.devicePixelRatio || 1);
   state.viewW = window.innerWidth;
   state.viewH = window.innerHeight;
-  canvas.width = Math.floor(state.viewW * state.dpr);
-  canvas.height = Math.floor(state.viewH * state.dpr);
+  resizeRenderer(state.viewW, state.viewH, state.dpr);
 }
 window.addEventListener("resize", resize);
 resize();
@@ -149,7 +148,7 @@ function pickDrop(sp) {
   let bestD = 1e9;
   for (const drop of state.drops) {
     const p = projectToScreen(drop.x, drop.y);
-    const tall = drop.veryRare || drop.rarity === "legendary" ? 170 : drop.rarity === "epic" ? 120 : drop.rarity === "rare" ? 90 : drop.rarity === "uncommon" ? 56 : 30;
+    const tall = drop.veryRare || drop.rarity === "unique" ? 190 : drop.rarity === "rare" ? 130 : drop.rarity === "magic" ? 80 : 42;
     const dx = Math.abs(sp.x - p.x);
     if (dx < 18 && sp.y <= p.y + 12 && sp.y >= p.y - tall) {
       const d = dx + Math.max(0, p.y - sp.y) * 0.02;
@@ -894,14 +893,13 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (!state.welcomed) {
-    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
-    drawTitle(ctx, state.viewW, state.viewH, now / 1000);
+    drawTitle(now / 1000);
   } else {
     predict(dt);
     easeEntities(dt);
     updateParticles(dt);
     updateCamera(dt);
-    drawWorld(ctx, {
+    drawWorld({
       dpr: state.dpr,
       viewW: state.viewW,
       viewH: state.viewH,

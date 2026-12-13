@@ -23,15 +23,30 @@ html, body {
 
 button, input { font: inherit; color: inherit; }
 
-canvas#view {
+canvas#view, canvas#labels {
   position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
   display: block;
-  cursor: crosshair;
-  background: #050308;
+  background: transparent;
   outline: none;
+}
+canvas#view {
+  cursor: crosshair;
+  background: #07060a;
+  z-index: 0;
+}
+canvas#labels {
+  pointer-events: none;
+  z-index: 2;
+}
+#vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 38%, rgba(0, 0, 0, 0.78) 100%);
 }
 
 .hidden { display: none !important; }
@@ -46,8 +61,8 @@ canvas#view {
   pointer-events: none;
 }
 
-#login { background: rgba(5, 4, 3, 0.45); }
-#death, #disconnect { background: rgba(5, 4, 3, 0.62); z-index: 6; }
+#login { background: rgba(5, 4, 3, 0.45); z-index: 6; }
+#death, #disconnect { background: rgba(5, 4, 3, 0.62); z-index: 7; }
 
 .panel {
   pointer-events: auto;
@@ -129,7 +144,7 @@ button:hover { border-color: var(--brass); background: #3a2c20; }
   font-weight: 600;
 }
 
-#hud { position: fixed; inset: 0; pointer-events: none; }
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
 
 #stats {
   position: absolute;
@@ -213,9 +228,9 @@ button:hover { border-color: var(--brass); background: #3a2c20; }
   top: 86px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(42, 26, 8, 0.94);
-  border: 1px solid #ffb020;
-  color: #ffe0a0;
+  background: rgba(42, 18, 4, 0.94);
+  border: 1px solid #ff7a18;
+  color: #ffd2a8;
   padding: 10px 16px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -256,7 +271,7 @@ button:hover { border-color: var(--brass); background: #3a2c20; }
   line-height: 1.4;
 }
 #log .sys { color: #d7c39a; }
-#log .rare { color: #ffb020; }
+#log .rare { color: #ff7a18; }
 #log .name { color: var(--brass); }
 #chat-form { display: flex; }
 #chat-input { flex: 1; border-top: none; }

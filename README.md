@@ -86,15 +86,14 @@ Loot on the ground glows. Rarer finds throw a taller beam of light:
 
 | Color | Rarity |
 | --- | --- |
-| Gray | Common |
-| Green | Uncommon |
-| Blue | Rare |
-| Purple | Epic |
-| Gold | Legendary, the very rare tier |
+| White | Common |
+| Blue | Magic |
+| Yellow | Rare |
+| Orange | Unique |
 
-A **very rare** drop throws a gold beam into the sky and writes a line in everyone's chat. The first time the Crypt Warden dies after you start the server, that kill also drops one very rare item, so you can see the beam. Later kills use the chances in the loot file. A drop belongs to the killer for 8 seconds, then anyone can take it.
+A **unique** drop throws a tall orange beam into the sky and writes a line in everyone's chat. The first time the Crypt Warden dies after you start the server, that kill also drops one unique item, so you can see the beam. Later kills use the chances in the loot file. A drop belongs to the killer for 8 seconds, then anyone can take it.
 
-![A Crypt Warden kill. Gold beams are very rare. Green is uncommon, blue is rare](docs/screenshots/loot.png)
+![A Crypt Warden kill. Orange beams are unique. Blue is magic, yellow is rare, white is common](docs/screenshots/loot.png)
 
 ## Change the game
 
@@ -114,7 +113,7 @@ Open `data/items.json`. Find `"id": "rusty_sword"`. `damage` is how hard it hits
 
 Save the file and restart the server. New fighters get this sword automatically. That id is set in `data/game.json` as `starterWeapon`.
 
-To add a weapon, copy a whole `{ ... }` block, give it a new `id`, and put it in the list. `style` must be one of `sword`, `dual`, `bow`, `magic`, `necro`. Set `"veryRare": true` if a drop of this item should light the gold beam and announce itself. `rarity` is only the color: `common`, `uncommon`, `rare`, `epic`, or `legendary`.
+To add a weapon, copy a whole `{ ... }` block, give it a new `id`, and put it in the list. `style` must be one of `sword`, `dual`, `bow`, `magic`, `necro`. Set `"veryRare": true` and `"rarity": "unique"` if a drop of this item should light the orange beam and announce itself. `rarity` is the color: `common`, `magic`, `rare`, or `unique`.
 
 ### Make a monster tougher, or add one
 
@@ -172,6 +171,6 @@ That starts a tiny world, fights a rat, checks all five styles, and connects two
 - Characters are not saved. Restarting the server resets everyone.
 - There is no shop yet. Bone chips, tokens, and crests are for a later version.
 - There is one map.
-- The art is painted by the browser when you join (see `client/art.js`). No pictures are downloaded. The painted art is released under CC0. The server uses two free libraries, [Express](https://github.com/expressjs/express) and [ws](https://github.com/websockets/ws), both under the MIT license. Names, licenses, and links are in `CREDITS.md`.
+- People, monsters, graves, trees, and torches are free 3D models by Kenney, drawn with thick ink outlines. The grave rat is a simple shape made in the game. Names, licenses, and links are in `CREDITS.md`. The server uses two free libraries, [Express](https://github.com/expressjs/express) and [ws](https://github.com/websockets/ws), both under the MIT license, and the picture uses [Three.js](https://github.com/mrdoob/three.js), also MIT.
 
 Sensible next steps, when you want them: save characters between sessions, a shop that spends the materials, another map past the crypt, and real drawings dropped in beside the squares.

@@ -24,6 +24,7 @@ export async function startServer({ port = 3000 } = {}) {
     next();
   });
   app.use("/shared", express.static(path.join(root, "shared")));
+  app.use("/vendor/three", express.static(path.join(root, "node_modules/three")));
   app.use(express.static(path.join(root, "client")));
 
   const server = http.createServer(app);

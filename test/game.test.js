@@ -3,6 +3,7 @@ import path from "path";
 import { test } from "node:test";
 import { fileURLToPath } from "url";
 import { WebSocket } from "ws";
+import { RARITY_COLORS, RARITIES } from "../shared/codex.js";
 import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { loadDefs } from "../server/defs.js";
 import { rollLoot } from "../server/loot.js";
@@ -89,7 +90,24 @@ test("data files load and the wilds are reachable from town", () => {
   assert.ok(kinds.has("crypt_warden"));
 });
 
-test("loot rolls and the first warden kill announces a very rare drop", () => {
+test("rarity tiers are common, magic, rare, and unique", () => {
+  const defs = loadDefs(root);
+  assert.deepEqual(RARITIES, ["common", "magic", "rare", "unique"]);
+  assert.equal(RARITY_COLORS.common, "#f4f4f4");
+  assert.equal(RARITY_COLORS.magic, "#3d8bff");
+  assert.equal(RARITY_COLORS.rare, "#f2d230");
+  assert.equal(RARITY_COLORS.unique, "#ff7a18");
+  for (const item of defs.items) {
+    assert.ok(RARITIES.includes(item.rarity), item.id);
+    if (item.veryRare) assert.equal(item.rarity, "unique", item.id);
+  }
+  assert.equal(defs.itemsById.shadowfang.rarity, "unique");
+  assert.equal(defs.itemsById.lichbone.rarity, "unique");
+  assert.equal(defs.itemsById.iron_sword.rarity, "magic");
+  assert.equal(defs.itemsById.warden_crest.rarity, "rare");
+});
+
+test("loot rolls and the first warden kill announces a unique drop", () => {
   const defs = loadDefs(root);
   const always = rollLoot(defs.lootTables.grave_rat, defs.itemsById, () => 0);
   assert.ok(always.some((drop) => drop.itemId === "bone_chip"));

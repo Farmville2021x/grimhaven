@@ -1,54 +1,76 @@
 // Turns the flat map into an angled picture.
 // The server still thinks in ordinary x,y pixels. Only the browser uses this.
+// The 3D camera in client/render.js uses the same eye direction and scale.
 
 export const TILE = 32;
 export const TILE_W = 64;
 export const TILE_H = 32;
 
-const HX = (TILE_W / TILE) * 0.5;
-const HY = (TILE_H / TILE) * 0.5;
+// Pixels on screen for one world unit, once it is lined up with the camera.
+export const SCALE = 1.35;
 
-// World point -> pixel on the page. The camera is the world point at the middle of the screen.
-export function worldToScreen(wx, wy, camX, camY, viewW, viewH) {
+// Camera sits east, above, and south of the focus, and looks back at it.
+const EYE = normalize({ x: 1, y: 1.65, z: 1 });
+
+function cameraBasis() {
+  const back = EYE;
+  const worldUp = { x: 0, y: 1, z: 0 };
+  const right = normalize(cross(worldUp, back));
+  const up = cross(back, right);
+  return { right, up, back };
+}
+
+const BASIS = cameraBasis();
+
+// World point on the ground -> pixel on the page. The camera focus is the world point at the middle.
+export function worldToScreen(wx, wy, camX, camY, viewW, viewH, height = 0) {
+  const dx = wx - camX;
+  const dy = height;
+  const dz = wy - camY;
+  const { right, up } = BASIS;
+  const camRight = dx * right.x + dy * right.y + dz * right.z;
+  const camUp = dx * up.x + dy * up.y + dz * up.z;
   return {
-    x: (wx - wy) * HX - (camX - camY) * HX + viewW / 2,
-    y: (wx + wy) * HY - (camX + camY) * HY + viewH / 2,
+    x: viewW / 2 + camRight * SCALE,
+    y: viewH / 2 - camUp * SCALE,
   };
 }
 
 // Pixel on the page -> world point on the ground. Used for clicks and aiming.
 export function screenToWorld(sx, sy, camX, camY, viewW, viewH) {
-  const ix = sx - viewW / 2 + (camX - camY) * HX;
-  const iy = sy - viewH / 2 + (camX + camY) * HY;
-  return {
-    x: (ix / HX + iy / HY) / 2,
-    y: (iy / HY - ix / HX) / 2,
-  };
+  const { right, up } = BASIS;
+  const camRight = (sx - viewW / 2) / SCALE;
+  const camUp = (viewH / 2 - sy) / SCALE;
+  const det = right.x * up.z - right.z * up.x;
+  const dx = (camRight * up.z - camUp * right.z) / det;
+  const dz = (right.x * camUp - up.x * camRight) / det;
+  return { x: camX + dx, y: camY + dz };
+}
+
+export function cameraEye() {
+  return BASIS.back;
 }
 
 // A circle on the ground becomes a flat oval on screen.
 export function groundRadii(radius) {
+  const { right, up } = BASIS;
   return {
-    rx: radius * Math.SQRT2 * HX,
-    ry: radius * Math.SQRT2 * HY,
+    rx: radius * Math.hypot(right.x, right.z) * SCALE,
+    ry: radius * Math.hypot(up.x, up.z) * SCALE,
   };
 }
 
-// Which way a world angle points on the page. 0 is to the right.
-export function screenAngle(worldAngle) {
-  const dx = Math.cos(worldAngle);
-  const dy = Math.sin(worldAngle);
-  return Math.atan2((dx + dy) * HY, (dx - dy) * HX);
+function normalize(v) {
+  const len = Math.hypot(v.x, v.y, v.z) || 1;
+  return { x: v.x / len, y: v.y / len, z: v.z / len };
 }
 
-// Four pictures of a body: 0 toward the camera, 1 screen-right, 2 away, 3 screen-left.
-export function facingIndex(worldAngle) {
-  const dx = Math.cos(worldAngle);
-  const dy = Math.sin(worldAngle);
-  const sx = (dx - dy) * HX;
-  const sy = (dx + dy) * HY;
-  if (Math.abs(sy) >= Math.abs(sx)) return sy >= 0 ? 0 : 2;
-  return sx >= 0 ? 1 : 3;
+function cross(a, b) {
+  return {
+    x: a.y * b.z - a.z * b.y,
+    y: a.z * b.x - a.x * b.z,
+    z: a.x * b.y - a.y * b.x,
+  };
 }
 
 // Keys are screen directions (W is up the page). The result is a world step

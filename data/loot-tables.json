@@ -1,5 +1,5 @@
 {
-  "_help": "The name of each table matches lootTable on a monster. always drops every kill. rolls is how many extra tries. weight is the chance compared with the other lines in that table (higher is more likely). itemId null means that try drops nothing. firstKillPity true: the first time that monster dies after a server start, it also drops one very-rare item from its table, so you can see the gold beam. Set firstKillPity to false for a plain rare drop. veryRare itself is set on the item, not here.",
+  "_help": "The name of each table matches lootTable on a monster. always drops every kill. rolls is how many extra tries. weight is the chance compared with the other lines in that table (higher is more likely). itemId null means that try drops nothing. firstKillPity true: the first time that monster dies after a server start, it also drops one unique item from its table, so you can see the orange beam. Set firstKillPity to false if you do not want that. unique items are marked veryRare on the item, not here.",
   "grave_rat": {
     "rolls": 1,
     "always": [{ "itemId": "bone_chip", "min": 1, "max": 2 }],

@@ -8,7 +8,7 @@ import { mulberry32 } from "../shared/rng.js";
 import { rollLoot } from "./loot.js";
 import { buildMap } from "./map.js";
 
-const RARITY_RANK = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
+const RARITY_RANK = { common: 0, magic: 1, rare: 2, unique: 3 };
 
 export function createWorld(defs) {
   const { itemsById, enemiesById, lootTables, spawns, dialogue, game } = defs;
@@ -744,7 +744,7 @@ export function createWorld(defs) {
       const def = itemsById[drop.itemId];
       if (!def) return;
       const ang = (index / Math.max(1, total)) * Math.PI * 2;
-      const spread = total > 1 ? 14 : 0;
+      const spread = total > 1 ? 28 : 0;
       const created = {
         id: uid(),
         itemId: drop.itemId,
@@ -761,7 +761,7 @@ export function createWorld(defs) {
         const who = killer ? killer.name : "Someone";
         pushEvent({
           kind: "announce",
-          text: `${who} found a very rare item: ${def.name}!`,
+          text: `${who} found a unique item: ${def.name}!`,
           itemId: def.id,
           itemName: def.name,
           x: created.x,
