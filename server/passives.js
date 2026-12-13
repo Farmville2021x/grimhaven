@@ -34,6 +34,7 @@ const REMOVED_NODES = new Set([
   "lich_form", "berserker_s_oath",
   "rain_of_arrows", "ricochet", "arcane_quiver", "hunter_s_hex",
   "arcane_echo", "elemental_overload", "ash_servants", "corpse_bomb", "legion",
+  "hunter_s_focus_key", "soul_harvest_key",
 ]);
 
 function indexOf(data) {

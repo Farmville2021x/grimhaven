@@ -452,7 +452,7 @@ function wildRat(world) {
 test("Mark of Doom, Soul Harvest, Death's Echo, and Pain Conduit", () => {
   const defs = loadDefs(root);
   const passives = defs.passives;
-  for (const id of ["mark_of_doom", "soul_harvest_key", "death_s_echo", "pain_conduit"]) {
+  for (const id of ["mark_of_doom", "soul_harvest", "death_s_echo", "pain_conduit"]) {
     const node = passives.nodes.find((entry) => entry.id === id);
     assert.equal(node.type, "keystone");
     assert.equal(node.weaponStyle, undefined);
@@ -474,7 +474,7 @@ test("Mark of Doom, Soul Harvest, Death's Echo, and Pain Conduit", () => {
   const second = afterFirst - bandit.hp;
   assert.ok(first > second * 2, `first hit ${first} should be much larger than the next ${second}`);
 
-  const reaper = takePath(world, "Ben", passives, "soul_harvest_key");
+  const reaper = takePath(world, "Ben", passives, "soul_harvest");
   world.debug.place(reaper.id, rat.x, rat.y);
   const beforeSouls = world.debug.steadyDamage(reaper.id);
   rat.hp = 1;
@@ -524,6 +524,21 @@ test("Mark of Doom, Soul Harvest, Death's Echo, and Pain Conduit", () => {
   assert.ok(charged > plain, `stored hit ${charged} should beat the next hit ${plain}`);
 });
 
+test("notable and keystone names are unique, and small wheel nodes may share a name", () => {
+  const { passives } = loadDefs(root);
+  const named = new Map();
+  for (const node of passives.nodes) {
+    if (node.type === "small") continue;
+    const previous = named.get(node.name);
+    assert.equal(previous, undefined, `${node.name} is used by ${previous} and ${node.id}`);
+    named.set(node.name, node.id);
+  }
+  assert.equal(passives.nodes.filter((node) => node.name === "Hunter's Focus" && node.type === "keystone").length, 1);
+  assert.equal(passives.nodes.filter((node) => node.name === "Soul Harvest" && node.type === "keystone").length, 1);
+  assert.equal(passives.nodes.some((node) => node.name === "Lethal Draw" && node.type === "notable"), true);
+  assert.equal(passives.nodes.some((node) => node.name === "Reaper's Toll" && node.type === "notable"), true);
+});
+
 test("keystone and notable descriptions state a number when the stats have one", () => {
   const { passives } = loadDefs(root);
   for (const node of passives.nodes) {
@@ -533,7 +548,7 @@ test("keystone and notable descriptions state a number when the stats have one",
     const blob = `${node.text || ""} ${node.drawback || ""}`;
     assert.match(blob, /\d/, `${node.name} has a numeric stat but the description has no number`);
   }
-  const soul = passives.nodes.find((node) => node.id === "soul_harvest_key");
+  const soul = passives.nodes.find((node) => node.id === "soul_harvest");
   const told = `${soul.text} ${soul.drawback}`;
   assert.match(told, /max 10/);
   assert.match(told, /4%/);

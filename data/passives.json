@@ -77,7 +77,7 @@
       "startNode": "start_ranger",
       "keystones": [
         "deadeye",
-        "hunter_s_focus_key",
+        "hunter_s_focus",
         "ghost_stalker",
         "predator_s_pace"
       ]
@@ -7123,7 +7123,7 @@
       "edges": [
         "w46_0",
         "w46_2",
-        "hunter_s_focus",
+        "lethal_draw",
         "t64"
       ],
       "wheel": 46
@@ -7178,7 +7178,7 @@
       "edges": [
         "volley_training",
         "w46_5",
-        "hunter_s_focus",
+        "lethal_draw",
         "t238"
       ],
       "wheel": 46
@@ -7201,9 +7201,9 @@
       "wheel": 46
     },
     {
-      "id": "hunter_s_focus",
+      "id": "lethal_draw",
       "type": "notable",
-      "name": "Hunter's Focus",
+      "name": "Lethal Draw",
       "text": "+8% critical chance with bows.",
       "stats": {
         "critChance": 0.08
@@ -11913,7 +11913,7 @@
       "edges": [
         "w77_0",
         "w77_2",
-        "soul_harvest"
+        "reaper_s_toll"
       ],
       "weaponStyle": "necro",
       "wheel": 77
@@ -11986,7 +11986,7 @@
       "edges": [
         "w77_4",
         "w77_6",
-        "soul_harvest",
+        "reaper_s_toll",
         "t66"
       ],
       "weaponStyle": "necro",
@@ -12011,9 +12011,9 @@
       "wheel": 77
     },
     {
-      "id": "soul_harvest",
+      "id": "reaper_s_toll",
       "type": "notable",
-      "name": "Soul Harvest",
+      "name": "Reaper's Toll",
       "text": "Kills by your skeletons restore 3 life.",
       "stats": {
         "minionLifeOnKill": 3
@@ -19225,7 +19225,7 @@
       "travel": true
     },
     {
-      "id": "hunter_s_focus_key",
+      "id": "hunter_s_focus",
       "type": "keystone",
       "name": "Hunter's Focus",
       "text": "After you stand still for 1 second, you deal 50% more damage until you move.",
@@ -19255,7 +19255,7 @@
       "y": 1565.1,
       "edges": [
         "w52_4",
-        "hunter_s_focus_key"
+        "hunter_s_focus"
       ],
       "travel": true
     },
@@ -19580,7 +19580,7 @@
       "travel": true
     },
     {
-      "id": "soul_harvest_key",
+      "id": "soul_harvest",
       "type": "keystone",
       "name": "Soul Harvest",
       "text": "Each kill grants a Soul (max 10). Each Soul: +4% damage and 2% less damage taken.",
@@ -19611,7 +19611,7 @@
       "y": 338.5,
       "edges": [
         "w72_4",
-        "soul_harvest_key"
+        "soul_harvest"
       ],
       "travel": true
     },
