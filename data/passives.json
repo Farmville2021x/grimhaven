@@ -130,7 +130,7 @@
         "legion",
         "bone_ward",
         "corpse_bomb",
-        "lich_form"
+        "deathless_pact"
       ]
     }
   ],
@@ -19727,14 +19727,12 @@
       "travel": true
     },
     {
-      "id": "lich_form",
+      "id": "deathless_pact",
       "type": "keystone",
-      "name": "Lich Form",
-      "text": "Bone bolts deal triple damage and pierce every enemy.",
+      "name": "Deathless Pact",
+      "text": "Damage you take is spread out over 4 seconds instead of landing all at once.",
       "stats": {
-        "boltDamage": 2,
-        "pierce": 1,
-        "noMinions": true
+        "deathlessPact": 4
       },
       "zone": 8,
       "x": -1395.1,
@@ -19742,8 +19740,7 @@
       "edges": [
         "t274"
       ],
-      "weaponStyle": "necro",
-      "drawback": "You can no longer summon skeletons."
+      "drawback": "You cannot regenerate life while any of that damage is still coming in."
     },
     {
       "id": "t274",
@@ -19758,7 +19755,7 @@
       "y": -711.1,
       "edges": [
         "w85_3",
-        "lich_form"
+        "deathless_pact"
       ],
       "travel": true
     },
@@ -20070,13 +20067,16 @@
       "travel": true
     },
     {
-      "id": "berserker_s_oath",
+      "id": "momentum",
       "type": "keystone",
-      "name": "Berserker's Oath",
-      "text": "Double damage with every weapon.",
+      "name": "Momentum",
+      "text": "Each second you keep hitting, your damage rises by 5%, up to +75%.",
       "stats": {
-        "damage": 1,
-        "noRegenAnywhere": true
+        "momentum": 0.05,
+        "momentumCap": 0.75,
+        "momentumGap": 2,
+        "momentumRisk": 0.1,
+        "momentumRiskAt": 0.5
       },
       "zone": -1,
       "x": 358.9,
@@ -20084,7 +20084,7 @@
       "edges": [
         "t294"
       ],
-      "drawback": "No life regeneration at all, not even in town."
+      "drawback": "It resets after 2 seconds without a hit. While the bonus is above +50%, you take 10% more damage."
     },
     {
       "id": "t289",
@@ -20184,7 +20184,7 @@
       "y": -343.5,
       "edges": [
         "t293",
-        "berserker_s_oath"
+        "momentum"
       ],
       "travel": true
     }

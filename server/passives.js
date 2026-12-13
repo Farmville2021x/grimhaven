@@ -28,9 +28,10 @@ const TAKE_MAX = new Set([
 const TAKE_MIN = new Set(["regenDelay", "cheatDeath", "arcaneWard", "regenCap", "maxMinionsCap"]);
 const FLAGS = new Set([
   "noRegenOutside", "noMoveBonus", "styleShare", "bleedStacks", "noCrit", "hexMark",
-  "elementalAll", "boneWard", "noHealing", "noMinionHeal", "noMinions", "noRegenAnywhere",
-  "minionsUseMagic",
+  "elementalAll", "boneWard", "noHealing", "noMinionHeal", "minionsUseMagic",
 ]);
+
+const REMOVED_NODES = new Set(["lich_form", "berserker_s_oath"]);
 
 function indexOf(data) {
   let found = indexes.get(data);
@@ -146,9 +147,14 @@ export function adoptPassives(data, classId, saved, level, bonusPoints = 0) {
   const start = cls.startNode;
   const raw = [];
   const seen = new Set();
+  let removedKeystones = false;
   for (const id of Array.isArray(saved) ? saved : []) {
     if (typeof id !== "string" || seen.has(id)) continue;
     seen.add(id);
+    if (REMOVED_NODES.has(id)) {
+      removedKeystones = true;
+      continue;
+    }
     raw.push(id);
   }
   const hadMore = raw.some((id) => id !== start);
@@ -156,8 +162,8 @@ export function adoptPassives(data, classId, saved, level, bonusPoints = 0) {
   const list = raw.includes(start) ? raw : [start, ...raw];
   const spent = list.filter((id) => id !== start).length;
   const ok = known && allocationConnected(data, list, start) && spent <= pointsForLevel(level, data, bonusPoints);
-  if (!ok) return { passives: [start], refunded: hadMore };
-  return { passives: list, refunded: false };
+  if (!ok) return { passives: [start], refunded: hadMore || removedKeystones ? "all" : false };
+  return { passives: list, refunded: removedKeystones ? "keystones" : false };
 }
 
 export function allocationConnected(data, allocated, startId) {

@@ -380,3 +380,65 @@ test("new keystones change a fight in a simple way", () => {
   for (let i = 0; i < 8 && !bandit.dead; i++) world.step(0.05);
   assert.equal(bandit.dead, true);
 });
+
+test("removed keystones refund only those points", () => {
+  const defs = loadDefs(root);
+  const world = createWorld(defs);
+  const player = world.addPlayer("Ada", {
+    accountId: 9,
+    classId: "knight",
+    level: 20,
+    xp: 0,
+    passives: ["start_knight", defs.passives.nodes.find((node) => node.id === "start_knight").edges[0], "lich_form", "berserker_s_oath"],
+    inventory: [],
+    bonusPoints: 0,
+  });
+  assert.equal(player.passives.includes("lich_form"), false);
+  assert.equal(player.passives.includes("berserker_s_oath"), false);
+  assert.equal(player.passives.includes("start_knight"), true);
+  assert.ok(player.passives.length >= 2);
+  assert.ok(world.consumeEvents().some((event) => event.text && event.text.includes("were refunded")));
+});
+
+test("Deathless Pact delays damage and Momentum builds while you hit", () => {
+  const defs = loadDefs(root);
+  const passives = defs.passives;
+  const world = createWorld(defs);
+  const tank = takePath(world, "Ada", passives, "deathless_pact");
+  const rat = world.debug.enemies().find((enemy) => enemy.kind === "grave_rat");
+  for (const enemy of world.debug.enemies()) {
+    enemy.dead = true;
+    enemy.respawnIn = 9999;
+  }
+  world.debug.place(tank.id, rat.x, rat.y);
+  tank.hp = tank.maxHp;
+  const full = tank.hp;
+  world.debug.hurtPlayer(tank.id, 80);
+  assert.equal(tank.hp, full);
+  tank.hp = full * 0.4;
+  tank.regenBlock = 0;
+  const mid = tank.hp;
+  for (let i = 0; i < 20; i++) world.step(0.05);
+  assert.ok(tank.hp < mid, "the delayed hit should tick down");
+  assert.ok(tank.hp > mid - 70, "the hit should not all land in the first second");
+
+  const fighter = takePath(world, "Ben", passives, "momentum");
+  world.debug.equipItem(fighter.id, "rusty_sword");
+  const bandit = world.debug.enemies().find((enemy) => enemy.kind === "bandit");
+  bandit.dead = false;
+  bandit.maxHp = 100000;
+  bandit.hp = bandit.maxHp;
+  bandit.attackCd = 50;
+  bandit.respawnIn = 0;
+  world.debug.place(fighter.id, bandit.x - 28, bandit.y);
+  world.debug.resetCombat(fighter.id);
+  const aim = Math.atan2(bandit.y - fighter.y, bandit.x - fighter.x);
+  const plain = world.debug.steadyDamage(fighter.id);
+  world.handleInput(fighter.id, { attack: true, aim, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
+  for (let i = 0; i < 30; i++) world.step(0.05);
+  assert.ok(fighter.momentum >= 0.05, `momentum ${fighter.momentum}`);
+  assert.ok(world.debug.steadyDamage(fighter.id) > plain);
+  world.handleInput(fighter.id, { attack: false, aim, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
+  for (let i = 0; i < 50; i++) world.step(0.05);
+  assert.equal(world.debug.steadyDamage(fighter.id), plain);
+});

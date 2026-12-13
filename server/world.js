@@ -326,7 +326,7 @@ export function createWorld(defs) {
       const build = adoptPassives(passives, record.classId, record.passives, p.level, p.bonusPoints);
       p.classId = classById(passives, record.classId) ? record.classId : null;
       p.passives = p.classId ? build.passives : [];
-      p.treeRefunded = !!build.refunded;
+      p.treeRefunded = build.refunded;
       p.gotKit = !!record.gotKit;
       if (Array.isArray(record.inventory)) {
         for (const savedSlot of record.inventory) {
@@ -359,7 +359,9 @@ export function createWorld(defs) {
     }
     rebuild(p, { fill: true });
     pushEvent({ kind: "chat", system: true, text: `${p.name} arrived in Grimhaven.` });
-    if (p.treeRefunded) {
+    if (p.treeRefunded === "keystones") {
+      whisper(p, "Lich Form and Berserker's Oath were removed. Any points you had spent on them were refunded.");
+    } else if (p.treeRefunded) {
       whisper(p, "The passive tree was rebuilt. Your old points did not fit, so they were refunded. Spend them again.");
     }
     return p;
@@ -565,7 +567,17 @@ export function createWorld(defs) {
 
     const safe = isSafePosition(map, p.x, p.y);
     const mods = p.mods || {};
-    const blockedRegen = mods.noHealing || mods.noRegenAnywhere || mods.boneWard;
+    const pactPending = p.pact && p.pact.some((part) => part.until > clock);
+    if (pactPending) {
+      let drip = 0;
+      p.pact = p.pact.filter((part) => part.until > clock);
+      for (const part of p.pact) drip += part.dps;
+      if (drip > 0) {
+        p.hp -= drip * dt;
+        if (p.hp <= 0) finishPlayer(p);
+      }
+    }
+    const blockedRegen = mods.noHealing || mods.boneWard || pactPending;
     if (!blockedRegen && p.hp < p.maxHp && (safe || p.regenBlock <= 0)) {
       let rate = safe ? 22 : 2.2;
       if (!safe) {
@@ -617,7 +629,7 @@ export function createWorld(defs) {
       return;
     }
 
-    if (weapon.style === "necro" && !p.mods?.noMinions) {
+    if (weapon.style === "necro") {
       const alive = minions.filter((m) => m.ownerId === p.id && !m.dead).length;
       let cap = (weapon.maxMinions ?? 2) + (p.mods?.maxMinions || 0);
       if (p.mods?.maxMinionsCap) cap = Math.min(cap, p.mods.maxMinionsCap);
@@ -1102,6 +1114,7 @@ export function createWorld(defs) {
       let leech = mods.lifeLeechAll || 0;
       if (!info.fromMinion && mods.lifeLeech) leech += mods.lifeLeech;
       if (!mods.noHealing && leech > 0) attacker.hp = Math.min(attacker.maxHp, attacker.hp + dealt * leech);
+      if (!info.fromMinion) noteMomentum(attacker);
       if (!info.fromMinion && mods.battleRhythm) {
         if (clock >= (attacker.rhythmUntil || 0)) attacker.rhythm = 0;
         attacker.rhythm = Math.min(mods.battleRhythmMax || 5, (attacker.rhythm || 0) + 1);
@@ -1244,10 +1257,18 @@ export function createWorld(defs) {
       factor -= mods.dreadAura;
     }
     if (mods.lowLifeDR && p.maxHp > 0 && p.hp < p.maxHp * lowLifeLine(mods)) factor -= mods.lowLifeDR;
+    const momentum = currentMomentum(p);
+    if (mods.momentumRisk && momentum > (mods.momentumRiskAt ?? 0.5)) factor += mods.momentumRisk;
     if (factor < 0.25) factor = 0.25;
     if (factor !== 1 || dmg !== amount) dmg = Math.max(1, Math.round(dmg * factor));
-    p.hp -= dmg;
     p.lastHurt = clock;
+    if (!selfHit && mods.deathlessPact) {
+      if (!p.pact) p.pact = [];
+      const seconds = mods.deathlessPact;
+      p.pact.push({ dps: dmg / seconds, until: clock + seconds });
+    } else {
+      p.hp -= dmg;
+    }
     p.regenBlock = mods.regenDelay == null ? 4 : mods.regenDelay;
     if (mods.counterstrike) p.counterReady = true;
     if (!selfHit && mods.thorns && source && source.maxHp != null && source.id) {
@@ -1260,31 +1281,63 @@ export function createWorld(defs) {
       x: p.x,
       y: p.y - 20,
     });
-    if (p.hp <= 0) {
-      if (mods.minionSacrifice && clock >= (p.sacrificeReady || 0)) {
-        const skel = minions.find((m) => m.ownerId === p.id && !m.dead);
-        if (skel) {
-          finishMinion(skel, true);
-          p.hp = 1;
-          p.sacrificeReady = clock + mods.minionSacrifice;
-          whisper(p, "A skeleton falls so you do not.");
-          return;
-        }
-      }
-      if (mods.cheatDeath && clock >= (p.cheatReady || 0)) {
+    if (p.hp <= 0) finishPlayer(p);
+  }
+
+  function currentMomentum(p) {
+    const mods = p.mods || {};
+    if (!mods.momentum) return 0;
+    const gap = mods.momentumGap || 2;
+    if (p.momentumHit == null || clock - p.momentumHit > gap) {
+      p.momentum = 0;
+      return 0;
+    }
+    return p.momentum || 0;
+  }
+
+  function noteMomentum(p) {
+    const mods = p.mods || {};
+    if (!mods.momentum) return;
+    const gap = mods.momentumGap || 2;
+    if (p.momentumHit == null || clock - p.momentumHit > gap) {
+      p.momentumSince = clock;
+      p.momentum = 0;
+    }
+    p.momentumHit = clock;
+    const elapsed = clock - (p.momentumSince ?? clock);
+    const step = mods.momentum;
+    const cap = mods.momentumCap || 0.75;
+    p.momentum = Math.min(cap, Math.floor(elapsed) * step);
+  }
+
+  function finishPlayer(p) {
+    if (!p || p.dead) return;
+    const mods = p.mods || {};
+    if (p.hp > 0) return;
+    if (mods.minionSacrifice && clock >= (p.sacrificeReady || 0)) {
+      const skel = minions.find((m) => m.ownerId === p.id && !m.dead);
+      if (skel) {
+        finishMinion(skel, true);
         p.hp = 1;
-        p.cheatReady = clock + mods.cheatDeath;
-        whisper(p, "A deadly blow fails to finish you. You stay at 1 life.");
+        p.sacrificeReady = clock + mods.minionSacrifice;
+        whisper(p, "A skeleton falls so you do not.");
         return;
       }
-      p.hp = 0;
-      p.dead = true;
-      p.respawnIn = 5;
-      p.casting = 0;
-      for (const m of minions) if (m.ownerId === p.id) m.dead = true;
-      pushEvent({ kind: "chat", system: true, text: `${p.name} was slain.` });
-      pushEvent({ kind: "death", id: p.id, x: p.x, y: p.y, foe: "player" });
     }
+    if (mods.cheatDeath && clock >= (p.cheatReady || 0)) {
+      p.hp = 1;
+      p.cheatReady = clock + mods.cheatDeath;
+      whisper(p, "A deadly blow fails to finish you. You stay at 1 life.");
+      return;
+    }
+    p.hp = 0;
+    p.dead = true;
+    p.respawnIn = 5;
+    p.casting = 0;
+    p.pact = null;
+    for (const m of minions) if (m.ownerId === p.id) m.dead = true;
+    pushEvent({ kind: "chat", system: true, text: `${p.name} was slain.` });
+    pushEvent({ kind: "death", id: p.id, x: p.x, y: p.y, foe: "player" });
   }
 
   function damageMinion(m, amount) {
@@ -1469,6 +1522,8 @@ export function createWorld(defs) {
     if (mods.weaponDamageLess) mult *= Math.max(0.2, 1 - mods.weaponDamageLess);
     if (mods.lowLifeDamage && p.maxHp > 0 && p.hp < p.maxHp * lowLifeLine(mods)) mult *= 1 + mods.lowLifeDamage;
     if (mods.hitDamageLess) mult *= Math.max(0.2, 1 - mods.hitDamageLess);
+    const momentum = currentMomentum(p);
+    if (momentum) mult *= 1 + momentum;
     if (mods.hitAndRun && clock - (p.lastMove || 0) <= (mods.hitAndRunTime || 2)) mult *= 1 + mods.hitAndRun;
     if (mods.stillPenalty && !p.moving && clock - (p.lastMove || 0) > 0.25) mult *= Math.max(0.2, 1 - mods.stillPenalty);
     if (p.counterReady && weapon.style === "sword" && mods.counterstrike) {
