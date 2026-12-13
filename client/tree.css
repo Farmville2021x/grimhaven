@@ -247,6 +247,8 @@
 #grim-tree .legend .n { background: var(--rare); color: var(--rare); }
 #grim-tree .legend .k { background: var(--legend); color: var(--legend); border-radius: 1px; transform: rotate(45deg); }
 #grim-tree .legend .c { background: var(--epic); color: var(--epic); }
+#grim-tree .view-tools { display: flex; gap: 6px; }
+#grim-tree .view-tools button { min-width: 42px; }
 
 #grim-tip {
   position: absolute;

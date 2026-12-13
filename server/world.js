@@ -7,7 +7,7 @@ import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
 import { rollLoot } from "./loot.js";
 import { buildMap } from "./map.js";
-import { aggregate, classById, pointsForLevel, respecCost, sanitizeBuild, tryAllocate, tryRefund } from "./passives.js";
+import { adoptPassives, aggregate, classById, pointsForLevel, respecCost, tryAllocate, tryRefund } from "./passives.js";
 
 const RARITY_RANK = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
 
@@ -19,6 +19,7 @@ export function createWorld(defs) {
   const enemies = [];
   const minions = [];
   const projectiles = [];
+  const echoes = [];
   const drops = [];
   const events = [];
   const pityUsed = new Set();
@@ -161,6 +162,7 @@ export function createWorld(defs) {
     }
     const w = { ...weapon };
     if (mods.range) w.range = (w.range || 0) + mods.range;
+    if (mods.rangeMore) w.range = (w.range || weapon.range || 0) * (1 + mods.rangeMore);
     if (mods.arc) w.arc = (w.arc ?? (style === "dual" ? 0.7 : 1.2)) * (1 + mods.arc);
     if (mods.projectileSpeed) w.projectileSpeed = (w.projectileSpeed || 420) * (1 + mods.projectileSpeed);
     if (mods.splash) w.splash = (w.splash || 0) + mods.splash;
@@ -170,21 +172,34 @@ export function createWorld(defs) {
     return w;
   }
 
+  function lowLifeLine(mods) {
+    return (mods.lowLifeDamage || 0) >= 1 ? 0.35 : 0.5;
+  }
+
   function haste(p, weapon) {
     const mods = p.mods || {};
     const magic = weapon?.style === "magic";
     let bonus = magic ? mods.castSpeed || 0 : mods.attackSpeed || 0;
     if (magic && (mods.attackSpeed || 0) < 0) bonus += mods.attackSpeed;
     if (!magic && mods.battleRhythm && clock < (p.rhythmUntil || 0)) bonus += mods.battleRhythm * (p.rhythm || 0);
+    if (mods.lowLifeAttackSpeed && p.maxHp > 0 && p.hp < p.maxHp * lowLifeLine(mods)) bonus += mods.lowLifeAttackSpeed;
+    if (mods.killFrenzy && clock < (p.frenzyUntil || 0)) bonus += mods.killFrenzy * (p.frenzy || 0);
     if (!bonus) return 1;
     return Math.max(0.45, Math.min(2.5, 1 - bonus));
   }
 
   function moveMult(p) {
     const mods = p.mods || {};
-    const sprint = mods.killMoveSpeed && clock < (p.dervishUntil || 0) ? mods.killMoveSpeed : 0;
-    if (!mods.moveSpeed && !mods.styledMoveSpeed && !sprint) return 1;
-    return Math.max(0.4, 1 + (mods.moveSpeed || 0) + (mods.styledMoveSpeed || 0) + sprint);
+    let speed = mods.moveSpeed || 0;
+    let styled = mods.styledMoveSpeed || 0;
+    let sprint = mods.killMoveSpeed && clock < (p.dervishUntil || 0) ? mods.killMoveSpeed : 0;
+    if (mods.noMoveBonus) {
+      speed = Math.min(0, speed);
+      styled = Math.min(0, styled);
+      sprint = 0;
+    }
+    if (!speed && !styled && !sprint) return 1;
+    return Math.max(0.4, 1 + speed + styled + sprint);
   }
 
   function livingMinions(ownerId) {
@@ -308,9 +323,10 @@ export function createWorld(defs) {
       p.level = clamp(record.level | 0 || 1, 1, cap);
       p.xp = clamp(record.xp | 0 || 0, 0, 1000000);
       p.bonusPoints = Math.max(0, record.bonusPoints | 0);
-      const build = sanitizeBuild(passives, record.classId, record.passives, p.level, p.bonusPoints);
-      p.classId = build.classId;
-      p.passives = build.passives;
+      const build = adoptPassives(passives, record.classId, record.passives, p.level, p.bonusPoints);
+      p.classId = classById(passives, record.classId) ? record.classId : null;
+      p.passives = p.classId ? build.passives : [];
+      p.treeRefunded = !!build.refunded;
       p.gotKit = !!record.gotKit;
       if (Array.isArray(record.inventory)) {
         for (const savedSlot of record.inventory) {
@@ -343,6 +359,9 @@ export function createWorld(defs) {
     }
     rebuild(p, { fill: true });
     pushEvent({ kind: "chat", system: true, text: `${p.name} arrived in Grimhaven.` });
+    if (p.treeRefunded) {
+      whisper(p, "The passive tree was rebuilt. Your old points did not fit, so they were refunded. Spend them again.");
+    }
     return p;
   }
 
@@ -438,6 +457,11 @@ export function createWorld(defs) {
   function step(dt) {
     tick += 1;
     clock += dt;
+    for (let i = echoes.length - 1; i >= 0; i--) {
+      if (clock < echoes[i].at) continue;
+      explode(echoes[i].pr);
+      echoes.splice(i, 1);
+    }
     for (const p of players.values()) updatePlayer(p, dt);
     for (const e of enemies) updateEnemy(e, dt);
     for (const m of minions) updateMinion(m, dt);
@@ -541,14 +565,26 @@ export function createWorld(defs) {
 
     const safe = isSafePosition(map, p.x, p.y);
     const mods = p.mods || {};
-    if (p.hp < p.maxHp && (safe || p.regenBlock <= 0)) {
+    const blockedRegen = mods.noHealing || mods.noRegenAnywhere || mods.boneWard;
+    if (!blockedRegen && p.hp < p.maxHp && (safe || p.regenBlock <= 0)) {
       let rate = safe ? 22 : 2.2;
       if (!safe) {
         if (mods.noRegenOutside) rate = 0;
         else rate += mods.lifeRegen || 0;
       }
+      if (!safe && mods.regenCap && p.hp >= p.maxHp * mods.regenCap) rate = 0;
       if (mods.regenPerMinion) rate += mods.regenPerMinion * livingMinions(p.id);
-      if (rate > 0) p.hp = Math.min(p.maxHp, p.hp + rate * dt);
+      if (rate > 0) {
+        p.hp = Math.min(p.maxHp, p.hp + rate * dt);
+        if (!safe && mods.regenCap) p.hp = Math.min(p.hp, p.maxHp * mods.regenCap);
+      }
+    }
+    if (mods.boneWard && clock - (p.lastHurt || 0) >= (mods.boneWardDelay || 3) && p.hp < p.maxHp) {
+      p.hp = p.maxHp;
+    }
+    if (mods.frenzyDrain && (p.frenzy || 0) > 0 && clock < (p.frenzyUntil || 0)) {
+      p.hp -= p.maxHp * mods.frenzyDrain * dt;
+      if (p.hp <= 0) damagePlayer(p, 1, { self: true });
     }
 
     p.moving = Math.hypot(p.x - beforeX, p.y - beforeY) > 0.2;
@@ -581,9 +617,10 @@ export function createWorld(defs) {
       return;
     }
 
-    if (weapon.style === "necro") {
+    if (weapon.style === "necro" && !p.mods?.noMinions) {
       const alive = minions.filter((m) => m.ownerId === p.id && !m.dead).length;
-      const cap = (weapon.maxMinions ?? 2) + (p.mods?.maxMinions || 0);
+      let cap = (weapon.maxMinions ?? 2) + (p.mods?.maxMinions || 0);
+      if (p.mods?.maxMinionsCap) cap = Math.min(cap, p.mods.maxMinionsCap);
       if (p.summonCd <= 0 && alive < cap) {
         summon(p, weapon);
         p.summonCd = (weapon.summonCooldown ?? 6) * Math.max(0.25, 1 - (p.mods?.summonSpeed || 0));
@@ -595,6 +632,12 @@ export function createWorld(defs) {
     p.attackCd = (weapon.cooldown ?? 0.4) * haste(p, weapon);
     if (weapon.style === "sword" || weapon.style === "dual") melee(p, weapon, angle);
     else shootPlayer(p, weapon, angle);
+  }
+
+  function pierceCount(mods, weapon) {
+    if (!mods.pierce || weapon.splash) return 0;
+    if (mods.pierce >= 1) return 20;
+    return Math.random() < mods.pierce ? 1 : 0;
   }
 
   function melee(p, weapon, angle) {
@@ -624,6 +667,16 @@ export function createWorld(defs) {
   }
 
   function shootPlayer(p, weapon, angle) {
+    const mods = p.mods || {};
+    const extra = weapon.style === "bow" ? mods.extraArrows || 0 : 0;
+    const count = 1 + extra;
+    for (let i = 0; i < count; i++) {
+      const spread = (i - (count - 1) / 2) * 0.16;
+      launchProjectile(p, weapon, angle + spread);
+    }
+  }
+
+  function launchProjectile(p, weapon, angle) {
     const speed = weapon.projectileSpeed || 420;
     const range = weapon.range || 280;
     const mods = p.mods || {};
@@ -636,7 +689,7 @@ export function createWorld(defs) {
       vy: Math.sin(angle) * speed,
       radius: weapon.splash ? 6 : 4,
       damage: scaledDamage(p, weapon),
-      life: range / speed,
+      life: range / Math.max(40, speed),
       team: "player",
       style: weapon.style || "bow",
       splash: weapon.splash || 0,
@@ -644,7 +697,9 @@ export function createWorld(defs) {
       dead: false,
       originX: p.x,
       originY: p.y,
-      pierceLeft: !weapon.splash && mods.pierce && Math.random() < mods.pierce ? 1 : 0,
+      pierceLeft: pierceCount(mods, weapon),
+      chains: weapon.style === "bow" ? mods.chain || 0 : 0,
+      echo: weapon.style === "magic" ? mods.echo || 0 : 0,
       hitIds: null,
       farDamage: mods.farDamage || 0,
       nearDamage: mods.nearDamage || 0,
@@ -704,6 +759,19 @@ export function createWorld(defs) {
         if (e.burnOwner) e.lastHit = e.burnOwner;
         killEnemy(e);
         return;
+      }
+    }
+    if (e.bleeds && e.bleeds.length) {
+      let bleed = 0;
+      e.bleeds = e.bleeds.filter((stack) => stack.until > clock);
+      for (const stack of e.bleeds) bleed += stack.dps;
+      if (bleed > 0) {
+        e.hp -= bleed * dt;
+        e.bleedUntil = e.bleeds[e.bleeds.length - 1].until;
+        if (e.hp <= 0) {
+          killEnemy(e);
+          return;
+        }
       }
     }
     if (e.attackCd > 0) e.attackCd -= dt;
@@ -845,8 +913,17 @@ export function createWorld(defs) {
       m.facing = angleTo(m.x, m.y, foe.x, foe.y);
       if (dist > m.attackRange) moveToward(m, foe.x, foe.y, m.speed, dt, map);
       else if (m.attackCd <= 0) {
-        const hit = Math.max(1, Math.round(m.damage * (0.9 + Math.random() * 0.2)));
+        let hit = Math.max(1, Math.round(m.damage * (0.9 + Math.random() * 0.2)));
+        if (owner.mods?.minionMagicDamage) hit = Math.max(1, Math.round(hit * (1 + owner.mods.minionMagicDamage)));
         damageEnemy(foe, hit, owner.id, { fromMinion: true, style: "necro" });
+        if (owner.mods?.minionSplash) {
+          for (const other of enemies) {
+            if (other.dead || other === foe) continue;
+            if (Math.hypot(other.x - foe.x, other.y - foe.y) <= owner.mods.minionSplash + other.radius) {
+              damageEnemy(other, hit, owner.id, { fromMinion: true, style: "necro", raw: true });
+            }
+          }
+        }
         m.attackCd = 0.55;
         pushEvent({ kind: "slash", x: m.x, y: m.y, angle: m.facing, style: "necro", hit: true });
       }
@@ -883,11 +960,14 @@ export function createWorld(defs) {
             damageEnemy(e, projectileDamage(pr, e), pr.ownerId, { style: pr.style, burn: pr.burn, slow: pr.slow });
             pushEvent({ kind: "hit", x: pr.x, y: pr.y, style: pr.style });
           }
-          if (pr.pierceLeft > 0 && !pr.splash) {
-            pr.pierceLeft -= 1;
-            if (!pr.hitIds) pr.hitIds = new Set();
-            pr.hitIds.add(e.id);
-          } else {
+          if (!pr.hitIds) pr.hitIds = new Set();
+          pr.hitIds.add(e.id);
+          if (!pr.splash && pr.chains > 0 && bounceProjectile(pr, e)) {
+            pr.chains -= 1;
+            return;
+          }
+          if (pr.pierceLeft > 0 && !pr.splash) pr.pierceLeft -= 1;
+          else {
             pr.dead = true;
             return;
           }
@@ -925,6 +1005,26 @@ export function createWorld(defs) {
     return Math.max(1, Math.round(amount * mult));
   }
 
+  function bounceProjectile(pr, from) {
+    let next = null;
+    let best = 240;
+    for (const enemy of enemies) {
+      if (enemy.dead || enemy === from || (pr.hitIds && pr.hitIds.has(enemy.id))) continue;
+      const dist = Math.hypot(enemy.x - from.x, enemy.y - from.y);
+      if (dist < best) {
+        best = dist;
+        next = enemy;
+      }
+    }
+    if (!next) return false;
+    const speed = Math.hypot(pr.vx, pr.vy) || 420;
+    const angle = Math.atan2(next.y - pr.y, next.x - pr.x);
+    pr.vx = Math.cos(angle) * speed;
+    pr.vy = Math.sin(angle) * speed;
+    pr.life += 0.45;
+    return true;
+  }
+
   function explode(pr) {
     for (const e of enemies) {
       if (e.dead) continue;
@@ -933,6 +1033,39 @@ export function createWorld(defs) {
       }
     }
     pushEvent({ kind: "explosion", x: pr.x, y: pr.y, radius: pr.splash || 36, style: pr.style });
+    if (pr.echo && !pr.echoed) {
+      echoes.push({ at: clock + 0.4, pr: { ...pr, echoed: true, echo: 0, id: uid() } });
+    }
+  }
+
+  function tagEnemy(e, attacker, info) {
+    const mods = attacker.mods || {};
+    if (mods.bleedDps) {
+      const stack = { dps: mods.bleedDps * (1 + (mods.bleedMore || 0)), until: clock + (mods.bleedDuration || 3) };
+      if (mods.bleedStacks) {
+        if (!e.bleeds) e.bleeds = [];
+        e.bleeds.push(stack);
+      } else {
+        e.bleeds = [stack];
+      }
+      e.bleedUntil = stack.until;
+    }
+    if ((mods.shockVuln || mods.elementalAll) && info.style === "magic") {
+      e.shockUntil = clock + 3;
+      e.shockAmt = mods.shockVuln || 0.1;
+    }
+    if (mods.witherVuln && (info.style === "magic" || info.style === "necro") && !info.fromMinion) {
+      e.witherUntil = clock + 4;
+      e.witherAmt = mods.witherVuln;
+    }
+    if (mods.hexMark && info.style === "magic") e.hexUntil = clock + 6;
+    if (mods.elementalAll && info.style === "magic") {
+      e.burn = Math.max(e.burn || 0, 4);
+      e.burnUntil = Math.max(e.burnUntil || 0, clock + 3);
+      e.burnOwner = attacker.id;
+      e.slow = Math.min(e.slow || 1, 0.4);
+      e.slowUntil = Math.max(e.slowUntil || 0, clock + 2);
+    }
   }
 
   function damageEnemy(e, amount, attackerId, info = {}) {
@@ -943,7 +1076,16 @@ export function createWorld(defs) {
       let bonus = 0;
       if (mods.fullLifeDamage && e.hp >= e.maxHp - 0.01) bonus += mods.fullLifeDamage;
       if (mods.execute && e.hp > 0 && e.hp <= e.maxHp * 0.5) bonus += mods.execute;
-      if (bonus) amount = Math.max(1, Math.round(amount * (1 + bonus)));
+      if (mods.highLifeDamageLess && e.hp > e.maxHp * 0.5) bonus -= mods.highLifeDamageLess;
+      if (mods.bleedVuln && (e.bleedUntil > clock || (e.bleeds && e.bleeds.some((stack) => stack.until > clock)))) bonus += mods.bleedVuln;
+      if (e.shockUntil > clock) bonus += e.shockAmt || 0;
+      if (info.fromMinion && e.witherUntil > clock) bonus += e.witherAmt || 0;
+      if (info.style === "bow" && mods.hexMark) {
+        if (e.hexUntil > clock) bonus += mods.markedDamage || 0;
+        else if (mods.unmarkedDamageLess) bonus -= mods.unmarkedDamageLess;
+      }
+      if (mods.cull && !e.miniBoss && e.hp > 0 && e.hp <= e.maxHp * mods.cull) amount = e.hp;
+      else if (bonus) amount = Math.max(1, Math.round(amount * Math.max(0.2, 1 + bonus)));
     }
     if (info.noBloom) e.noBloom = true;
     else e.noBloom = false;
@@ -959,13 +1101,14 @@ export function createWorld(defs) {
       const mods = attacker.mods || {};
       let leech = mods.lifeLeechAll || 0;
       if (!info.fromMinion && mods.lifeLeech) leech += mods.lifeLeech;
-      if (leech > 0) attacker.hp = Math.min(attacker.maxHp, attacker.hp + dealt * leech);
+      if (!mods.noHealing && leech > 0) attacker.hp = Math.min(attacker.maxHp, attacker.hp + dealt * leech);
       if (!info.fromMinion && mods.battleRhythm) {
         if (clock >= (attacker.rhythmUntil || 0)) attacker.rhythm = 0;
         attacker.rhythm = Math.min(mods.battleRhythmMax || 5, (attacker.rhythm || 0) + 1);
         attacker.rhythmUntil = clock + (mods.battleRhythmDuration || 3);
       }
     }
+    if (attacker && !info.raw) tagEnemy(e, attacker, info);
     if (info.burn?.dps > 0) {
       e.burn = info.burn.dps;
       e.burnUntil = clock + (info.burn.duration || 3);
@@ -993,11 +1136,17 @@ export function createWorld(defs) {
     const killer = e.lastHit ? players.get(e.lastHit) : null;
     if (killer && !killer.dead) {
       const mods = killer.mods || {};
-      if (e.lastHitFrom !== "minion" && mods.lifeOnKill) killer.hp = Math.min(killer.maxHp, killer.hp + mods.lifeOnKill);
-      if (e.lastHitFrom !== "minion" && mods.lifeOnKillSpell && (e.lastHitStyle === "magic" || e.lastHitStyle === "necro")) {
+      if (!mods.noHealing && e.lastHitFrom !== "minion" && mods.lifeOnKill) killer.hp = Math.min(killer.maxHp, killer.hp + mods.lifeOnKill);
+      if (!mods.noHealing && e.lastHitFrom === "minion" && mods.minionLifeOnKill) killer.hp = Math.min(killer.maxHp, killer.hp + mods.minionLifeOnKill);
+      if (!mods.noHealing && e.lastHitFrom !== "minion" && mods.lifeOnKillSpell && (e.lastHitStyle === "magic" || e.lastHitStyle === "necro")) {
         killer.hp = Math.min(killer.maxHp, killer.hp + mods.lifeOnKillSpell);
       }
       if (mods.killMoveSpeed) killer.dervishUntil = clock + (mods.killMoveDuration || 3);
+      if (mods.killFrenzy) {
+        if (clock >= (killer.frenzyUntil || 0)) killer.frenzy = 0;
+        killer.frenzy = Math.min(mods.killFrenzyMax || 10, (killer.frenzy || 0) + 1);
+        killer.frenzyUntil = clock + 6;
+      }
       addXp(killer, e.xp);
       if (!e.noBloom && mods.explodeOnKill && e.lastHitStyle === "magic" && e.lastHitFrom !== "minion") {
         const boom = Math.max(1, Math.round((e.maxHp || 0) * mods.explodeOnKill));
@@ -1033,6 +1182,11 @@ export function createWorld(defs) {
     e.burnUntil = 0;
     e.slowUntil = 0;
     e.noBloom = false;
+    e.bleeds = null;
+    e.bleedUntil = 0;
+    e.shockUntil = 0;
+    e.witherUntil = 0;
+    e.hexUntil = 0;
   }
 
   function spawnDrops(x, y, rolled, killer) {
@@ -1075,9 +1229,10 @@ export function createWorld(defs) {
 
   function damagePlayer(p, amount, source) {
     if (!p || p.dead || !(amount > 0)) return;
-    if (isSafePosition(map, p.x, p.y)) return;
+    const selfHit = !!(source && source.self);
+    if (!selfHit && isSafePosition(map, p.x, p.y)) return;
     const mods = p.mods || {};
-    if (mods.dodge && Math.random() < mods.dodge) return;
+    if (!selfHit && mods.dodge && Math.random() < mods.dodge) return;
     let dmg = amount;
     if (mods.arcaneWard && clock >= (p.wardReady || 0)) {
       dmg *= 0.5;
@@ -1085,14 +1240,19 @@ export function createWorld(defs) {
     }
     let factor = 1 + (mods.damageTaken || 0);
     if (mods.sharedBurden && livingMinions(p.id) > 0) factor -= mods.sharedBurden;
-    if (mods.dreadAura && source && Math.hypot((source.x || 0) - p.x, (source.y || 0) - p.y) <= (mods.dreadRange || 80)) {
+    if (mods.dreadAura && source && !selfHit && Math.hypot((source.x || 0) - p.x, (source.y || 0) - p.y) <= (mods.dreadRange || 80)) {
       factor -= mods.dreadAura;
     }
+    if (mods.lowLifeDR && p.maxHp > 0 && p.hp < p.maxHp * lowLifeLine(mods)) factor -= mods.lowLifeDR;
     if (factor < 0.25) factor = 0.25;
     if (factor !== 1 || dmg !== amount) dmg = Math.max(1, Math.round(dmg * factor));
     p.hp -= dmg;
-    p.regenBlock = mods.regenDelay || 4;
+    p.lastHurt = clock;
+    p.regenBlock = mods.regenDelay == null ? 4 : mods.regenDelay;
     if (mods.counterstrike) p.counterReady = true;
+    if (!selfHit && mods.thorns && source && source.maxHp != null && source.id) {
+      damageEnemy(source, dmg * mods.thorns, p.id, { raw: true });
+    }
     pushEvent({
       kind: "hurt",
       id: p.id,
@@ -1101,6 +1261,16 @@ export function createWorld(defs) {
       y: p.y - 20,
     });
     if (p.hp <= 0) {
+      if (mods.minionSacrifice && clock >= (p.sacrificeReady || 0)) {
+        const skel = minions.find((m) => m.ownerId === p.id && !m.dead);
+        if (skel) {
+          finishMinion(skel, true);
+          p.hp = 1;
+          p.sacrificeReady = clock + mods.minionSacrifice;
+          whisper(p, "A skeleton falls so you do not.");
+          return;
+        }
+      }
       if (mods.cheatDeath && clock >= (p.cheatReady || 0)) {
         p.hp = 1;
         p.cheatReady = clock + mods.cheatDeath;
@@ -1126,14 +1296,32 @@ export function createWorld(defs) {
     pushEvent({ kind: "dmg", x: m.x, y: m.y - 16, amount: Math.max(1, Math.round(amount)), target: "minion" });
     if (m.hp <= 0) {
       const chance = owner?.mods?.minionRattle || 0;
-      if (chance && Math.random() < chance) {
+      if (!owner?.mods?.noMinionHeal && chance && Math.random() < chance) {
         m.hp = m.maxHp;
         pushEvent({ kind: "summon", x: m.x, y: m.y, ownerId: m.ownerId });
         return;
       }
-      m.dead = true;
-      pushEvent({ kind: "death", x: m.x, y: m.y, foe: "skeleton" });
+      finishMinion(m, false);
     }
+  }
+
+  function finishMinion(m, sacrificed) {
+    if (!m || m.dead) return;
+    m.dead = true;
+    m.hp = 0;
+    const owner = players.get(m.ownerId);
+    pushEvent({ kind: "death", x: m.x, y: m.y, foe: "skeleton" });
+    if (owner?.mods?.minionDeathBlast) {
+      const boom = Math.max(1, Math.round(m.maxHp * owner.mods.minionDeathBlast));
+      for (const enemy of enemies) {
+        if (enemy.dead) continue;
+        if (Math.hypot(enemy.x - m.x, enemy.y - m.y) <= 64 + enemy.radius) {
+          damageEnemy(enemy, boom, owner.id, { raw: true, fromMinion: true, style: "necro" });
+        }
+      }
+      pushEvent({ kind: "explosion", x: m.x, y: m.y, radius: 64, style: "necro" });
+    }
+    if (sacrificed) m.sacrificed = true;
   }
 
   function addXp(p, amount) {
@@ -1279,14 +1467,17 @@ export function createWorld(defs) {
       if (mods.boltDamage) mult *= 1 + mods.boltDamage;
     }
     if (mods.weaponDamageLess) mult *= Math.max(0.2, 1 - mods.weaponDamageLess);
-    if (mods.lowLifeDamage && p.maxHp > 0 && p.hp < p.maxHp * 0.5) mult *= 1 + mods.lowLifeDamage;
+    if (mods.lowLifeDamage && p.maxHp > 0 && p.hp < p.maxHp * lowLifeLine(mods)) mult *= 1 + mods.lowLifeDamage;
+    if (mods.hitDamageLess) mult *= Math.max(0.2, 1 - mods.hitDamageLess);
     if (mods.hitAndRun && clock - (p.lastMove || 0) <= (mods.hitAndRunTime || 2)) mult *= 1 + mods.hitAndRun;
     if (mods.stillPenalty && !p.moving && clock - (p.lastMove || 0) > 0.25) mult *= Math.max(0.2, 1 - mods.stillPenalty);
     if (p.counterReady && weapon.style === "sword" && mods.counterstrike) {
       mult *= 1 + mods.counterstrike;
       if (!opts.steady) p.counterReady = false;
     }
-    if (!opts.steady && mods.critChance && Math.random() < mods.critChance) mult *= 1.5 + (mods.critMore || 0);
+    const fated = mods.critEveryN && p.swings > 0 && p.swings % mods.critEveryN === 0;
+    if (fated) mult *= 1 + (mods.critMoreFated ?? 2);
+    else if (!mods.noCrit && !opts.steady && mods.critChance && Math.random() < mods.critChance) mult *= 1.5 + (mods.critMore || 0);
     if (!opts.steady && mods.doubleChance && Math.random() < mods.doubleChance) mult *= 2;
     const variance = opts.steady ? 1 : 0.92 + Math.random() * 0.16;
     return Math.max(1, Math.round((weapon.damage || 1) * mult * variance));

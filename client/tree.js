@@ -32,7 +32,12 @@ export function mountTree({ send }) {
         <span><i class="k"></i>Keystone</span>
         <span><i class="c"></i>Class</span>
       </div>
-      <button type="button" data-act="close">Close</button>
+      <div class="view-tools">
+        <button type="button" data-act="zoom-out">−</button>
+        <button type="button" data-act="zoom-in">+</button>
+        <button type="button" data-act="center">My class</button>
+        <button type="button" data-act="close">Close</button>
+      </div>
     </header>
     <div id="grim-tip" class="grim-hidden"></div>
     <div id="grim-classes" class="grim-hidden"></div>
@@ -67,6 +72,7 @@ export function mountTree({ send }) {
   const cam = { x: 0, y: 0, z: 1 };
   let drag = null;
   let raf = 0;
+  let aim = null;
 
   function ownedSet() {
     return new Set(you?.passives || []);
@@ -122,84 +128,179 @@ export function mountTree({ send }) {
     return "#c8c2b4";
   }
 
+  function viewBounds() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const pad = 30 / cam.z;
+    return {
+      minX: cam.x - w / (2 * cam.z) - pad,
+      maxX: cam.x + w / (2 * cam.z) + pad,
+      minY: cam.y - h / (2 * cam.z) - pad,
+      maxY: cam.y + h / (2 * cam.z) + pad,
+    };
+  }
+
+  function onScreen(node, box) {
+    return node.x >= box.minX && node.x <= box.maxX && node.y >= box.minY && node.y <= box.maxY;
+  }
+
   function draw() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    ctx.clearRect(0, 0, w, h);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const dpr = canvas.width / Math.max(1, w);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.save();
     ctx.translate(w / 2, h / 2);
     ctx.scale(cam.z, cam.z);
     ctx.translate(-cam.x, -cam.y);
     const owned = ownedSet();
-    ctx.lineWidth = 2;
-    for (const node of tree?.nodes || []) {
-      for (const id of node.edges || []) {
+    const box = viewBounds();
+    const visible = [];
+    for (const node of tree?.nodes || []) if (onScreen(node, box)) visible.push(node);
+    ctx.lineWidth = 2 / Math.max(0.35, cam.z);
+    ctx.beginPath();
+    ctx.strokeStyle = "rgba(90, 74, 52, 0.7)";
+    for (const node of visible) {
+      for (const id of node.edges) {
         if (id < node.id) continue;
         const other = byId.get(id);
         if (!other) continue;
-        const hot = owned.has(node.id) && owned.has(id);
-        ctx.strokeStyle = hot ? "rgba(176, 141, 87, 0.95)" : "rgba(90, 74, 52, 0.55)";
-        ctx.beginPath();
+        if (owned.has(node.id) && owned.has(other.id)) continue;
         ctx.moveTo(node.x, node.y);
         ctx.lineTo(other.x, other.y);
-        ctx.stroke();
       }
     }
-    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 280);
-    for (const node of tree?.nodes || []) {
-      const on = owned.has(node.id);
-      const avail = canTake(node);
-      const col = colorOf(node);
-      ctx.save();
-      ctx.translate(node.x, node.y);
-      ctx.globalAlpha = on || avail || node.type !== "small" ? 1 : 0.72;
-      if (on || avail) {
-        ctx.shadowColor = col;
-        ctx.shadowBlur = on ? 16 : 8 + pulse * 8;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.strokeStyle = "rgba(176, 141, 87, 0.95)";
+    for (const node of visible) {
+      if (!owned.has(node.id)) continue;
+      for (const id of node.edges) {
+        if (id < node.id || !owned.has(id)) continue;
+        const other = byId.get(id);
+        if (!other) continue;
+        ctx.moveTo(node.x, node.y);
+        ctx.lineTo(other.x, other.y);
       }
-      ctx.fillStyle = on ? col : "rgba(13, 11, 10, 0.9)";
-      ctx.strokeStyle = avail ? "#e6d7c3" : col;
-      ctx.lineWidth = selected === node.id ? 4 : 2;
-      if (node.type === "keystone") {
-        ctx.beginPath();
-        ctx.moveTo(0, -11);
-        ctx.lineTo(11, 0);
-        ctx.lineTo(0, 11);
-        ctx.lineTo(-11, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        const r = node.type === "start" ? 15 : node.type === "notable" ? 8 : 4.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+    }
+    ctx.stroke();
+    const buckets = { small: [], notable: [], keystone: [], start: [] };
+    for (const node of visible) (buckets[node.type] || buckets.small).push(node);
+    const paint = (list, radius, fillOwned) => {
+      if (!list.length) return;
+      ctx.beginPath();
+      for (const node of list) {
+        if (fillOwned && !owned.has(node.id)) continue;
+        if (!fillOwned && owned.has(node.id)) continue;
+        ctx.moveTo(node.x + radius, node.y);
+        ctx.arc(node.x, node.y, radius, 0, Math.PI * 2);
       }
-      ctx.restore();
+      ctx.fill();
+    };
+    ctx.fillStyle = "#161210";
+    paint(buckets.small, 4.2, false);
+    paint(buckets.notable, 8, false);
+    ctx.fillStyle = "#c8c2b4";
+    paint(buckets.small, 4.2, true);
+    ctx.fillStyle = "#4aa3ff";
+    paint(buckets.notable, 8, true);
+    ctx.strokeStyle = "#c8c2b4";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (const node of buckets.small) if (!owned.has(node.id)) {
+      ctx.moveTo(node.x + 4.2, node.y);
+      ctx.arc(node.x, node.y, 4.2, 0, Math.PI * 2);
     }
-    ctx.shadowBlur = 0;
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = "#b08d57";
-    ctx.font = "600 18px Cinzel, Georgia, serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    for (const node of tree?.nodes || []) {
-      if (node.type !== "start") continue;
-      const len = Math.hypot(node.x, node.y) || 1;
-      const label = node.name.replace(/ start$/i, "").toUpperCase();
-      ctx.fillText(label, (node.x / len) * (len + 78), (node.y / len) * (len + 78));
+    ctx.stroke();
+    ctx.strokeStyle = "#4aa3ff";
+    ctx.beginPath();
+    for (const node of buckets.notable) if (!owned.has(node.id)) {
+      ctx.moveTo(node.x + 8, node.y);
+      ctx.arc(node.x, node.y, 8, 0, Math.PI * 2);
     }
-    ctx.fillStyle = "rgba(176, 141, 87, 0.45)";
-    ctx.font = "600 14px Cinzel, Georgia, serif";
-    ctx.fillText("HEART", 0, 0);
+    ctx.stroke();
+    for (const node of buckets.keystone) {
+      ctx.beginPath();
+      ctx.moveTo(node.x, node.y - 12);
+      ctx.lineTo(node.x + 12, node.y);
+      ctx.lineTo(node.x, node.y + 12);
+      ctx.lineTo(node.x - 12, node.y);
+      ctx.closePath();
+      ctx.fillStyle = owned.has(node.id) ? "#ffb020" : "#161210";
+      ctx.strokeStyle = selected === node.id ? "#e6d7c3" : "#ffb020";
+      ctx.lineWidth = selected === node.id ? 3 : 1.6;
+      ctx.fill();
+      ctx.stroke();
+    }
+    for (const node of buckets.start) {
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, 16, 0, Math.PI * 2);
+      ctx.fillStyle = owned.has(node.id) ? "#c46bff" : "#161210";
+      ctx.strokeStyle = "#c46bff";
+      ctx.lineWidth = 2;
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#e6d7c3";
+      ctx.font = "600 22px Cinzel, Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(node.name.replace(/ start$/i, "").toUpperCase(), node.x, node.y - 34);
+    }
     ctx.restore();
+  }
+
+  function frameTree() {
+    const nodes = tree?.nodes || [];
+    if (!nodes.length) return;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const node of nodes) {
+      minX = Math.min(minX, node.x);
+      maxX = Math.max(maxX, node.x);
+      minY = Math.min(minY, node.y);
+      maxY = Math.max(maxY, node.y);
+    }
+    aim = {
+      x: (minX + maxX) / 2,
+      y: (minY + maxY) / 2,
+      z: Math.max(0.08, Math.min((window.innerWidth - 40) / (maxX - minX + 80), (window.innerHeight - 150) / (maxY - minY + 80))),
+    };
+  }
+
+  function centerClass() {
+    const node = byId.get(you?.classId ? `start_${you.classId}` : "");
+    if (!node) {
+      frameTree();
+      return;
+    }
+    aim = { x: node.x, y: node.y, z: 0.9 };
   }
 
   function loop() {
     if (!open) return;
+    if (aim) {
+      cam.x += (aim.x - cam.x) * 0.18;
+      cam.y += (aim.y - cam.y) * 0.18;
+      cam.z += (aim.z - cam.z) * 0.18;
+      if (Math.hypot(aim.x - cam.x, aim.y - cam.y) < 1 && Math.abs(aim.z - cam.z) < 0.01) {
+        cam.x = aim.x;
+        cam.y = aim.y;
+        cam.z = aim.z;
+        aim = null;
+      }
+    }
     draw();
-    raf = requestAnimationFrame(loop);
+    if (aim || drag) raf = requestAnimationFrame(loop);
+    else raf = 0;
+  }
+
+  function poke() {
+    if (!open) return;
+    if (!raf) raf = requestAnimationFrame(loop);
   }
 
   function showTip(node, ev) {
@@ -208,7 +309,7 @@ export function mountTree({ send }) {
       return;
     }
     const owned = ownedSet();
-    const kind = node.type === "small" ? "Small node" : node.type === "notable" ? "Notable" : node.type === "keystone" ? "Keystone" : "Class start";
+    const kind = node.travel ? "Path" : node.type === "small" ? "Small node" : node.type === "notable" ? "Notable" : node.type === "keystone" ? "Keystone" : "Class start";
     const styles = node.weaponStyle == null ? [] : Array.isArray(node.weaponStyle) ? node.weaponStyle : [node.weaponStyle];
     const gate = styles.length ? `Only while you hold ${styles.map((s) => STYLE_WORDS[s] || s).join(" or ")}.` : "";
     const stateText = node.type === "start" && you?.classId && node.id === `start_${you.classId}`
@@ -283,12 +384,19 @@ export function mountTree({ send }) {
     root.classList.remove("grim-hidden");
     resize();
     if (!cam.fitted) {
-      fit();
+      frameTree();
+      if (aim) {
+        cam.x = aim.x;
+        cam.y = aim.y;
+        cam.z = aim.z;
+        aim = null;
+      }
       cam.fitted = true;
     }
     refreshChrome();
     cancelAnimationFrame(raf);
-    loop();
+    raf = 0;
+    poke();
   }
 
   function close() {
@@ -302,6 +410,9 @@ export function mountTree({ send }) {
   root.addEventListener("click", (ev) => {
     const act = ev.target?.dataset?.act;
     if (act === "close") close();
+    if (act === "zoom-in") { cam.z = Math.min(2.6, cam.z * 1.25); poke(); }
+    if (act === "zoom-out") { cam.z = Math.max(0.08, cam.z / 1.25); poke(); }
+    if (act === "center") { centerClass(); poke(); }
     if (act === "refund" && selected) send({ type: "respec", mode: "refund", nodeId: selected });
     if (act === "reset") send({ type: "respec", mode: "reset" });
     if (act === "class") {
@@ -329,15 +440,18 @@ export function mountTree({ send }) {
     if (!open) return;
     ev.preventDefault();
     const before = worldPoint(ev);
-    cam.z = Math.max(0.35, Math.min(2.8, cam.z * (ev.deltaY > 0 ? 0.9 : 1.1)));
+    cam.z = Math.max(0.08, Math.min(2.6, cam.z * (ev.deltaY > 0 ? 0.9 : 1.1)));
+    poke();
     const after = worldPoint(ev);
     cam.x += before.x - after.x;
     cam.y += before.y - after.y;
   }, { passive: false });
 
   canvas.addEventListener("pointerdown", (ev) => {
+    aim = null;
     drag = { x: ev.clientX, y: ev.clientY, moved: false, pointer: ev.pointerId };
     canvas.setPointerCapture(ev.pointerId);
+    poke();
   });
   canvas.addEventListener("pointermove", (ev) => {
     const node = pick(ev);
@@ -405,7 +519,10 @@ export function mountTree({ send }) {
     },
     setYou(next) {
       you = next || null;
-      if (open) refreshChrome();
+      if (open) {
+        refreshChrome();
+        poke();
+      }
     },
     setStatus(text) {
       status = text || "";

@@ -13,15 +13,24 @@ const GATED = new Set([
   "farRange", "nearRange", "lowLifeDamage", "execute", "lifeOnKill", "lifeOnKillSpell",
   "explodeOnKill", "styledMoveSpeed", "hitAndRun", "hitAndRunTime", "stillPenalty",
   "battleRhythm", "battleRhythmMax", "battleRhythmDuration", "fullLifeDamage",
+  "bleedDps", "bleedDuration", "bleedVuln", "bleedMore", "bleedStacks", "hitDamageLess",
+  "lowLifeAttackSpeed", "shockVuln", "witherVuln", "extraArrows", "chain", "rangeMore",
+  "hexMark", "markedDamage", "unmarkedDamageLess", "elementalAll", "echo",
+  "critEveryN", "critMoreFated", "noCrit",
 ]);
 
 const TAKE_MAX = new Set([
   "dreadRange", "farRange", "nearRange", "slowDuration", "burnDuration",
   "hitAndRunTime", "killMoveDuration", "battleRhythmDuration", "battleRhythmMax",
+  "killFrenzyMax", "extraArrows", "chain", "echo", "boneWardDelay", "critEveryN", "minionSacrifice",
 ]);
 
-const TAKE_MIN = new Set(["regenDelay", "cheatDeath", "arcaneWard"]);
-const FLAGS = new Set(["noRegenOutside"]);
+const TAKE_MIN = new Set(["regenDelay", "cheatDeath", "arcaneWard", "regenCap", "maxMinionsCap"]);
+const FLAGS = new Set([
+  "noRegenOutside", "noMoveBonus", "styleShare", "bleedStacks", "noCrit", "hexMark",
+  "elementalAll", "boneWard", "noHealing", "noMinionHeal", "noMinions", "noRegenAnywhere",
+  "minionsUseMagic",
+]);
 
 function indexOf(data) {
   let found = indexes.get(data);
@@ -57,12 +66,22 @@ function stylesOf(weaponStyle) {
   return Array.isArray(weaponStyle) ? weaponStyle : [weaponStyle];
 }
 
-function addStats(mods, stats, style, weaponStyle) {
+function styleMatches(styles, style, share) {
+  if (!styles) return true;
+  if (styles.includes(style)) return true;
+  if (share && (style === "sword" || style === "dual")) return styles.includes("sword") || styles.includes("dual");
+  return false;
+}
+
+function addStats(mods, stats, style, weaponStyle, share, grantMagic) {
   if (!stats || typeof stats !== "object") return;
   const styles = stylesOf(weaponStyle);
-  const styleOk = !styles || styles.includes(style);
+  const styleOk = styleMatches(styles, style, share);
   for (const [key, value] of Object.entries(stats)) {
     if (typeof value !== "number" && typeof value !== "boolean") continue;
+    if (grantMagic && key === "damage" && styles?.includes("magic") && typeof value === "number") {
+      mods.minionMagicDamage = (mods.minionMagicDamage || 0) + value;
+    }
     if (GATED.has(key) && styles && !styleOk) continue;
     if (FLAGS.has(key)) {
       if (value) mods[key] = true;
@@ -85,11 +104,18 @@ export function aggregate(data, allocated, classId, style) {
   const mods = {};
   if (!data) return mods;
   const { nodes, classes } = indexOf(data);
+  let share = false;
+  let grantMagic = false;
+  for (const id of allocated || []) {
+    const stats = nodes.get(id)?.stats;
+    if (stats?.styleShare) share = true;
+    if (stats?.minionsUseMagic) grantMagic = true;
+  }
   const cls = classId ? classes.get(classId) : null;
-  if (cls?.startBonus) addStats(mods, cls.startBonus, style, cls.bonusStyle || null);
+  if (cls?.startBonus) addStats(mods, cls.startBonus, style, cls.bonusStyle || null, share, grantMagic);
   for (const id of allocated || []) {
     const node = nodes.get(id);
-    if (node) addStats(mods, node.stats, style, node.weaponStyle || null);
+    if (node) addStats(mods, node.stats, style, node.weaponStyle || null, share, grantMagic);
   }
   if (mods.dodge) mods.dodge = Math.min(0.75, mods.dodge);
   if (mods.critChance) mods.critChance = Math.min(0.75, mods.critChance);
@@ -112,6 +138,26 @@ function walkOwned(data, allocated, startId) {
     }
   }
   return seen;
+}
+
+export function adoptPassives(data, classId, saved, level, bonusPoints = 0) {
+  const cls = classById(data, classId);
+  if (!cls) return { passives: [], refunded: false };
+  const start = cls.startNode;
+  const raw = [];
+  const seen = new Set();
+  for (const id of Array.isArray(saved) ? saved : []) {
+    if (typeof id !== "string" || seen.has(id)) continue;
+    seen.add(id);
+    raw.push(id);
+  }
+  const hadMore = raw.some((id) => id !== start);
+  const known = raw.every((id) => nodeById(data, id));
+  const list = raw.includes(start) ? raw : [start, ...raw];
+  const spent = list.filter((id) => id !== start).length;
+  const ok = known && allocationConnected(data, list, start) && spent <= pointsForLevel(level, data, bonusPoints);
+  if (!ok) return { passives: [start], refunded: hadMore };
+  return { passives: list, refunded: false };
 }
 
 export function allocationConnected(data, allocated, startId) {
