@@ -27,10 +27,10 @@ export function mountTree({ send }) {
         <p class="points"></p>
       </div>
       <div class="legend">
-        <span><i class="s"></i>Small</span>
-        <span><i class="n"></i>Notable</span>
-        <span><i class="k"></i>Keystone</span>
-        <span><i class="c"></i>Class</span>
+        <span><i class="s"></i>Small · Common</span>
+        <span><i class="n"></i>Notable · Magic</span>
+        <span><i class="c"></i>Class · Rare</span>
+        <span><i class="k"></i>Keystone · Unique</span>
       </div>
       <button type="button" data-act="close">Close</button>
     </header>
@@ -115,11 +115,16 @@ export function mountTree({ send }) {
     return best;
   }
 
+  // Loot tiers, in order: Common white, Magic blue, Rare yellow, Unique orange.
+  const TIER = {
+    small: { color: "#f4f4f4", name: "Common" },
+    notable: { color: "#4d8dff", name: "Magic" },
+    start: { color: "#f0d24a", name: "Rare" },
+    keystone: { color: "#ff7a1a", name: "Unique" },
+  };
+
   function colorOf(node) {
-    if (node.type === "keystone") return "#ffb020";
-    if (node.type === "notable") return "#4aa3ff";
-    if (node.type === "start") return "#c46bff";
-    return "#c8c2b4";
+    return (TIER[node.type] || TIER.small).color;
   }
 
   function draw() {
@@ -208,6 +213,7 @@ export function mountTree({ send }) {
       return;
     }
     const owned = ownedSet();
+    const tier = TIER[node.type] || TIER.small;
     const kind = node.type === "small" ? "Small node" : node.type === "notable" ? "Notable" : node.type === "keystone" ? "Keystone" : "Class start";
     const styles = node.weaponStyle == null ? [] : Array.isArray(node.weaponStyle) ? node.weaponStyle : [node.weaponStyle];
     const gate = styles.length ? `Only while you hold ${styles.map((s) => STYLE_WORDS[s] || s).join(" or ")}.` : "";
@@ -223,7 +229,8 @@ export function mountTree({ send }) {
     title.textContent = node.name || "Node";
     const kindEl = document.createElement("div");
     kindEl.className = "kind";
-    kindEl.textContent = kind;
+    kindEl.style.color = tier.color;
+    kindEl.textContent = `${kind} · ${tier.name}`;
     tip.append(title, kindEl);
     if (node.text) {
       const p = document.createElement("p");
