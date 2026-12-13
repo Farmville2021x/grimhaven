@@ -110,7 +110,7 @@ function buildMap() {
     {
       kind: "sign",
       ...center(6, 13),
-      text: "South of this gate the ground is not safe.\nRats in the graves. Bandits on the road.\nThe crypt is east, across the bridge.",
+      text: "South of this gate the ground is not safe.\nRats in the graves. Bandits on the road.\nWhite names are plain. Blue names have tricks.\nYellow names are rare. The crypt is east.",
     },
     {
       kind: "sign",

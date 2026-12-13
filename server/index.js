@@ -59,6 +59,7 @@ export async function startServer({ port = 3000 } = {}) {
               blurb: enemy.blurb || "",
               miniBoss: !!enemy.miniBoss,
               tint: enemy.tint || "#888888",
+              shape: enemy.shape || "",
               xp: enemy.xp || 0,
             })),
           }),

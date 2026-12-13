@@ -3,6 +3,15 @@
 
 import { T } from "/shared/tiles.js";
 import { RARITY_COLORS } from "/shared/codex.js";
+import {
+  drawMonsterBody,
+  drawMonsterGround,
+  drawMonsterProjectile,
+  monsterScale,
+  paintAilment,
+  paintMonsterName,
+  strokeMonster,
+} from "./monsterLook.js";
 
 const CLOAK = {
   sword: "#7a3030",
@@ -107,6 +116,8 @@ export function drawWorld(ctx, view) {
     ctx.strokeStyle = `rgba(230, 70, 50, ${0.35 + k * 0.55})`;
     ctx.stroke();
   }
+
+  drawMonsterGround(ctx, view);
 
   for (const prop of map.props) {
     if (!onScreen(prop.x, prop.y, camX, camY, viewW, viewH, 40)) continue;
@@ -405,15 +416,26 @@ function drawHeldWeapon(ctx, x, y, style, facing, anim) {
 function drawEnemy(ctx, e, def, time, focused) {
   const x = Math.round(e.rx ?? e.x);
   const y = Math.round(e.ry ?? e.y);
+  const scale = monsterScale(e);
+  if (scale !== 1) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.translate(-x, -y);
+  }
   if (e.flash > 0) {
     ctx.fillStyle = `rgba(255,255,255,${Math.min(0.7, e.flash * 4)})`;
     ctx.beginPath();
     ctx.arc(x, y - 8, e.radius || 10, 0, Math.PI * 2);
     ctx.fill();
   }
-  if (e.kind === "grave_rat") drawRat(ctx, x, y, time, e.facing);
-  else if (e.kind === "crypt_warden") drawWarden(ctx, x, y, time, e);
-  else drawBandit(ctx, x, y, time, e.facing, def?.tint);
+  strokeMonster(ctx, e, x, y);
+  if (!drawMonsterBody(ctx, e, def, time, x, y)) {
+    if (e.kind === "grave_rat") drawRat(ctx, x, y, time, e.facing);
+    else if (e.kind === "crypt_warden") drawWarden(ctx, x, y, time, e);
+    else drawBandit(ctx, x, y, time, e.facing, e.tint || def?.tint);
+  }
+  if (scale !== 1) ctx.restore();
   if (focused) {
     ctx.strokeStyle = "rgba(224, 176, 64, 0.8)";
     ctx.lineWidth = 1;
@@ -542,6 +564,7 @@ function drawBram(ctx, npc, time, showMark) {
 }
 
 function drawProjectile(ctx, x, y, pr, time) {
+  if (drawMonsterProjectile(ctx, x, y, pr)) return;
   const ang = Math.atan2(pr.vy, pr.vx);
   if (pr.style === "magic") {
     ctx.fillStyle = "rgba(180, 150, 255, 0.35)";
@@ -606,18 +629,35 @@ function drawNames(ctx, view) {
     ctx.fillStyle = p.id === view.selfId ? "#f3e6c8" : "#d5c7a4";
     ctx.fillText(label, pos.x, pos.y - 67);
     if (p.hp < p.maxHp || p.id === view.selfId) drawBar(ctx, pos.x, pos.y - 60, 36, p.hp / p.maxHp, "#8d2e2e");
+    paintAilment(ctx, p, pos.x, pos.y - 90);
   }
   for (const e of view.enemies.values()) {
     const def = view.enemyDefs[e.kind];
     const x = e.rx ?? e.x;
     const y = e.ry ?? e.y;
-    if (e.boss || e.hp < e.maxHp || e.id === view.focusId) {
-      const name = def?.name || e.kind;
-      ctx.fillStyle = e.boss ? "#e2c0f0" : "#e4d8c4";
-      ctx.fillText(name, x, y - (e.boss ? 78 : 52));
-      drawBar(ctx, x, y - (e.boss ? 70 : 44), e.boss ? 48 : 32, e.hp / e.maxHp, e.boss ? "#7a3ea8" : "#8d2e2e");
+    const camX = view.camera.x + view.viewW / 2;
+    const camY = view.camera.y + view.viewH / 2;
+    if (Math.hypot(x - camX, y - camY) > Math.max(view.viewW, view.viewH) * 0.62) continue;
+    const detailed = e.boss || e.id === view.focusId || e.id === nearestDetailedId(view);
+    paintMonsterName(ctx, e, def, x, y, detailed);
+  }
+}
+
+function nearestDetailedId(view) {
+  const px = view.ghost?.x;
+  const py = view.ghost?.y;
+  if (px == null) return null;
+  let best = null;
+  let bestD = 190;
+  for (const enemy of view.enemies.values()) {
+    if (enemy.rarity !== "magic" && enemy.rarity !== "rare") continue;
+    const d = Math.hypot((enemy.rx ?? enemy.x) - px, (enemy.ry ?? enemy.y) - py);
+    if (d < bestD) {
+      bestD = d;
+      best = enemy.id;
     }
   }
+  return best;
 }
 
 function drawBar(ctx, x, y, w, ratio, color) {

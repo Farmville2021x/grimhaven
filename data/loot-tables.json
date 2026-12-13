@@ -1,5 +1,11 @@
 {
-  "_help": "The name of each table matches lootTable on a monster. always drops every kill. rolls is how many extra tries. weight is the chance compared with the other lines in that table (higher is more likely). itemId null means that try drops nothing. firstKillPity true: the first time that monster dies after a server start, it also drops one very-rare item from its table, so you can see the gold beam. Set firstKillPity to false for a plain rare drop. veryRare itself is set on the item, not here.",
+  "_help": "The name of each table matches lootTable on a monster. always drops every kill. rolls is how many extra tries. weight is the chance compared with the other lines in that table (higher is more likely). itemId null means that try drops nothing. firstKillPity true: the first time that monster dies after a server start, it also drops one very-rare item from its table, so you can see the gold beam. Set firstKillPity to false for a plain rare drop. veryRare itself is set on the item, not here. _rarity is the drop bonus for white, blue, and yellow monsters. The Loot agent should tune that block. extraRolls is added on top of rolls. rareWeightBonus multiplies the weight of items whose rarity is rare, epic, or legendary (the blue, purple, and gold item colors), and of any item marked veryRare. It does not look at the monster's color. Placeholder values: blue monsters get one extra roll, yellow monsters get two extra rolls and a better chance at those rarer items.",
+  "_rarity": {
+    "_help": "LOOT AGENT: edit these numbers. common is a white monster, magic is blue, rare is yellow. extraRolls adds that many tries to the monster's own table. rareWeightBonus of 0.5 means rare, epic, and legendary items are 1.5 times as likely inside those extra tries (and the table's normal tries). affix count is passed into the roll as well, in server/loot.js, if you later want more drops from a yellow monster with more affixes.",
+    "common": { "extraRolls": 0, "rareWeightBonus": 0 },
+    "magic": { "extraRolls": 1, "rareWeightBonus": 0 },
+    "rare": { "extraRolls": 2, "rareWeightBonus": 0.5 }
+  },
   "grave_rat": {
     "rolls": 1,
     "always": [{ "itemId": "bone_chip", "min": 1, "max": 2 }],
@@ -42,6 +48,95 @@
       { "itemId": "nightpiercer", "weight": 8 },
       { "itemId": "shadowfang", "weight": 8 },
       { "itemId": "lichbone", "weight": 8 }
+    ]
+  },
+  "undead": {
+    "rolls": 1,
+    "always": [{ "itemId": "bone_chip", "min": 1, "max": 2 }],
+    "entries": [
+      { "itemId": null, "weight": 58 },
+      { "itemId": "frayed_cloth", "weight": 24, "min": 1, "max": 2 },
+      { "itemId": "bone_chip", "weight": 12 },
+      { "itemId": "iron_sword", "weight": 4 },
+      { "itemId": "grave_charm", "weight": 2 }
+    ]
+  },
+  "drowned": {
+    "rolls": 1,
+    "always": [{ "itemId": "frayed_cloth", "min": 1, "max": 1 }],
+    "entries": [
+      { "itemId": null, "weight": 56 },
+      { "itemId": "bone_chip", "weight": 22 },
+      { "itemId": "frayed_cloth", "weight": 14, "min": 1, "max": 2 },
+      { "itemId": "elm_bow", "weight": 5 },
+      { "itemId": "ash_staff", "weight": 3 }
+    ]
+  },
+  "beast": {
+    "rolls": 1,
+    "always": [{ "itemId": "bone_chip", "min": 1, "max": 1 }],
+    "entries": [
+      { "itemId": null, "weight": 62 },
+      { "itemId": "bone_chip", "weight": 22 },
+      { "itemId": "frayed_cloth", "weight": 10 },
+      { "itemId": "elm_bow", "weight": 4 },
+      { "itemId": "twin_daggers", "weight": 2 }
+    ]
+  },
+  "fae": {
+    "rolls": 1,
+    "always": [{ "itemId": "frayed_cloth", "min": 1, "max": 1 }],
+    "entries": [
+      { "itemId": null, "weight": 55 },
+      { "itemId": "frayed_cloth", "weight": 20 },
+      { "itemId": "ash_staff", "weight": 12 },
+      { "itemId": "grave_charm", "weight": 8 },
+      { "itemId": "staff_of_embers", "weight": 5 }
+    ]
+  },
+  "cult": {
+    "rolls": 1,
+    "always": [{ "itemId": "bone_chip", "min": 1, "max": 1 }],
+    "entries": [
+      { "itemId": null, "weight": 54 },
+      { "itemId": "frayed_cloth", "weight": 18 },
+      { "itemId": "iron_sword", "weight": 12 },
+      { "itemId": "ash_staff", "weight": 10 },
+      { "itemId": "ancient_coin", "weight": 6 }
+    ]
+  },
+  "plague": {
+    "rolls": 1,
+    "always": [{ "itemId": "bone_chip", "min": 1, "max": 2 }],
+    "entries": [
+      { "itemId": null, "weight": 56 },
+      { "itemId": "frayed_cloth", "weight": 22 },
+      { "itemId": "bone_chip", "weight": 12 },
+      { "itemId": "ash_staff", "weight": 6 },
+      { "itemId": "staff_of_embers", "weight": 4 }
+    ]
+  },
+  "ashen": {
+    "rolls": 1,
+    "always": [{ "itemId": "frayed_cloth", "min": 1, "max": 1 }],
+    "entries": [
+      { "itemId": null, "weight": 50 },
+      { "itemId": "frayed_cloth", "weight": 18 },
+      { "itemId": "iron_sword", "weight": 12 },
+      { "itemId": "ancient_coin", "weight": 10 },
+      { "itemId": "paired_sabers", "weight": 6 },
+      { "itemId": "warden_crest", "weight": 4 }
+    ]
+  },
+  "construct": {
+    "rolls": 1,
+    "always": [{ "itemId": "bone_chip", "min": 1, "max": 2 }],
+    "entries": [
+      { "itemId": null, "weight": 58 },
+      { "itemId": "bone_chip", "weight": 24 },
+      { "itemId": "iron_sword", "weight": 10 },
+      { "itemId": "grave_charm", "weight": 5 },
+      { "itemId": "ancient_coin", "weight": 3 }
     ]
   }
 }

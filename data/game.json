@@ -1,4 +1,5 @@
 {
-  "_help": "starterWeapon is put in every new player's pack and equipped. Use any weapon id from items.json.",
-  "starterWeapon": "rusty_sword"
+  "_help": "starterWeapon is put in every new player's pack and equipped. Use any weapon id from items.json. difficulty is the hook for Normal, Cruel, and Merciless. A zone in data/packs.json can override it. Only normal is tuned for the current map.",
+  "starterWeapon": "rusty_sword",
+  "difficulty": "normal"
 }
