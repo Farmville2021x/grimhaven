@@ -17,11 +17,10 @@
   --parchment: #e6d7c3;
   --muted: #b4a38d;
   --blood: #8e2f2f;
-  /* Same four loot tiers as the rest of Grimhaven: Common white, Magic blue, Rare yellow, Unique orange. */
-  --common: #f4f4f4;
-  --magic: #4d8dff;
-  --rare: #f0d24a;
-  --unique: #ff7a1a;
+  --common: #c8c2b4;
+  --rare: #4aa3ff;
+  --epic: #c46bff;
+  --legend: #ffb020;
   position: fixed;
   inset: 0;
   z-index: 40;
@@ -245,9 +244,9 @@
   box-shadow: 0 0 8px currentColor;
 }
 #grim-tree .legend .s { background: var(--common); color: var(--common); }
-#grim-tree .legend .n { background: var(--magic); color: var(--magic); }
-#grim-tree .legend .c { background: var(--rare); color: var(--rare); }
-#grim-tree .legend .k { background: var(--unique); color: var(--unique); border-radius: 1px; transform: rotate(45deg); }
+#grim-tree .legend .n { background: var(--rare); color: var(--rare); }
+#grim-tree .legend .k { background: var(--legend); color: var(--legend); border-radius: 1px; transform: rotate(45deg); }
+#grim-tree .legend .c { background: var(--epic); color: var(--epic); }
 
 #grim-tip {
   position: absolute;
