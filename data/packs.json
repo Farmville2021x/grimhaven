@@ -1,5 +1,5 @@
 {
-  "_help": "How monsters are grouped. difficulties is the hook for Normal, Cruel, and Merciless. acts can override the mix (Act 1 is gentler). sizeProfiles.full is the real pack size for later large zones (9 to 25). sizeProfiles.current_map is the smaller count used on today's 48 by 40 map, which cannot hold packs that big yet. A zone picks a sizeProfile and lists anchors. Leave packType off an anchor and the mix rolls it. Set packType to plain, blue, or rare to force that anchor. Two rare packs whose anchors list each other as neighbors are never both rare: the spawner downgrades one to blue. activeZone is the zone spawned into the current map. Later, each zone map can set its own id and pack counts.",
+  "_help": "How monsters are grouped. The live world reads zones from data/zones and uses sizeProfiles.full (9 to 25). difficulties is the hook for Normal, Cruel, and Merciless. acts can override the mix (Act 1 is gentler: about 65% plain). Leave packType off an anchor and the mix rolls it. Two rare packs whose anchors list each other as neighbors are never both rare: the spawner downgrades one to blue. The sample zone below is not placed on a map anymore; it only shows the shape of an anchor list.",
   "activeZone": "grimhaven_wilds",
   "difficulties": {
     "normal": {

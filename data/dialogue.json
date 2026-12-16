@@ -1,15 +1,17 @@
 {
-  "_help": "Bram stands in the town square. The first conversation hands out kit items (weapon ids). Later conversations use the later lines. Restart the server after editing.",
+  "_help": "Bram stands in the town square. The first conversation hands out kit items (weapon ids). The player equips one of them from the pack. Later conversations use the later lines. Restart the server after editing.",
   "bram": {
     "items": ["twin_daggers", "hunters_bow", "ash_staff", "grave_charm"],
     "kit": [
       "Quartermaster Bram: Take these, and try not to die past the gate.",
       "A second blade, a bow, a staff, and a charm I don't like holding.",
-      "Keys 1 to 5 swap how you fight. The crypt is southeast, past the bridge."
+      "You fight with one weapon at a time. Open your pack with I and click the one you want. Press P for the passive tree. Golden arches are the way on."
     ],
     "later": [
       "Quartermaster Bram: Stone under your boots is safe. One step south, it isn't.",
-      "If the sky lights up gold, someone just found a very rare drop."
+      "Press P to open your tree. I can refund a point, reset the tree, or change your class.",
+      "That is free through level 10. After that I take a bandit token, warden crests, or an ancient coin.",
+      "If the sky lights up orange, someone just found a unique drop."
     ]
   }
 }

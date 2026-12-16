@@ -2,13 +2,15 @@
 // The server (server/world.js) decides movement results, hits, and loot.
 
 import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange } from "/shared/balance.js";
-import { RARITY_COLORS, STYLE_HINTS, STYLE_LABELS, STYLE_ORDER } from "/shared/codex.js";
+import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS } from "/shared/codex.js";
 import { isSafePosition, moveToward, tryMove } from "/shared/move.js";
 import { createAudio } from "./audio.js";
-import { buildGround, drawTitle, drawWorld } from "./render.js";
+import { bootProgression } from "./login.js";
+import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
+import { buildGround, drawTitle, drawWorld, initRenderer, resizeRenderer } from "./render.js";
 
 const canvas = document.getElementById("view");
-const ctx = canvas.getContext("2d");
+initRenderer(canvas);
 const audio = createAudio();
 
 const ui = {
@@ -21,6 +23,7 @@ const ui = {
   hpText: document.getElementById("hp-text"),
   xpFill: document.getElementById("xp-fill"),
   xpText: document.getElementById("xp-text"),
+  zoneTag: document.getElementById("zone-tag"),
   safeTag: document.getElementById("safe-tag"),
   bossbar: document.getElementById("bossbar"),
   bossName: document.getElementById("boss-name"),
@@ -60,6 +63,8 @@ const state = {
   keys: {},
   aim: Math.PI / 2,
   mouse: { x: 0, y: 0 },
+  mouseScreen: { x: 0, y: 0 },
+  shake: 0,
   attackHeld: false,
   focusId: null,
   moveTo: null,
@@ -81,12 +86,14 @@ const state = {
 
 ui.name.value = localStorage.getItem("grimhaven-name") || "";
 
+// Accounts, class choice, and the passive tree live in their own files.
+let onNet = () => {};
+
 function resize() {
   state.dpr = Math.min(2, window.devicePixelRatio || 1);
   state.viewW = window.innerWidth;
   state.viewH = window.innerHeight;
-  canvas.width = Math.floor(state.viewW * state.dpr);
-  canvas.height = Math.floor(state.viewH * state.dpr);
+  resizeRenderer(state.viewW, state.viewH, state.dpr);
 }
 window.addEventListener("resize", resize);
 resize();
@@ -96,45 +103,75 @@ function isTyping() {
   return !!(el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA"));
 }
 
-function worldFromEvent(ev) {
+function pointerFromEvent(ev) {
   const rect = canvas.getBoundingClientRect();
   return {
-    x: ((ev.clientX - rect.left) / rect.width) * state.viewW + state.camera.x,
-    y: ((ev.clientY - rect.top) / rect.height) * state.viewH + state.camera.y,
+    x: ((ev.clientX - rect.left) / rect.width) * state.viewW,
+    y: ((ev.clientY - rect.top) / rect.height) * state.viewH,
   };
 }
 
-function pickEnemy(w) {
+function projectToScreen(wx, wy) {
+  return worldToScreen(wx, wy, state.camera.x, state.camera.y, state.viewW, state.viewH);
+}
+
+function worldFromEvent(ev) {
+  const p = pointerFromEvent(ev);
+  state.mouseScreen = p;
+  return screenToWorld(p.x, p.y, state.camera.x, state.camera.y, state.viewW, state.viewH);
+}
+
+function screenKeys() {
+  const k = state.keys;
+  return screenKeysToWorld({
+    up: !!(k.w || k.arrowup),
+    down: !!(k.s || k.arrowdown),
+    left: !!(k.a || k.arrowleft),
+    right: !!(k.d || k.arrowright),
+  });
+}
+
+function pickEnemy(sp) {
   let best = null;
-  let bestD = 28;
+  let bestD = 1e9;
   for (const e of state.enemies.values()) {
-    const d = Math.hypot((e.rx ?? e.x) - w.x, (e.ry ?? e.y) - w.y);
-    const reach = Math.max(18, (e.radius || 12) + 10);
-    if (d < Math.max(bestD, reach) && d < reach + 8) {
+    const p = projectToScreen(e.rx ?? e.x, e.ry ?? e.y);
+    const lift = e.boss ? 52 : e.kind === "grave_rat" ? 14 : 34;
+    const rad = e.boss ? 36 : e.kind === "grave_rat" ? 20 : 24;
+    const body = Math.hypot(sp.x - p.x, sp.y - (p.y - lift));
+    const feet = Math.hypot(sp.x - p.x, sp.y - p.y);
+    const score = Math.min(body, feet);
+    if (score < rad && score < bestD) {
       best = e;
-      bestD = d;
+      bestD = score;
     }
   }
   return best;
 }
 
-function pickDrop(w) {
+function pickDrop(sp) {
   let best = null;
-  let bestD = 22;
+  let bestD = 1e9;
   for (const drop of state.drops) {
-    const d = Math.hypot(drop.x - w.x, drop.y - w.y);
-    if (d < bestD) {
-      best = drop;
-      bestD = d;
+    const p = projectToScreen(drop.x, drop.y);
+    const tall = drop.veryRare || drop.rarity === "unique" ? 190 : drop.rarity === "rare" ? 130 : drop.rarity === "magic" ? 80 : 42;
+    const dx = Math.abs(sp.x - p.x);
+    if (dx < 18 && sp.y <= p.y + 12 && sp.y >= p.y - tall) {
+      const d = dx + Math.max(0, p.y - sp.y) * 0.02;
+      if (d < bestD) {
+        best = drop;
+        bestD = d;
+      }
     }
   }
   return best;
 }
 
-function pickNpc(w) {
+function pickNpc(sp) {
   if (!state.map) return null;
   for (const npc of state.map.npcs) {
-    if (Math.hypot(npc.x - w.x, npc.y - w.y) < 22) return npc;
+    const p = projectToScreen(npc.x, npc.y);
+    if (Math.hypot(sp.x - p.x, sp.y - (p.y - 36)) < 26 || Math.hypot(sp.x - p.x, sp.y - p.y) < 18) return npc;
   }
   return null;
 }
@@ -221,7 +258,6 @@ window.addEventListener("keydown", (ev) => {
   if (key === "i") toggleBag();
   if (key === "m") state.showMinimap = !state.showMinimap;
   if (key === "h") ui.help.classList.toggle("hidden");
-  if (key >= "1" && key <= "5") equipHotbar(Number(key) - 1);
 });
 
 window.addEventListener("keyup", (ev) => {
@@ -237,6 +273,7 @@ canvas.addEventListener("mousemove", (ev) => {
 });
 canvas.addEventListener("mousedown", (ev) => {
   if (!state.welcomed || (state.you && state.you.dead)) return;
+  const sp = pointerFromEvent(ev);
   const w = worldFromEvent(ev);
   if (ev.button === 2) {
     state.attackHeld = true;
@@ -246,15 +283,15 @@ canvas.addEventListener("mousedown", (ev) => {
     return;
   }
   if (ev.button !== 0) return;
-  const drop = pickDrop(w);
-  if (drop) {
-    state.pickupEdge = drop.id;
-    state.focusId = null;
-    if (Math.hypot(drop.x - state.ghost.x, drop.y - state.ghost.y) > 40) state.moveTo = { x: drop.x, y: drop.y };
+  const enemy = pickEnemy(sp);
+  if (enemy) {
+    state.focusId = enemy.id;
+    state.moveTo = null;
+    whoosh();
     sendInput();
     return;
   }
-  const npc = pickNpc(w);
+  const npc = pickNpc(sp);
   if (npc) {
     state.interactEdge = true;
     state.focusId = null;
@@ -262,11 +299,11 @@ canvas.addEventListener("mousedown", (ev) => {
     sendInput();
     return;
   }
-  const enemy = pickEnemy(w);
-  if (enemy) {
-    state.focusId = enemy.id;
-    state.moveTo = null;
-    whoosh();
+  const drop = pickDrop(sp);
+  if (drop) {
+    state.pickupEdge = drop.id;
+    state.focusId = null;
+    if (Math.hypot(drop.x - state.ghost.x, drop.y - state.ghost.y) > 40) state.moveTo = { x: drop.x, y: drop.y };
     sendInput();
     return;
   }
@@ -314,22 +351,23 @@ function toggleBag() {
   if (state.showBag) renderBag(true);
 }
 
-function connect(name) {
+function connect(payload) {
+  const msg = typeof payload === "string" ? { type: "join", name: payload } : payload;
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}`);
   state.ws = ws;
   const early = [];
   ws.addEventListener("open", () => {
-    ws.send(JSON.stringify({ type: "join", name }));
+    ws.send(JSON.stringify(msg));
   });
   ws.addEventListener("message", (ev) => {
-    const msg = JSON.parse(ev.data);
-    if (!state.welcomed && msg.type !== "welcome" && msg.type !== "full") {
-      early.push(msg);
+    const incoming = JSON.parse(ev.data);
+    if (!state.welcomed && incoming.type !== "welcome" && incoming.type !== "full" && incoming.type !== "auth" && incoming.type !== "treeResult") {
+      early.push(incoming);
       return;
     }
-    onMessage(msg);
-    if (msg.type === "welcome") {
+    onMessage(incoming);
+    if (incoming.type === "welcome") {
       for (const queued of early) onMessage(queued);
       early.length = 0;
     }
@@ -340,6 +378,7 @@ function connect(name) {
 }
 
 function onMessage(msg) {
+  onNet(msg);
   if (msg.type === "full") {
     addChat("The town is full (20 adventurers). Try again in a little while.", "sys");
     return;
@@ -347,6 +386,8 @@ function onMessage(msg) {
   if (msg.type === "welcome") {
     state.selfId = msg.id;
     state.map = msg.map;
+    state.zoneId = msg.map.id;
+    state.zoneName = msg.map.name;
     state.ground = buildGround(msg.map);
     state.itemsById = Object.fromEntries(msg.items.map((item) => [item.id, item]));
     state.enemyDefs = Object.fromEntries(msg.enemies.map((enemy) => [enemy.id, enemy]));
@@ -355,8 +396,9 @@ function onMessage(msg) {
     ui.hud.classList.remove("hidden");
     ui.name.blur();
     canvas.focus();
-    buildHotbar();
+    buildWeaponPlate();
     addChat("You step onto the stone. Bram is in the square — press F beside him.", "sys");
+    showBanner(msg.map.name);
     return;
   }
   if (msg.type === "state") applyState(msg);
@@ -366,13 +408,35 @@ function onMessage(msg) {
 }
 
 function applyState(msg) {
+  if (msg.map && msg.map.id !== state.map?.id) {
+    state.map = msg.map;
+    state.ground = buildGround(msg.map);
+  }
+  const changedZone = msg.zoneId && state.zoneId && msg.zoneId !== state.zoneId;
+  if (msg.zoneId) state.zoneId = msg.zoneId;
+  if (msg.zoneName) state.zoneName = msg.zoneName;
   state.you = msg.you;
-  if (!state.ghost.ready) {
+  if (changedZone) {
     state.ghost.x = msg.you.x;
     state.ghost.y = msg.you.y;
     state.ghost.ready = true;
-    state.camera.x = msg.you.x - state.viewW / 2;
-    state.camera.y = msg.you.y - state.viewH / 2;
+    state.camera.x = msg.you.x;
+    state.camera.y = msg.you.y;
+    state.snapCamera = true;
+    state.enemies.clear();
+    state.drops = [];
+    state.projectiles = [];
+    state.hazards = [];
+    state.minions.clear();
+    state.focusId = null;
+    state.moveTo = null;
+    showBanner(state.zoneName || "A new place");
+  } else if (!state.ghost.ready) {
+    state.ghost.x = msg.you.x;
+    state.ghost.y = msg.you.y;
+    state.ghost.ready = true;
+    state.camera.x = msg.you.x;
+    state.camera.y = msg.you.y;
   }
 
   const seenPlayers = new Set();
@@ -437,6 +501,7 @@ function applyState(msg) {
 }
 
 function applyEvent(event) {
+  if (event.kind === "zone" && event.text) addChat(event.text, "sys");
   if (event.kind === "chat") addChat(event.system ? event.text : event.text, event.system ? "sys" : "say", event.name);
   if (event.kind === "announce") {
     addChat(event.text, "rare");
@@ -454,15 +519,36 @@ function applyEvent(event) {
       x: event.x + (Math.random() * 10 - 5),
       y: event.y,
       text: String(event.amount),
-      color: event.kind === "hurt" ? "#ff8080" : "#f4f0e4",
-      life: 0.7,
-      max: 0.7,
-      vy: -36,
+      color: event.kind === "hurt" ? "#ff8080" : "#fff2d4",
+      life: 0.75,
+      max: 0.75,
+      rise: 0,
     });
+    spray(event.x, event.y, event.kind === "hurt" ? "#ff4a4a" : "#e02020", event.kind === "hurt" ? 12 : 14, "blood");
     if (event.kind === "hurt" && event.id === state.selfId) {
       state.shake = 0.18;
       audio.hurt();
     } else if (event.kind === "dmg") audio.hit();
+  }
+  if (event.kind === "slash") {
+    state.particles.push({
+      kind: "slash",
+      x: event.x,
+      y: event.y,
+      angle: event.angle || 0,
+      life: 0.14,
+      max: 0.14,
+      color: event.hit ? "#fff0d0" : "#d8ccb4",
+    });
+    if (event.hit) spray(event.x, event.y, "#f0e2c4", 5, "spark");
+  }
+  if (event.kind === "hit") {
+    const color = event.style === "magic" ? "#d8c8ff" : event.style === "necro" ? "#b8ffc8" : event.style === "bolt" ? "#d0a0ff" : "#f4e6c8";
+    spray(event.x, event.y, color, 8, "spark");
+  }
+  if (event.kind === "cast") {
+    const necro = event.style === "necro";
+    spray(event.x, event.y, necro ? "#9dffb8" : event.style === "bolt" ? "#c080ff" : "#d2c4ff", 10, necro ? "wisp" : "spark");
   }
   if (event.kind === "explosion") {
     state.particles.push({
@@ -505,25 +591,37 @@ function applyEvent(event) {
       state.shake = 0.28;
     }
   }
-  if (event.kind === "summon") burst(event.x, event.y, "#9dffb8", 10);
+  if (event.kind === "summon") {
+    spray(event.x, event.y, "#9dffb8", 14, "wisp");
+    burst(event.x, event.y, "#d8ffe4", 8);
+  }
   if (event.kind === "pickup" && event.id === state.selfId) audio.pickup();
-  if (event.kind === "death" && event.foe && event.foe !== "player") burst(event.x, event.y, "#c8c2b4", 8);
+  if (event.kind === "death" && event.foe && event.foe !== "player") {
+    const bone = event.foe === "skeleton";
+    spray(event.x, event.y, bone ? "#e6e0d4" : "#6e1218", 16, bone ? "spark" : "blood");
+  }
 }
 
 function burst(x, y, color, n) {
+  spray(x, y, color, n, "spark");
+}
+
+function spray(x, y, color, n, kind) {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2;
-    const s = 20 + Math.random() * 50;
+    const s = 28 + Math.random() * 100;
     state.particles.push({
-      kind: "bit",
+      kind,
       x,
-      y,
+      y: y + 6,
       vx: Math.cos(a) * s,
-      vy: Math.sin(a) * s,
-      life: 0.4 + Math.random() * 0.3,
-      max: 0.6,
+      vy: Math.sin(a) * s * 0.62,
+      lift: 6 + Math.random() * 14,
+      liftV: 36 + Math.random() * 80,
+      life: 0.32 + Math.random() * 0.4,
+      max: 0.72,
       color,
-      size: 2,
+      size: kind === "blood" ? 1.7 + Math.random() * 2.2 : 1.6 + Math.random() * 1.8,
     });
   }
 }
@@ -558,12 +656,13 @@ function sendInput() {
   if (!state.ws || state.ws.readyState !== 1 || !state.welcomed) return;
   const typing = isTyping();
   const dead = !!(state.you && state.you.dead);
+  const move = screenKeys();
   const packet = {
     type: "input",
-    up: !typing && !dead && !!(state.keys.w || state.keys.arrowup),
-    down: !typing && !dead && !!(state.keys.s || state.keys.arrowdown),
-    left: !typing && !dead && !!(state.keys.a || state.keys.arrowleft),
-    right: !typing && !dead && !!(state.keys.d || state.keys.arrowright),
+    up: !typing && !dead && move.dy < 0,
+    down: !typing && !dead && move.dy > 0,
+    left: !typing && !dead && move.dx < 0,
+    right: !typing && !dead && move.dx > 0,
     aim: state.aim,
     attack: !typing && !dead && state.attackHeld,
     focusId: dead ? null : state.focusId,
@@ -577,47 +676,45 @@ function sendInput() {
 }
 setInterval(sendInput, 1000 / 30);
 
-function hotbarSlots() {
-  const inv = state.you?.inventory || [];
-  return STYLE_ORDER.map((style) => {
-    const match = (slot) => state.itemsById[slot.itemId]?.style === style;
-    return inv.find((slot) => slot.uid === state.you?.equippedUid && match(slot)) || inv.find(match) || null;
-  });
+function weaponMark(style) {
+  if (style === "sword") return "I";
+  if (style === "dual") return "II";
+  if (style === "bow") return "↑";
+  if (style === "magic") return "✶";
+  if (style === "necro") return "☠";
+  return "·";
 }
 
-function buildHotbar() {
+function buildWeaponPlate() {
   ui.hotbar.innerHTML = "";
-  STYLE_ORDER.forEach((style, index) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "slot";
-    btn.dataset.index = String(index);
-    const key = document.createElement("span");
-    key.className = "key";
-    key.textContent = String(index + 1);
-    const mark = document.createElement("span");
-    mark.className = "mark";
-    const nm = document.createElement("span");
-    nm.className = "nm";
-    const cd = document.createElement("span");
-    cd.className = "cd";
-    btn.append(key, mark, nm, cd);
-    btn.addEventListener("click", () => equipHotbar(index));
-    ui.hotbar.appendChild(btn);
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "slot held on";
+  btn.title = "The weapon in your hand. Open your pack to change it.";
+  const mark = document.createElement("span");
+  mark.className = "mark";
+  const nm = document.createElement("span");
+  nm.className = "nm";
+  const cd = document.createElement("span");
+  cd.className = "cd";
+  btn.append(mark, nm, cd);
+  btn.addEventListener("click", () => {
+    if (!state.showBag) toggleBag();
   });
-}
-
-function equipHotbar(index) {
-  const slot = hotbarSlots()[index];
-  if (!slot || !state.ws || state.ws.readyState !== 1) return;
-  state.ws.send(JSON.stringify({ type: "equip", uid: slot.uid }));
+  ui.hotbar.appendChild(btn);
 }
 
 function updateHud() {
   const you = state.you;
   if (!you) return;
   const weapon = state.itemsById[you.weaponId];
-  ui.who.textContent = `${you.name}  ·  level ${you.level}`;
+  const held = (you.inventory || []).find((slot) => slot.uid === you.equippedUid);
+  const rank = you.classId ? you.classId.charAt(0).toUpperCase() + you.classId.slice(1) : "";
+  ui.who.textContent = rank ? `${you.name}  ·  ${rank}  ·  level ${you.level}` : `${you.name}  ·  level ${you.level}`;
+  const lo = state.map?.levelMin;
+  const hi = state.map?.levelMax;
+  const range = lo && hi && lo !== hi ? `  ·  levels ${lo}–${hi}` : lo ? `  ·  level ${lo}` : "";
+  if (ui.zoneTag) ui.zoneTag.textContent = `${state.zoneName || ""}${range}`;
   const hpRatio = you.maxHp ? you.hp / you.maxHp : 0;
   ui.hpFill.style.width = `${Math.max(0, hpRatio) * 100}%`;
   ui.hpText.textContent = `${Math.max(0, you.hp)} / ${you.maxHp}`;
@@ -626,31 +723,30 @@ function updateHud() {
   ui.xpText.textContent = `XP ${you.xp} / ${you.xpNext}`;
   const safe = state.map && isSafePosition(state.map, state.ghost.ready ? state.ghost.x : you.x, state.ghost.ready ? state.ghost.y : you.y);
   ui.safeTag.classList.toggle("hidden", !safe);
+  const build = document.getElementById("build-line") || document.getElementById("stats")?.appendChild(Object.assign(document.createElement("div"), { id: "build-line" }));
+  if (build) build.textContent = buildCounters(you);
   ui.styleLine.textContent = weapon
-    ? `${STYLE_LABELS[weapon.style] || weapon.style}: ${weapon.name} — ${weapon.description || ""}`
+    ? `${STYLE_LABELS[weapon.style] || weapon.style}: ${weapon.name} — ${weapon.description || ""}${rollText(held?.rolls)}`
     : "";
 
-  const slots = hotbarSlots();
-  [...ui.hotbar.children].forEach((btn, index) => {
-    const slot = slots[index];
-    const style = STYLE_ORDER[index];
-    const mark = btn.querySelector(".mark");
-    const nm = btn.querySelector(".nm");
-    const cd = btn.querySelector(".cd");
-    btn.classList.toggle("empty", !slot);
-    btn.classList.toggle("on", !!(slot && slot.uid === you.equippedUid));
-    const item = slot ? state.itemsById[slot.itemId] : null;
-    mark.textContent = style === "sword" ? "I" : style === "dual" ? "II" : style === "bow" ? "↑" : style === "magic" ? "✶" : "☠";
-    mark.style.color = item ? RARITY_COLORS[item.rarity] : "#6a6258";
-    nm.textContent = item ? item.name : STYLE_LABELS[style];
-    btn.style.borderColor = item ? RARITY_COLORS[item.rarity] : "#4a3e30";
+  const plate = ui.hotbar.firstElementChild;
+  if (plate) {
+    const mark = plate.querySelector(".mark");
+    const nm = plate.querySelector(".nm");
+    const cd = plate.querySelector(".cd");
+    plate.classList.toggle("empty", !weapon);
+    mark.textContent = weaponMark(weapon?.style);
+    mark.style.color = weapon ? RARITY_COLORS[weapon.rarity] : "#6a6258";
+    nm.textContent = weapon ? weapon.name : "No weapon";
+    plate.style.borderColor = weapon ? RARITY_COLORS[weapon.rarity] : "#4a3e30";
+    plate.setAttribute("aria-label", weapon ? `${weapon.name}. Open your pack to change weapons.` : "No weapon");
     let ratio = 0;
-    if (slot && slot.uid === you.equippedUid && weapon) {
+    if (weapon) {
       if (weapon.style === "necro" && you.summonCooldown) ratio = you.summonCd / you.summonCooldown;
       else if (you.cooldown) ratio = you.attackCd / you.cooldown;
     }
     cd.style.height = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
-  });
+  }
 
   ui.death.classList.toggle("hidden", !you.dead);
   if (you.dead) ui.deathCount.textContent = `Back in town in ${Math.max(0, Math.ceil(you.respawnIn))}…`;
@@ -665,6 +761,23 @@ function updateHud() {
   }
 
   if (state.showBag) renderBag(false);
+}
+
+function rollText(rolls) {
+  if (!rolls?.length) return "";
+  const lines = rolls.map((roll) => roll.text).filter(Boolean);
+  return lines.length ? ` ${lines.join(" ")}` : "";
+}
+
+function buildCounters(you) {
+  const parts = [];
+  if (you.soulsMax) parts.push(`Souls ${you.souls || 0}/${you.soulsMax}`);
+  if (you.momentumOn) parts.push(`Momentum +${Math.round((you.momentum || 0) * 100)}%`);
+  if (you.painOn && you.painStored) parts.push(`Pain stored ${you.painStored}`);
+  if (you.frenzyMax && you.frenzy) parts.push(`Frenzy ${you.frenzy}/${you.frenzyMax}`);
+  const foe = state.focusId ? state.enemies.get(state.focusId) : null;
+  if (foe && foe.wither) parts.push(`Wither ${foe.wither}/${foe.witherMax || 10}`);
+  return parts.join("  ·  ");
 }
 
 function nearestBoss() {
@@ -713,8 +826,10 @@ function renderBag(force) {
     }
     cell.addEventListener("mouseenter", () => {
       if (!item) return;
-      const style = item.style ? `${STYLE_LABELS[item.style]}. ${STYLE_HINTS[item.style]}` : "Tucked in the pack.";
-      ui.bagDetail.textContent = `${item.name} (${item.rarity}). ${item.description || ""} ${style}`;
+      const style = item.style ? `${STYLE_LABELS[item.style]}. ${STYLE_HINTS[item.style]}` : "Tucked in the pack. Anyone can trade this.";
+      const base = item.baseName ? ` Base: ${item.baseName}.` : "";
+      const tier = RARITY_LABELS[item.rarity] || item.rarity;
+      ui.bagDetail.textContent = `${item.name} (${tier}). ${item.description || ""}${base}${rollText(slot.rolls)} ${style}`;
     });
     cell.addEventListener("click", () => {
       if (item?.equip === "weapon" && state.ws && state.ws.readyState === 1) {
@@ -741,21 +856,15 @@ function predict(dt) {
     state.ghost.y = you.y;
   }
   const speedScale = you.castingTime > 0 ? 0.55 : 1;
+  const pace = PLAYER_SPEED * (you.moveSpeed || 1);
   const body = { x: state.ghost.x, y: state.ghost.y, radius: PLAYER_RADIUS };
   const typing = isTyping();
-  const up = !typing && !!(state.keys.w || state.keys.arrowup);
-  const down = !typing && !!(state.keys.s || state.keys.arrowdown);
-  const left = !typing && !!(state.keys.a || state.keys.arrowleft);
-  const right = !typing && !!(state.keys.d || state.keys.arrowright);
-  if (up || down || left || right) {
-    let dx = 0;
-    let dy = 0;
-    if (left) dx -= 1;
-    if (right) dx += 1;
-    if (up) dy -= 1;
-    if (down) dy += 1;
-    const len = Math.hypot(dx, dy) || 1;
-    tryMove(body, (dx / len) * PLAYER_SPEED * speedScale * dt, (dy / len) * PLAYER_SPEED * speedScale * dt, state.map);
+  const move = typing ? { dx: 0, dy: 0 } : screenKeys();
+  if (!typing && wasdDown()) {
+    if (move.dx !== 0 || move.dy !== 0) {
+      const len = Math.hypot(move.dx, move.dy) || 1;
+      tryMove(body, (move.dx / len) * pace * speedScale * dt, (move.dy / len) * pace * speedScale * dt, state.map);
+    }
     state.ghost.x = body.x;
     state.ghost.y = body.y;
     if (err > 28) nudge(0.18);
@@ -765,13 +874,13 @@ function predict(dt) {
     const tx = foe.rx ?? foe.x;
     const ty = foe.ry ?? foe.y;
     if (Math.hypot(tx - body.x, ty - body.y) > attackStopRange(weapon)) {
-      moveToward(body, tx, ty, PLAYER_SPEED, dt, state.map, speedScale);
+      moveToward(body, tx, ty, pace, dt, state.map, speedScale);
     }
     state.ghost.x = body.x;
     state.ghost.y = body.y;
     if (err > 36) nudge(0.2);
   } else if (state.moveTo) {
-    moveToward(body, state.moveTo.x, state.moveTo.y, PLAYER_SPEED, dt, state.map, speedScale);
+    moveToward(body, state.moveTo.x, state.moveTo.y, pace, dt, state.map, speedScale);
     state.ghost.x = body.x;
     state.ghost.y = body.y;
     if (Math.hypot(state.moveTo.x - state.ghost.x, state.moveTo.y - state.ghost.y) < 8) state.moveTo = null;
@@ -812,46 +921,60 @@ function easeEntities(dt) {
 function updateParticles(dt) {
   for (const part of state.particles) {
     part.life -= dt;
+    if (part.kind === "text") {
+      part.rise = (part.rise || 0) + 34 * dt;
+      continue;
+    }
     if (part.vx) part.x += part.vx * dt;
     if (part.vy) part.y += part.vy * dt;
+    if (part.lift != null) {
+      part.liftV = (part.liftV || 0) - 170 * dt;
+      part.lift += part.liftV * dt;
+      if (part.lift <= 0) {
+        part.lift = 0;
+        part.liftV *= -0.2;
+        part.vx *= 0.55;
+        part.vy *= 0.55;
+      }
+    }
   }
   state.particles = state.particles.filter((part) => part.life > 0);
+  if (state.particles.length > 420) state.particles.splice(0, state.particles.length - 420);
   if (state.shake > 0) state.shake -= dt;
   if (state.localAnim > 0) state.localAnim -= dt;
 }
 
 function updateCamera(dt) {
   if (!state.ghost.ready || !state.map) return;
-  const worldW = state.map.cols * state.map.tileSize;
-  const worldH = state.map.rows * state.map.tileSize;
-  let wantX = state.ghost.x - state.viewW / 2;
-  let wantY = state.ghost.y - state.viewH / 2;
-  if (state.viewW < worldW) wantX = Math.max(0, Math.min(worldW - state.viewW, wantX));
-  else wantX = (worldW - state.viewW) / 2;
-  if (state.viewH < worldH) wantY = Math.max(0, Math.min(worldH - state.viewH, wantY));
-  else wantY = (worldH - state.viewH) / 2;
-  if (state.shake > 0) {
-    wantX += Math.sin(performance.now() * 0.05) * 4 * (state.shake / 0.2);
-    wantY += Math.cos(performance.now() * 0.04) * 3 * (state.shake / 0.2);
-  }
-  const k = Math.min(1, dt * 8);
-  state.camera.x += (wantX - state.camera.x) * k;
-  state.camera.y += (wantY - state.camera.y) * k;
+  const k = state.snapCamera ? 1 : Math.min(1, dt * 8);
+  state.snapCamera = false;
+  state.camera.x += (state.ghost.x - state.camera.x) * k;
+  state.camera.y += (state.ghost.y - state.camera.y) * k;
 }
 
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  if (state.ghost && state.ghost.ready) {
+    window.__grim = {
+      x: state.ghost.x,
+      y: state.ghost.y,
+      name: state.you && state.you.name,
+      hp: state.you && state.you.hp,
+      dead: !!(state.you && state.you.dead),
+      drops: state.drops || [],
+      enemies: [...state.enemies.values()].map((e) => ({ id: e.id, kind: e.kind, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp })),
+    };
+  }
   if (!state.welcomed) {
-    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
-    drawTitle(ctx, state.viewW, state.viewH, now / 1000);
+    drawTitle(now / 1000);
   } else {
     predict(dt);
     easeEntities(dt);
     updateParticles(dt);
     updateCamera(dt);
-    drawWorld(ctx, {
+    drawWorld({
       dpr: state.dpr,
       viewW: state.viewW,
       viewH: state.viewH,
@@ -874,8 +997,14 @@ function frame(now) {
       localAnim: state.localAnim,
       you: state.you,
       showMinimap: state.showMinimap,
+      cursor: state.mouse,
+      moveTo: state.moveTo,
+      shake: state.shake || 0,
+      selfMoving: wasdDown(),
+      zoneName: state.zoneName,
     });
   }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+onNet = bootProgression({ state, connect, ui, unlock: () => audio.unlock() });

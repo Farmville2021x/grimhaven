@@ -1,12 +1,13 @@
 // The running game. Positions, hits, loot, and chat are decided here.
 // Browsers only send keys and mouse aim. They cannot decide that a hit landed.
 
-import { attackStopRange, DROP_LOCK_MS, inAttackRange, INVENTORY_SLOTS, maxHpFor, PLAYER_RADIUS, PLAYER_SPEED, TALK_RANGE, xpToNext, PICKUP_RANGE } from "../shared/balance.js";
+import { attackStopRange, DROP_LOCK_MS, inAttackRange, INVENTORY_SLOTS, levelDamageMult, maxHpFor, PLAYER_RADIUS, PLAYER_SPEED, TALK_RANGE, xpToNext, PICKUP_RANGE } from "../shared/balance.js";
 import { angleDiff, angleTo, blockedCircle, hasLineOfSight, isSafePosition, moveToward, tryMove } from "../shared/move.js";
 import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
-import { rollLoot } from "./loot.js";
-import { buildMap } from "./map.js";
+import { applyRolls, rollLoot } from "./loot.js";
+import { buildZoneMap } from "./zoneMap.js";
+import { planZone } from "./packs.js";
 import { scaleMonster } from "./affixes.js";
 import {
   ailmentName,
@@ -27,65 +28,168 @@ import {
   wakeMonster,
   wireBonds,
 } from "./behaviors.js";
-import { planZone } from "./packs.js";
+import { adoptPassives, aggregate, classById, pointsForLevel, respecCost, tryAllocate, tryRefund } from "./passives.js";
 
-const RARITY_RANK = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
+const RARITY_RANK = { common: 0, magic: 1, rare: 2, unique: 3 };
 
 export function createWorld(defs) {
-  const { itemsById, enemiesById, lootTables, lootRarity, spawns, dialogue, game, affixes, packs } = defs;
-  const map = buildMap();
+  const { itemsById, enemiesById, lootTables, lootRarity, spawns, dialogue, game, affixes, packs, zones: zoneSpecs } = defs;
+  const passives = defs.passives || { pointsPerLevel: 1, levelCap: 100, respec: {}, classes: [], nodes: [] };
   const players = new Map();
-  const enemies = [];
-  const minions = [];
-  const projectiles = [];
-  const drops = [];
-  const hazards = [];
+  const zones = new Map();
+  let map = null;
+  let enemies = null;
+  let minions = null;
+  let projectiles = null;
+  let drops = null;
+  let hazards = null;
+  let activeZone = null;
   const events = [];
   const pityUsed = new Set();
   let seq = 1;
   let tick = 0;
-  let worldTime = 0;
+  let clock = 0;
   const uid = () => (seq++).toString(36);
   const affixById = Object.fromEntries((affixes?.affixes || []).map((affix) => [affix.id, affix]));
 
-  const spawnRng = mulberry32(99);
-  const plan = planZone(packs, enemiesById, affixes, spawnRng, game.difficulty);
-  const placed = [];
-  for (const pack of plan.packs) {
-    const made = [];
-    for (const member of pack.members) {
-      const def = enemiesById[member.enemyId];
-      if (!def) continue;
-      const spot = placeNear(member.tileX, member.tileY, placed);
-      const enemy = makeEnemy(def, spot.x, spot.y, {
-        rarity: member.rarity,
-        affixIds: member.affixIds,
-        packId: pack.id,
-        difficulty: plan.difficulty,
-      });
-      enemies.push(enemy);
-      made.push(enemy);
-    }
-    wireBonds(made);
-  }
-  for (const group of spawns) {
-    const def = enemiesById[group.enemy];
-    const count = group.count ?? 1;
-    const spread = group.spread ?? 0;
-    for (let i = 0; i < count; i++) {
-      let col = group.tileX;
-      let row = group.tileY;
-      if (spread > 0) {
-        col += Math.round((spawnRng() * 2 - 1) * spread);
-        row += Math.round((spawnRng() * 2 - 1) * spread);
-      }
-      const spot = nearestOpen(col, row);
-      enemies.push(makeEnemy(def, spot.x, spot.y));
-    }
+  function bindZone(zone) {
+    activeZone = zone;
+    map = zone.map;
+    enemies = zone.enemies;
+    minions = zone.minions;
+    projectiles = zone.projectiles;
+    drops = zone.drops;
+    hazards = zone.hazards;
   }
 
+  function bootZones() {
+    for (const spec of zoneSpecs || []) {
+      const built = buildZoneMap(spec);
+      const zone = {
+        id: spec.id,
+        spec,
+        map: built,
+        enemies: [],
+        minions: [],
+        projectiles: [],
+        drops: [],
+        hazards: [],
+        plan: null,
+      };
+      zones.set(spec.id, zone);
+      bindZone(zone);
+      spawnPacks(zone);
+      spawnBoss(zone);
+    }
+    for (const group of spawns || []) {
+      const zone = zones.get(group.zone);
+      const def = enemiesById[group.enemy];
+      if (!zone || !def) continue;
+      bindZone(zone);
+      const count = group.count ?? 1;
+      const spread = group.spread ?? 0;
+      const rng = mulberry32((zone.spec.seed || 1) + 17);
+      for (let i = 0; i < count; i++) {
+        let col = group.tileX;
+        let row = group.tileY;
+        if (spread > 0) {
+          col += Math.round((rng() * 2 - 1) * spread);
+          row += Math.round((rng() * 2 - 1) * spread);
+        }
+        const spot = nearestOpen(col, row);
+        enemies.push(makeEnemy(def, spot.x, spot.y, { level: zone.spec.levelMin || 1 }));
+      }
+    }
+    const town = zones.get("grimhaven") || zones.values().next().value;
+    if (town) bindZone(town);
+  }
+
+  function spawnPacks(zone) {
+    const spec = zone.spec;
+    if (spec.safe || !spec.packs || !(spec.packs.count > 0)) {
+      zone.plan = { zone: spec, difficulty: null, packs: [] };
+      return;
+    }
+    const spots = zone.map.packSpots || [];
+    const spacing = spec.packs.spacing || 26;
+    const anchors = spots.map((spot, index) => ({
+      id: `p${index}`,
+      tileX: spot.col,
+      tileY: spot.row,
+      types: spec.packs.types || [],
+      neighbors: spots
+        .map((other, otherIndex) => ({ other, otherIndex }))
+        .filter(({ other, otherIndex }) => otherIndex !== index && Math.hypot(other.col - spot.col, other.row - spot.row) <= spacing * 1.25)
+        .map(({ otherIndex }) => `p${otherIndex}`),
+    }));
+    const rng = mulberry32(spec.seed || 1);
+    const plan = planZone(
+      {
+        ...packs,
+        activeZone: spec.id,
+        zones: [
+          {
+            id: spec.id,
+            name: spec.name,
+            act: spec.act || 1,
+            difficulty: game.difficulty || "normal",
+            sizeProfile: spec.packs.sizeProfile || "full",
+            anchors,
+          },
+        ],
+      },
+      enemiesById,
+      affixes,
+      rng,
+      game.difficulty || "normal",
+    );
+    zone.plan = plan;
+    const placed = [];
+    plan.packs.forEach((pack, packIndex) => {
+      const level = levelFor(spec, packIndex, plan.packs.length);
+      const made = [];
+      for (const member of pack.members) {
+        const def = enemiesById[member.enemyId];
+        if (!def) continue;
+        const spot = placeNear(member.tileX, member.tileY, placed);
+        const enemy = makeEnemy(def, spot.x, spot.y, {
+          rarity: member.rarity,
+          affixIds: member.affixIds,
+          packId: pack.id,
+          difficulty: plan.difficulty,
+          level,
+        });
+        enemies.push(enemy);
+        made.push(enemy);
+      }
+      wireBonds(made);
+    });
+  }
+
+  function spawnBoss(zone) {
+    if (!zone.spec.boss || !zone.map.boss) return;
+    const def = enemiesById[zone.spec.boss];
+    if (!def) return;
+    const spot = {
+      x: (zone.map.boss.col + 0.5) * zone.map.tileSize,
+      y: (zone.map.boss.row + 0.5) * zone.map.tileSize,
+    };
+    const open = nearestOpen(zone.map.boss.col, zone.map.boss.row);
+    enemies.push(makeEnemy(def, open.x || spot.x, open.y || spot.y, { level: zone.spec.levelMax || 1 }));
+  }
+
+  function levelFor(spec, index, count) {
+    const lo = spec.levelMin ?? 1;
+    const hi = spec.levelMax ?? lo;
+    if (count <= 1) return lo;
+    return Math.round(lo + ((hi - lo) * index) / (count - 1));
+  }
+
+  bootZones();
+
   function pushEvent(event) {
-    if (events.length < 140) events.push(event);
+    if (activeZone && event.zoneId == null && !event.global) event.zoneId = activeZone.id;
+    if (events.length < 240) events.push(event);
   }
 
   function placeNear(col, row, spots) {
@@ -126,7 +230,10 @@ export function createWorld(defs) {
     const affixObjs = affixIds.map((id) => affixById[id]).filter(Boolean);
     const scaled = scaleMonster(def, spec.rarity || "common", affixObjs, affixes, spec.difficulty || {});
     const loadout = compileLoadout(def, affixObjs);
-    const scale = spec.banner ? 1 : scaled.scale || 1;
+    const boss = !!(def.miniBoss || def.actBoss);
+    const level = boss ? spec.level || def.level || 1 : spec.level || 1;
+    const mult = !boss && level > 1 ? 1 + (level - 1) * 0.08 : 1;
+    const scale = spec.banner ? 1 : def.displayScale || scaled.scale || 1;
     const enemy = {
       id: uid(),
       kind: def.id,
@@ -136,8 +243,8 @@ export function createWorld(defs) {
       homeX: x,
       homeY: y,
       radius: Math.max(8, Math.round((def.radius || 12) * scale)),
-      hp: scaled.hp,
-      maxHp: scaled.hp,
+      hp: Math.max(1, Math.round(scaled.hp * mult)),
+      maxHp: Math.max(1, Math.round(scaled.hp * mult)),
       facing: 0,
       attackCd: Math.random() * 0.4,
       windup: 0,
@@ -149,13 +256,16 @@ export function createWorld(defs) {
       wanderX: x,
       wanderY: y,
       lastHit: null,
-      miniBoss: !!def.miniBoss,
-      damage: scaled.damage,
+      miniBoss: boss,
+      actBoss: !!def.actBoss,
+      level,
+      leash: def.leash || 380,
+      damage: Math.max(1, Math.round(scaled.damage * mult)),
       speed: spec.banner ? 0 : scaled.speed,
       attackRange: def.attackRange || 28,
       attackCooldown: scaled.attackCooldown,
       aggroRange: def.aggroRange || 160,
-      xp: spec.noLoot ? spec.xp || 0 : scaled.xp,
+      xp: spec.noLoot ? spec.xp || 0 : Math.max(1, Math.round(scaled.xp * mult)),
       respawn: spec.noRespawn ? 0 : def.respawn || 12,
       lootTable: spec.noLoot ? null : def.lootTable,
       noLoot: !!spec.noLoot,
@@ -180,16 +290,18 @@ export function createWorld(defs) {
       shape: def.shape || "human",
       tint: def.tint || "#888888",
       packId: spec.packId || null,
+      zoneId: activeZone ? activeZone.id : null,
       loadout,
       linkId: null,
     };
-    if (!enemy.miniBoss) initMonster(enemy);
-    else enemy.passives = {};
+    if (def.slamRadius) enemy.passives = {};
+    else initMonster(enemy);
     return enemy;
   }
 
   function spawnFighter(spec) {
-    if (enemies.length > 72) return null;
+    const summoned = enemies.filter((enemy) => enemy.summoned && !enemy.dead).length;
+    if (summoned >= 40) return null;
     const def = {
       id: spec.kind || "summon",
       name: spec.name || "Risen",
@@ -219,7 +331,8 @@ export function createWorld(defs) {
       bannerRadius: spec.bannerRadius,
       bannerDrAmount: spec.bannerDrAmount,
       xp: spec.xp || 0,
-      difficulty: plan.difficulty,
+      difficulty: activeZone?.plan?.difficulty || {},
+      level: 1,
     });
     if (spec.banner) {
       enemy.banner = true;
@@ -286,7 +399,12 @@ export function createWorld(defs) {
     move: (ent, x, y, speed, dt) => moveToward(ent, x, y, speed, dt, map, 1, { avoidSafe: true }),
     place: placeEntity,
     nudge,
-    players: () => [...players.values()],
+    players: () => {
+      const id = activeZone?.id;
+      const list = [];
+      for (const player of players.values()) if (player.zoneId === id) list.push(player);
+      return list;
+    },
     enemies: () => enemies,
     minions: () => minions,
     los: (x0, y0, x1, y1) => hasLineOfSight(map, x0, y0, x1, y1),
@@ -297,7 +415,7 @@ export function createWorld(defs) {
     addHazard,
     spawn: spawnFighter,
     event: (ev) => pushEvent(ev),
-    time: () => worldTime,
+    time: () => clock,
   };
 
   function blankInput() {
@@ -321,13 +439,160 @@ export function createWorld(defs) {
     return cleaned || "Wanderer";
   }
 
-  function addPlayer(name) {
+  function touch(p) {
+    if (p?.accountId) p.dirty = true;
+  }
+
+  function rebuild(p, opts = {}) {
+    if (!p) return;
+    const style = itemsById[p.weaponId]?.style || null;
+    const before = p.maxHp || 0;
+    p.mods = aggregate(passives, p.passives, p.classId, style);
+    const bonusLife = p.mods.maxLife || 0;
+    const more = p.mods.maxLifeMore || 0;
+    p.maxHp = !bonusLife && !more
+      ? maxHpFor(p.level)
+      : Math.max(1, Math.round((maxHpFor(p.level) + bonusLife) * (1 + more)));
+    if (opts.fill) p.hp = p.maxHp;
+    else if (p.maxHp > before) p.hp += p.maxHp - before;
+    if (p.hp > p.maxHp) p.hp = p.maxHp;
+    syncMinions(p);
+  }
+
+  function tuneWeapon(p, weapon) {
+    if (!weapon) return null;
+    const mods = p.mods || {};
+    const style = weapon.style;
+    const bolt = style === "necro" ? mods.boltSplash || 0 : 0;
+    if (!mods.range && !mods.arc && !mods.splash && !mods.splashMore && !mods.projectileSpeed && !bolt) {
+      return weapon;
+    }
+    const w = { ...weapon };
+    if (mods.range) w.range = (w.range || 0) + mods.range;
+    if (mods.arc) w.arc = (w.arc ?? (style === "dual" ? 0.7 : 1.2)) * (1 + mods.arc);
+    if (mods.projectileSpeed) w.projectileSpeed = (w.projectileSpeed || 420) * (1 + mods.projectileSpeed);
+    if (mods.splash) w.splash = (w.splash || 0) + mods.splash;
+    if (mods.splashMore && (w.splash || weapon.splash)) w.splash = (w.splash || weapon.splash || 0) * (1 + mods.splashMore);
+    if (bolt) w.splash = Math.max(w.splash || 0, bolt);
+    return w;
+  }
+
+  function lowLifeLine(mods) {
+    return (mods.lowLifeDamage || 0) >= 1 ? 0.35 : 0.5;
+  }
+
+  function haste(p, weapon) {
+    const mods = p.mods || {};
+    const magic = weapon?.style === "magic";
+    let bonus = magic ? mods.castSpeed || 0 : mods.attackSpeed || 0;
+    if (magic && (mods.attackSpeed || 0) < 0) bonus += mods.attackSpeed;
+    if (!magic && mods.battleRhythm && clock < (p.rhythmUntil || 0)) bonus += mods.battleRhythm * (p.rhythm || 0);
+    if (mods.lowLifeAttackSpeed && p.maxHp > 0 && p.hp < p.maxHp * lowLifeLine(mods)) bonus += mods.lowLifeAttackSpeed;
+    if (mods.killFrenzy && clock < (p.frenzyUntil || 0)) bonus += mods.killFrenzy * (p.frenzy || 0);
+    if (!bonus) return 1;
+    return Math.max(0.45, Math.min(2.5, 1 - bonus));
+  }
+
+  function moveMult(p) {
+    const mods = p.mods || {};
+    let speed = mods.moveSpeed || 0;
+    let styled = mods.styledMoveSpeed || 0;
+    let sprint = mods.killMoveSpeed && clock < (p.dervishUntil || 0) ? mods.killMoveSpeed : 0;
+    let hunt = mods.predatorSpeed && clock < (p.predatorUntil || 0) ? mods.predatorSpeed : 0;
+    if (mods.noMoveBonus) {
+      speed = Math.min(0, speed);
+      styled = Math.min(0, styled);
+      sprint = 0;
+      hunt = 0;
+    }
+    if (!speed && !styled && !sprint && !hunt) return 1;
+    return Math.max(0.4, 1 + speed + styled + sprint + hunt);
+  }
+
+  function allyNear(p, range) {
+    for (const other of players.values()) {
+      if (other === p || other.dead) continue;
+      if (Math.hypot(other.x - p.x, other.y - p.y) <= range) return true;
+    }
+    return false;
+  }
+
+  function livingMinions(ownerId) {
+    let n = 0;
+    for (const m of minions) if (m.ownerId === ownerId && !m.dead) n += 1;
+    return n;
+  }
+
+  function syncMinions(p) {
+    const mods = p.mods || {};
+    const life = Math.max(0.2, 1 + (mods.minionLife || 0));
+    const dmg = Math.max(0.2, 1 + (mods.minionDamage || 0));
+    const spd = Math.max(0.4, 1 + (mods.minionSpeed || 0));
+    for (const m of minions) {
+      if (m.ownerId !== p.id || m.dead) continue;
+      if (m.baseHp == null) {
+        m.baseHp = m.maxHp;
+        m.baseDamage = m.damage;
+        m.baseSpeed = m.speed;
+      }
+      const nextMax = Math.max(1, Math.round(m.baseHp * life));
+      const ratio = m.maxHp > 0 ? m.hp / m.maxHp : 1;
+      m.maxHp = nextMax;
+      m.hp = Math.max(1, Math.min(nextMax, nextMax * ratio));
+      m.damage = m.baseDamage * dmg;
+      m.speed = m.baseSpeed * spd;
+    }
+  }
+
+  function enemyPace(e) {
+    return e.slowUntil > clock ? e.speed * (e.slow || 1) : e.speed;
+  }
+
+  function countItem(p, itemId) {
+    let n = 0;
+    for (const slot of p.inventory) if (slot.itemId === itemId) n += slot.qty || 1;
+    return n;
+  }
+
+  function takeItems(p, itemId, qty) {
+    let left = qty;
+    for (let i = p.inventory.length - 1; i >= 0 && left > 0; i--) {
+      const slot = p.inventory[i];
+      if (slot.itemId !== itemId) continue;
+      const have = slot.qty || 1;
+      const use = Math.min(have, left);
+      slot.qty = have - use;
+      left -= use;
+      if (slot.qty <= 0) p.inventory.splice(i, 1);
+    }
+    return left <= 0;
+  }
+
+  function payCosts(p, price) {
+    if (!price || price.free) return "";
+    for (const cost of price.costs || []) {
+      if (countItem(p, cost.itemId) < cost.qty) {
+        const name = itemsById[cost.itemId]?.name || "the right token";
+        return `You need ${cost.qty} ${name}.`;
+      }
+    }
+    for (const cost of price.costs || []) takeItems(p, cost.itemId, cost.qty);
+    touch(p);
+    return "";
+  }
+
+  function addPlayer(name, saved) {
     if (players.size >= 20) return null;
+    const town = zones.get("grimhaven") || zones.values().next().value;
+    if (!town) return null;
+    bindZone(town);
     const id = uid();
     const slot = players.size;
+    const record = saved && typeof saved === "object" ? saved : null;
     const p = {
       id,
-      name: cleanName(name),
+      name: cleanName(record?.name || name),
+      zoneId: town.id,
       x: map.spawn.x + (slot % 4) * 20 - 30,
       y: map.spawn.y + Math.floor(slot / 4) * 18,
       radius: PLAYER_RADIUS,
@@ -339,6 +604,19 @@ export function createWorld(defs) {
       weaponId: null,
       equippedUid: null,
       gotKit: false,
+      classId: null,
+      passives: [],
+      bonusPoints: 0,
+      accountId: record?.accountId || null,
+      dirty: false,
+      mods: {},
+      counterReady: false,
+      rhythm: 0,
+      rhythmUntil: 0,
+      dervishUntil: 0,
+      cheatReady: 0,
+      wardReady: 0,
+      lastMove: 0,
       dead: false,
       respawnIn: 0,
       facing: Math.PI / 2,
@@ -359,16 +637,54 @@ export function createWorld(defs) {
       autoTalkT: 0,
       input: blankInput(),
     };
+    if (record) {
+      const cap = passives.levelCap || 100;
+      p.level = clamp(record.level | 0 || 1, 1, cap);
+      p.xp = clamp(record.xp | 0 || 0, 0, 1000000);
+      p.bonusPoints = Math.max(0, record.bonusPoints | 0);
+      const build = adoptPassives(passives, record.classId, record.passives, p.level, p.bonusPoints);
+      p.classId = classById(passives, record.classId) ? record.classId : null;
+      p.passives = p.classId ? build.passives : [];
+      p.treeRefunded = build.refunded;
+      p.gotKit = !!record.gotKit;
+      if (Array.isArray(record.inventory)) {
+        for (const savedSlot of record.inventory) {
+          if (!savedSlot || !itemsById[savedSlot.itemId] || p.inventory.length >= INVENTORY_SLOTS) continue;
+          const def = itemsById[savedSlot.itemId];
+          const restored = {
+            uid: String(savedSlot.uid || uid()).slice(0, 24),
+            itemId: savedSlot.itemId,
+            qty: def.stackable ? clamp(savedSlot.qty | 0 || 1, 1, 99) : 1,
+          };
+          if (!def.stackable && Array.isArray(savedSlot.rolls) && savedSlot.rolls.length) restored.rolls = savedSlot.rolls;
+          p.inventory.push(restored);
+        }
+        const equipped = p.inventory.find((s) => s.uid === record.equippedUid && itemsById[s.itemId]?.equip === "weapon")
+          || p.inventory.find((s) => itemsById[s.itemId]?.equip === "weapon");
+        if (equipped) {
+          p.weaponId = equipped.itemId;
+          p.equippedUid = equipped.uid;
+        }
+      }
+    }
     if (blockedCircle(map, p.x, p.y, p.radius)) {
       p.x = map.spawn.x;
       p.y = map.spawn.y;
     }
-    giveItem(p, game.starterWeapon, 1);
-    const starter = p.inventory.find((s) => s.itemId === game.starterWeapon);
-    p.weaponId = game.starterWeapon;
-    p.equippedUid = starter ? starter.uid : null;
     players.set(id, p);
-    pushEvent({ kind: "chat", system: true, text: `${p.name} arrived in Grimhaven.` });
+    if (!p.weaponId) {
+      if (!p.inventory.some((s) => s.itemId === game.starterWeapon)) giveItem(p, game.starterWeapon, 1);
+      const starter = p.inventory.find((s) => s.itemId === game.starterWeapon);
+      p.weaponId = game.starterWeapon;
+      p.equippedUid = starter ? starter.uid : null;
+    }
+    rebuild(p, { fill: true });
+    pushEvent({ kind: "chat", system: true, global: true, text: `${p.name} arrived in Grimhaven.` });
+    if (p.treeRefunded === "keystones") {
+      whisper(p, "Some old keystones were removed. Any points you had spent on them were refunded.");
+    } else if (p.treeRefunded) {
+      whisper(p, "The passive tree was rebuilt. Your old points did not fit, so they were refunded. Spend them again.");
+    }
     return p;
   }
 
@@ -377,7 +693,7 @@ export function createWorld(defs) {
     if (!p) return;
     players.delete(id);
     for (const m of minions) if (m.ownerId === id) m.dead = true;
-    pushEvent({ kind: "chat", system: true, text: `${p.name} left Grimhaven.` });
+    pushEvent({ kind: "chat", system: true, global: true, text: `${p.name} left Grimhaven.` });
   }
 
   function handleInput(id, msg) {
@@ -391,10 +707,12 @@ export function createWorld(defs) {
     inp.attack = !!msg.attack;
     if (typeof msg.aim === "number" && Number.isFinite(msg.aim)) inp.aim = msg.aim;
     inp.focusId = msg.focusId ? String(msg.focusId).slice(0, 24) : null;
+    const zone = zones.get(p.zoneId);
+    const bounds = zone ? zone.map : map;
     if (msg.moveTo && Number.isFinite(+msg.moveTo.x) && Number.isFinite(+msg.moveTo.y)) {
       inp.moveTo = {
-        x: clamp(+msg.moveTo.x, 0, map.cols * map.tileSize),
-        y: clamp(+msg.moveTo.y, 0, map.rows * map.tileSize),
+        x: clamp(+msg.moveTo.x, 0, bounds.cols * bounds.tileSize),
+        y: clamp(+msg.moveTo.y, 0, bounds.rows * bounds.tileSize),
       };
     } else {
       inp.moveTo = null;
@@ -412,13 +730,19 @@ export function createWorld(defs) {
   function equip(id, uidToEquip) {
     const p = players.get(id);
     if (!p || p.dead) return;
-    const slot = p.inventory.find((s) => s.uid === String(uidToEquip));
+    // A weapon changes only when you equip an item already in the pack.
+    // A style name or a hotbar number is not an item, so keys 1–5 cannot be faked.
+    if (typeof uidToEquip !== "string" || uidToEquip.length === 0 || uidToEquip.length > 24) return;
+    if (uidToEquip === "sword" || uidToEquip === "dual" || uidToEquip === "bow" || uidToEquip === "magic" || uidToEquip === "necro") return;
+    const slot = p.inventory.find((s) => s.uid === uidToEquip);
     if (!slot) return;
     const def = itemsById[slot.itemId];
     if (!def || def.equip !== "weapon") return;
     p.weaponId = slot.itemId;
     p.equippedUid = slot.uid;
     p.casting = 0;
+    rebuild(p);
+    touch(p);
   }
 
   function playerChat(id, text) {
@@ -432,7 +756,7 @@ export function createWorld(defs) {
     const now = Date.now();
     if (now - p.lastChat < 350) return;
     p.lastChat = now;
-    pushEvent({ kind: "chat", system: false, name: p.name, text: clean });
+    pushEvent({ kind: "chat", system: false, global: true, name: p.name, text: clean });
   }
 
   function respawnNow(id) {
@@ -441,10 +765,16 @@ export function createWorld(defs) {
   }
 
   function respawn(p) {
+    const town = zones.get("grimhaven") || zones.values().next().value;
+    const current = zones.get(p.zoneId);
+    if (current) {
+      for (const minion of current.minions) if (minion.ownerId === p.id) minion.dead = true;
+    }
     p.dead = false;
-    p.hp = p.maxHp;
-    p.x = map.spawn.x;
-    p.y = map.spawn.y;
+    rebuild(p, { fill: true });
+    p.zoneId = town.id;
+    p.x = town.map.spawn.x;
+    p.y = town.map.spawn.y;
     p.respawnIn = 0;
     p.casting = 0;
     p.input.attack = false;
@@ -452,54 +782,70 @@ export function createWorld(defs) {
     p.input.moveTo = null;
     p.autoTalk = false;
     p.autoPickup = null;
-    for (const m of minions) if (m.ownerId === p.id) m.dead = true;
+    p.exitLock = 0.75;
+    p.sendMap = true;
+    pushEvent({
+      kind: "zone",
+      to: p.id,
+      global: true,
+      name: town.spec.name,
+      zoneId: town.id,
+      text: town.spec.enter || town.spec.name,
+    });
   }
 
   function currentWeapon(p) {
-    return itemsById[p.weaponId] || null;
+    const base = itemsById[p.weaponId];
+    if (!base) return null;
+    const slot = p.inventory.find((entry) => entry.uid === p.equippedUid);
+    if (!slot || slot.itemId !== p.weaponId || !slot.rolls?.length) return base;
+    return applyRolls(base, slot.rolls);
+  }
+
+  function zoneAwake(zone) {
+    for (const player of players.values()) if (player.zoneId === zone.id) return true;
+    return false;
   }
 
   function step(dt) {
     tick += 1;
-    worldTime += dt;
-    refreshAuras(enemies, dt);
-    tickHazards(hazards, dt, monsterApi);
-    for (const p of players.values()) updatePlayer(p, dt);
-    for (const e of enemies) updateEnemy(e, dt);
-    for (const m of minions) updateMinion(m, dt);
-    for (const pr of projectiles) updateProjectile(pr, dt);
-    for (let i = minions.length - 1; i >= 0; i--) if (minions[i].dead) minions.splice(i, 1);
-    for (let i = projectiles.length - 1; i >= 0; i--) if (projectiles[i].dead) projectiles.splice(i, 1);
-    for (let i = enemies.length - 1; i >= 0; i--) {
-      const enemy = enemies[i];
-      if (enemy.dead && (enemy.summoned || enemy.noRespawn)) enemies.splice(i, 1);
+    clock += dt;
+    for (const zone of zones.values()) {
+      if (!zoneAwake(zone)) continue;
+      bindZone(zone);
+      refreshAuras(enemies, dt);
+      tickHazards(hazards, dt, monsterApi);
+      for (const p of players.values()) if (p.zoneId === zone.id) updatePlayer(p, dt);
+      for (const e of enemies) updateEnemy(e, dt);
+      for (const m of minions) updateMinion(m, dt);
+      for (const pr of projectiles) updateProjectile(pr, dt);
+      for (let i = minions.length - 1; i >= 0; i--) if (minions[i].dead) minions.splice(i, 1);
+      for (let i = projectiles.length - 1; i >= 0; i--) if (projectiles[i].dead) projectiles.splice(i, 1);
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const enemy = enemies[i];
+        if (enemy.dead && (enemy.summoned || enemy.noRespawn)) enemies.splice(i, 1);
+      }
+      const alive = [];
+      for (const p of players.values()) if (p.zoneId === zone.id && !p.dead) alive.push(p);
+      separate(alive, map);
+      separate(
+        enemies.filter((e) => !e.dead && !e.dormant),
+        map,
+        { avoidSafe: true },
+      );
+      separate(
+        minions.filter((m) => !m.dead),
+        map,
+      );
+      pushOutOfWalls(alive, hazards, map, tryMove);
+      pushOutOfWalls(
+        enemies.filter((e) => !e.dead),
+        hazards,
+        map,
+        tryMove,
+        { avoidSafe: true },
+      );
     }
-    separate(
-      [...players.values()].filter((p) => !p.dead),
-      map,
-    );
-    separate(
-      enemies.filter((e) => !e.dead && !e.dormant),
-      map,
-      { avoidSafe: true },
-    );
-    separate(
-      minions.filter((m) => !m.dead),
-      map,
-    );
-    pushOutOfWalls(
-      [...players.values()].filter((p) => !p.dead),
-      hazards,
-      map,
-      tryMove,
-    );
-    pushOutOfWalls(
-      enemies.filter((e) => !e.dead),
-      hazards,
-      map,
-      tryMove,
-      { avoidSafe: true },
-    );
   }
 
   function updatePlayer(p, dt) {
@@ -510,6 +856,7 @@ export function createWorld(defs) {
       return;
     }
 
+    if (p.exitLock > 0) p.exitLock -= dt;
     if (p.regenBlock > 0) p.regenBlock -= dt;
     tickStatus(p, dt, monsterApi);
     if (p.attackCd > 0) p.attackCd -= dt;
@@ -522,14 +869,15 @@ export function createWorld(defs) {
       p.casting -= dt;
       if (p.casting <= 0) {
         p.casting = 0;
-        const weapon = itemsById[p.castWeaponId] || currentWeapon(p);
+        const weapon = p.castWeaponId && p.castWeaponId !== p.weaponId ? itemsById[p.castWeaponId] : currentWeapon(p);
         if (weapon) shootPlayer(p, weapon, p.castAngle);
       }
     }
 
     const inp = p.input;
-    const weapon = currentWeapon(p);
+    const weapon = tuneWeapon(p, currentWeapon(p));
     const wasd = !!(inp.up || inp.down || inp.left || inp.right);
+    const pace = PLAYER_SPEED * moveMult(p);
     const speedScale = (p.casting > 0 ? 0.55 : 1) * statusSpeed(p);
     const beforeX = p.x;
     const beforeY = p.y;
@@ -545,19 +893,19 @@ export function createWorld(defs) {
       if (inp.up) dy -= 1;
       if (inp.down) dy += 1;
       const len = Math.hypot(dx, dy) || 1;
-      tryMove(p, (dx / len) * PLAYER_SPEED * speedScale * dt, (dy / len) * PLAYER_SPEED * speedScale * dt, map);
+      tryMove(p, (dx / len) * pace * speedScale * dt, (dy / len) * pace * speedScale * dt, map);
     } else if (focus) {
       const dist = Math.hypot(focus.x - p.x, focus.y - p.y);
       p.facing = angleTo(p.x, p.y, focus.x, focus.y);
       if (dist > attackStopRange(weapon)) {
-        moveToward(p, focus.x, focus.y, PLAYER_SPEED, dt, map, speedScale);
+        moveToward(p, focus.x, focus.y, pace, dt, map, speedScale);
       }
       if (weapon && inAttackRange(weapon, dist, focus.radius) && p.attackCd <= 0 && p.casting <= 0) {
         beginAttack(p, weapon, p.facing);
       }
     } else if (inp.moveTo) {
       const dist = Math.hypot(inp.moveTo.x - p.x, inp.moveTo.y - p.y);
-      if (dist > 6) moveToward(p, inp.moveTo.x, inp.moveTo.y, PLAYER_SPEED, dt, map, speedScale);
+      if (dist > 6) moveToward(p, inp.moveTo.x, inp.moveTo.y, pace, dt, map, speedScale);
     }
 
     if (!focus && Number.isFinite(inp.aim)) p.facing = inp.aim;
@@ -583,12 +931,75 @@ export function createWorld(defs) {
     }
 
     const safe = isSafePosition(map, p.x, p.y);
-    if (p.hp < p.maxHp && (safe || p.regenBlock <= 0)) {
-      const rate = safe ? 22 : 2.2;
-      p.hp = Math.min(p.maxHp, p.hp + rate * dt);
+    const mods = p.mods || {};
+    const pactPending = p.pact && p.pact.some((part) => part.until > clock);
+    if (pactPending) {
+      let drip = 0;
+      p.pact = p.pact.filter((part) => part.until > clock);
+      for (const part of p.pact) drip += part.dps;
+      if (drip > 0) {
+        p.hp -= drip * dt;
+        if (p.hp <= 0) finishPlayer(p);
+      }
+    }
+    const blockedRegen = mods.noHealing || mods.boneWard || pactPending;
+    if (!blockedRegen && p.hp < p.maxHp && (safe || p.regenBlock <= 0)) {
+      let rate = safe ? 22 : 2.2;
+      if (!safe) {
+        if (mods.noRegenOutside) rate = 0;
+        else rate += mods.lifeRegen || 0;
+      }
+      if (!safe && mods.regenCap && p.hp >= p.maxHp * mods.regenCap) rate = 0;
+      if (mods.regenPerMinion) rate += mods.regenPerMinion * livingMinions(p.id);
+      if (rate > 0) {
+        p.hp = Math.min(p.maxHp, p.hp + rate * dt);
+        if (!safe && mods.regenCap) p.hp = Math.min(p.hp, p.maxHp * mods.regenCap);
+      }
+    }
+    if (mods.boneWard && clock - (p.lastHurt || 0) >= (mods.boneWardDelay || 3) && p.hp < p.maxHp) {
+      p.hp = p.maxHp;
+    }
+    if (mods.frenzyDrain && (p.frenzy || 0) > 0 && clock < (p.frenzyUntil || 0)) {
+      p.hp -= p.maxHp * mods.frenzyDrain * dt;
+      if (p.hp <= 0) damagePlayer(p, 1, { self: true });
     }
 
     p.moving = Math.hypot(p.x - beforeX, p.y - beforeY) > 0.2;
+    if (p.moving) {
+      p.lastMove = clock;
+      p.stillSince = null;
+    } else if (p.stillSince == null) {
+      p.stillSince = clock;
+    }
+    tryExit(p);
+  }
+
+  function tryExit(p) {
+    if (!activeZone || p.exitLock > 0 || p.dead) return;
+    const ex = exitUnder(activeZone, p.x, p.y);
+    if (!ex) return;
+    const dest = zones.get(ex.to);
+    const arrival = dest?.map?.entrances?.[ex.entrance];
+    if (!dest || !arrival) return;
+    for (const minion of activeZone.minions) if (minion.ownerId === p.id) minion.dead = true;
+    p.zoneId = dest.id;
+    p.x = (arrival.col + 0.5) * dest.map.tileSize;
+    p.y = (arrival.row + 0.5) * dest.map.tileSize;
+    p.input.moveTo = null;
+    p.input.focusId = null;
+    p.exitLock = 0.8;
+    p.sendMap = true;
+    const text = dest.spec.enter || dest.spec.name;
+    pushEvent({ kind: "zone", to: p.id, global: true, name: dest.spec.name, zoneId: dest.id, text });
+    pushEvent({ kind: "chat", system: true, to: p.id, global: true, text });
+  }
+
+  function exitUnder(zone, x, y) {
+    const col = Math.floor(x / zone.map.tileSize);
+    const row = Math.floor(y / zone.map.tileSize);
+    return (zone.map.exits || []).find(
+      (ex) => col >= ex.col && col < ex.col + ex.w && row >= ex.row && row < ex.row + ex.h,
+    );
   }
 
   function beginAttack(p, weapon, angle) {
@@ -608,28 +1019,36 @@ export function createWorld(defs) {
     p.swing = 0.12;
 
     if (weapon.style === "magic") {
-      p.casting = weapon.castTime ?? 0.2;
+      const scale = haste(p, weapon);
+      p.casting = (weapon.castTime ?? 0.2) * scale;
       p.castAngle = angle;
       p.castWeaponId = weapon.id;
-      p.attackCd = (weapon.cooldown ?? 1) * attackTimeMul(p);
+      p.attackCd = (weapon.cooldown ?? 1) * scale * attackTimeMul(p);
       pushEvent({ kind: "cast", x: p.x, y: p.y, style: "magic", id: p.id });
       return;
     }
 
     if (weapon.style === "necro") {
       const alive = minions.filter((m) => m.ownerId === p.id && !m.dead).length;
-      const cap = weapon.maxMinions ?? 2;
+      let cap = (weapon.maxMinions ?? 2) + (p.mods?.maxMinions || 0);
+      if (p.mods?.maxMinionsCap) cap = Math.min(cap, p.mods.maxMinionsCap);
       if (p.summonCd <= 0 && alive < cap) {
         summon(p, weapon);
-        p.summonCd = weapon.summonCooldown ?? 6;
+        p.summonCd = (weapon.summonCooldown ?? 6) * Math.max(0.25, 1 - (p.mods?.summonSpeed || 0));
         p.attackCd = 0.35;
         return;
       }
     }
 
-    p.attackCd = (weapon.cooldown ?? 0.4) * attackTimeMul(p);
+    p.attackCd = (weapon.cooldown ?? 0.4) * haste(p, weapon) * attackTimeMul(p);
     if (weapon.style === "sword" || weapon.style === "dual") melee(p, weapon, angle);
     else shootPlayer(p, weapon, angle);
+  }
+
+  function pierceCount(mods, weapon) {
+    if (!mods.pierce || weapon.splash) return 0;
+    if (mods.pierce >= 1) return 20;
+    return Math.random() < mods.pierce ? 1 : 0;
   }
 
   function melee(p, weapon, angle) {
@@ -643,15 +1062,30 @@ export function createWorld(defs) {
       if (dist > range + e.radius) continue;
       const aim = Math.atan2(e.y - p.y, e.x - p.x);
       if (angleDiff(aim, angle) > arc / 2) continue;
-      damageEnemy(e, damage, p.id, { kind: "melee", fromX: p.x, fromY: p.y });
+      damageEnemy(e, damage, p.id, { ...weaponHitInfo(p, weapon), kind: "melee", fromX: p.x, fromY: p.y });
       hits += 1;
     }
     pushEvent({ kind: "slash", x: p.x, y: p.y, angle, style: weapon.style, hit: hits > 0 });
   }
 
+  function weaponHitInfo(p, weapon) {
+    const mods = p.mods || {};
+    return {
+      style: weapon?.style,
+      burn: mods.burnDps ? { dps: mods.burnDps, duration: mods.burnDuration || 3 } : null,
+      slow: mods.slow ? { amount: mods.slow, duration: mods.slowDuration || 1.5 } : null,
+    };
+  }
+
   function shootPlayer(p, weapon, angle) {
+    launchProjectile(p, weapon, angle);
+  }
+
+  function launchProjectile(p, weapon, angle) {
     const speed = weapon.projectileSpeed || 420;
     const range = weapon.range || 280;
+    const mods = p.mods || {};
+    const info = weaponHitInfo(p, weapon);
     projectiles.push({
       id: uid(),
       x: p.x + Math.cos(angle) * 16,
@@ -660,12 +1094,22 @@ export function createWorld(defs) {
       vy: Math.sin(angle) * speed,
       radius: weapon.splash ? 6 : 4,
       damage: scaledDamage(p, weapon),
-      life: range / speed,
+      life: range / Math.max(40, speed),
       team: "player",
       style: weapon.style || "bow",
       splash: weapon.splash || 0,
       ownerId: p.id,
       dead: false,
+      originX: p.x,
+      originY: p.y,
+      pierceLeft: pierceCount(mods, weapon),
+      hitIds: null,
+      farDamage: mods.farDamage || 0,
+      nearDamage: mods.nearDamage || 0,
+      farRange: mods.farRange || 200,
+      nearRange: mods.nearRange || 100,
+      burn: info.burn,
+      slow: info.slow,
     });
   }
 
@@ -678,16 +1122,26 @@ export function createWorld(defs) {
       x = p.x;
       y = p.y;
     }
+    const mods = p.mods || {};
+    const life = Math.max(0.2, 1 + (mods.minionLife || 0));
+    const dmg = Math.max(0.2, 1 + (mods.minionDamage || 0));
+    const spd = Math.max(0.4, 1 + (mods.minionSpeed || 0));
+    const baseHp = weapon.minionHp || 40;
+    const baseDamage = weapon.minionDamage || 6;
+    const baseSpeed = weapon.minionSpeed || 145;
     minions.push({
       id: uid(),
       ownerId: p.id,
       x,
       y,
-      hp: weapon.minionHp || 40,
-      maxHp: weapon.minionHp || 40,
+      hp: Math.max(1, Math.round(baseHp * life)),
+      maxHp: Math.max(1, Math.round(baseHp * life)),
+      baseHp,
+      baseDamage,
+      baseSpeed,
       radius: 8,
-      damage: weapon.minionDamage || 6,
-      speed: weapon.minionSpeed || 145,
+      damage: baseDamage * dmg,
+      speed: baseSpeed * spd,
       attackCd: 0.25,
       attackRange: 26,
       facing: p.facing,
@@ -703,6 +1157,27 @@ export function createWorld(defs) {
       if (e.respawnIn <= 0) reviveEnemy(e);
       return;
     }
+    if (e.burnUntil > clock && e.burn > 0) {
+      e.hp -= e.burn * dt;
+      if (e.hp <= 0) {
+        if (e.burnOwner) e.lastHit = e.burnOwner;
+        killEnemy(e);
+        return;
+      }
+    }
+    if (e.bleeds && e.bleeds.length) {
+      let bleed = 0;
+      e.bleeds = e.bleeds.filter((stack) => stack.until > clock);
+      for (const stack of e.bleeds) bleed += stack.dps;
+      if (bleed > 0) {
+        e.hp -= bleed * dt;
+        e.bleedUntil = e.bleeds[e.bleeds.length - 1].until;
+        if (e.hp <= 0) {
+          killEnemy(e);
+          return;
+        }
+      }
+    }
     if (e.attackCd > 0) e.attackCd -= dt;
 
     if (!(e.miniBoss && e.slamRadius)) {
@@ -715,17 +1190,17 @@ export function createWorld(defs) {
       e.aggroed = false;
       e.windup = 0;
       const homeDist = Math.hypot(e.x - e.homeX, e.y - e.homeY);
-      if (homeDist > 28) moveToward(e, e.homeX, e.homeY, e.speed, dt, map, 1, { avoidSafe: true });
+      if (homeDist > 28) moveToward(e, e.homeX, e.homeY, enemyPace(e), dt, map, 1, { avoidSafe: true });
       else wander(e, dt);
       return;
     }
 
     e.aggroed = true;
     e.facing = angleTo(e.x, e.y, target.ent.x, target.ent.y);
-    if (Math.hypot(e.x - e.homeX, e.y - e.homeY) > 380) {
+    if (Math.hypot(e.x - e.homeX, e.y - e.homeY) > (e.leash || 380)) {
       e.aggroed = false;
       e.windup = 0;
-      moveToward(e, e.homeX, e.homeY, e.speed, dt, map, 1, { avoidSafe: true });
+      moveToward(e, e.homeX, e.homeY, enemyPace(e), dt, map, 1, { avoidSafe: true });
       return;
     }
     updateBoss(e, target, dt);
@@ -753,14 +1228,14 @@ export function createWorld(defs) {
       e.attackCd = e.boltCooldown;
     }
     if (target.d > 58) {
-      moveToward(e, target.ent.x, target.ent.y, e.speed, dt, map, 1, { avoidSafe: true });
+      moveToward(e, target.ent.x, target.ent.y, enemyPace(e), dt, map, 1, { avoidSafe: true });
     }
   }
 
   function slam(e) {
-    for (const p of players.values()) {
+    for (const p of monsterApi.players()) {
       if (p.dead || isSafePosition(map, p.x, p.y)) continue;
-      if (Math.hypot(p.x - e.x, p.y - e.y) <= e.slamRadius + p.radius) damagePlayer(p, e.slamDamage);
+      if (Math.hypot(p.x - e.x, p.y - e.y) <= e.slamRadius + p.radius) damagePlayer(p, e.slamDamage, e);
     }
     for (const m of minions) {
       if (m.dead) continue;
@@ -800,7 +1275,7 @@ export function createWorld(defs) {
       e.wanderX = e.homeX + Math.cos(a) * d;
       e.wanderY = e.homeY + Math.sin(a) * d;
     }
-    moveToward(e, e.wanderX, e.wanderY, e.speed * 0.35, dt, map, 1, { avoidSafe: true });
+    moveToward(e, e.wanderX, e.wanderY, enemyPace(e) * 0.35, dt, map, 1, { avoidSafe: true });
   }
 
   function acquireTarget(e) {
@@ -815,7 +1290,7 @@ export function createWorld(defs) {
       bestD = d;
       best = { ent, kind, d };
     };
-    for (const p of players.values()) consider(p, "player");
+    for (const p of monsterApi.players()) consider(p, "player");
     for (const m of minions) consider(m, "minion");
     return best;
   }
@@ -835,7 +1310,7 @@ export function createWorld(defs) {
       if (dist > m.attackRange) moveToward(m, foe.x, foe.y, m.speed, dt, map);
       else if (m.attackCd <= 0) {
         const hit = Math.max(1, Math.round(m.damage * (0.9 + Math.random() * 0.2)));
-        damageEnemy(foe, hit, owner.id, { kind: "melee", fromX: m.x, fromY: m.y, minion: m });
+        damageEnemy(foe, hit, owner.id, { fromMinion: true, style: "necro", kind: "melee", fromX: m.x, fromY: m.y, minion: m });
         m.attackCd = 0.55;
         pushEvent({ kind: "slash", x: m.x, y: m.y, angle: m.facing, style: "necro", hit: true });
       }
@@ -879,27 +1354,36 @@ export function createWorld(defs) {
     if (pr.team === "player") {
       for (const e of enemies) {
         if (e.dead) continue;
+        if (pr.hitIds && pr.hitIds.has(e.id)) continue;
         if (Math.hypot(e.x - pr.x, e.y - pr.y) <= e.radius + pr.radius) {
           if (pr.splash) explode(pr);
           else {
-            damageEnemy(e, pr.damage, pr.ownerId, {
+            damageEnemy(e, projectileDamage(pr, e), pr.ownerId, {
+              style: pr.style,
+              burn: pr.burn,
+              slow: pr.slow,
               kind: pr.style === "magic" ? "spell" : "ranged",
               fromX: pr.x,
               fromY: pr.y,
             });
             pushEvent({ kind: "hit", x: pr.x, y: pr.y, style: pr.style });
           }
-          pr.dead = true;
-          return;
+          if (!pr.hitIds) pr.hitIds = new Set();
+          pr.hitIds.add(e.id);
+          if (pr.pierceLeft > 0 && !pr.splash) pr.pierceLeft -= 1;
+          else {
+            pr.dead = true;
+            return;
+          }
         }
       }
     } else {
       if (!pr.hitIds) pr.hitIds = [];
-      for (const p of players.values()) {
+      for (const p of monsterApi.players()) {
         if (p.dead || pr.hitIds.includes(p.id)) continue;
         if (Math.hypot(p.x - pr.x, p.y - pr.y) <= p.radius + pr.radius) {
           const owner = enemies.find((enemy) => enemy.id === pr.ownerId);
-          damagePlayer(p, pr.damage, { source: owner || null, kind: "ranged" });
+          damagePlayer(p, pr.damage, { source: owner || pr, kind: "ranged" });
           pushEvent({ kind: "hit", x: pr.x, y: pr.y, style: pr.style });
           if (pr.pierce) pr.hitIds.push(p.id);
           else {
@@ -922,14 +1406,54 @@ export function createWorld(defs) {
     }
   }
 
+  function projectileDamage(pr, enemy) {
+    let amount = pr.damage;
+    if (!pr.farDamage && !pr.nearDamage) return amount;
+    const dist = Math.hypot(enemy.x - (pr.originX ?? pr.x), enemy.y - (pr.originY ?? pr.y));
+    let mult = 1;
+    if (pr.farDamage && dist > (pr.farRange || 200)) mult += pr.farDamage;
+    if (pr.nearDamage && dist < (pr.nearRange || 100)) mult += pr.nearDamage;
+    if (mult === 1) return amount;
+    return Math.max(1, Math.round(amount * mult));
+  }
+
   function explode(pr) {
     for (const e of enemies) {
       if (e.dead) continue;
       if (Math.hypot(e.x - pr.x, e.y - pr.y) <= (pr.splash || 0) + e.radius) {
-        damageEnemy(e, pr.damage, pr.ownerId, { kind: "spell", fromX: pr.x, fromY: pr.y });
+        damageEnemy(e, projectileDamage(pr, e), pr.ownerId, {
+          style: pr.style,
+          burn: pr.burn,
+          slow: pr.slow,
+          kind: "spell",
+          fromX: pr.x,
+          fromY: pr.y,
+        });
       }
     }
     pushEvent({ kind: "explosion", x: pr.x, y: pr.y, radius: pr.splash || 36, style: pr.style });
+  }
+
+  function tagEnemy(e, attacker, info) {
+    const mods = attacker.mods || {};
+    if (mods.bleedDps) {
+      const stack = { dps: mods.bleedDps * (1 + (mods.bleedMore || 0)), until: clock + (mods.bleedDuration || 3) };
+      if (mods.bleedStacks) {
+        if (!e.bleeds) e.bleeds = [];
+        e.bleeds.push(stack);
+      } else {
+        e.bleeds = [stack];
+      }
+      e.bleedUntil = stack.until;
+    }
+    if (mods.shockVuln && info.style === "magic") {
+      e.shockUntil = clock + 3;
+      e.shockAmt = mods.shockVuln;
+    }
+    if (mods.witherVuln && (info.style === "magic" || info.style === "necro") && !info.fromMinion) {
+      e.witherUntil = clock + 4;
+      e.witherAmt = mods.witherVuln;
+    }
   }
 
   function damageEnemy(e, amount, attackerId, info = {}) {
@@ -937,29 +1461,107 @@ export function createWorld(defs) {
     if (e.dormant) wakeMonster(e);
     if (e.latchedId) e.latchedId = null;
     const attacker = attackerId ? players.get(attackerId) : null;
-    const hit = mitigateEnemyDamage(e, amount, {
-      ...info,
-      fromX: info.fromX ?? attacker?.x,
-      fromY: info.fromY ?? attacker?.y,
-    });
-    if (hit.glanced) return;
-    if (hit.caged) {
-      pushEvent({
-        kind: "dmg",
-        x: e.x,
-        y: e.y - e.radius - 8,
-        amount: Math.max(1, Math.round(amount)),
-        target: "enemy",
-      });
-      if (hit.broke) pushEvent({ kind: "mark", x: e.x, y: e.y, radius: 26, color: "rgba(230,220,190,0.9)" });
-      return;
+    let culled = false;
+    if (attacker && !info.raw && !info.shared) {
+      const mods = attacker.mods || {};
+      let bonus = 0;
+      if (mods.fullLifeDamage && e.hp >= e.maxHp - 0.01) bonus += mods.fullLifeDamage;
+      if (mods.execute && e.hp > 0 && e.hp <= e.maxHp * 0.5) bonus += mods.execute;
+      if (mods.highLifeDamageLess && e.hp > e.maxHp * 0.5) bonus -= mods.highLifeDamageLess;
+      if (mods.bleedVuln && (e.bleedUntil > clock || (e.bleeds && e.bleeds.some((stack) => stack.until > clock)))) bonus += mods.bleedVuln;
+      if (e.shockUntil > clock) bonus += e.shockAmt || 0;
+      if (info.fromMinion && e.witherUntil > clock) bonus += e.witherAmt || 0;
+      if (!info.fromMinion && mods.witherStack) {
+        if (!(e.witherTouchUntil > clock)) e.witherStacks = 0;
+        e.witherStacks = Math.min(mods.witherMax || 10, (e.witherStacks || 0) + 1);
+        e.witherMax = mods.witherMax || 10;
+        e.witherTouchUntil = clock + (mods.witherTime || 4);
+        e.witherPer = mods.witherStack;
+      }
+      if (e.witherTouchUntil > clock) bonus += (e.witherStacks || 0) * (e.witherPer || 0);
+      if (mods.cull && !e.miniBoss && e.hp > 0 && e.hp <= e.maxHp * mods.cull) {
+        amount = e.hp;
+        culled = true;
+      }
+      else if (bonus) amount = Math.max(1, Math.round(amount * Math.max(0.2, 1 + bonus)));
+      if (!info.fromMinion && mods.markFirst) {
+        if (!e.doomedBy) e.doomedBy = new Set();
+        if (!e.doomedBy.has(attacker.id)) {
+          e.doomedBy.add(attacker.id);
+          amount = Math.max(1, Math.round(amount * mods.markFirst));
+        } else if (mods.markLater) {
+          amount = Math.max(1, Math.round(amount * Math.max(0.2, 1 - mods.markLater)));
+        }
+      }
+      if (!info.fromMinion && mods.unstableMax) {
+        const lo = mods.unstableMin ?? 0.5;
+        const hi = mods.unstableMax;
+        amount = Math.max(1, Math.round(amount * (lo + Math.random() * (hi - lo))));
+      }
+      if (!info.fromMinion && attacker.painStored > 0) {
+        amount += attacker.painStored;
+        attacker.painStored = 0;
+      }
     }
-    const applied = hit.amount;
+    if (info.noBloom) e.noBloom = true;
+    else e.noBloom = false;
+    let applied = amount;
+    if (!culled) {
+      const hit = mitigateEnemyDamage(e, amount, {
+        ...info,
+        fromX: info.fromX ?? attacker?.x,
+        fromY: info.fromY ?? attacker?.y,
+      });
+      if (hit.glanced) return;
+      if (hit.caged) {
+        pushEvent({
+          kind: "dmg",
+          x: e.x,
+          y: e.y - e.radius - 8,
+          amount: Math.max(1, Math.round(amount)),
+          target: "enemy",
+        });
+        if (hit.broke) pushEvent({ kind: "mark", x: e.x, y: e.y, radius: 26, color: "rgba(230,220,190,0.9)" });
+        return;
+      }
+      applied = hit.amount;
+    }
     if (!(applied > 0)) return;
+    if (e.kind === "old_tom" && enemies.some((other) => other.masterId === e.id && !other.dead)) {
+      applied = Math.max(1, Math.round(applied * 0.35));
+    }
+    const before = e.hp;
     e.hp -= applied;
-    if (attackerId) e.lastHit = attackerId;
+    const dealt = Math.min(before, applied);
+    if (attackerId) {
+      e.lastHit = attackerId;
+      if (info.style) e.lastHitStyle = info.style;
+      e.lastHitFrom = info.fromMinion ? "minion" : info.style ? "weapon" : e.lastHitFrom;
+    }
     e.lastFromX = info.fromX ?? attacker?.x ?? e.lastFromX;
     e.lastFromY = info.fromY ?? attacker?.y ?? e.lastFromY;
+    if (attacker && !attacker.dead && !info.raw) {
+      const mods = attacker.mods || {};
+      let leech = mods.lifeLeechAll || 0;
+      if (!info.fromMinion && mods.lifeLeech) leech += mods.lifeLeech;
+      if (!mods.noHealing && leech > 0) attacker.hp = Math.min(attacker.maxHp, attacker.hp + dealt * leech);
+      if (!info.fromMinion) noteMomentum(attacker);
+      if (!info.fromMinion && mods.battleRhythm) {
+        if (clock >= (attacker.rhythmUntil || 0)) attacker.rhythm = 0;
+        attacker.rhythm = Math.min(mods.battleRhythmMax || 5, (attacker.rhythm || 0) + 1);
+        attacker.rhythmUntil = clock + (mods.battleRhythmDuration || 3);
+      }
+    }
+    if (attacker && !info.raw) tagEnemy(e, attacker, info);
+    if (info.burn?.dps > 0) {
+      e.burn = info.burn.dps;
+      e.burnUntil = clock + (info.burn.duration || 3);
+      e.burnOwner = attackerId;
+    }
+    if (info.slow?.amount > 0) {
+      e.slow = Math.max(0.2, 1 - info.slow.amount);
+      e.slowUntil = clock + (info.slow.duration || 1.5);
+    }
     pushEvent({
       kind: "dmg",
       x: e.x,
@@ -997,7 +1599,43 @@ export function createWorld(defs) {
     e.telegraph = null;
     e.latchedId = null;
     const killer = e.lastHit ? players.get(e.lastHit) : null;
-    if (killer && !killer.dead) addXp(killer, e.xp);
+    if (killer && !killer.dead) {
+      const mods = killer.mods || {};
+      if (!mods.noHealing && e.lastHitFrom !== "minion" && mods.lifeOnKill) killer.hp = Math.min(killer.maxHp, killer.hp + mods.lifeOnKill);
+      if (!mods.noHealing && e.lastHitFrom === "minion" && mods.minionLifeOnKill) killer.hp = Math.min(killer.maxHp, killer.hp + mods.minionLifeOnKill);
+      if (!mods.noHealing && e.lastHitFrom !== "minion" && mods.lifeOnKillSpell && (e.lastHitStyle === "magic" || e.lastHitStyle === "necro")) {
+        killer.hp = Math.min(killer.maxHp, killer.hp + mods.lifeOnKillSpell);
+      }
+      if (mods.killMoveSpeed) killer.dervishUntil = clock + (mods.killMoveDuration || 3);
+      if (mods.killFrenzy) {
+        if (clock >= (killer.frenzyUntil || 0)) killer.frenzy = 0;
+        killer.frenzy = Math.min(mods.killFrenzyMax || 10, (killer.frenzy || 0) + 1);
+        killer.frenzyUntil = clock + 6;
+      }
+      if (mods.soulMax) killer.souls = Math.min(mods.soulMax, (killer.souls || 0) + 1);
+      if (mods.predatorTime) killer.predatorUntil = clock + mods.predatorTime;
+      addXp(killer, e.xp);
+      if (!e.noBloom && mods.explodeOnKill && e.lastHitStyle === "magic" && e.lastHitFrom !== "minion") {
+        const boom = Math.max(1, Math.round((e.maxHp || 0) * mods.explodeOnKill));
+        for (const other of enemies) {
+          if (other === e || other.dead) continue;
+          if (Math.hypot(other.x - e.x, other.y - e.y) <= 56 + other.radius) {
+            damageEnemy(other, boom, killer.id, { raw: true, noBloom: true, style: "magic", kind: "spell" });
+          }
+        }
+        pushEvent({ kind: "explosion", x: e.x, y: e.y, radius: 56, style: "magic" });
+      }
+      if (!e.noBloom && mods.killExplode) {
+        const boom = Math.max(1, Math.round((e.maxHp || 0) * mods.killExplode));
+        for (const other of enemies) {
+          if (other === e || other.dead) continue;
+          if (Math.hypot(other.x - e.x, other.y - e.y) <= 56 + other.radius) {
+            damageEnemy(other, boom, killer.id, { raw: true, noBloom: true, kind: "spell" });
+          }
+        }
+        pushEvent({ kind: "explosion", x: e.x, y: e.y, radius: 56, style: "necro" });
+      }
+    }
     onEnemyDied(e, monsterApi);
     if (!e.noLoot && e.lootTable) {
       const table = lootTables[e.lootTable];
@@ -1024,9 +1662,22 @@ export function createWorld(defs) {
     e.windup = 0;
     e.attackCd = 0.5;
     e.lastHit = null;
+    e.lastHitStyle = null;
+    e.lastHitFrom = null;
+    e.burn = 0;
+    e.burnUntil = 0;
+    e.slowUntil = 0;
+    e.noBloom = false;
+    e.bleeds = null;
+    e.bleedUntil = 0;
+    e.shockUntil = 0;
+    e.witherUntil = 0;
+    e.witherStacks = 0;
+    e.witherTouchUntil = 0;
+    e.doomedBy = null;
     e.phase = null;
     e.telegraph = null;
-    if (!e.miniBoss && e.loadout) initMonster(e);
+    if (e.loadout && !(e.slamRadius > 0)) initMonster(e);
   }
 
   function spawnDrops(x, y, rolled, killer) {
@@ -1035,7 +1686,7 @@ export function createWorld(defs) {
       const def = itemsById[drop.itemId];
       if (!def) return;
       const ang = (index / Math.max(1, total)) * Math.PI * 2;
-      const spread = total > 1 ? 14 : 0;
+      const spread = total > 1 ? 28 : 0;
       const created = {
         id: uid(),
         itemId: drop.itemId,
@@ -1047,12 +1698,14 @@ export function createWorld(defs) {
         ownerId: killer ? killer.id : null,
         lockUntil: killer ? Date.now() + DROP_LOCK_MS : 0,
       };
+      if (drop.rolls?.length) created.rolls = drop.rolls;
       drops.push(created);
       if (def.veryRare) {
         const who = killer ? killer.name : "Someone";
         pushEvent({
           kind: "announce",
-          text: `${who} found a very rare item: ${def.name}!`,
+          global: true,
+          text: `${who} found a unique item: ${def.name}!`,
           itemId: def.id,
           itemName: def.name,
           x: created.x,
@@ -1067,56 +1720,163 @@ export function createWorld(defs) {
     }
   }
 
-  function damagePlayer(p, amount, info) {
+  function damagePlayer(p, amount, source) {
     if (!p || p.dead || !(amount > 0)) return 0;
-    if (isSafePosition(map, p.x, p.y)) return 0;
-    const dealt = incomingPlayerDamage(p, amount, info);
-    if (!(dealt > 0)) return 0;
-    p.hp -= dealt;
-    p.regenBlock = 4;
+    const wrapped = source && source.maxHp != null && source.id && !source.source && !source.self && !source.reflected
+      ? { source, kind: "melee" }
+      : source || {};
+    const info = wrapped;
+    const selfHit = !!info.self;
+    const foe = info.source && info.source.maxHp != null ? info.source : null;
+    if (!selfHit && isSafePosition(map, p.x, p.y)) return 0;
+    const mods = p.mods || {};
+    if (!selfHit && mods.dodge && Math.random() < mods.dodge) return 0;
+    let dmg = amount;
+    if (mods.arcaneWard && clock >= (p.wardReady || 0)) {
+      dmg *= 0.5;
+      p.wardReady = clock + mods.arcaneWard;
+    }
+    let factor = 1 + (mods.damageTaken || 0);
+    if (mods.sharedBurden && livingMinions(p.id) > 0) factor -= mods.sharedBurden;
+    if (mods.dreadAura && foe && !selfHit && Math.hypot((foe.x || 0) - p.x, (foe.y || 0) - p.y) <= (mods.dreadRange || 80)) {
+      factor -= mods.dreadAura;
+    }
+    if (mods.lowLifeDR && p.maxHp > 0 && p.hp < p.maxHp * lowLifeLine(mods)) factor -= mods.lowLifeDR;
+    if (mods.loneDR && !allyNear(p, mods.loneRange || 400)) factor -= mods.loneDR;
+    if (mods.soulDR && p.souls) factor -= mods.soulDR * p.souls;
+    const momentum = currentMomentum(p);
+    if (mods.momentumRisk && momentum > (mods.momentumRiskAt ?? 0.5)) factor += mods.momentumRisk;
+    if (factor < 0.25) factor = 0.25;
+    if (factor !== 1 || dmg !== amount) dmg = Math.max(1, Math.round(dmg * factor));
+    if (!selfHit) dmg = incomingPlayerDamage(p, dmg, info);
+    if (!selfHit && mods.soulBreak && p.maxHp > 0 && dmg > p.maxHp * mods.soulBreak) p.souls = 0;
+    if (!selfHit && mods.painStore) {
+      const cap = p.maxHp * (mods.painCap || 1);
+      p.painStored = Math.min(cap, (p.painStored || 0) + dmg * mods.painStore);
+    }
+    p.lastHurt = clock;
+    if (!selfHit && mods.deathlessPact) {
+      if (!p.pact) p.pact = [];
+      const seconds = mods.deathlessPact;
+      p.pact.push({ dps: dmg / seconds, until: clock + seconds });
+    } else {
+      p.hp -= dmg;
+    }
+    p.regenBlock = mods.regenDelay == null ? 4 : mods.regenDelay;
+    if (mods.counterstrike) p.counterReady = true;
+    if (!selfHit && mods.thorns && foe && foe.id) {
+      damageEnemy(foe, dmg * mods.thorns, p.id, { raw: true, reflected: true, kind: "reflect", fromX: p.x, fromY: p.y });
+    }
+    if (!selfHit && !info.reflected && info.source) applyOnHit(info.source, p, dmg, info, monsterApi);
     pushEvent({
       kind: "hurt",
       id: p.id,
-      amount: Math.max(1, Math.round(dealt)),
+      amount: Math.max(1, Math.round(dmg)),
       x: p.x,
       y: p.y - 20,
     });
-    if (info?.source) applyOnHit(info.source, p, dealt, info, monsterApi);
-    if (p.hp <= 0) {
-      p.hp = 0;
-      p.dead = true;
-      p.respawnIn = 5;
-      p.casting = 0;
-      for (const m of minions) if (m.ownerId === p.id) m.dead = true;
-      pushEvent({ kind: "chat", system: true, text: `${p.name} was slain.` });
-      pushEvent({ kind: "death", id: p.id, x: p.x, y: p.y, foe: "player" });
+    if (p.hp <= 0) finishPlayer(p);
+    return dmg;
+  }
+
+  function currentMomentum(p) {
+    const mods = p.mods || {};
+    if (!mods.momentum) return 0;
+    const gap = mods.momentumGap || 2;
+    if (p.momentumHit == null || clock - p.momentumHit > gap) {
+      p.momentum = 0;
+      return 0;
     }
+    return p.momentum || 0;
+  }
+
+  function noteMomentum(p) {
+    const mods = p.mods || {};
+    if (!mods.momentum) return;
+    const gap = mods.momentumGap || 2;
+    if (p.momentumHit == null || clock - p.momentumHit > gap) {
+      p.momentumSince = clock;
+      p.momentum = 0;
+    }
+    p.momentumHit = clock;
+    const elapsed = clock - (p.momentumSince ?? clock);
+    const step = mods.momentum;
+    const cap = mods.momentumCap || 0.75;
+    p.momentum = Math.min(cap, Math.floor(elapsed) * step);
+  }
+
+  function finishPlayer(p) {
+    if (!p || p.dead) return;
+    const mods = p.mods || {};
+    if (p.hp > 0) return;
+    if (mods.minionSacrifice && clock >= (p.sacrificeReady || 0)) {
+      const skel = minions.find((m) => m.ownerId === p.id && !m.dead);
+      if (skel) {
+        finishMinion(skel, true);
+        p.hp = 1;
+        p.sacrificeReady = clock + mods.minionSacrifice;
+        whisper(p, "A skeleton falls so you do not.");
+        return;
+      }
+    }
+    if (mods.cheatDeath && clock >= (p.cheatReady || 0)) {
+      p.hp = 1;
+      p.cheatReady = clock + mods.cheatDeath;
+      whisper(p, "A deadly blow fails to finish you. You stay at 1 life.");
+      return;
+    }
+    p.hp = 0;
+    p.dead = true;
+    p.respawnIn = 5;
+    p.casting = 0;
+    p.pact = null;
+    for (const m of minions) if (m.ownerId === p.id) m.dead = true;
+    pushEvent({ kind: "chat", system: true, global: true, text: `${p.name} was slain.` });
+    pushEvent({ kind: "death", id: p.id, x: p.x, y: p.y, foe: "player" });
   }
 
   function damageMinion(m, amount) {
     if (!m || m.dead || !(amount > 0)) return;
+    const owner = players.get(m.ownerId);
+    const taken = owner?.mods?.minionDamageTaken || 0;
+    if (taken) amount = Math.max(1, Math.round(amount * Math.max(0.25, 1 + taken)));
     m.hp -= amount;
     pushEvent({ kind: "dmg", x: m.x, y: m.y - 16, amount: Math.max(1, Math.round(amount)), target: "minion" });
     if (m.hp <= 0) {
-      m.dead = true;
-      pushEvent({ kind: "death", x: m.x, y: m.y, foe: "skeleton" });
+      const chance = owner?.mods?.minionRattle || 0;
+      if (chance && Math.random() < chance) {
+        m.hp = m.maxHp;
+        pushEvent({ kind: "summon", x: m.x, y: m.y, ownerId: m.ownerId });
+        return;
+      }
+      finishMinion(m, false);
     }
+  }
+
+  function finishMinion(m, sacrificed) {
+    if (!m || m.dead) return;
+    m.dead = true;
+    m.hp = 0;
+    pushEvent({ kind: "death", x: m.x, y: m.y, foe: "skeleton" });
+    if (sacrificed) m.sacrificed = true;
   }
 
   function addXp(p, amount) {
     if (!p || amount <= 0) return;
-    p.xp += amount;
+    const bonus = p.mods?.xpBonus || 0;
+    p.xp += bonus ? Math.max(1, Math.round(amount * (1 + bonus))) : amount;
     let leveled = false;
-    while (p.level < 40 && p.xp >= xpToNext(p.level)) {
+    const cap = passives.levelCap || 100;
+    while (p.level < cap && p.xp >= xpToNext(p.level)) {
       p.xp -= xpToNext(p.level);
       p.level += 1;
-      p.maxHp = maxHpFor(p.level);
-      p.hp = p.maxHp;
+      rebuild(p, { fill: true });
       leveled = true;
     }
+    touch(p);
     if (leveled) {
-      pushEvent({ kind: "level", id: p.id, name: p.name, level: p.level, x: p.x, y: p.y });
-      pushEvent({ kind: "chat", system: true, text: `${p.name} reached level ${p.level}.` });
+      pushEvent({ kind: "level", id: p.id, name: p.name, level: p.level, x: p.x, y: p.y, global: true });
+      pushEvent({ kind: "chat", system: true, global: true, text: `${p.name} reached level ${p.level}.` });
     }
   }
 
@@ -1128,7 +1888,7 @@ export function createWorld(defs) {
       whisper(p, "That drop belongs to someone else for a few more seconds.");
       return "locked";
     }
-    if (!giveItem(p, drop.itemId, drop.qty)) {
+    if (!giveItem(p, drop.itemId, drop.qty, drop.rolls)) {
       whisper(p, "Your pack is full.");
       return "full";
     }
@@ -1156,19 +1916,23 @@ export function createWorld(defs) {
     return drops.find((d) => d.id === dropId) || null;
   }
 
-  function giveItem(p, itemId, qty) {
+  function giveItem(p, itemId, qty, rolls) {
     const def = itemsById[itemId];
     if (!def || !p) return false;
     const amount = Math.max(1, qty || 1);
-    if (def.stackable) {
+    if (def.stackable && !rolls?.length) {
       const stack = p.inventory.find((slot) => slot.itemId === itemId);
       if (stack) {
         stack.qty = Math.min(99, stack.qty + amount);
+        touch(p);
         return true;
       }
     }
     if (p.inventory.length >= INVENTORY_SLOTS) return false;
-    p.inventory.push({ uid: uid(), itemId, qty: def.stackable ? amount : 1 });
+    const slot = { uid: uid(), itemId, qty: def.stackable ? amount : 1 };
+    if (!def.stackable && rolls?.length) slot.rolls = rolls;
+    p.inventory.push(slot);
+    touch(p);
     return true;
   }
 
@@ -1186,7 +1950,7 @@ export function createWorld(defs) {
     p.gotKit = ownsAll || p.gotKit;
     const lines = firstTime ? bram.kit : bram.later;
     for (const line of lines || []) whisper(p, line);
-    if (firstTime) whisper(p, "Press 1, 2, 3, 4, and 5 to switch how you fight.");
+    touch(p);
   }
 
   function whisper(p, text) {
@@ -1231,9 +1995,43 @@ export function createWorld(defs) {
     return map.tiles[row * map.cols + col];
   }
 
-  function scaledDamage(p, weapon) {
-    const mult = 1 + (p.level - 1) * 0.06;
-    const variance = 0.92 + Math.random() * 0.16;
+  function scaledDamage(p, weapon, opts = {}) {
+    const mods = p.mods || {};
+    let mult = levelDamageMult(p.level);
+    if (mods.damage) mult *= 1 + mods.damage;
+    if (weapon.style === "magic" && mods.spellDamage) mult *= 1 + mods.spellDamage;
+    if (weapon.style === "necro") {
+      if (mods.spellDamage) mult *= 1 + mods.spellDamage;
+      if (mods.boltDamage) mult *= 1 + mods.boltDamage;
+    }
+    if (mods.weaponDamageLess) mult *= Math.max(0.2, 1 - mods.weaponDamageLess);
+    if (mods.lowLifeDamage && p.maxHp > 0 && p.hp < p.maxHp * lowLifeLine(mods)) mult *= 1 + mods.lowLifeDamage;
+    if (mods.hitDamageLess) mult *= Math.max(0.2, 1 - mods.hitDamageLess);
+    const momentum = currentMomentum(p);
+    if (momentum) mult *= 1 + momentum;
+    if (mods.hitAndRun && clock - (p.lastMove || 0) <= (mods.hitAndRunTime || 2)) mult *= 1 + mods.hitAndRun;
+    if (mods.stillPenalty && !p.moving && clock - (p.lastMove || 0) > 0.25) mult *= Math.max(0.2, 1 - mods.stillPenalty);
+    if (mods.movingDamageLess && p.moving) mult *= Math.max(0.2, 1 - mods.movingDamageLess);
+    else if (mods.focusDamage && p.stillSince != null && clock - p.stillSince >= (mods.focusWait || 1)) mult *= 1 + mods.focusDamage;
+    if (mods.predatorDamage) {
+      if (p.predatorUntil > clock) mult *= 1 + mods.predatorDamage;
+      else if (mods.predatorIdleLess) mult *= Math.max(0.2, 1 - mods.predatorIdleLess);
+    }
+    if (mods.loneDamage) {
+      if (allyNear(p, mods.loneRange || 400)) {
+        if (mods.packDamageLess) mult *= Math.max(0.2, 1 - mods.packDamageLess);
+      } else mult *= 1 + mods.loneDamage;
+    }
+    if (mods.soulDamage && p.souls) mult *= 1 + mods.soulDamage * p.souls;
+    if (p.counterReady && weapon.style === "sword" && mods.counterstrike) {
+      mult *= 1 + mods.counterstrike;
+      if (!opts.steady) p.counterReady = false;
+    }
+    const fated = !mods.noCrit && mods.critEveryN && p.swings > 0 && p.swings % mods.critEveryN === 0;
+    if (fated) mult *= 1 + (mods.critMoreFated ?? 2);
+    else if (!mods.noCrit && !opts.steady && mods.critChance && Math.random() < mods.critChance) mult *= 1.5 + (mods.critMore || 0);
+    if (!opts.steady && mods.doubleChance && Math.random() < mods.doubleChance) mult *= 2;
+    const variance = opts.steady ? 1 : 0.92 + Math.random() * 0.16;
     return Math.max(1, Math.round((weapon.damage || 1) * mult * variance));
   }
 
@@ -1281,34 +2079,234 @@ export function createWorld(defs) {
     };
   }
 
+  function publicMap(zone) {
+    return {
+      id: zone.id,
+      name: zone.spec.name,
+      levelMin: zone.spec.levelMin,
+      levelMax: zone.spec.levelMax,
+      cols: zone.map.cols,
+      rows: zone.map.rows,
+      tileSize: zone.map.tileSize,
+      tiles: zone.map.tiles,
+      props: zone.map.props,
+      npcs: zone.map.npcs,
+      spawn: zone.map.spawn,
+    };
+  }
+
+  function nearBram(p) {
+    if (!p || p.dead) return false;
+    if (!isSafePosition(map, p.x, p.y)) return false;
+    const npc = nearestNpc(p, TALK_RANGE);
+    return !!(npc && npc.id === "bram");
+  }
+
+  function chooseClass(id, classId) {
+    const p = players.get(id);
+    if (!p) return { ok: false, error: "You are not in the town." };
+    if (p.dead) return { ok: false, error: "You cannot choose a class while you are dead." };
+    if (p.classId) return { ok: false, error: "You already have a class. Bram can change it." };
+    const cls = classById(passives, classId);
+    if (!cls) return { ok: false, error: "That is not one of the five classes." };
+    p.classId = cls.id;
+    p.passives = [cls.startNode];
+    rebuild(p);
+    touch(p);
+    whisper(p, `You take the path of the ${cls.name}. Press P to open the passive tree.`);
+    return { ok: true };
+  }
+
+  function allocate(id, nodeId) {
+    const p = players.get(id);
+    if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
+    const result = tryAllocate(passives, p.passives, p.classId, p.level, String(nodeId || ""), p.bonusPoints || 0);
+    if (!result.ok) {
+      whisper(p, result.error);
+      return result;
+    }
+    p.passives = result.next;
+    rebuild(p);
+    touch(p);
+    return { ok: true };
+  }
+
+  function respec(id, msg) {
+    const p = players.get(id);
+    if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
+    if (!p.classId) {
+      const error = "Choose a class first.";
+      whisper(p, error);
+      return { ok: false, error };
+    }
+    if (!nearBram(p)) {
+      const error = "Talk to Bram in the square to refund points, reset, or change class.";
+      whisper(p, error);
+      return { ok: false, error };
+    }
+    const mode = msg?.mode;
+    if (mode === "refund") {
+      const result = tryRefund(passives, p.passives, p.classId, String(msg.nodeId || ""));
+      if (!result.ok) {
+        whisper(p, result.error);
+        return result;
+      }
+      const price = respecCost(passives, p.level, "refund");
+      const missing = payCosts(p, price);
+      if (missing) {
+        whisper(p, missing);
+        return { ok: false, error: missing };
+      }
+      p.passives = result.next;
+      rebuild(p);
+      touch(p);
+      whisper(p, price.free ? "Bram refunds that point for free." : "Bram takes the token and refunds that point.");
+      return { ok: true };
+    }
+    if (mode === "reset") {
+      const price = respecCost(passives, p.level, "reset");
+      const missing = payCosts(p, price);
+      if (missing) {
+        whisper(p, missing);
+        return { ok: false, error: missing };
+      }
+      const start = classById(passives, p.classId)?.startNode;
+      p.passives = start ? [start] : [];
+      rebuild(p);
+      touch(p);
+      whisper(p, price.free ? "Bram clears your tree for free." : "Bram clears your tree.");
+      return { ok: true };
+    }
+    if (mode === "class") {
+      const next = classById(passives, msg?.classId);
+      if (!next) return { ok: false, error: "That is not one of the five classes." };
+      if (next.id === p.classId) return { ok: false, error: "You are already that class." };
+      const price = respecCost(passives, p.level, "class");
+      const missing = payCosts(p, price);
+      if (missing) {
+        whisper(p, missing);
+        return { ok: false, error: missing };
+      }
+      p.classId = next.id;
+      p.passives = [next.startNode];
+      rebuild(p);
+      touch(p);
+      whisper(p, `Bram sets you on the path of the ${next.name}. Your tree starts over.`);
+      return { ok: true };
+    }
+    return { ok: false, error: "Bram does not understand that request." };
+  }
+
+  function exportCharacter(id) {
+    const p = players.get(id);
+    if (!p?.accountId) return null;
+    p.dirty = false;
+    return {
+      accountId: p.accountId,
+      name: p.name,
+      level: p.level,
+      xp: p.xp,
+      classId: p.classId,
+      passives: [...(p.passives || [])],
+      inventory: p.inventory.map((slot) => ({
+        uid: slot.uid,
+        itemId: slot.itemId,
+        qty: slot.qty,
+        ...(slot.rolls?.length ? { rolls: slot.rolls } : {}),
+      })),
+      weaponId: p.weaponId,
+      equippedUid: p.equippedUid,
+      gotKit: !!p.gotKit,
+      bonusPoints: p.bonusPoints || 0,
+    };
+  }
+
+  function consumeDirty() {
+    const out = [];
+    for (const p of players.values()) {
+      if (!p.accountId || !p.dirty) continue;
+      const blob = exportCharacter(p.id);
+      if (blob) out.push(blob);
+    }
+    return out;
+  }
+
+  function focusWither(p) {
+    const id = p?.input?.focusId;
+    if (!id) return { stacks: 0, max: 0 };
+    const enemy = enemies.find((e) => e.id === id && !e.dead);
+    if (!enemy || !(enemy.witherTouchUntil > clock)) return { stacks: 0, max: enemy?.witherMax || 0 };
+    return { stacks: enemy.witherStacks || 0, max: enemy.witherMax || 10 };
+  }
+
   function snapshotFor(viewerId) {
     const p = players.get(viewerId);
     if (!p) return null;
-    const weapon = currentWeapon(p);
+    const zone = zones.get(p.zoneId);
+    if (!zone) return null;
+    bindZone(zone);
+    const baseWeapon = currentWeapon(p);
+    const weapon = tuneWeapon(p, baseWeapon);
+    const scale = baseWeapon ? haste(p, weapon) : 1;
+    const startId = classById(passives, p.classId)?.startNode;
+    const spent = (p.passives || []).filter((id) => id !== startId).length;
+    const focus = focusWither(p);
     const bramItems = dialogue.bram?.items || [];
     const gotKit = !!p.gotKit || bramItems.every((itemId) => p.inventory.some((slot) => slot.itemId === itemId));
-    return {
+    const sameZone = [];
+    for (const other of players.values()) if (other.zoneId === zone.id) sameZone.push(publicPlayer(other));
+    const payload = {
       tick,
+      zoneId: zone.id,
+      zoneName: zone.spec.name,
       you: {
         ...publicPlayer(p),
         xp: p.xp,
         xpNext: xpToNext(p.level),
         equippedUid: p.equippedUid,
         attackCd: r(Math.max(0, p.attackCd)),
-        cooldown: weapon?.cooldown || 0.4,
+        cooldown: (baseWeapon?.cooldown || 0.4) * scale,
         summonCd: r(Math.max(0, p.summonCd)),
-        summonCooldown: weapon?.summonCooldown || 0,
+        summonCooldown: (baseWeapon?.summonCooldown || 0) * Math.max(0.25, 1 - (p.mods?.summonSpeed || 0)),
         castingTime: r(Math.max(0, p.casting)),
         gotKit,
         respawnIn: r(Math.max(0, p.respawnIn)),
-        inventory: p.inventory.map((slot) => ({ uid: slot.uid, itemId: slot.itemId, qty: slot.qty })),
+        inventory: p.inventory.map((slot) => ({
+          uid: slot.uid,
+          itemId: slot.itemId,
+          qty: slot.qty,
+          ...(slot.rolls?.length ? { rolls: slot.rolls } : {}),
+        })),
+        classId: p.classId,
+        passives: p.passives || [],
+        points: pointsForLevel(p.level, passives, p.bonusPoints || 0),
+        bonusPoints: p.bonusPoints || 0,
+        spent,
+        nearBram: nearBram(p),
+        moveSpeed: r(moveMult(p)),
+        souls: p.souls || 0,
+        soulsMax: p.mods?.soulMax || 0,
+        momentum: r(currentMomentum(p)),
+        momentumOn: p.mods?.momentum ? 1 : 0,
+        painStored: Math.round(p.painStored || 0),
+        painOn: p.mods?.painStore ? 1 : 0,
+        frenzy: p.mods?.killFrenzy && clock < (p.frenzyUntil || 0) ? (p.frenzy || 0) : 0,
+        frenzyMax: p.mods?.killFrenzyMax || 0,
+        targetWither: focus.stacks,
+        targetWitherMax: focus.max,
+        respec: {
+          refund: respecCost(passives, p.level, "refund"),
+          reset: respecCost(passives, p.level, "reset"),
+          classChange: respecCost(passives, p.level, "class"),
+        },
       },
-      players: [...players.values()].map(publicPlayer),
+      players: sameZone,
       enemies: enemies
         .filter((e) => !e.dead)
         .map((e) => ({
           id: e.id,
           kind: e.kind,
+          name: e.name || "",
           x: r(e.x),
           y: r(e.y),
           hp: Math.max(0, Math.ceil(e.hp)),
@@ -1319,6 +2317,8 @@ export function createWorld(defs) {
           slamRadius: e.slamRadius || 0,
           boss: e.miniBoss ? 1 : 0,
           radius: e.radius,
+          wither: e.witherTouchUntil > clock ? (e.witherStacks || 0) : 0,
+          witherMax: e.witherMax || 0,
           rarity: e.rarity || "common",
           affixes: e.affixNames || [],
           scale: e.scale || 1,
@@ -1378,6 +2378,7 @@ export function createWorld(defs) {
         veryRare: d.veryRare ? 1 : 0,
         ownerId: d.ownerId,
         locked: d.ownerId && d.ownerId !== viewerId && Date.now() < d.lockUntil ? 1 : 0,
+        ...(d.rolls?.length ? { rolls: d.rolls } : {}),
       })),
       hazards: hazards
         .filter((hazard) => hazard.ttl > 0)
@@ -1391,19 +2392,98 @@ export function createWorld(defs) {
           blocks: hazard.blocks ? 1 : 0,
         })),
     };
+    if (p.sendMap) {
+      payload.map = publicMap(zone);
+      p.sendMap = false;
+    }
+    return payload;
   }
 
   function consumeEvents() {
     return events.splice(0, events.length);
   }
 
+  function allOf(key) {
+    const list = [];
+    for (const zone of zones.values()) list.push(...zone[key]);
+    return list;
+  }
+
+  function findEnemy(id) {
+    for (const zone of zones.values()) {
+      const enemy = zone.enemies.find((en) => en.id === id);
+      if (enemy) return { zone, enemy };
+    }
+    return null;
+  }
+
   const debug = {
-    map,
+    get map() {
+      const player = players.values().next().value;
+      const zone = player ? zones.get(player.zoneId) : zones.get("grimhaven");
+      return zone ? zone.map : map;
+    },
     player: (id) => players.get(id),
-    enemies: () => enemies,
-    drops: () => drops,
-    projectiles: () => projectiles,
-    minions: () => minions,
+    enemies: () => allOf("enemies"),
+    drops: () => {
+      const list = allOf("drops");
+      const splice = list.splice.bind(list);
+      list.splice = (start, deleteCount, ...items) => {
+        const removed = deleteCount === undefined && items.length === 0
+          ? splice(start)
+          : splice(start, deleteCount, ...items);
+        for (const drop of removed) {
+          for (const zone of zones.values()) {
+            const index = zone.drops.indexOf(drop);
+            if (index >= 0) zone.drops.splice(index, 1);
+          }
+        }
+        return removed;
+      };
+      return list;
+    },
+    projectiles: () => allOf("projectiles"),
+    minions: () => allOf("minions"),
+    zone: (id) => {
+      const zone = zones.get(id);
+      if (!zone) return null;
+      return {
+        id: zone.id,
+        name: zone.spec.name,
+        spec: zone.spec,
+        map: zone.map,
+        exits: zone.map.exits,
+        entrances: zone.map.entrances,
+        plan: zone.plan,
+        enemies: () => zone.enemies,
+      };
+    },
+    zones: () =>
+      [...zones.values()].map((zone) => ({
+        id: zone.id,
+        name: zone.spec.name,
+        kind: zone.spec.kind,
+        cols: zone.map.cols,
+        rows: zone.map.rows,
+        levelMin: zone.spec.levelMin,
+        levelMax: zone.spec.levelMax,
+        packs: zone.plan?.packs || [],
+        boss: zone.spec.boss || null,
+        exits: zone.map.exits || [],
+        entrances: zone.map.entrances || {},
+      })),
+    enter: (id, zoneId, x, y) => {
+      const p = players.get(id);
+      const zone = zones.get(zoneId);
+      if (!p || !zone) return;
+      const current = zones.get(p.zoneId);
+      if (current) for (const minion of current.minions) if (minion.ownerId === p.id) minion.dead = true;
+      p.zoneId = zoneId;
+      p.x = x ?? zone.map.spawn.x;
+      p.y = y ?? zone.map.spawn.y;
+      p.dead = false;
+      p.exitLock = 0.4;
+    },
     place: (id, x, y) => {
       const p = players.get(id);
       if (!p) return;
@@ -1418,10 +2498,31 @@ export function createWorld(defs) {
       if (slot) equip(id, slot.uid);
     },
     hurtEnemy: (eid, amount, killerId) => {
-      const e = enemies.find((en) => en.id === eid);
-      damageEnemy(e, amount, killerId);
+      const found = findEnemy(eid);
+      if (!found) return;
+      bindZone(found.zone);
+      damageEnemy(found.enemy, amount, killerId);
     },
-    hurtPlayer: (id, amount) => damagePlayer(players.get(id), amount),
+    hurtPlayer: (id, amount) => {
+      const p = players.get(id);
+      if (!p) return;
+      const zone = zones.get(p.zoneId);
+      if (zone) bindZone(zone);
+      damagePlayer(p, amount);
+    },
+    setLevel: (id, level) => {
+      const p = players.get(id);
+      if (!p) return;
+      p.level = clamp(level | 0, 1, passives.levelCap || 100);
+      p.xp = 0;
+      rebuild(p, { fill: true });
+    },
+    give: (id, itemId, qty) => giveItem(players.get(id), itemId, qty),
+    steadyDamage: (id) => {
+      const player = players.get(id);
+      if (!player) return 0;
+      return scaledDamage(player, tuneWeapon(player, currentWeapon(player)), { steady: true });
+    },
     resetCombat: (id) => {
       const p = players.get(id);
       if (!p) return;
@@ -1431,10 +2532,11 @@ export function createWorld(defs) {
       p.swings = 0;
     },
     clearCombat: () => {
-      projectiles.length = 0;
-      minions.length = 0;
+      for (const zone of zones.values()) {
+        zone.projectiles.length = 0;
+        zone.minions.length = 0;
+      }
     },
-    plan,
   };
 
   return {
@@ -1445,9 +2547,19 @@ export function createWorld(defs) {
     equip,
     playerChat,
     respawnNow,
+    chooseClass,
+    allocate,
+    respec,
+    exportCharacter,
+    consumeDirty,
     snapshotFor,
     consumeEvents,
-    mapPayload: () => map,
+    mapPayload: (id) => {
+      const player = id ? players.get(id) : null;
+      const zone = player ? zones.get(player.zoneId) : zones.get("grimhaven");
+      return zone ? publicMap(zone) : null;
+    },
+    zoneOf: (id) => players.get(id)?.zoneId || null,
     debug,
   };
 }

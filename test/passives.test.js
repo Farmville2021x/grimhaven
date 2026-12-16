@@ -1,0 +1,571 @@
+import assert from "node:assert/strict";
+import path from "path";
+import { test } from "node:test";
+import { fileURLToPath } from "url";
+import { openAccounts } from "../server/accounts.js";
+import { loadDefs } from "../server/defs.js";
+import { pointsForLevel, respecCost, tryRefund } from "../server/passives.js";
+import { createWorld } from "../server/world.js";
+import { levelDamageMult, maxHpFor, xpToNext } from "../shared/balance.js";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function byId(passives) {
+  return new Map(passives.nodes.map((node) => [node.id, node]));
+}
+
+function distances(passives, originId) {
+  const nodes = byId(passives);
+  const dist = new Map([[originId, 0]]);
+  const queue = [originId];
+  for (let head = 0; head < queue.length; head++) {
+    const id = queue[head];
+    for (const next of nodes.get(id).edges) {
+      if (dist.has(next)) continue;
+      dist.set(next, dist.get(id) + 1);
+      queue.push(next);
+    }
+  }
+  return dist;
+}
+
+function pathFrom(passives, startId, steps) {
+  const nodes = byId(passives);
+  const parent = new Map();
+  const dist = new Map([[startId, 0]]);
+  const queue = [startId];
+  while (queue.length) {
+    const id = queue.shift();
+    if (dist.get(id) === steps) {
+      const path = [];
+      let cur = id;
+      while (cur !== startId) {
+        path.push(cur);
+        cur = parent.get(cur);
+      }
+      return path.reverse();
+    }
+    for (const next of nodes.get(id).edges) {
+      if (dist.has(next)) continue;
+      dist.set(next, dist.get(id) + 1);
+      parent.set(next, id);
+      queue.push(next);
+    }
+  }
+  return null;
+}
+
+function nearest(passives, startId, pred) {
+  const nodes = byId(passives);
+  const parent = new Map();
+  const queue = [startId];
+  const seen = new Set(queue);
+  while (queue.length) {
+    const id = queue.shift();
+    const node = nodes.get(id);
+    if (id !== startId && pred(node)) {
+      const path = [];
+      let cur = id;
+      while (cur !== startId) {
+        path.push(cur);
+        cur = parent.get(cur);
+      }
+      return path.reverse();
+    }
+    for (const next of node.edges) {
+      if (seen.has(next)) continue;
+      seen.add(next);
+      parent.set(next, id);
+      queue.push(next);
+    }
+  }
+  return null;
+}
+
+test("passives.json is one connected tree and keystones stay a short walk from each class", () => {
+  const { passives } = loadDefs(root);
+  assert.equal(passives.pointsPerLevel, 1);
+  assert.equal(passives.levelCap, 100);
+  assert.equal(pointsForLevel(1, passives), 0);
+  assert.equal(pointsForLevel(40, passives), 39);
+  assert.equal(pointsForLevel(100, passives), 99);
+  assert.equal(pointsForLevel(100, passives, 4), 103);
+  assert.ok(passives.nodes.length >= 1000 && passives.nodes.length <= 1300, String(passives.nodes.length));
+  const counts = {};
+  const ids = new Set();
+  for (const node of passives.nodes) {
+    counts[node.type] = (counts[node.type] || 0) + 1;
+    assert.equal(ids.has(node.id), false, node.id);
+    ids.add(node.id);
+  }
+  assert.equal(counts.start, 5);
+  assert.ok(counts.keystone >= 25 && counts.keystone <= 35, String(counts.keystone));
+  assert.ok(counts.notable >= 120 && counts.notable <= 180, String(counts.notable));
+  const dists = passives.classes.map((cls) => distances(passives, cls.startNode));
+  for (const dist of dists) assert.equal(dist.size, passives.nodes.length);
+  const costs = passives.nodes.filter((node) => node.type === "keystone").map((node) => Math.min(...dists.map((dist) => dist.get(node.id))));
+  assert.ok(Math.min(...costs) >= 10, String(Math.min(...costs)));
+  assert.ok(Math.max(...costs) <= 30, String(Math.max(...costs)));
+});
+
+test("the server only accepts points that touch the tree and keep it connected", () => {
+  const defs = loadDefs(root);
+  const world = createWorld(defs);
+  const player = world.addPlayer("Ada");
+  const start = defs.passives.classes.find((cls) => cls.id === "knight").startNode;
+  const neighbor = defs.passives.nodes.find((node) => node.id === start).edges[0];
+  assert.equal(world.allocate(player.id, neighbor).ok, false);
+  assert.equal(world.chooseClass(player.id, "knight").ok, true);
+  assert.equal(player.passives[0], start);
+  assert.equal(world.allocate(player.id, "immovable_oath").ok, false);
+  world.debug.setLevel(player.id, 5);
+  const branch = pathFrom(defs.passives, start, 4);
+  assert.ok(branch);
+  for (const id of branch) assert.equal(world.allocate(player.id, id).ok, true, id);
+  assert.equal(world.allocate(player.id, branch[0]).ok, false);
+  const owned = [start, ...branch];
+  const leaf = branch[branch.length - 1];
+  const parent = branch[branch.length - 2];
+  assert.equal(tryRefund(defs.passives, owned, "knight", parent).ok, false);
+  assert.equal(tryRefund(defs.passives, owned, "knight", leaf).ok, true);
+
+  const bram = world.debug.map.npcs[0];
+  world.debug.place(player.id, bram.x + 400, bram.y + 400);
+  assert.equal(world.respec(player.id, { mode: "refund", nodeId: leaf }).ok, false);
+  world.debug.place(player.id, bram.x, bram.y);
+  assert.equal(world.respec(player.id, { mode: "refund", nodeId: parent }).ok, false);
+  assert.ok(player.passives.includes(leaf));
+  assert.equal(world.respec(player.id, { mode: "refund", nodeId: leaf }).ok, true);
+  assert.equal(player.passives.includes(leaf), false);
+});
+
+test("weapon nodes turn off when you swap weapons, and life nodes stay on", () => {
+  const defs = loadDefs(root);
+  const world = createWorld(defs);
+  const knight = world.addPlayer("Ada");
+  const reaver = world.addPlayer("Ben");
+  world.chooseClass(knight.id, "knight");
+  world.chooseClass(reaver.id, "reaver");
+  world.debug.equipItem(knight.id, "rusty_sword");
+  world.debug.equipItem(reaver.id, "rusty_sword");
+  assert.ok(world.debug.steadyDamage(knight.id) > world.debug.steadyDamage(reaver.id));
+  assert.equal(knight.maxHp, 140);
+
+  world.debug.setLevel(knight.id, 20);
+  const beforeSword = world.debug.steadyDamage(knight.id);
+  world.debug.equipItem(knight.id, "hunters_bow");
+  const beforeBow = world.debug.steadyDamage(knight.id);
+  world.debug.equipItem(knight.id, "rusty_sword");
+  const swordPath = nearest(defs.passives, "start_knight", (node) => {
+    const styles = node.weaponStyle == null ? [] : [].concat(node.weaponStyle);
+    return styles.includes("sword") && node.stats?.damage > 0;
+  });
+  const lifePath = nearest(defs.passives, "start_knight", (node) => !node.weaponStyle && node.stats?.maxLife > 0);
+  assert.ok(swordPath?.length);
+  assert.ok(lifePath?.length);
+  const lifeBefore = knight.maxHp;
+  for (const id of new Set([...swordPath, ...lifePath])) assert.equal(world.allocate(knight.id, id).ok, true, id);
+  world.debug.equipItem(knight.id, "rusty_sword");
+  assert.ok(world.debug.steadyDamage(knight.id) > beforeSword);
+  assert.ok(knight.maxHp > lifeBefore);
+  const lifeWithSword = knight.maxHp;
+  world.debug.equipItem(knight.id, "hunters_bow");
+  assert.equal(world.debug.steadyDamage(knight.id), beforeBow);
+  assert.equal(knight.maxHp, lifeWithSword);
+});
+
+test("respec is free through level 10 and spends the right tokens after that", () => {
+  const defs = loadDefs(root);
+  const world = createWorld(defs);
+  const player = world.addPlayer("Ada");
+  world.chooseClass(player.id, "knight");
+  const bram = world.debug.map.npcs[0];
+  world.debug.place(player.id, bram.x, bram.y);
+  const neighbor = defs.passives.nodes.find((node) => node.id === "start_knight").edges[0];
+
+  world.debug.setLevel(player.id, 8);
+  assert.equal(world.allocate(player.id, neighbor).ok, true);
+  assert.equal(world.respec(player.id, { mode: "refund", nodeId: neighbor }).ok, true);
+  assert.equal(world.respec(player.id, { mode: "class", classId: "mage" }).ok, true);
+  assert.equal(player.classId, "mage");
+  assert.deepEqual(player.passives, ["start_mage"]);
+
+  world.debug.setLevel(player.id, 15);
+  const mageNeighbor = defs.passives.nodes.find((node) => node.id === "start_mage").edges[0];
+  assert.equal(world.allocate(player.id, mageNeighbor).ok, true);
+  assert.equal(world.respec(player.id, { mode: "refund", nodeId: mageNeighbor }).ok, false);
+  assert.ok(player.passives.includes(mageNeighbor));
+  world.debug.give(player.id, "bandit_token", 1);
+  assert.equal(world.respec(player.id, { mode: "refund", nodeId: mageNeighbor }).ok, true);
+  assert.equal(player.inventory.some((slot) => slot.itemId === "bandit_token"), false);
+
+  world.debug.setLevel(player.id, 25);
+  assert.equal(world.allocate(player.id, mageNeighbor).ok, true);
+  assert.equal(world.respec(player.id, { mode: "reset" }).ok, false);
+  world.debug.give(player.id, "warden_crest", 3);
+  assert.equal(world.respec(player.id, { mode: "reset" }).ok, true);
+  assert.deepEqual(player.passives, ["start_mage"]);
+  assert.equal(player.inventory.some((slot) => slot.itemId === "warden_crest"), false);
+
+  assert.equal(world.respec(player.id, { mode: "class", classId: "ranger" }).ok, false);
+  world.debug.give(player.id, "warden_crest", 3);
+  assert.equal(world.respec(player.id, { mode: "class", classId: "ranger" }).ok, false);
+  world.debug.give(player.id, "ancient_coin", 1);
+  assert.equal(world.respec(player.id, { mode: "class", classId: "ranger" }).ok, true);
+  assert.equal(player.classId, "ranger");
+  assert.deepEqual(player.passives, ["start_ranger"]);
+  assert.equal(player.inventory.some((slot) => slot.itemId === "ancient_coin"), false);
+});
+
+test("level 100 keeps the old early curve, then grows more slowly", () => {
+  assert.equal(xpToNext(1), 28);
+  assert.equal(xpToNext(40), 28 + 39 * 22);
+  assert.equal(maxHpFor(1), 100);
+  assert.equal(maxHpFor(40), 100 + 39 * 12);
+  assert.equal(levelDamageMult(1), 1);
+  assert.equal(levelDamageMult(40), 1 + 39 * 0.06);
+  assert.equal(maxHpFor(100), 568 + 60 * 6);
+  assert.equal(levelDamageMult(100), 1 + 39 * 0.06 + 60 * 0.02);
+  assert.ok(xpToNext(100) < 28 + 99 * 22);
+  assert.ok(maxHpFor(100) < 100 + 99 * 12);
+  assert.ok(levelDamageMult(100) < 1 + 99 * 0.06);
+
+  const { passives } = loadDefs(root);
+  assert.equal(respecCost(passives, 100, "reset").costs[0].qty, 10);
+  assert.equal(respecCost(passives, 100, "class").costs[1].qty, 1);
+  assert.equal(respecCost(passives, 10, "reset").free, true);
+
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada");
+  world.chooseClass(player.id, "knight");
+  world.debug.setLevel(player.id, 150);
+  assert.equal(player.level, 100);
+  assert.equal(world.snapshotFor(player.id).you.points, 99);
+  const warden = world.debug.enemies().find((enemy) => enemy.kind === "crypt_warden");
+  world.debug.hurtEnemy(warden.id, 99999, player.id);
+  assert.equal(player.level, 100);
+
+  const newbie = world.addPlayer("Ned");
+  world.chooseClass(newbie.id, "knight");
+  const neighbor = passives.nodes.find((node) => node.id === "start_knight").edges[0];
+  assert.equal(world.allocate(newbie.id, neighbor).ok, false);
+  newbie.bonusPoints = 1;
+  assert.equal(world.allocate(newbie.id, neighbor).ok, true);
+  assert.equal(world.snapshotFor(newbie.id).you.points, 1);
+  assert.equal(world.snapshotFor(newbie.id).you.bonusPoints, 1);
+});
+
+test("an in-memory account saves and loads a character", async () => {
+  const accounts = await openAccounts("", { warn() {}, info() {} });
+  const created = await accounts.register("Ada_1", "secret12", "Ada");
+  assert.equal(created.ok, true);
+  assert.equal(created.character.bonusPoints, 0);
+  assert.equal((await accounts.register("ada_1", "otherpass", "Other")).ok, false);
+  assert.equal((await accounts.login("ada_1", "wrong-password")).ok, false);
+  await accounts.save({
+    accountId: created.accountId,
+    name: "Ada",
+    level: 6,
+    xp: 4,
+    classId: "mage",
+    passives: ["start_mage", "s_3_0"],
+    inventory: [{ uid: "staff1", itemId: "ash_staff", qty: 1 }, { uid: "tok1", itemId: "bandit_token", qty: 2 }],
+    weaponId: "ash_staff",
+    equippedUid: "staff1",
+    gotKit: true,
+    bonusPoints: 4,
+  });
+  const loaded = await accounts.login("Ada_1", "secret12");
+  assert.equal(loaded.ok, true);
+  assert.equal(loaded.character.bonusPoints, 4);
+  assert.equal(loaded.character.level, 6);
+  assert.equal(loaded.character.xp, 4);
+  assert.equal(loaded.character.classId, "mage");
+  assert.deepEqual(loaded.character.passives, ["start_mage", "s_3_0"]);
+  assert.equal(loaded.character.inventory[1].qty, 2);
+
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ignored", { ...loaded.character, accountId: loaded.accountId });
+  assert.equal(player.name, "Ada");
+  assert.equal(player.level, 6);
+  assert.equal(player.classId, "mage");
+  assert.equal(player.weaponId, "ash_staff");
+  assert.equal(player.equippedUid, "staff1");
+  assert.equal(player.bonusPoints, 4);
+  assert.equal(world.snapshotFor(player.id).you.points, 5 + 4);
+  assert.ok(player.inventory.some((slot) => slot.itemId === "bandit_token" && slot.qty === 2));
+  const saved = world.exportCharacter(player.id);
+  assert.equal(saved.accountId, loaded.accountId);
+  assert.equal(saved.classId, "mage");
+  assert.equal(saved.bonusPoints, 4);
+  assert.ok(saved.passives.includes("start_mage"));
+});
+
+function takePath(world, name, passives, targetId) {
+  let best = passives.classes[0];
+  let bestD = Infinity;
+  for (const cls of passives.classes) {
+    const dist = distances(passives, cls.startNode).get(targetId);
+    if (dist < bestD) {
+      bestD = dist;
+      best = cls;
+    }
+  }
+  const player = world.addPlayer(name);
+  world.chooseClass(player.id, best.id);
+  world.debug.setLevel(player.id, 100);
+  const path = nearest(passives, best.startNode, (node) => node.id === targetId);
+  assert.ok(path, targetId);
+  assert.ok(path.length <= 99, `${targetId} is ${path.length} points away`);
+  for (const id of path) assert.equal(world.allocate(player.id, id).ok, true, id);
+  return player;
+}
+
+test("a saved tree from the old ring is refunded", () => {
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada", {
+    accountId: 7,
+    classId: "knight",
+    level: 12,
+    xp: 0,
+    passives: ["start_knight", "s_3_4", "shield_wall"],
+    inventory: [],
+    bonusPoints: 0,
+  });
+  assert.deepEqual(player.passives, ["start_knight"]);
+  assert.ok(world.consumeEvents().some((event) => event.text && event.text.includes("refunded")));
+});
+
+test("new keystones change a fight in a simple way", () => {
+  const defs = loadDefs(root);
+  const passives = defs.passives;
+  const world = createWorld(defs);
+  const player = takePath(world, "Ada", passives, "vengeance_oath");
+  for (const enemy of world.debug.enemies()) {
+    enemy.dead = true;
+    enemy.respawnIn = 9999;
+  }
+  const rat = world.debug.enemies().find((enemy) => enemy.kind === "grave_rat");
+  rat.dead = false;
+  rat.hp = rat.maxHp;
+  rat.respawnIn = 0;
+  rat.attackCd = 0;
+  joinEnemy(world, player.id, rat, -24);
+  world.handleInput(player.id, { attack: false, aim: 0, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
+  for (let i = 0; i < 40 && player.hp === player.maxHp; i++) world.step(0.05);
+  assert.ok(player.hp < player.maxHp, "the rat should land a hit");
+  assert.ok(rat.hp < rat.maxHp, "vengeance oath should hurt the rat back");
+
+  const slayer = takePath(world, "Cara", passives, "executioner_s_vow");
+  world.debug.equipItem(slayer.id, "rusty_sword");
+  const bandit = world.debug.enemies().find((enemy) => enemy.kind === "bandit");
+  bandit.dead = false;
+  bandit.maxHp = 10000;
+  bandit.hp = 1800;
+  bandit.respawnIn = 0;
+  bandit.attackCd = 50;
+  joinEnemy(world, slayer.id, bandit, -28);
+  world.debug.resetCombat(slayer.id);
+  const aim = Math.atan2(bandit.y - slayer.y, bandit.x - slayer.x);
+  world.handleInput(slayer.id, { attack: true, aim, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
+  for (let i = 0; i < 8 && !bandit.dead; i++) world.step(0.05);
+  assert.equal(bandit.dead, true);
+});
+
+test("removed keystones refund only those points", () => {
+  const defs = loadDefs(root);
+  const world = createWorld(defs);
+  const player = world.addPlayer("Ada", {
+    accountId: 9,
+    classId: "knight",
+    level: 20,
+    xp: 0,
+    passives: ["start_knight", defs.passives.nodes.find((node) => node.id === "start_knight").edges[0], "lich_form", "berserker_s_oath", "rain_of_arrows", "legion"],
+    inventory: [],
+    bonusPoints: 0,
+  });
+  assert.equal(player.passives.includes("lich_form"), false);
+  assert.equal(player.passives.includes("berserker_s_oath"), false);
+  assert.equal(player.passives.includes("start_knight"), true);
+  assert.ok(player.passives.length >= 2);
+  assert.ok(world.consumeEvents().some((event) => event.text && event.text.includes("were refunded")));
+});
+
+test("Deathless Pact delays damage and Momentum builds while you hit", () => {
+  const defs = loadDefs(root);
+  const passives = defs.passives;
+  const world = createWorld(defs);
+  const tank = takePath(world, "Ada", passives, "deathless_pact");
+  const rat = world.debug.enemies().find((enemy) => enemy.kind === "grave_rat");
+  for (const enemy of world.debug.enemies()) {
+    enemy.dead = true;
+    enemy.respawnIn = 9999;
+  }
+  world.debug.place(tank.id, rat.x, rat.y);
+  tank.hp = tank.maxHp;
+  const full = tank.hp;
+  world.debug.hurtPlayer(tank.id, 80);
+  assert.equal(tank.hp, full);
+  tank.hp = full * 0.4;
+  tank.regenBlock = 0;
+  const mid = tank.hp;
+  for (let i = 0; i < 20; i++) world.step(0.05);
+  assert.ok(tank.hp < mid, "the delayed hit should tick down");
+  assert.ok(tank.hp > mid - 70, "the hit should not all land in the first second");
+
+  const fighter = takePath(world, "Ben", passives, "momentum");
+  world.debug.equipItem(fighter.id, "rusty_sword");
+  const bandit = world.debug.enemies().find((enemy) => enemy.kind === "bandit");
+  bandit.dead = false;
+  bandit.maxHp = 100000;
+  bandit.hp = bandit.maxHp;
+  bandit.attackCd = 50;
+  bandit.speed = 0;
+  bandit.respawnIn = 0;
+  joinEnemy(world, fighter.id, bandit, -28);
+  world.debug.resetCombat(fighter.id);
+  const aim = Math.atan2(bandit.y - fighter.y, bandit.x - fighter.x);
+  const plain = world.debug.steadyDamage(fighter.id);
+  world.handleInput(fighter.id, { attack: true, aim, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
+  for (let i = 0; i < 30; i++) world.step(0.05);
+  assert.ok(fighter.momentum >= 0.05, `momentum ${fighter.momentum}`);
+  const shown = world.snapshotFor(fighter.id).you;
+  assert.equal(shown.momentumOn, 1);
+  assert.ok(shown.momentum >= 0.05, `shown momentum ${shown.momentum}`);
+  assert.ok(world.debug.steadyDamage(fighter.id) > plain);
+  world.handleInput(fighter.id, { attack: false, aim, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
+  for (let i = 0; i < 50; i++) world.step(0.05);
+  assert.equal(world.debug.steadyDamage(fighter.id), plain);
+});
+
+function zoneOf(world, enemy) {
+  for (const summary of world.debug.zones()) {
+    if (world.debug.zone(summary.id).enemies().some((row) => row.id === enemy.id)) return summary.id;
+  }
+  throw new Error(`No zone holds ${enemy.kind}.`);
+}
+
+function joinEnemy(world, playerId, enemy, dx = 0) {
+  world.debug.enter(playerId, zoneOf(world, enemy), enemy.x + dx, enemy.y);
+}
+
+function wildRat(world) {
+  const rat = world.debug.enemies().find((enemy) => enemy.kind === "grave_rat");
+  for (const enemy of world.debug.enemies()) {
+    enemy.dead = true;
+    enemy.respawnIn = 9999;
+  }
+  rat.dead = false;
+  rat.hp = rat.maxHp;
+  rat.respawnIn = 0;
+  return rat;
+}
+
+test("Mark of Doom, Soul Harvest, Death's Echo, and Pain Conduit", () => {
+  const defs = loadDefs(root);
+  const passives = defs.passives;
+  for (const id of ["mark_of_doom", "soul_harvest", "death_s_echo", "pain_conduit"]) {
+    const node = passives.nodes.find((entry) => entry.id === id);
+    assert.equal(node.type, "keystone");
+    assert.equal(node.weaponStyle, undefined);
+  }
+
+  const world = createWorld(defs);
+  const marker = takePath(world, "Ada", passives, "mark_of_doom");
+  const rat = wildRat(world);
+  const bandit = world.debug.enemies().find((enemy) => enemy.kind === "bandit");
+  bandit.dead = false;
+  bandit.maxHp = 100000;
+  bandit.hp = 80000;
+  bandit.respawnIn = 0;
+  world.debug.place(marker.id, rat.x, rat.y);
+  world.debug.hurtEnemy(bandit.id, 100, marker.id);
+  const first = 80000 - bandit.hp;
+  const afterFirst = bandit.hp;
+  world.debug.hurtEnemy(bandit.id, 100, marker.id);
+  const second = afterFirst - bandit.hp;
+  assert.ok(first > second * 2, `first hit ${first} should be much larger than the next ${second}`);
+
+  const reaper = takePath(world, "Ben", passives, "soul_harvest");
+  world.debug.place(reaper.id, rat.x, rat.y);
+  const beforeSouls = world.debug.steadyDamage(reaper.id);
+  rat.hp = 1;
+  world.debug.hurtEnemy(rat.id, 50, reaper.id);
+  assert.equal(rat.dead, true);
+  assert.equal(reaper.souls, 1);
+  const shown = world.snapshotFor(reaper.id).you;
+  assert.equal(shown.souls, 1);
+  assert.equal(shown.soulsMax, 10);
+  assert.ok(world.debug.steadyDamage(reaper.id) > beforeSouls);
+  world.debug.hurtPlayer(reaper.id, reaper.maxHp);
+  assert.equal(reaper.souls, 0);
+
+  const bomber = takePath(world, "Cara", passives, "death_s_echo");
+  const rats = world.debug.enemies().filter((enemy) => enemy.kind === "grave_rat");
+  const victim = rats[0];
+  const neighbor = rats[1];
+  neighbor.dead = false;
+  neighbor.x = victim.x + 28;
+  neighbor.y = victim.y;
+  neighbor.hp = neighbor.maxHp;
+  neighbor.respawnIn = 0;
+  victim.dead = false;
+  victim.hp = 1;
+  victim.respawnIn = 0;
+  world.debug.place(bomber.id, victim.x, victim.y);
+  world.debug.hurtEnemy(victim.id, 50, bomber.id);
+  assert.equal(victim.dead, true);
+  assert.ok(neighbor.hp < neighbor.maxHp, "the corpse should hurt a nearby enemy");
+
+  const conduit = takePath(world, "Dora", passives, "pain_conduit");
+  world.debug.place(conduit.id, rat.x + 40, rat.y);
+  const fodder = world.debug.enemies().find((enemy) => enemy.kind === "bandit" && enemy !== bandit) || bandit;
+  fodder.dead = false;
+  fodder.maxHp = 100000;
+  fodder.hp = 80000;
+  fodder.respawnIn = 0;
+  world.debug.hurtPlayer(conduit.id, 100);
+  const stored = conduit.painStored;
+  assert.ok(stored > 0 && stored <= conduit.maxHp, `stored ${stored}`);
+  world.debug.hurtEnemy(fodder.id, 40, conduit.id);
+  const charged = 80000 - fodder.hp;
+  assert.equal(conduit.painStored, 0);
+  const left = fodder.hp;
+  world.debug.hurtEnemy(fodder.id, 40, conduit.id);
+  const plain = left - fodder.hp;
+  assert.ok(charged > plain, `stored hit ${charged} should beat the next hit ${plain}`);
+});
+
+test("notable and keystone names are unique, and small wheel nodes may share a name", () => {
+  const { passives } = loadDefs(root);
+  const named = new Map();
+  for (const node of passives.nodes) {
+    if (node.type === "small") continue;
+    const previous = named.get(node.name);
+    assert.equal(previous, undefined, `${node.name} is used by ${previous} and ${node.id}`);
+    named.set(node.name, node.id);
+  }
+  assert.equal(passives.nodes.filter((node) => node.name === "Hunter's Focus" && node.type === "keystone").length, 1);
+  assert.equal(passives.nodes.filter((node) => node.name === "Soul Harvest" && node.type === "keystone").length, 1);
+  assert.equal(passives.nodes.some((node) => node.name === "Lethal Draw" && node.type === "notable"), true);
+  assert.equal(passives.nodes.some((node) => node.name === "Reaper's Toll" && node.type === "notable"), true);
+});
+
+test("keystone and notable descriptions state a number when the stats have one", () => {
+  const { passives } = loadDefs(root);
+  for (const node of passives.nodes) {
+    if (node.type !== "keystone" && node.type !== "notable") continue;
+    const numeric = Object.values(node.stats || {}).some((value) => typeof value === "number");
+    if (!numeric) continue;
+    const blob = `${node.text || ""} ${node.drawback || ""}`;
+    assert.match(blob, /\d/, `${node.name} has a numeric stat but the description has no number`);
+  }
+  const soul = passives.nodes.find((node) => node.id === "soul_harvest");
+  const told = `${soul.text} ${soul.drawback}`;
+  assert.match(told, /max 10/);
+  assert.match(told, /4%/);
+  assert.match(told, /2%/);
+  assert.match(told, /20%/);
+  const wolf = passives.nodes.find((node) => node.id === "lone_wolf");
+  assert.match(`${wolf.text} ${wolf.drawback}`, /400 units/);
+});

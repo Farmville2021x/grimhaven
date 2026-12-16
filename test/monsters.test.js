@@ -175,7 +175,7 @@ test("pack mixer hits the mix, keeps rares apart, and can use full or small size
   assert.equal(cruel.difficulty.hpMult, 1.35);
 });
 
-test("the current map spawns Act 1 packs, a boss, and all three rarities", () => {
+test("Act 1 zones spawn full packs, a boss, and all three rarities", () => {
   const defs = loadDefs(root);
   const world = createWorld(defs);
   const enemies = world.debug.enemies();
@@ -194,81 +194,65 @@ test("the current map spawns Act 1 packs, a boss, and all three rarities", () =>
     if (enemy.rarity === "magic") assert.ok(enemy.affixIds.length >= 2 && enemy.affixIds.length <= 3);
     if (enemy.rarity === "rare") assert.ok(enemy.affixIds.length >= 5 && enemy.affixIds.length <= 8);
   }
-  assert.ok(counts.common > 0 && counts.magic > 0 && counts.rare === 1);
+  assert.ok(counts.common > 0 && counts.magic > 0 && counts.rare > 0);
 
-  const plan = world.debug.plan;
-  const byId = Object.fromEntries(plan.packs.map((pack) => [pack.id, pack.type]));
-  for (const anchor of plan.zone.anchors) {
-    if (byId[anchor.id] !== "rare") continue;
-    for (const neighbor of anchor.neighbors || []) {
-      assert.notEqual(byId[neighbor], "rare");
+  for (const summary of world.debug.zones()) {
+    const zone = world.debug.zone(summary.id);
+    const packs = zone.plan?.packs || [];
+    if (!packs.length) continue;
+    const byId = Object.fromEntries(packs.map((pack) => [pack.id, pack.type]));
+    for (const pack of packs) {
+      if (byId[pack.id] !== "rare") continue;
+      for (const neighbor of pack.anchor?.neighbors || []) {
+        assert.notEqual(byId[neighbor], "rare", `${summary.id} ${pack.id} beside ${neighbor}`);
+      }
     }
   }
 
-  const magic = enemies.find((enemy) => enemy.rarity === "magic");
+  const magic = enemies.find((enemy) => enemy.rarity === "magic" && !enemy.miniBoss);
   const base = defs.enemiesById[magic.kind].hp;
-  assert.equal(magic.maxHp, Math.round(base * 2.5));
+  const rarityHp = Math.round(base * 2.5);
+  const mult = magic.level > 1 ? 1 + (magic.level - 1) * 0.08 : 1;
+  assert.equal(magic.maxHp, Math.max(1, Math.round(rarityHp * mult)));
 });
 
-test("loot rolls read monster rarity and the placeholder rarity bonuses", () => {
+test("rarer monsters drop more gear, and a grave rat still cannot drop a unique", () => {
   const defs = loadDefs(root);
-  const table = {
-    rolls: 1,
-    always: [{ itemId: "bone_chip", min: 1, max: 1 }],
-    entries: [
-      { itemId: "bone_chip", weight: 10 },
-      { itemId: "shadowfang", weight: 10 },
-    ],
-  };
-  const common = rollLoot(table, defs.itemsById, () => 0, {
-    monsterRarity: "common",
-    affixCount: 0,
-    rarityBonus: defs.lootRarity.common,
-  });
-  const magic = rollLoot(table, defs.itemsById, () => 0, {
-    monsterRarity: "magic",
-    affixCount: 2,
-    rarityBonus: defs.lootRarity.magic,
-  });
-  const rare = rollLoot(table, defs.itemsById, () => 0, {
-    monsterRarity: "rare",
-    affixCount: 6,
-    rarityBonus: defs.lootRarity.rare,
-  });
-  assert.equal(common.length, 2);
-  assert.equal(magic.length, 3);
-  assert.equal(rare.length, 4);
-
-  const plain = rollLoot(table, defs.itemsById, () => 0.45, { rarityBonus: { extraRolls: 0, rareWeightBonus: 0 } });
-  const boosted = rollLoot(table, defs.itemsById, () => 0.45, { rarityBonus: { extraRolls: 0, rareWeightBonus: 1 } });
-  assert.equal(plain[1].itemId, "bone_chip");
-  assert.equal(boosted[1].itemId, "shadowfang");
-
-  const world = createWorld(defs);
-  const player = world.addPlayer("Ada");
-  const rat = world.debug.enemies().find((enemy) => enemy.kind === "grave_rat" && enemy.rarity === "common");
-  defs.lootTables.grave_rat.entries = [{ itemId: "bone_chip", weight: 1 }];
-  defs.lootTables.grave_rat.rolls = 1;
-  world.debug.hurtEnemy(rat.id, 99999, player.id);
-  const commonDrops = world.debug.drops().length;
-  world.debug.drops().splice(0);
-  const other = world.debug.enemies().find((enemy) => enemy.kind === "grave_rat" && !enemy.dead);
-  other.rarity = "rare";
-  other.affixIds = ["a", "b", "c", "d", "e", "f"];
-  world.debug.hurtEnemy(other.id, 99999, player.id);
-  assert.equal(commonDrops, 2);
-  assert.equal(world.debug.drops().length, 4);
+  const gearIds = new Set(
+    defs.items.filter((item) => item.equip === "weapon" && item.rarity !== "unique").map((item) => item.id),
+  );
+  function gearCount(rarity, affixCount) {
+    const rng = mulberry32(4);
+    let count = 0;
+    for (let i = 0; i < 1500; i++) {
+      const drops = rollLoot(defs.lootTables.grave_rat, defs.itemsById, rng, {
+        monsterRarity: rarity,
+        affixCount,
+        rarityBonus: defs.lootRarity[rarity],
+      });
+      for (const drop of drops) {
+        assert.notEqual(defs.itemsById[drop.itemId].rarity, "unique");
+        if (gearIds.has(drop.itemId)) count += 1;
+      }
+    }
+    return count;
+  }
+  const white = gearCount("common", 0);
+  const blue = gearCount("magic", 2);
+  const yellow = gearCount("rare", 6);
+  assert.ok(yellow > blue && blue > white, `white ${white}, blue ${blue}, yellow ${yellow}`);
 });
 
 test("a hound's charge is marked first and misses if you step off the line", () => {
   const world = createWorld(loadDefs(root));
   const player = world.addPlayer("Ada");
+  const hound = world.debug.enemies().find((enemy) => enemy.kind === "feral_hound");
+  world.debug.enter(player.id, hound.zoneId);
   const spot = findClearing(world.debug.map);
   for (const enemy of world.debug.enemies()) {
     enemy.dead = true;
     enemy.respawnIn = 9999;
   }
-  const hound = world.debug.enemies().find((enemy) => enemy.kind === "feral_hound");
   hound.dead = false;
   hound.hp = hound.maxHp;
   hound.respawnIn = 0;

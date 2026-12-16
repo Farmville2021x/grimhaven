@@ -3,9 +3,11 @@ import path from "path";
 import { test } from "node:test";
 import { fileURLToPath } from "url";
 import { WebSocket } from "ws";
+import { RARITY_COLORS, RARITIES } from "../shared/codex.js";
 import { isSafeTile, isSolid } from "../shared/tiles.js";
+import { mulberry32 } from "../shared/rng.js";
 import { loadDefs } from "../server/defs.js";
-import { rollLoot } from "../server/loot.js";
+import { applyRolls, rollLoot, rollUniqueAffixes, uniqueChance } from "../server/loot.js";
 import { createWorld } from "../server/world.js";
 import { startServer } from "../server/index.js";
 
@@ -65,31 +67,56 @@ function park(world) {
   }
 }
 
-test("data files load and the wilds are reachable from town", () => {
+test("data files load and each zone can be walked", () => {
   const defs = loadDefs(root);
   assert.equal(new Set(defs.items.map((item) => item.style).filter(Boolean)).size >= 5, true);
   const world = createWorld(defs);
-  const map = world.debug.map;
-  const spawnCol = Math.floor(map.spawn.x / map.tileSize);
-  const spawnRow = Math.floor(map.spawn.y / map.tileSize);
-  assert.equal(isSafeTile(map.tiles[spawnRow * map.cols + spawnCol]), true);
-  for (const enemy of world.debug.enemies()) {
-    const col = Math.floor(enemy.x / map.tileSize);
-    const row = Math.floor(enemy.y / map.tileSize);
-    assert.equal(isSolid(map.tiles[row * map.cols + col]), false, `${enemy.kind} spawned inside a wall`);
-    assert.equal(
-      reachable(map, spawnCol, spawnRow, col, row),
-      true,
-      `${enemy.kind} at tile ${col},${row} cannot be walked to from town`,
-    );
+  const town = world.debug.zone("grimhaven");
+  const spawnCol = Math.floor(town.map.spawn.x / town.map.tileSize);
+  const spawnRow = Math.floor(town.map.spawn.y / town.map.tileSize);
+  assert.equal(isSafeTile(town.map.tiles[spawnRow * town.map.cols + spawnCol]), true);
+  const kinds = new Set();
+  for (const summary of world.debug.zones()) {
+    const zone = world.debug.zone(summary.id);
+    const entrance = Object.values(zone.entrances)[0] || {
+      col: Math.floor(zone.map.spawn.x / zone.map.tileSize),
+      row: Math.floor(zone.map.spawn.y / zone.map.tileSize),
+    };
+    for (const enemy of zone.enemies()) {
+      kinds.add(enemy.kind);
+      const col = Math.floor(enemy.x / zone.map.tileSize);
+      const row = Math.floor(enemy.y / zone.map.tileSize);
+      assert.equal(isSolid(zone.map.tiles[row * zone.map.cols + col]), false, `${enemy.kind} in ${summary.id} spawned inside a wall`);
+      assert.equal(
+        reachable(zone.map, entrance.col, entrance.row, col, row),
+        true,
+        `${enemy.kind} in ${summary.id} at ${col},${row} cannot be walked to`,
+      );
+    }
   }
-  const kinds = new Set(world.debug.enemies().map((enemy) => enemy.kind));
   assert.ok(kinds.has("grave_rat"));
   assert.ok(kinds.has("bandit"));
   assert.ok(kinds.has("crypt_warden"));
 });
 
-test("loot rolls and the first warden kill announces a very rare drop", () => {
+test("rarity tiers are common, magic, rare, and unique", () => {
+  const defs = loadDefs(root);
+  assert.deepEqual(RARITIES, ["common", "magic", "rare", "unique"]);
+  assert.equal(RARITY_COLORS.common, "#f4f4f4");
+  assert.equal(RARITY_COLORS.magic, "#3d8bff");
+  assert.equal(RARITY_COLORS.rare, "#f2d230");
+  assert.equal(RARITY_COLORS.unique, "#ff7a18");
+  for (const item of defs.items) {
+    assert.ok(RARITIES.includes(item.rarity), item.id);
+    if (item.veryRare) assert.equal(item.rarity, "unique", item.id);
+  }
+  assert.equal(defs.itemsById.shadowfang.rarity, "unique");
+  assert.equal(defs.itemsById.lichbone.rarity, "unique");
+  assert.equal(defs.itemsById.iron_sword.rarity, "magic");
+  assert.equal(defs.itemsById.warden_crest.rarity, "rare");
+});
+
+test("loot rolls and the first warden kill announces a unique drop", () => {
   const defs = loadDefs(root);
   const always = rollLoot(defs.lootTables.grave_rat, defs.itemsById, () => 0);
   assert.ok(always.some((drop) => drop.itemId === "bone_chip"));
@@ -118,6 +145,7 @@ test("town is safe and the five styles do different things", () => {
   assert.equal(player.swings, 0);
 
   park(world);
+  world.debug.enter(player.id, "graveyard");
   const spot = findClearing(world.debug.map);
   world.debug.place(player.id, spot.x, spot.y);
 
@@ -149,7 +177,7 @@ test("town is safe and the five styles do different things", () => {
   world.debug.equipItem(player.id, "ash_staff");
   world.debug.resetCombat(player.id);
   world.debug.clearCombat();
-  const rats = world.debug.enemies().filter((enemy) => enemy.kind === "grave_rat");
+  const rats = world.debug.zone("graveyard").enemies().filter((enemy) => enemy.kind === "grave_rat");
   const a = rats[0];
   const b = rats[1];
   for (const rat of [a, b]) {
@@ -180,14 +208,197 @@ test("town is safe and the five styles do different things", () => {
   assert.ok(world.debug.minions().length >= 1);
 });
 
+test("rarity changes how much gear drops, and grave rats never drop uniques", () => {
+  const defs = loadDefs(root);
+  assert.equal(defs.lootTables.grave_rat.noUniques, true);
+  assert.equal(defs.lootRarity.common.uniqueMultiplier, 1);
+  assert.equal(defs.lootRarity.magic.uniqueMultiplier, 5);
+  assert.equal(defs.lootRarity.rare.uniqueMultiplier, 20);
+  assert.equal(defs.lootTables.bandit.uniques.find((row) => row.itemId === "shadowfang").oneIn, 50000);
+  assert.equal(defs.lootTables.crypt_warden.uniques.find((row) => row.itemId === "wardens_lantern").oneIn, 10000);
+
+  const shadow = { itemId: "shadowfang", oneIn: 50000 };
+  assert.equal(uniqueChance(shadow, { ...defs.lootRarity.common, affixCount: 0 }), 1 / 50000);
+  assert.equal(uniqueChance(shadow, { ...defs.lootRarity.magic, affixCount: 0 }), 5 / 50000);
+  assert.equal(uniqueChance(shadow, { ...defs.lootRarity.rare, affixCount: 0 }), 20 / 50000);
+  assert.ok(Math.abs(uniqueChance(shadow, { ...defs.lootRarity.magic, affixCount: 2 }) - (5 / 50000) * 1.08) < 1e-12);
+
+  const blocked = {
+    noUniques: true,
+    uniques: [{ itemId: "shadowfang", oneIn: 1 }],
+  };
+  const quiet = { gearChance: 0, gearCount: 0, tiers: {}, uniqueMultiplier: 1, ancientCoin: 0 };
+  const denied = rollLoot(blocked, defs.itemsById, () => 0, { monsterRarity: "rare", rarityBonus: quiet });
+  assert.equal(denied.some((drop) => drop.itemId === "shadowfang"), false);
+
+  const coinFlip = { uniques: [{ itemId: "shadowfang", oneIn: 2 }] };
+  const hit = rollLoot(coinFlip, defs.itemsById, () => 0.4, { rarityBonus: quiet });
+  const miss = rollLoot(coinFlip, defs.itemsById, () => 0.6, { rarityBonus: quiet });
+  assert.equal(hit.some((drop) => drop.itemId === "shadowfang"), true);
+  assert.equal(miss.some((drop) => drop.itemId === "shadowfang"), false);
+  assert.ok(hit.find((drop) => drop.itemId === "shadowfang").rolls.length >= 1);
+
+  function tally(table, rarity, kills) {
+    const rng = mulberry32(11);
+    const gear = { common: 0, magic: 0, rare: 0 };
+    let uniques = 0;
+    for (let i = 0; i < kills; i++) {
+      const drops = rollLoot(table, defs.itemsById, rng, {
+        monsterRarity: rarity,
+        affixCount: 0,
+        rarityBonus: defs.lootRarity[rarity],
+      });
+      for (const drop of drops) {
+        const item = defs.itemsById[drop.itemId];
+        if (!item) continue;
+        if (item.rarity === "unique") uniques += 1;
+        else if (item.equip === "weapon") gear[item.rarity] += 1;
+      }
+    }
+    return { gear, total: gear.common + gear.magic + gear.rare, uniques };
+  }
+
+  for (const rarity of ["common", "magic", "rare"]) {
+    assert.equal(tally(defs.lootTables.grave_rat, rarity, 4000).uniques, 0, rarity);
+  }
+  const white = tally(defs.lootTables.bandit, "common", 20000);
+  const blue = tally(defs.lootTables.bandit, "magic", 20000);
+  const yellow = tally(defs.lootTables.bandit, "rare", 20000);
+  assert.ok(yellow.total > blue.total && blue.total > white.total);
+  assert.equal(yellow.total, 40000);
+  assert.ok(white.total > 1100 && white.total < 1700);
+  assert.ok(blue.gear.magic / blue.total > white.gear.magic / white.total);
+  assert.ok(yellow.gear.rare / yellow.total > blue.gear.rare / blue.total);
+  const warden = tally(defs.lootTables.crypt_warden, "common", 2000);
+  assert.equal(warden.total, 4000);
+  assert.equal(warden.gear.common, 0);
+  assert.ok(warden.gear.rare > warden.gear.magic);
+});
+
+test("unique affixes roll inside their range and the live ones change the weapon", () => {
+  const defs = loadDefs(root);
+  const seen = new Set();
+  for (let seed = 1; seed <= 40; seed++) {
+    const rolls = rollUniqueAffixes(defs.itemsById.shadowfang, mulberry32(seed));
+    for (const roll of rolls) {
+      const affix = defs.itemsById.shadowfang.affixes.find((row) => row.id === roll.id);
+      assert.ok(roll.value >= affix.min && roll.value <= affix.max, `${roll.id} ${roll.value}`);
+    }
+    const melee = rolls.find((roll) => roll.id === "melee_damage");
+    const doubled = rolls.find((roll) => roll.id === "third_hit");
+    assert.equal(melee.active, true);
+    assert.match(melee.text, /^\+\d+% melee damage\.$/);
+    assert.equal(doubled.active, false);
+    assert.match(doubled.text, /^Not active yet:/);
+    seen.add(melee.value);
+  }
+  assert.ok(seen.size >= 3);
+
+  for (const item of defs.items) {
+    if (item.rarity !== "unique") continue;
+    const rolls = rollUniqueAffixes(item, mulberry32(3));
+    assert.equal(rolls.length, item.affixes.length, item.id);
+    for (const roll of rolls) {
+      const affix = item.affixes.find((row) => row.id === roll.id);
+      assert.ok(roll.value >= affix.min && roll.value <= affix.max, item.id);
+      if (affix.active) assert.equal(roll.text.includes("Not active yet"), false, item.id);
+      else assert.match(roll.text, /^Not active yet:/);
+    }
+  }
+
+  const base = defs.itemsById.shadowfang;
+  const stronger = applyRolls(base, [{ active: true, applies: "moreDamage", value: 20 }]);
+  assert.equal(stronger.damage, 31.2);
+  assert.equal(base.damage, 26);
+  const ignored = applyRolls(base, [{ active: false, applies: "moreDamage", value: 100 }]);
+  assert.equal(ignored.damage, 26);
+  const slower = applyRolls(defs.itemsById.cairn_cleaver, [{ active: true, applies: "lessAttackSpeed", value: 25 }]);
+  assert.equal(slower.cooldown, Math.round(0.42 * 1.25 * 100) / 100);
+
+  const world = createWorld(defs);
+  const player = world.addPlayer("Ada");
+  park(world);
+  world.debug.enter(player.id, "graveyard");
+  const spot = findClearing(world.debug.map);
+  world.debug.place(player.id, spot.x, spot.y);
+  player.inventory.push({
+    uid: "fast",
+    itemId: "duskwhisper",
+    qty: 1,
+    rolls: [{ id: "attack_speed", value: 100, active: true, applies: "moreAttackSpeed", text: "+100% attack speed." }],
+  });
+  world.equip(player.id, "fast");
+  world.debug.resetCombat(player.id);
+  world.handleInput(player.id, { attack: true, aim: 0, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
+  for (let i = 0; i < 40; i++) world.step(0.05);
+  const fastSwings = world.debug.player(player.id).swings;
+
+  const plain = createWorld(defs);
+  const other = plain.addPlayer("Bea");
+  park(plain);
+  plain.debug.enter(other.id, "graveyard");
+  plain.debug.place(other.id, spot.x, spot.y);
+  plain.debug.equipItem(other.id, "duskwhisper");
+  plain.debug.resetCombat(other.id);
+  plain.handleInput(other.id, { attack: true, aim: 0, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
+  for (let i = 0; i < 40; i++) plain.step(0.05);
+  assert.ok(fastSwings > plain.debug.player(other.id).swings);
+
+  function raised(rolls) {
+    const fight = createWorld(defs);
+    const nec = fight.addPlayer("Cara");
+    park(fight);
+    fight.debug.enter(nec.id, "graveyard");
+    fight.debug.place(nec.id, spot.x, spot.y);
+    nec.inventory.push({ uid: "bone", itemId: "lichbone", qty: 1, rolls });
+    fight.equip(nec.id, "bone");
+    for (let n = 0; n < 4; n++) {
+      fight.debug.resetCombat(nec.id);
+      fight.handleInput(nec.id, { attack: true, aim: 0, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
+      fight.step(0.05);
+    }
+    return fight.debug.minions().filter((minion) => !minion.dead).length;
+  }
+  assert.equal(raised([]), 2);
+  assert.equal(raised([{ id: "max_skeletons", value: 2, active: true, applies: "moreMinions", text: "+2 maximum skeletons." }]), 4);
+});
+
+test("a unique drop keeps its rolled numbers into the pack", () => {
+  const defs = loadDefs(root);
+  const world = createWorld(defs);
+  const player = world.addPlayer("Ada");
+  world.consumeEvents();
+  const warden = world.debug.enemies().find((enemy) => enemy.kind === "crypt_warden");
+  world.debug.hurtEnemy(warden.id, 99999, player.id);
+  const drop = world.debug.drops().find((row) => row.veryRare);
+  assert.ok(drop.rolls.length);
+  const item = defs.itemsById[drop.itemId];
+  for (const roll of drop.rolls) {
+    const affix = item.affixes.find((row) => row.id === roll.id);
+    assert.ok(roll.value >= affix.min && roll.value <= affix.max);
+  }
+  world.debug.enter(player.id, "crypt");
+  assert.ok(world.snapshotFor(player.id).drops.some((row) => row.veryRare && row.rolls.length));
+  world.debug.place(player.id, drop.x, drop.y);
+  world.handleInput(player.id, { pickupId: drop.id, focusId: null, attack: false, moveTo: null });
+  world.step(0.05);
+  const slot = player.inventory.find((row) => row.itemId === drop.itemId && row.rolls);
+  assert.ok(slot);
+  assert.equal(slot.rolls.length, drop.rolls.length);
+  assert.ok(world.snapshotFor(player.id).you.inventory.some((row) => row.rolls && row.rolls.length));
+  assert.equal(item.bound, undefined);
+});
+
 test("a rat dies, drops loot, and the killer can pick it up", () => {
   const world = createWorld(loadDefs(root));
   const player = world.addPlayer("Ada");
   park(world);
+  world.debug.enter(player.id, "graveyard");
   const spot = findClearing(world.debug.map);
-  const rat = world.debug.enemies().find((enemy) => enemy.kind === "grave_rat");
+  const rat = world.debug.zone("graveyard").enemies().find((enemy) => enemy.kind === "grave_rat" && enemy.rarity === "common");
   rat.dead = false;
-  rat.hp = rat.maxHp;
+  rat.hp = 36;
+  rat.maxHp = 36;
   rat.respawnIn = 0;
   rat.x = spot.x + 28;
   rat.y = spot.y;
@@ -206,6 +417,94 @@ test("a rat dies, drops loot, and the killer can pick it up", () => {
   world.handleInput(player.id, { pickupId: bone.id, focusId: null, attack: false, moveTo: null });
   world.step(0.05);
   assert.ok(player.inventory.some((slot) => slot.itemId === "bone_chip"));
+});
+
+test("one weapon stays equipped until you equip another item", () => {
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada");
+  world.consumeEvents();
+  assert.equal(player.weaponId, "rusty_sword");
+  const swordUid = player.equippedUid;
+  assert.equal(typeof swordUid, "string");
+
+  assert.equal(world.chooseClass(player.id, "knight").ok, true);
+  assert.equal(player.weaponId, "rusty_sword");
+  assert.equal(player.equippedUid, swordUid);
+
+  world.debug.give(player.id, "hunters_bow", 1);
+  const bow = player.inventory.find((slot) => slot.itemId === "hunters_bow");
+  assert.ok(bow);
+
+  world.equip(player.id, "bow");
+  world.equip(player.id, "magic");
+  world.equip(player.id, 3);
+  world.equip(player.id, "3");
+  world.handleInput(player.id, {
+    style: "dual",
+    weaponStyle: "necro",
+    index: 4,
+    weapon: 5,
+    attack: false,
+    up: false,
+    down: false,
+    left: false,
+    right: false,
+  });
+  world.step(0.05);
+  assert.equal(player.weaponId, "rusty_sword");
+  assert.equal(player.equippedUid, swordUid);
+
+  world.equip(player.id, bow.uid);
+  assert.equal(player.weaponId, "hunters_bow");
+  assert.equal(player.equippedUid, bow.uid);
+  assert.equal(player.inventory.filter((slot) => slot.uid === player.equippedUid).length, 1);
+});
+
+test("Bram does not tell you to swap weapons with number keys", () => {
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada");
+  world.consumeEvents();
+  const bram = world.debug.map.npcs.find((npc) => npc.id === "bram");
+  world.debug.place(player.id, bram.x, bram.y);
+  world.handleInput(player.id, { interact: true, attack: false, up: false, down: false, left: false, right: false });
+  world.step(0.05);
+  const text = world.consumeEvents().filter((event) => event.kind === "chat").map((event) => event.text).join("\n");
+  assert.match(text, /one weapon/i);
+  assert.doesNotMatch(text, /keys 1|1 to 5|1, 2, 3/i);
+  assert.ok(player.inventory.some((slot) => slot.itemId === "hunters_bow"));
+  assert.equal(player.weaponId, "rusty_sword");
+});
+
+test("a raw style message does not change the equipped weapon", { timeout: 10000 }, async () => {
+  const server = await startServer({ port: 0 });
+  const sockets = [];
+  try {
+    const ada = await join(server.port, "Ada");
+    sockets.push(ada.ws);
+    await waitFor(() => ada.states.length && ada.states.at(-1).you?.weaponId);
+    assert.equal(ada.states.at(-1).you.weaponId, "rusty_sword");
+    const swordUid = ada.states.at(-1).you.equippedUid;
+    const seen = ada.states.length;
+    for (const msg of [
+      { type: "equip", style: "bow" },
+      { type: "equip", uid: 3 },
+      { type: "equip", uid: "bow" },
+      { type: "equip", uid: "3" },
+      { type: "equip", weaponStyle: "magic", index: 4 },
+      { type: "setStyle", style: "dual" },
+      { type: "style", style: "necro" },
+      { type: "input", style: "bow", weapon: 3, index: 2, attack: false, up: false, down: false, left: false, right: false },
+    ]) ada.ws.send(JSON.stringify(msg));
+    await waitFor(() => ada.states.length >= seen + 2);
+    const after = ada.states.at(-1).you;
+    assert.equal(after.weaponId, "rusty_sword");
+    assert.equal(after.equippedUid, swordUid);
+    ada.ws.send(JSON.stringify({ type: "equip", uid: swordUid }));
+    await waitFor(() => ada.states.at(-1).you.weaponId === "rusty_sword" && ada.states.at(-1).you.equippedUid === swordUid);
+  } finally {
+    for (const ws of sockets) ws.terminate();
+    await server.close();
+  }
 });
 
 test("two browsers see each other move and can chat", { timeout: 10000 }, async () => {
