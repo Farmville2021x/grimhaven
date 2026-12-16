@@ -11,7 +11,7 @@ function makeRamp() {
   canvas.width = 4;
   canvas.height = 1;
   const g = canvas.getContext("2d");
-  ["#5c463c", "#a86c4a", "#f0c080", "#fff8ec"].forEach((color, i) => {
+  ["#8a6854", "#c48458", "#f2c890", "#fff8ec"].forEach((color, i) => {
     g.fillStyle = color;
     g.fillRect(i, 0, 1, 1);
   });
@@ -41,7 +41,8 @@ export function makeToonMaterial({ color = 0xffffff, map = null, normalMap = nul
       "#include <color_fragment>",
       `#include <color_fragment>
        float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-       diffuseColor.rgb = mix(vec3(luma), diffuseColor.rgb, 1.0 - uDesat);`,
+       diffuseColor.rgb = mix(vec3(luma), diffuseColor.rgb, 1.0 - uDesat);
+       diffuseColor.rgb = pow(max(diffuseColor.rgb, vec3(0.001)), vec3(0.62));`,
     );
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <opaque_fragment>",
@@ -50,7 +51,9 @@ export function makeToonMaterial({ color = 0xffffff, map = null, normalMap = nul
       float shade = dot(outgoingLight, vec3(0.299, 0.587, 0.114)) / luma2;
       float h1 = step(0.55, fract((gl_FragCoord.x + gl_FragCoord.y) * 0.22));
       float shadow = smoothstep(0.38, 0.12, shade);
-      outgoingLight *= mix(1.0, mix(0.62, 0.92, h1), shadow * uHatch);
+      vec3 shadowFloor = diffuseColor.rgb * 0.78;
+      outgoingLight = max(outgoingLight, shadowFloor);
+      outgoingLight *= mix(1.0, mix(0.84, 0.96, h1), shadow * uHatch);
       float crease = length(fwidth(normalize(normal)));
       float texInk = length(fwidth(diffuseColor.rgb));
       float ink = smoothstep(0.08, 0.32, crease * 1.35) + smoothstep(0.08, 0.22, texInk * 1.4);

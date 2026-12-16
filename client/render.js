@@ -242,8 +242,8 @@ function aimCamera(x, z, shake, time) {
 function tuneMood(view) {
   const tile = tileUnder(view.map, view.camera.x, view.camera.y);
   const crypt = tile === T.CRYPT;
-  hemi.intensity = crypt ? 0.32 : 0.95;
-  keyLight.intensity = crypt ? 0.42 : 1.15;
+  hemi.intensity = crypt ? 0.45 : 1.05;
+  keyLight.intensity = crypt ? 0.5 : 1.05;
   keyLight.color.set(crypt ? 0x8a7898 : 0xd0c8dc);
   scene.fog.density = crypt ? 0.0048 : 0.0024;
   scene.fog.color.set(crypt ? 0x140e18 : 0x14101a);
