@@ -57,6 +57,7 @@ const state = {
   projectiles: [],
   drops: [],
   particles: [],
+  hazards: [],
   keys: {},
   aim: Math.PI / 2,
   mouse: { x: 0, y: 0 },
@@ -437,6 +438,7 @@ function applyState(msg) {
   const now = performance.now();
   state.projectiles = msg.projectiles.map((pr) => ({ ...pr, at: now }));
   state.drops = msg.drops;
+  state.hazards = msg.hazards || [];
   updateHud();
 }
 
@@ -481,6 +483,18 @@ function applyEvent(event) {
     });
     burst(event.x, event.y, "#d8c8ff", 12);
     audio.magic();
+  }
+  if (event.kind === "mark") {
+    state.particles.push({
+      kind: "ring",
+      x: event.x,
+      y: event.y,
+      radius: 8,
+      grow: event.radius || 40,
+      life: 0.45,
+      max: 0.45,
+      color: event.color || "rgba(224, 192, 96, 0.9)",
+    });
   }
   if (event.kind === "slam") {
     state.particles.push({
@@ -873,6 +887,7 @@ function frame(now) {
       minions: state.minions,
       projectiles: state.projectiles,
       drops: state.drops,
+      hazards: state.hazards,
       particles: state.particles,
       itemsById: state.itemsById,
       enemyDefs: state.enemyDefs,

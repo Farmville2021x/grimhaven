@@ -119,26 +119,27 @@ To add a weapon, copy a whole `{ ... }` block, give it a new `id`, and put it in
 
 ### Make a monster tougher, or add one
 
-Open `data/enemies.json`. `hp` is health. `damage` is how hard it hits. `xp` is the experience for the killing blow. `respawn` is how many seconds it stays dead.
+Open `data/enemies.json`. `hp` is health. `damage` is how hard it hits. `xp` is the experience for the killing blow. `respawn` is how many seconds it stays dead. `kit` is how it fights: `charge`, `leap`, `kite`, `burrow`, and the other building blocks in `server/behaviors.js`.
 
-A new monster needs a new `id`, a `lootTable` that exists in `data/loot-tables.json`, and a line in `data/spawns.json`:
+Monsters now come in packs, and each one can be plain (white), magic (blue), or rare (yellow). The multipliers and the list of extra powers are in `data/affixes.json`. Pack size and the mix of white, blue, and yellow packs are in `data/packs.json`. Today's map is still one small wilderness, so the packs there are smaller than the 9-to-25 packs planned for later zones. A later zone sets `sizeProfile` to `full` and lists its own anchors.
 
-```json
-{ "enemy": "grave_rat", "tileX": 6, "tileY": 27, "count": 4, "spread": 2 }
-```
+The Crypt Warden is still a single boss. His spot is the only line in `data/spawns.json`.
 
-`tileX` and `tileY` count tiles from the top-left. `count` is how many. `spread` scatters them so they do not stand on one pixel. The Crypt Warden is the mini-boss: it winds up a red circle, then slams, and it throws a bolt when you stay far away.
+Set `"enabled": false` on an affix to keep it in the file but stop it from being rolled.
+
+`data/game.json` has `"difficulty": "normal"`. Cruel and Merciless are described in `data/packs.json` and are not turned on.
 
 ### Change what drops
 
-Open `data/loot-tables.json`. Each monster name has a table.
+Open `data/loot-tables.json`. Each monster family has a table.
 
 - `always` drops on every kill.
 - `rolls` is how many extra tries.
 - `weight` is the chance next to the other lines. Higher means more often. `"itemId": null` means that try drops nothing.
 - `"firstKillPity": true` on the warden means the first kill after a server start also drops one item marked `veryRare`. Set it to `false` if you do not want that.
+- `_rarity` is the bonus for white, blue, and yellow monsters. `extraRolls` adds tries. `rareWeightBonus` makes rare, epic, and legendary items (the blue, purple, and gold item colors) more likely. These are placeholder numbers for the Loot agent.
 
-Very rare is chosen on the **item**, in `data/items.json`, not in the loot table.
+Very rare is chosen on the **item**, in `data/items.json`, not in the loot table. When a monster dies, the roll is also told that monster's rarity and how many affixes it had.
 
 ### Change what Bram says
 

@@ -4,6 +4,9 @@
 import fs from "fs";
 import path from "path";
 import { RARITIES, STYLE_ORDER } from "../shared/codex.js";
+import { validateAffixes } from "./affixes.js";
+import { unknownEffects } from "./behaviors.js";
+import { validatePacks } from "./packs.js";
 
 export function loadDefs(root) {
   const dir = path.join(root, "data");
@@ -23,10 +26,13 @@ export function loadDefs(root) {
   const spawnsFile = read("spawns.json");
   const dialogue = read("dialogue.json");
   const passives = read("passives.json");
+  const affixFile = read("affixes.json");
+  const packFile = read("packs.json");
 
   const items = itemsFile.items || [];
   const enemies = enemiesFile.enemies || [];
   const spawns = spawnsFile.groups || [];
+  const lootRarity = lootFile._rarity || {};
   const lootTables = {};
   for (const [key, value] of Object.entries(lootFile)) {
     if (key.startsWith("_")) continue;
@@ -35,14 +41,30 @@ export function loadDefs(root) {
 
   const itemsById = Object.fromEntries(items.map((item) => [item.id, item]));
   const enemiesById = Object.fromEntries(enemies.map((enemy) => [enemy.id, enemy]));
-  const errors = validate({ game, items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, passives });
+  const errors = validate({ game, items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, passives, lootRarity });
+  errors.push(...validateAffixes(affixFile));
+  errors.push(...validatePacks(packFile, enemiesById));
+  errors.push(...unknownEffects(enemies, affixFile.affixes || []));
   if (errors.length) {
     throw new Error(
       ["Grimhaven could not start. Fix these, then run npm start again:", ...errors.map((e) => `  • ${e}`)].join("\n"),
     );
   }
 
-  return { game, items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, passives };
+  return {
+    game,
+    items,
+    enemies,
+    lootTables,
+    lootRarity,
+    spawns,
+    dialogue,
+    itemsById,
+    enemiesById,
+    passives,
+    affixes: affixFile,
+    packs: packFile,
+  };
 }
 
 function validate(defs) {
@@ -103,6 +125,13 @@ function validate(defs) {
     }
     if (typeof group.tileX !== "number" || typeof group.tileY !== "number") {
       errors.push(`A spawn for "${group.enemy}" needs numeric tileX and tileY.`);
+    }
+  }
+
+  for (const id of ["common", "magic", "rare"]) {
+    const row = defs.lootRarity?.[id];
+    if (!row || typeof row.extraRolls !== "number") {
+      errors.push(`data/loot-tables.json "_rarity.${id}" needs a numeric extraRolls. The Loot agent tunes this.`);
     }
   }
 

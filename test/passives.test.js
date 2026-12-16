@@ -420,6 +420,7 @@ test("Deathless Pact delays damage and Momentum builds while you hit", () => {
   bandit.maxHp = 100000;
   bandit.hp = bandit.maxHp;
   bandit.attackCd = 50;
+  bandit.speed = 0;
   bandit.respawnIn = 0;
   world.debug.place(fighter.id, bandit.x - 28, bandit.y);
   world.debug.resetCombat(fighter.id);
