@@ -116,7 +116,19 @@ function cloneCharacter(character) {
     equippedUid: character.equippedUid || null,
     gotKit: !!character.gotKit,
     bonusPoints: Math.max(0, character.bonusPoints | 0),
+    checkpoint: savedCheckpoint(character),
   };
+}
+
+function savedCheckpoint(character) {
+  const cp = character && character.checkpoint;
+  if (!cp || typeof cp !== "object") return null;
+  const zoneId = typeof cp.zoneId === "string" ? cp.zoneId.slice(0, 40) : "";
+  if (!/^[a-z0-9_]+$/.test(zoneId)) return null;
+  const x = Number(cp.x);
+  const y = Number(cp.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return { zoneId, x, y };
 }
 
 function pgAccounts(pool) {
@@ -156,7 +168,7 @@ function pgAccounts(pool) {
       if (!user) return { ok: false, error: "No account uses that name." };
       const found = await pool.query(
         `SELECT a.id, a.password_hash, c.name, c.level, c.xp, c.class_id, c.passives, c.inventory,
-                c.weapon_id, c.equipped_uid, c.got_kit, c.bonus_points
+                c.weapon_id, c.equipped_uid, c.got_kit, c.bonus_points, c.checkpoint
            FROM accounts a
            JOIN characters c ON c.account_id = a.id
           WHERE a.username = $1`,
@@ -188,14 +200,15 @@ function characterFromRow(row) {
     equippedUid: row.equipped_uid || null,
     gotKit: !!row.got_kit,
     bonusPoints: Math.max(0, row.bonus_points | 0),
+    checkpoint: savedCheckpoint({ checkpoint: row.checkpoint }),
   };
 }
 
 async function writeCharacter(db, accountId, character) {
   const saved = cloneCharacter(character);
   await db.query(
-    `INSERT INTO characters (account_id, name, level, xp, class_id, passives, inventory, weapon_id, equipped_uid, got_kit, bonus_points, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10, $11, NOW())
+    `INSERT INTO characters (account_id, name, level, xp, class_id, passives, inventory, weapon_id, equipped_uid, got_kit, bonus_points, checkpoint, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10, $11, $12::jsonb, NOW())
      ON CONFLICT (account_id) DO UPDATE SET
        name = EXCLUDED.name,
        level = EXCLUDED.level,
@@ -207,6 +220,7 @@ async function writeCharacter(db, accountId, character) {
        equipped_uid = EXCLUDED.equipped_uid,
        got_kit = EXCLUDED.got_kit,
        bonus_points = EXCLUDED.bonus_points,
+       checkpoint = EXCLUDED.checkpoint,
        updated_at = NOW()`,
     [
       accountId,
@@ -220,6 +234,7 @@ async function writeCharacter(db, accountId, character) {
       saved.equippedUid,
       saved.gotKit,
       saved.bonusPoints || 0,
+      JSON.stringify(saved.checkpoint),
     ],
   );
 }
@@ -261,12 +276,14 @@ export async function openAccounts(databaseUrl, log = console) {
          equipped_uid TEXT,
          got_kit BOOLEAN NOT NULL DEFAULT FALSE,
          bonus_points INTEGER NOT NULL DEFAULT 0,
+         checkpoint JSONB,
          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
        )`,
     );
     await pool.query(
       "ALTER TABLE characters ADD COLUMN IF NOT EXISTS bonus_points INTEGER NOT NULL DEFAULT 0",
     );
+    await pool.query("ALTER TABLE characters ADD COLUMN IF NOT EXISTS checkpoint JSONB");
     if (typeof log.info === "function") log.info("Grimhaven: connected to Postgres. Accounts will be saved.");
     return pgAccounts(pool);
   } catch (err) {

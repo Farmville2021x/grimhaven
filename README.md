@@ -72,7 +72,7 @@ The five kinds of weapon:
 - **Magic** — a slow spell that bursts and hits anyone next to the target.
 - **Necromancy** — calls a skeleton that fights for you. While it is on cooldown you throw bone bolts. Use the charm again to call another, up to the charm's limit.
 
-If you die, you wake up in town. Your pack stays with you. An account keeps your level, class, tree, and pack. Without a database, that memory lasts only until the server stops.
+If you die, you wake at the last shrine you touched. If you have not found one, you wake in town. Your pack stays with you. An account keeps your level, class, tree, pack, and last shrine. Without a database, that memory lasts only until the server stops.
 
 ![Ada and Ben in the town square with Bram](docs/screenshots/town.png)
 

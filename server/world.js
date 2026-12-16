@@ -122,6 +122,7 @@ export function createWorld(defs) {
         .filter(({ other, otherIndex }) => otherIndex !== index && Math.hypot(other.col - spot.col, other.row - spot.row) <= spacing * 1.25)
         .map(({ otherIndex }) => `p${otherIndex}`),
     }));
+    if (spec.id === "graveyard") tuneGraveyardAnchors(anchors);
     const rng = mulberry32(spec.seed || 1);
     const plan = planZone(
       {
@@ -619,6 +620,7 @@ export function createWorld(defs) {
       lastMove: 0,
       dead: false,
       respawnIn: 0,
+      checkpoint: null,
       facing: Math.PI / 2,
       attackCd: 0,
       summonCd: 0,
@@ -666,6 +668,11 @@ export function createWorld(defs) {
           p.equippedUid = equipped.uid;
         }
       }
+    }
+    if (record && record.checkpoint && typeof record.checkpoint.zoneId === "string") {
+      const remembered = zones.get(record.checkpoint.zoneId);
+      const shrine = remembered && remembered.map && remembered.map.checkpoint;
+      if (shrine) p.checkpoint = { zoneId: remembered.id, x: shrine.x, y: shrine.y };
     }
     if (blockedCircle(map, p.x, p.y, p.radius)) {
       p.x = map.spawn.x;
@@ -770,11 +777,13 @@ export function createWorld(defs) {
     if (current) {
       for (const minion of current.minions) if (minion.ownerId === p.id) minion.dead = true;
     }
+    const home = checkpointHome(p);
+    const dest = home ? home.zone : town;
     p.dead = false;
     rebuild(p, { fill: true });
-    p.zoneId = town.id;
-    p.x = town.map.spawn.x;
-    p.y = town.map.spawn.y;
+    p.zoneId = dest.id;
+    p.x = home ? home.x : dest.map.spawn.x;
+    p.y = home ? home.y : dest.map.spawn.y;
     p.respawnIn = 0;
     p.casting = 0;
     p.input.attack = false;
@@ -784,14 +793,36 @@ export function createWorld(defs) {
     p.autoPickup = null;
     p.exitLock = 0.75;
     p.sendMap = true;
+    const text = home ? `You wake at the shrine in ${dest.spec.name}.` : dest.spec.enter || dest.spec.name;
     pushEvent({
       kind: "zone",
       to: p.id,
       global: true,
-      name: town.spec.name,
-      zoneId: town.id,
-      text: town.spec.enter || town.spec.name,
+      name: dest.spec.name,
+      zoneId: dest.id,
+      text,
     });
+  }
+
+  // A shrine is not a gate. tryExit still moves you between zones.
+  function tryCheckpoint(p) {
+    if (!activeZone || p.dead || p.exitLock > 0) return;
+    const shrine = activeZone.map && activeZone.map.checkpoint;
+    if (!shrine) return;
+    if (Math.hypot(p.x - shrine.x, p.y - shrine.y) > 48) return;
+    if (p.checkpoint && p.checkpoint.zoneId === activeZone.id) return;
+    p.checkpoint = { zoneId: activeZone.id, x: shrine.x, y: shrine.y };
+    touch(p);
+    whisper(p, "The shrine remembers you. If you fall, you will wake here.");
+  }
+
+  function checkpointHome(p) {
+    const saved = p && p.checkpoint;
+    if (!saved || typeof saved.zoneId !== "string") return null;
+    const zone = zones.get(saved.zoneId);
+    const shrine = zone && zone.map && zone.map.checkpoint;
+    if (!zone || !shrine) return null;
+    return { zone, x: shrine.x, y: shrine.y };
   }
 
   function currentWeapon(p) {
@@ -971,6 +1002,7 @@ export function createWorld(defs) {
     } else if (p.stillSince == null) {
       p.stillSince = clock;
     }
+    tryCheckpoint(p);
     tryExit(p);
   }
 
@@ -2092,6 +2124,7 @@ export function createWorld(defs) {
       props: zone.map.props,
       npcs: zone.map.npcs,
       spawn: zone.map.spawn,
+      ...(zone.spec.theme === "graveyard" ? { ambient: 2.15 } : {}),
     };
   }
 
@@ -2218,6 +2251,9 @@ export function createWorld(defs) {
       equippedUid: p.equippedUid,
       gotKit: !!p.gotKit,
       bonusPoints: p.bonusPoints || 0,
+      checkpoint: p.checkpoint
+        ? { zoneId: p.checkpoint.zoneId, x: p.checkpoint.x, y: p.checkpoint.y }
+        : null,
     };
   }
 
@@ -2294,6 +2330,7 @@ export function createWorld(defs) {
         frenzyMax: p.mods?.killFrenzyMax || 0,
         targetWither: focus.stacks,
         targetWitherMax: focus.max,
+        wake: (checkpointHome(p) || {}).zone?.spec.name || "Grimhaven",
         respec: {
           refund: respecCost(passives, p.level, "refund"),
           reset: respecCost(passives, p.level, "reset"),
@@ -2391,6 +2428,13 @@ export function createWorld(defs) {
           arm: hazard.arm > 0 ? 1 : 0,
           blocks: hazard.blocks ? 1 : 0,
         })),
+      checkpoint: zone.map.checkpoint
+        ? {
+            x: r(zone.map.checkpoint.x),
+            y: r(zone.map.checkpoint.y),
+            active: p.checkpoint && p.checkpoint.zoneId === zone.id ? 1 : 0,
+          }
+        : null,
     };
     if (p.sendMap) {
       payload.map = publicMap(zone);
@@ -2562,6 +2606,30 @@ export function createWorld(defs) {
     zoneOf: (id) => players.get(id)?.zoneId || null,
     debug,
   };
+}
+
+// The graveyard gate used to open on a hard pack. The nearest pack stays a
+// small plain group, and blue or yellow packs are pushed further in.
+function tuneGraveyardAnchors(anchors) {
+  if (!anchors.length) return;
+  anchors[0].packType = "plain";
+  anchors[0].size = [9, 9];
+  for (let i = 1; i < Math.min(4, anchors.length); i++) {
+    if (!anchors[i].packType) anchors[i].packType = "plain";
+  }
+  const rareAt = [];
+  for (let i = anchors.length - 1; i >= 4 && rareAt.length < 2; i--) {
+    const crowded = rareAt.some((j) => (anchors[i].neighbors || []).includes(anchors[j].id));
+    if (crowded) continue;
+    anchors[i].packType = "rare";
+    rareAt.push(i);
+  }
+  let blues = 0;
+  for (let i = Math.floor(anchors.length * 0.45); i < anchors.length && blues < 3; i++) {
+    if (anchors[i].packType) continue;
+    anchors[i].packType = "blue";
+    blues += 1;
+  }
 }
 
 function clamp(n, lo, hi) {

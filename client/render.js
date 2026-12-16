@@ -82,6 +82,7 @@ const shots = new Map();
 const blobPool = [];
 const flames = [];
 const ropes = [];
+const shrineGems = [];
 const markPool = [];
 const shared = new Map();
 let ringMesh;
@@ -208,6 +209,7 @@ export function drawWorld(view) {
   const focus = view.ghost && view.ghost.ready ? view.ghost : { x: view.camera.x, y: view.camera.y };
   aimCamera(focus.x, focus.y, view.shake || 0, view.time);
   tuneMood(view);
+  pulseShrines(view.time, view.checkpoint);
   syncActors(view, dt);
   syncDrops(view, dt);
   syncShots(view);
@@ -245,18 +247,29 @@ function aimCamera(x, z, shake, time) {
 function tuneMood(view) {
   const tile = tileUnder(view.map, view.camera.x, view.camera.y);
   const crypt = tile === T.CRYPT;
-  hemi.intensity = crypt ? 0.45 : 1.05;
-  keyLight.intensity = crypt ? 0.5 : 1.05;
-  keyLight.color.set(crypt ? 0x8a7898 : 0xd0c8dc);
-  scene.fog.density = crypt ? 0.0048 : 0.0024;
-  scene.fog.color.set(crypt ? 0x140e18 : 0x14101a);
-  scene.background.set(crypt ? 0x140e18 : 0x14101a);
-  renderer.setClearColor(crypt ? 0x140e18 : 0x14101a, 1);
+  const ambient = view.map && typeof view.map.ambient === "number" ? view.map.ambient : 0;
+  if (ambient > 1.2) {
+    hemi.intensity = 1.15 + (ambient - 1) * 0.85;
+    keyLight.intensity = 1.2 + (ambient - 1) * 0.9;
+    keyLight.color.set(0xf4ecdc);
+    scene.fog.density = 0.00065;
+    scene.fog.color.set(0x5a5364);
+    scene.background.set(0x4a4456);
+    renderer.setClearColor(0x4a4456, 1);
+  } else {
+    hemi.intensity = crypt ? 0.45 : 1.05;
+    keyLight.intensity = crypt ? 0.5 : 1.05;
+    keyLight.color.set(crypt ? 0x8a7898 : 0xd0c8dc);
+    scene.fog.density = crypt ? 0.0048 : 0.0024;
+    scene.fog.color.set(crypt ? 0x140e18 : 0x14101a);
+    scene.background.set(crypt ? 0x140e18 : 0x14101a);
+    renderer.setClearColor(crypt ? 0x140e18 : 0x14101a, 1);
+  }
   if (view.ghost && view.ghost.ready && !(view.you && view.you.dead)) {
     playerLight.position.set(view.ghost.x, 12, view.ghost.y);
     playerLight.position.lerp(camera.position, 0.42);
-    playerLight.intensity = crypt ? 6200 : 5200;
-    playerLight.distance = crypt ? 280 : 240;
+    playerLight.intensity = ambient > 1.2 ? 3600 : crypt ? 6200 : 5200;
+    playerLight.distance = ambient > 1.2 ? 300 : crypt ? 280 : 240;
     playerLight.color.set(view.you && view.you.style === "necro" ? 0x9dffc0 : view.you && view.you.style === "magic" ? 0xc8b8ff : 0xffc090);
     playerLight.visible = true;
   } else {
@@ -272,6 +285,10 @@ function tuneMood(view) {
     light.intensity = intensity;
     light.distance = distance;
   };
+  if (view.checkpoint && view.checkpoint.active) {
+    const flick = 0.85 + Math.sin(view.time * 3) * 0.15;
+    add(view.checkpoint.x, view.checkpoint.y, 0x9fd8ff, 5600 * flick, 220);
+  }
   if (view.map) {
     const lights = [];
     for (const prop of view.map.props) {
@@ -433,28 +450,36 @@ function buildTerrain(map) {
       else buckets.grass.push([x, z]);
     }
   }
+  const bright = map.ambient > 1.2;
   const floors = {
-    grass: { color: 0x7a7460, map: maps.grass, h: 3 },
-    mud: { color: 0x6a5844, map: maps.mud, h: 3 },
-    path: { color: 0xa08060, map: maps.path, h: 3.4 },
+    grass: { color: bright ? 0xd9d2b6 : 0x7a7460, map: maps.grass, h: 3 },
+    mud: { color: bright ? 0xc8aa86 : 0x6a5844, map: maps.mud, h: 3 },
+    path: { color: bright ? 0xefd0a0 : 0xa08060, map: maps.path, h: 3.4 },
     stone: { color: 0xb8b0a4, map: maps.stone, h: 3.6 },
     water: { color: 0x101820, map: null, h: 2, y: -1.4 },
     crypt: { color: 0x3a303c, map: maps.crypt, h: 3.2 },
-    bridge: { color: 0x5a4030, map: maps.wood, h: 4 },
+    bridge: { color: bright ? 0xb88858 : 0x5a4030, map: maps.wood, h: 4 },
     well: { color: 0x6a6860, map: maps.wall, h: 3 },
   };
+  const glow = bright ? 0x7a7364 : 0;
   for (const [name, spec] of Object.entries(floors)) {
-    addTileLayer(buckets[name], spec.color, spec.map, spec.h, spec.y || 0, false);
+    const lit = glow && name !== "water" && name !== "crypt" ? glow : 0;
+    addTileLayer(buckets[name], spec.color, spec.map, spec.h, spec.y || 0, false, lit);
   }
   addTileLayer(buckets.wallTown, 0x8a8074, maps.wall, 30, 15, true);
   addTileLayer(buckets.wallCrypt, 0x4a3c50, maps.crypt, 36, 18, true);
-  addTileLayer(buckets.wallWild, 0x3e4638, maps.wall, 26, 13, true);
+  addTileLayer(buckets.wallWild, bright ? 0x8d987f : 0x3e4638, maps.wall, 26, 13, true, glow);
 }
 
-function addTileLayer(spots, color, map, height, y, wall) {
+function addTileLayer(spots, color, map, height, y, wall, glow) {
   if (!spots.length) return;
   const geo = new THREE.BoxGeometry(wall ? 31 : 32, height, wall ? 31 : 32);
-  const mat = toonMat(color, tiled(map, wall ? 1.2 : 2.2), wall ? 0.4 : 0.38);
+  let mat = toonMat(color, tiled(map, wall ? 1.2 : 2.2), wall ? 0.4 : 0.38);
+  if (glow) {
+    mat = mat.clone();
+    mat.emissive = new THREE.Color(glow);
+    mat.emissiveIntensity = 0.7;
+  }
   const fill = new THREE.InstancedMesh(geo, mat, spots.length);
   fill.castShadow = !!wall;
   fill.receiveShadow = true;
@@ -476,6 +501,7 @@ function buildProps(map) {
   while (propGroup.children.length) propGroup.remove(propGroup.children[0]);
   flames.length = 0;
   ropes.length = 0;
+  shrineGems.length = 0;
   const ts = map.tileSize;
   for (let row = 0; row < map.rows; row++) {
     for (let col = 0; col < map.cols; col++) {
@@ -499,6 +525,7 @@ function buildProps(map) {
     else if (prop.kind === "exit") propGroup.add(makeArch(prop.x, prop.y, prop.name));
     else if (prop.kind === "rope") propGroup.add(makeRope(prop.x, prop.y));
     else if (prop.kind === "gibbet") propGroup.add(makeGibbet(prop.x, prop.y));
+    else if (prop.kind === "shrine") propGroup.add(makeShrine(prop.x, prop.y));
   }
   if (templates.statue && map.cols > 42 && map.rows > 36) {
     const col = 40;
@@ -693,6 +720,42 @@ function makeGibbet(x, z) {
   g.add(cage, hook, body);
   g.position.set(x, 0, z);
   return g;
+}
+
+function makeShrine(x, z) {
+  const g = new THREE.Group();
+  const stone = toonMat(0x8a9098, null, 0.2);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(5, 6.5, 3, 7), stone);
+  base.position.y = 1.5;
+  base.castShadow = true;
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.4, 16, 6), stone);
+  pillar.position.y = 10;
+  pillar.castShadow = true;
+  const gem = new THREE.Mesh(
+    new THREE.OctahedronGeometry(2.4),
+    new THREE.MeshBasicMaterial({ color: 0xd7f4ff }),
+  );
+  gem.position.y = 28;
+  shrineGems.push(gem);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(7, 10, 6),
+    new THREE.MeshBasicMaterial({ color: 0x9fd8ff, side: THREE.DoubleSide }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.4;
+  pillar.scale.y = 1.5;
+  pillar.position.y = 14;
+  g.add(base, pillar, gem, ring);
+  g.position.set(x, 0, z);
+  return g;
+}
+
+function pulseShrines(time, checkpoint) {
+  const active = !!(checkpoint && checkpoint.active);
+  for (const gem of shrineGems) {
+    const pulse = 0.75 + Math.sin(time * 3) * 0.25;
+    gem.scale.setScalar(active ? 1.25 + pulse * 0.4 : 0.85 + pulse * 0.1);
+  }
 }
 
 function makeCampfire(x, z) {
@@ -1296,7 +1359,7 @@ function paintMinimap(view) {
   for (let row = 0; row < map.rows; row += step) {
     for (let col = 0; col < map.cols; col += step) {
       const tile = map.tiles[row * map.cols + col];
-      ctx.fillStyle = tile === T.STONE ? "#5a574e" : tile === T.WALL ? "#2a241e" : tile === T.WATER ? "#1a3848" : tile === T.CRYPT ? "#3a2430" : tile === T.PATH || tile === T.BRIDGE ? "#6a5040" : tile === T.GRAVE ? "#4a4038" : "#243222";
+      ctx.fillStyle = tile === T.STONE ? "#5a574e" : tile === T.WALL ? "#2a241e" : tile === T.WATER ? "#1a3848" : tile === T.CRYPT ? "#3a2430" : tile === T.PATH || tile === T.BRIDGE ? "#6a5040" : tile === T.GRAVE ? "#4a4038" : tile === T.TREE ? "#16301c" : "#243222";
       ctx.fillRect(ox + col * scale, oy + row * scale, scale * step, scale * step);
     }
   }
@@ -1306,6 +1369,7 @@ function paintMinimap(view) {
   };
   for (const prop of map.props || []) {
     if (prop.kind === "exit") dot(prop.x, prop.y, "#e0b040", 2);
+    else if (prop.kind === "shrine") dot(prop.x, prop.y, "#8fd4ff", 2);
   }
   for (const enemy of view.enemies.values()) dot(enemy.x, enemy.y, enemy.boss ? "#d070ff" : "#c45050", enemy.boss ? 2 : 1);
   for (const player of view.players.values()) {
