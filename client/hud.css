@@ -228,10 +228,34 @@
   pointer-events: none;
 }
 
-.grim-key .art svg {
+.grim-key .art svg,
+.grim-key .art img {
   width: 86%;
   height: 86%;
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.8));
+  object-fit: contain;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
+}
+
+.grim-key .cost {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  z-index: 2;
+  font-size: 9px;
+  color: #9ec8ff;
+  text-shadow: 0 1px 1px #1a120c;
+  pointer-events: none;
+}
+
+.grim-key.unusable {
+  filter: grayscale(0.75) brightness(0.8);
+}
+.grim-key.unusable::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(140, 36, 32, 0.28);
+  pointer-events: none;
 }
 
 .grim-key[data-kind="life"] { color: #e07068; }
@@ -342,9 +366,13 @@
 }
 
 #corners,
-#hotbar,
-#style-line,
-#hint { display: none !important; }
+#hint,
+#flask-bar,
+#mana-readout,
+#skill-bar,
+#gem-bar,
+#gem-skill-bar,
+#skillbar { display: none !important; }
 
 #chat {
   left: 10px;

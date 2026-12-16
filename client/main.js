@@ -44,8 +44,6 @@ const ui = {
   log: document.getElementById("log"),
   chatForm: document.getElementById("chat-form"),
   chatInput: document.getElementById("chat-input"),
-  hotbar: document.getElementById("hotbar"),
-  styleLine: document.getElementById("style-line"),
   bag: document.getElementById("bag"),
   bagGrid: document.getElementById("bag-grid"),
   bagDetail: document.getElementById("bag-detail"),
@@ -268,12 +266,6 @@ window.addEventListener("keydown", (ev) => {
     }
   }
   if (key === "i") toggleBag();
-  if (!ev.repeat && key >= "1" && key <= "5") {
-    if (state.ws && state.ws.readyState === 1 && state.you && !state.you.dead) {
-      state.ws.send(JSON.stringify({ type: "useFlask", slot: `flask${key}` }));
-    }
-    ev.preventDefault();
-  }
   if (key === "m") state.showMinimap = !state.showMinimap;
   if (key === "h") ui.help.classList.toggle("hidden");
 });
@@ -386,6 +378,7 @@ const grimHud = mountHud({
   send(message) {
     if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(message));
   },
+  getAim: () => ({ x: state.mouse.x, y: state.mouse.y }),
   onInventory: () => toggleBag(),
   onMenu: () => ui.help.classList.toggle("hidden"),
   onTree: () => {
@@ -438,7 +431,6 @@ function onMessage(msg) {
     ui.hud.classList.remove("hidden");
     ui.name.blur();
     canvas.focus();
-    buildWeaponPlate();
     addChat("You step onto the stone. Press F to talk. Mira sells gear. Bram handles the passive tree.", "sys");
     showBanner(msg.map.name);
     return;
@@ -719,39 +711,9 @@ function sendInput() {
 }
 setInterval(sendInput, 1000 / 30);
 
-function weaponMark(style) {
-  if (style === "sword") return "I";
-  if (style === "dual") return "II";
-  if (style === "bow") return "↑";
-  if (style === "magic") return "✶";
-  if (style === "necro") return "☠";
-  return "·";
-}
-
-function buildWeaponPlate() {
-  ui.hotbar.innerHTML = "";
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "slot held on";
-  btn.title = "The weapon in your hand. Open your pack to change it.";
-  const mark = document.createElement("span");
-  mark.className = "mark";
-  const nm = document.createElement("span");
-  nm.className = "nm";
-  const cd = document.createElement("span");
-  cd.className = "cd";
-  btn.append(mark, nm, cd);
-  btn.addEventListener("click", () => {
-    if (!state.showBag) toggleBag();
-  });
-  ui.hotbar.appendChild(btn);
-}
-
 function updateHud() {
   const you = state.you;
   if (!you) return;
-  const weapon = state.itemsById[you.weaponId];
-  const held = (you.inventory || []).find((slot) => slot.uid === you.equippedUid);
   const rank = you.classId ? you.classId.charAt(0).toUpperCase() + you.classId.slice(1) : "";
   ui.who.textContent = rank ? `${you.name}  ·  ${rank}  ·  level ${you.level}` : `${you.name}  ·  level ${you.level}`;
   const lo = state.map?.levelMin;
@@ -768,28 +730,6 @@ function updateHud() {
   ui.safeTag.classList.toggle("hidden", !safe);
   const build = document.getElementById("build-line") || document.getElementById("stats")?.appendChild(Object.assign(document.createElement("div"), { id: "build-line" }));
   if (build) build.textContent = buildCounters(you);
-  ui.styleLine.textContent = weapon
-    ? `${STYLE_LABELS[weapon.style] || weapon.style}: ${weapon.name} — ${weapon.description || ""}${rollText(held?.rolls)}`
-    : "";
-
-  const plate = ui.hotbar.firstElementChild;
-  if (plate) {
-    const mark = plate.querySelector(".mark");
-    const nm = plate.querySelector(".nm");
-    const cd = plate.querySelector(".cd");
-    plate.classList.toggle("empty", !weapon);
-    mark.textContent = weaponMark(weapon?.style);
-    mark.style.color = weapon ? RARITY_COLORS[weapon.rarity] : "#6a6258";
-    nm.textContent = weapon ? weapon.name : "No weapon";
-    plate.style.borderColor = weapon ? RARITY_COLORS[weapon.rarity] : "#4a3e30";
-    plate.setAttribute("aria-label", weapon ? `${weapon.name}. Open your pack to change weapons.` : "No weapon");
-    let ratio = 0;
-    if (weapon) {
-      if (weapon.style === "necro" && you.summonCooldown) ratio = you.summonCd / you.summonCooldown;
-      else if (you.cooldown) ratio = you.attackCd / you.cooldown;
-    }
-    cd.style.height = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
-  }
 
   ui.death.classList.toggle("hidden", !you.dead);
   if (you.dead) ui.deathCount.textContent = `Back in town in ${Math.max(0, Math.ceil(you.respawnIn))}…`;

@@ -7,6 +7,9 @@ import { RARITY_COLORS } from "/shared/codex.js";
 
 const FLASK_SLOTS = ["flask1", "flask2", "flask3", "flask4", "flask5"];
 const SKILL_SLOTS = 5;
+const SKILL_LABELS = ["Q", "R", "T", "G"];
+const SKILL_KEY = { q: 0, r: 1, t: 2, g: 3 };
+const FOREIGN_BARS = ["flask-bar", "mana-readout", "skill-bar", "gem-bar", "gem-skill-bar", "skillbar"];
 
 const LIQUID = {
   life: {
@@ -46,7 +49,7 @@ const FRAME = {
   },
 };
 
-export function mountHud({ send, onInventory, onMenu, onTree }) {
+export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
   const root = document.createElement("div");
   root.id = "grim-console";
   root.innerHTML = `
@@ -60,7 +63,7 @@ export function mountHud({ send, onInventory, onMenu, onTree }) {
       <div class="grim-xp" title="Experience"><div class="grim-xp-fill"></div></div>
       <div class="grim-dock-row">
         <div class="grim-flask-row"></div>
-        <div class="grim-held"></div>
+        <div class="grim-held" aria-hidden="true"></div>
         <div class="grim-skill-row"></div>
         <div class="grim-tools"></div>
       </div>
@@ -86,8 +89,7 @@ export function mountHud({ send, onInventory, onMenu, onTree }) {
   const manaCard = manaOrb.querySelector(".grim-hovercard");
   const xpFill = root.querySelector(".grim-xp-fill");
   const xpTrack = root.querySelector(".grim-xp");
-  const held = root.querySelector(".grim-held");
-  const flaskRow = root.querySelector(".grim-flask-row");
+  const flaskRowEl = root.querySelector(".grim-flask-row");
   const skillRow = root.querySelector(".grim-skill-row");
   const tools = root.querySelector(".grim-tools");
 
@@ -103,12 +105,12 @@ export function mountHud({ send, onInventory, onMenu, onTree }) {
     btn.className = "grim-key empty";
     btn.dataset.slot = slot;
     btn.tabIndex = -1;
-    btn.innerHTML = `<span class="key">${index + 1}</span><span class="art"></span><span class="pips"></span>`;
+    btn.innerHTML = `<span class="key">${index + 1}</span><span class="art"></span><span class="pips"></span><i class="cd"></i>`;
     btn.addEventListener("click", () => {
       if (btn.classList.contains("empty")) return;
       send?.({ type: "useFlask", slot });
     });
-    flaskRow.appendChild(btn);
+    flaskRowEl.appendChild(btn);
     return btn;
   });
 
@@ -118,9 +120,15 @@ export function mountHud({ send, onInventory, onMenu, onTree }) {
     btn.type = "button";
     btn.className = "grim-key skill empty";
     btn.tabIndex = -1;
-    btn.innerHTML = `<span class="key"></span><span class="art"></span><i class="cd"></i>`;
+    btn.innerHTML = `<span class="key"></span><span class="art"></span><span class="cost"></span><i class="cd"></i>`;
     btn.addEventListener("click", () => {
-      if (btn.dataset.pack === "1") onInventory?.();
+      if (btn.dataset.skillSlot != null && btn.dataset.skillSlot !== "") castSlot(Number(btn.dataset.skillSlot));
+      else if (btn.dataset.pack === "1") onInventory?.();
+    });
+    btn.addEventListener("contextmenu", (ev) => {
+      if (btn.dataset.skillSlot == null || btn.dataset.skillSlot === "" || btn.dataset.gem !== "1") return;
+      ev.preventDefault();
+      send?.({ type: "setSkillSlot", slot: Number(btn.dataset.skillSlot), gemItemId: null });
     });
     skillRow.appendChild(btn);
     skillButtons.push(btn);
@@ -153,11 +161,9 @@ export function mountHud({ send, onInventory, onMenu, onTree }) {
       manaCard.textContent = `${Math.ceil(mana.current)} / ${Math.ceil(mana.max)}`;
       manaOrb.dataset.tracked = "1";
     } else {
-      // TODO for the gameplay designer: the player state has no mana or maxMana.
-      // The blue globe stays full until the server sends those numbers.
       fill.mana = 1;
       manaRead.textContent = "Mana";
-      manaCard.textContent = "Mana is not tracked yet. The globe stays full.";
+      manaCard.textContent = "Mana";
       manaOrb.dataset.tracked = "0";
     }
     const bits = [maxHp > 0 ? `${hp} / ${maxHp}` : "Life"];
@@ -174,100 +180,125 @@ export function mountHud({ send, onInventory, onMenu, onTree }) {
     xpFill.style.width = `${xpRatio * 100}%`;
     xpTrack.title = xpNext > 0 ? `Experience ${xp} / ${xpNext}` : "Experience";
 
-    const weapon = catalog?.[you?.weaponId] || null;
-    held.textContent = weapon?.name || "";
-    held.title = weapon ? `${weapon.name}. Right mouse or Space swings it.` : "";
   }
 
   function paintFlasks(you, catalog) {
-    const rows = FLASK_SLOTS.map((slot) => {
-      const item = you?.equipment?.[slot] || null;
-      const def = item ? catalog?.[item.baseId || item.itemId] || null : null;
-      const charges = item ? readCharges(item, def) : null;
-      return { slot, item, def, charges };
-    });
+    const rows = FLASK_SLOTS.map((slot, index) => describeFlask(you, slot, index, catalog));
     const sig = rows.map((row) => [
-      row.item?.uid || "",
-      row.item?.name || "",
-      row.item?.baseId || "",
-      row.item?.flask || "",
+      row.filled ? "1" : "0",
+      row.name,
+      row.kind,
       row.charges ? `${row.charges.current}/${row.charges.max}` : "",
-      row.def?.flaskLife || "",
+      row.readyIn > 0 ? "cd" : "",
+      row.active > 0 ? "on" : "",
     ].join(":")).join("|");
-    if (sig === flaskSig) return;
-    flaskSig = sig;
-    rows.forEach((row, index) => {
-      const btn = flaskButtons[index];
-      const art = btn.querySelector(".art");
-      const pips = btn.querySelector(".pips");
-      const item = row.item;
-      btn.classList.toggle("empty", !item);
-      if (!item) {
-        art.innerHTML = "";
-        pips.innerHTML = "";
-        btn.removeAttribute("data-kind");
-        btn.classList.remove("is-spent");
-        btn.title = `Flask ${index + 1}. Empty.`;
+    if (sig !== flaskSig) {
+      flaskSig = sig;
+      rows.forEach((row, index) => {
+        const btn = flaskButtons[index];
+        const art = btn.querySelector(".art");
+        const pips = btn.querySelector(".pips");
+        btn.classList.toggle("empty", !row.filled);
+        btn.classList.toggle("is-spent", !!(row.charges && row.charges.current <= 0));
+        btn.classList.toggle("cooling", row.readyIn > 0.05);
+        if (!row.filled) {
+          art.innerHTML = "";
+          pips.innerHTML = "";
+          btn.removeAttribute("data-kind");
+          btn.title = `Flask ${index + 1}. Empty.`;
+          btn.setAttribute("aria-label", btn.title);
+          return;
+        }
+        btn.dataset.kind = row.kind;
+        art.innerHTML = iconMarkup("flask");
+        if (row.charges) pips.innerHTML = pipMarkup(row.charges);
+        else pips.innerHTML = `<i class="pip on untracked"></i><i class="pip on untracked"></i><i class="pip on untracked"></i>`;
+        const count = row.charges ? ` ${row.charges.current} of ${row.charges.max} charges.` : "";
+        btn.title = `${row.name}.${row.effect}${count} Key ${index + 1}.`;
         btn.setAttribute("aria-label", btn.title);
-        return;
-      }
-      const kind = flaskKind(item, row.def);
-      btn.dataset.kind = kind;
-      art.innerHTML = iconMarkup("flask");
-      const name = item.name || row.def?.name || "Flask";
-      const gain = kind === "life" ? (Number(row.def?.flaskLife) || Number(item.flaskLife) || 0) : (Number(item.flaskLife) || 0);
-      const effect = gain > 0 ? ` Restores ${gain} life.` : "";
-      if (row.charges) {
-        pips.innerHTML = pipMarkup(row.charges);
-        btn.classList.toggle("is-spent", row.charges.current <= 0);
-        btn.title = `${name}.${effect} ${row.charges.current} of ${row.charges.max} charges. Key ${index + 1}.`;
-      } else {
-        // TODO for the gameplay designer: equipped flasks do not include
-        // charges or maxCharges. The flask is drawn full until the server sends them.
-        pips.innerHTML = `<i class="pip on untracked"></i><i class="pip on untracked"></i><i class="pip on untracked"></i>`;
-        btn.classList.remove("is-spent");
-        btn.title = `${name}.${effect} Charges are not tracked yet. Key ${index + 1}.`;
-      }
-      btn.setAttribute("aria-label", btn.title);
+      });
+    }
+    rows.forEach((row, index) => {
+      const veil = flaskButtons[index].querySelector(".cd");
+      veil.style.background = row.readyIn > 0.05 ? "rgba(0,0,0,0.45)" : "none";
     });
   }
 
+  let bar = [];
+
   function paintSkills(you, catalog) {
-    const skills = skillsFrom(you, catalog);
-    const sig = skills.map((skill) => `${skill.name}:${skill.key}:${skill.icon}`).join("|");
+    const gems = Array.isArray(you?.skillBar) ? you.skillBar : null;
+    bar = gems ? gems.slice(0, 4) : null;
+    const shown = gems
+      ? [weaponAttack(you, catalog), ...[0, 1, 2, 3].map((index) => normalizeGem(gems[index], index))]
+      : pad(skillsFrom(you, catalog), SKILL_SLOTS);
+    const sig = shown.map((skill) => skill ? `${skill.name}:${skill.key}:${skill.gemId || ""}:${skill.icon || ""}:${skill.usable}:${skill.reason}` : "").join("|");
     if (sig !== skillSig) {
       skillSig = sig;
       skillButtons.forEach((btn, index) => {
-        const skill = skills[index];
+        const skill = shown[index];
         const art = btn.querySelector(".art");
         const key = btn.querySelector(".key");
+        const cost = btn.querySelector(".cost");
+        btn.classList.toggle("empty", !skill);
+        btn.classList.toggle("unusable", !!(skill && skill.usable === false));
+        btn.dataset.pack = skill?.opensPack ? "1" : "0";
+        btn.dataset.gem = skill?.gemId ? "1" : "0";
+        if (skill?.skillSlot != null) btn.dataset.skillSlot = String(skill.skillSlot);
+        else delete btn.dataset.skillSlot;
         if (!skill) {
-          btn.classList.add("empty");
-          btn.dataset.pack = "0";
           art.innerHTML = "";
           key.textContent = "";
+          cost.textContent = "";
           btn.title = "Empty. No skill is bound here yet.";
           btn.setAttribute("aria-label", btn.title);
           return;
         }
-        btn.classList.remove("empty");
-        btn.dataset.pack = skill.opensPack ? "1" : "0";
         key.textContent = skill.key || "";
-        art.innerHTML = iconMarkup(skill.icon);
-        art.style.color = skill.color || "#e6d8c4";
+        cost.textContent = skill.manaCost > 0 ? String(skill.manaCost) : "";
+        paintSkillArt(art, skill);
         btn.title = skill.title;
         btn.setAttribute("aria-label", skill.title);
       });
     }
     skillButtons.forEach((btn, index) => {
-      const skill = skills[index];
+      const skill = shown[index];
       const cd = btn.querySelector(".cd");
       const ratio = skill && skill.cooldown > 0 ? Math.max(0, Math.min(1, skill.remaining / skill.cooldown)) : 0;
       cd.style.background = ratio > 0.02
-        ? `conic-gradient(rgba(0,0,0,0.72) ${ratio * 360}deg, transparent 0)`
+        ? `conic-gradient(rgba(8,6,6,0.72) ${ratio * 360}deg, transparent 0)`
         : "none";
     });
   }
+
+  function castSlot(slotIndex) {
+    const skill = bar?.[slotIndex];
+    if (!skill || !skill.gemId || skill.usable === false) return;
+    const aim = getAim?.() || { x: 0, y: 0 };
+    send?.({ type: "castSkill", slot: slotIndex, x: Number(aim.x) || 0, y: Number(aim.y) || 0 });
+  }
+
+  function drinkFlask(n) {
+    send?.({ type: "useFlask", slot: `flask${n}` });
+  }
+
+  window.addEventListener("keydown", (ev) => {
+    if (ev.repeat || ev.defaultPrevented || isTyping()) return;
+    const digit = ev.key;
+    if (digit >= "1" && digit <= "5") {
+      // The flask branch binds these same keys and already sends useFlask.
+      if (document.getElementById("flask-bar")) return;
+      drinkFlask(Number(digit));
+      ev.preventDefault();
+      return;
+    }
+    const slot = SKILL_KEY[ev.key.toLowerCase()];
+    if (slot == null || !bar) return;
+    castSlot(slot);
+    ev.preventDefault();
+  });
+
+  hideForeignBars();
 
   function sync(you, catalog) {
     if (!you) return;
@@ -424,18 +455,169 @@ function drawGlobe(glass, amount, time, palette) {
   ctx.restore();
 }
 
+function describeFlask(you, slot, index, catalog) {
+  const item = you?.equipment?.[slot] || null;
+  const def = item ? catalog?.[item.baseId || item.itemId] || null : null;
+  const listed = Array.isArray(you?.flasks)
+    ? (you.flasks.find((row) => row?.slot === slot) || you.flasks[index] || null)
+    : null;
+  if (listed) {
+    const max = Number(listed.maxCharges);
+    const filled = max > 0;
+    const charges = filled && Number.isFinite(Number(listed.charges))
+      ? { current: Math.max(0, Number(listed.charges)), max }
+      : null;
+    const name = listed.name || item?.name || def?.name || "Flask";
+    const kind = flaskKind({ ...item, name, flask: item?.flask || listed.flask }, def);
+    const gain = kind === "life" ? (Number(def?.flaskLife) || Number(item?.flaskLife) || 0) : (Number(item?.flaskLife) || 0);
+    return {
+      filled,
+      name,
+      kind,
+      charges: filled ? (charges || readCharges(item, def)) : null,
+      effect: gain > 0 ? ` Restores ${gain} life.` : "",
+      readyIn: Number(listed.readyIn) || 0,
+      active: Number(listed.active) || 0,
+    };
+  }
+  if (!item) return { filled: false, name: "", kind: "", charges: null, effect: "", readyIn: 0, active: 0 };
+  const kind = flaskKind(item, def);
+  const gain = kind === "life" ? (Number(def?.flaskLife) || Number(item.flaskLife) || 0) : (Number(item.flaskLife) || 0);
+  return {
+    filled: true,
+    name: item.name || def?.name || "Flask",
+    kind,
+    charges: readCharges(item, def),
+    effect: gain > 0 ? ` Restores ${gain} life.` : "",
+    readyIn: 0,
+    active: 0,
+  };
+}
+
+function weaponAttack(you, catalog) {
+  const weapon = catalog?.[you?.weaponId];
+  if (!weapon && !you?.weaponId) return null;
+  const style = weapon?.style || "sword";
+  const necro = style === "necro" && (you?.summonCooldown || 0) > 0;
+  return {
+    name: weapon?.name || "Attack",
+    key: "RMB",
+    icon: iconForStyle(style),
+    color: RARITY_COLORS[weapon?.rarity] || "#e6d8c4",
+    cooldown: necro ? you.summonCooldown : (you?.cooldown || 0),
+    remaining: necro ? (you?.summonCd || 0) : (you?.attackCd || 0),
+    opensPack: true,
+    manaCost: 0,
+    title: weapon
+      ? `${weapon.name}. Right mouse or Space. Click to open your pack.`
+      : "No weapon. Click to open your pack.",
+  };
+}
+
+function normalizeGem(raw, index) {
+  const key = raw?.key || SKILL_LABELS[index] || "";
+  const tags = Array.isArray(raw?.tags) ? raw.tags.map(String) : [];
+  const supports = Array.isArray(raw?.supports) ? raw.supports : [];
+  const name = raw?.name || "";
+  const gemId = raw?.gemId || null;
+  const bits = [];
+  if (name) bits.push(name);
+  else bits.push(`${key}. Empty.`);
+  if (raw?.gemLevel) bits.push(`Level ${raw.gemLevel}`);
+  if (tags.length) bits.push(tags.join(", "));
+  if (supports.length) bits.push(`Supports: ${supports.map((row) => row?.name || row?.gemId).filter(Boolean).join(", ")}`);
+  if (Number(raw?.manaCost) > 0) bits.push(`Mana ${raw.manaCost}`);
+  if (raw?.usable === false) bits.push(reasonText(raw.reason));
+  return {
+    key,
+    name: name || key,
+    gemId,
+    icon: raw?.icon || null,
+    tags,
+    skillSlot: index,
+    manaCost: Number(raw?.manaCost) || 0,
+    cooldown: Number(raw?.cooldownMs) || 0,
+    remaining: Number(raw?.cooldownRemainingMs) || 0,
+    usable: raw?.usable,
+    reason: raw?.reason || null,
+    title: bits.join(" · "),
+    color: tagColor(tags),
+  };
+}
+
+function reasonText(reason) {
+  if (reason === "mana") return "Not enough mana";
+  if (reason === "weapon") return "This weapon cannot cast it";
+  if (reason === "cooldown") return "Cooling down";
+  return "Cannot cast";
+}
+
+function pad(list, count) {
+  const out = list.slice(0, count);
+  while (out.length < count) out.push(null);
+  return out;
+}
+
+function paintSkillArt(art, skill) {
+  art.replaceChildren();
+  art.style.color = skill.color || tagColor(skill.tags);
+  const src = skillIconSrc(skill);
+  if (!src) {
+    if (skill.gemId || skill.tags?.length) art.innerHTML = iconMarkup("gem");
+    else if (skill.icon) art.innerHTML = iconMarkup(skill.icon);
+    return;
+  }
+  const img = document.createElement("img");
+  img.alt = "";
+  img.src = src;
+  img.addEventListener("error", () => {
+    art.innerHTML = iconMarkup(skill.gemId ? "gem" : (skill.icon || "gem"));
+  });
+  art.appendChild(img);
+}
+
+function skillIconSrc(skill) {
+  const icon = skill?.icon;
+  if (typeof icon === "string" && (icon.includes("/") || icon.endsWith(".svg"))) return icon;
+  if (!icon && skill?.gemId) return `/icons/gems/${encodeURIComponent(skill.gemId)}.svg`;
+  return "";
+}
+
+function tagColor(tags) {
+  for (const tag of tags || []) {
+    const key = String(tag).toLowerCase();
+    if (key === "fire") return "#e05840";
+    if (key === "cold" || key === "ice") return "#6eb4e8";
+    if (key === "lightning") return "#e6d15a";
+    if (key === "chaos") return "#c060d0";
+    if (key === "physical") return "#e4d8c4";
+  }
+  return "#d5cbb8";
+}
+
+function hideForeignBars() {
+  const hide = () => {
+    for (const id of FOREIGN_BARS) {
+      const el = document.getElementById(id);
+      if (el) el.style.setProperty("display", "none", "important");
+    }
+  };
+  hide();
+  const watch = new MutationObserver(hide);
+  watch.observe(document.body, { childList: true, subtree: true });
+}
+
+function isTyping() {
+  const el = document.activeElement;
+  return !!(el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA"));
+}
+
 function readMana(you) {
   if (!you) return null;
-  const pairs = [
-    [you.mana, you.maxMana],
-    [you.mp, you.maxMp],
-  ];
-  for (const [current, max] of pairs) {
-    const cur = Number(current);
-    const cap = Number(max);
-    if (Number.isFinite(cur) && Number.isFinite(cap) && cap >= 0) {
-      return { current: cur, max: cap };
-    }
+  const cap = Number(you.maxMana);
+  const cur = Number(you.mana);
+  if (Number.isFinite(cap) && cap > 0 && Number.isFinite(cur)) {
+    return { current: cur, max: cap };
   }
   return null;
 }
@@ -498,8 +680,6 @@ function skillsFrom(you, catalog) {
     });
   }
   if (out.length) return out.slice(0, SKILL_SLOTS);
-  // TODO for the gameplay designer: the server does not send a skill bar.
-  // The only action we know about is the weapon in hand. The other sockets stay empty.
   const weapon = catalog?.[you?.weaponId];
   if (!weapon && !you?.weaponId) return [];
   const style = weapon?.style || "sword";
