@@ -31,10 +31,11 @@ export function stepActor(obj, spec, dt) {
   const desired = Math.PI / 2 - angle + offset;
   if (obj.userData.face == null || spec.teleport) obj.userData.face = desired;
   else obj.userData.face = dampAngle(obj.userData.face, desired, attacking ? TURN_ATTACK : TURN, dt);
+  // Yaw only. A roll or pitch on this group tips the whole body onto its side.
+  obj.rotation.order = "YXZ";
+  obj.rotation.x = 0;
+  obj.rotation.z = spec.dead ? 1.15 : 0;
   obj.rotation.y = obj.userData.face;
-
-  const fall = spec.dead ? 1.15 : 0;
-  obj.rotation.z += (fall - obj.rotation.z) * Math.min(1, dt * 8);
 
   if (obj.userData.kind === "rat") {
     stepRat(obj, spec, dt, speed);
@@ -72,6 +73,7 @@ export function stepActor(obj, spec, dt) {
       loopFrom: swing.from,
       loopTo: swing.to,
     });
+    plantLowerFoot(obj);
     obj.userData.gait = "attack";
     return;
   }
@@ -83,12 +85,14 @@ export function stepActor(obj, spec, dt) {
   const clip = gait === "run" ? rig.runClip : gait === "walk" ? rig.walkClip : rig.idle;
   const rate = gait === "idle" ? 1 : playRate(speed, gait === "run" ? runN : walkN);
   drive(obj, clip, dt, { rate, fade: gait === "idle" ? 0.2 : 0.16 });
+  plantLowerFoot(obj);
   obj.userData.gait = gait;
 }
 
 function drive(obj, clipName, dt, opts) {
   const mixer = obj.userData.mixer;
-  const next = actionNamed(obj.userData.actions, clipName);
+  const actions = obj.userData.actions;
+  const next = actionNamed(actions, clipName);
   if (!mixer || !next) {
     if (mixer) mixer.update(dt);
     return;
@@ -100,26 +104,49 @@ function drive(obj, clipName, dt, opts) {
   next.clampWhenFinished = false;
   const changed = obj.userData.clip !== clipName || opts.restart;
   if (changed) {
-    if (opts.time != null) {
+    if (opts.time != null || opts.restart || !next.isRunning()) {
       next.reset();
-      next.time = opts.time;
-    } else if (!next.isRunning()) {
-      next.reset();
+      if (opts.time != null) next.time = opts.time;
     }
     const prev = obj.userData.action;
-    if (prev && prev !== next) next.crossFadeFrom(prev, fade, false);
+    if (prev && prev !== next && prev.isRunning()) next.crossFadeFrom(prev, fade, false);
     else next.fadeIn(fade);
     next.play();
+    // One clip shows at a time. A second clip left at full weight
+    // adds its rotation on top and folds the body over.
+    for (const action of Object.values(actions)) {
+      if (action !== next && action !== prev && action.isRunning()) action.fadeOut(fade);
+    }
     obj.userData.action = next;
     obj.userData.clip = clipName;
   } else if (!next.isRunning()) {
-    next.play();
+    next.reset().fadeIn(fade).play();
   }
   mixer.update(dt);
-  if (opts.loopFrom != null && opts.loopTo != null && next.time >= opts.loopTo) {
-    const over = next.time - opts.loopTo;
-    next.time = opts.loopFrom + (over % Math.max(0.001, opts.loopTo - opts.loopFrom));
+  for (const action of Object.values(actions)) {
+    if (action !== next && action.getEffectiveWeight() <= 0.001) action.stop();
   }
+  if (opts.loopFrom != null && opts.loopTo != null && next.time >= opts.loopTo) {
+    const span = Math.max(0.001, opts.loopTo - opts.loopFrom);
+    next.time = opts.loopFrom + ((next.time - opts.loopTo) % span);
+  }
+}
+
+// Keep the lower foot on the ground. The clips bob, but they must not
+// leave the body floating or sunk while the figure turns.
+function plantLowerFoot(obj) {
+  const model = obj.userData.bob;
+  if (!model) return;
+  const left = model.getObjectByName("foot_L");
+  const right = model.getObjectByName("foot_R");
+  if (!left || !right) return;
+  model.updateWorldMatrix(true, true);
+  const fl = new THREE.Vector3();
+  const fr = new THREE.Vector3();
+  left.getWorldPosition(fl);
+  right.getWorldPosition(fr);
+  const low = Math.min(fl.y, fr.y);
+  model.position.y += 0.35 - low;
 }
 
 function actionNamed(actions, name) {

@@ -945,13 +945,28 @@ function spawnCharacter(templateName, tint, weapon, height, desat) {
   return wrap;
 }
 
+// Idle, walk, and run keep their up-and-down bob, but not a sideways
+// drift. A drifting pelvis makes a turn swing the body off its feet.
+function holdPelvisOverFeet(track, clipName) {
+  if (track.name !== "pelvis.position") return track;
+  if (clipName !== "Idle" && clipName !== "Walk" && clipName !== "Run") return track;
+  const values = track.values.slice();
+  const x0 = values[0];
+  const z0 = values[2];
+  for (let i = 0; i < values.length; i += 3) {
+    values[i] = x0;
+    values[i + 2] = z0;
+  }
+  return new THREE.VectorKeyframeTrack(track.name, track.times.slice(), values);
+}
+
 function stripAndBind(model, src) {
   const clips = (src.animations || []).map((clip) => {
     const tracks = clip.tracks.filter((track) => {
       const name = track.name;
       if (name.startsWith("Pivot") || name.startsWith("rig.")) return false;
       return true;
-    });
+    }).map((track) => holdPelvisOverFeet(track, clip.name));
     return new THREE.AnimationClip(clip.name, clip.duration, tracks);
   });
   const mixer = new THREE.AnimationMixer(model);
