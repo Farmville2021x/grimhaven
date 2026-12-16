@@ -923,12 +923,18 @@ function spawnCharacter(templateName, tint, weapon, height, desat) {
   wrap.add(model);
   const mats = gradeMeshes(model, tint, desat);
   const setGearSlot = setupGear(model);
-  fitHeight(model, height);
+  // Axe in the bind pose sticks up past the head and was part of the box
+  // fitHeight measured, so the idle head came out short of the other fighters.
+  // Fit the idle body with the axe left out.
+  if (hasBuiltInWeapon(model)) fitIdleBody(model, height);
+  else fitHeight(model, height);
   if (weapon === "bandit") addCape(model);
   // The orc already holds his axe. A second sword, bow, or staff would float in that hand.
   if (!hasBuiltInWeapon(model)) attachWeapon(model, weapon === "bandit" ? "sword" : weapon, tint);
   wrap.userData.mixer = model.userData.mixer || null;
   wrap.userData.actions = model.userData.actions || null;
+  wrap.userData.action = model.userData.action || null;
+  wrap.userData.clip = model.userData.clip || null;
   wrap.userData.style = weapon;
   wrap.userData.template = templateName;
   wrap.userData.lifeClips = templateName === "orc";
@@ -973,13 +979,77 @@ export function setGearSlot(actor, slot, equipped) {
   return fn(slot, equipped);
 }
 
+function isHeldWeapon(node) {
+  let current = node;
+  while (current) {
+    if (current.userData && current.userData.slot === "weapon") return true;
+    if (current.name && current.name.startsWith("Weapon_")) return true;
+    current = current.parent;
+  }
+  return false;
+}
+
 function hasBuiltInWeapon(model) {
   let found = false;
   model.traverse((obj) => {
-    if (obj.userData && obj.userData.slot === "weapon") found = true;
-    if (obj.name && obj.name.startsWith("Weapon_")) found = true;
+    if (isHeldWeapon(obj)) found = true;
   });
   return found;
+}
+
+// Leave the skeleton on the first frame of a clip so the fitted height matches
+// the pose players see, not the bind pose.
+function poseClip(model, name) {
+  const action = actionNamed(model.userData.actions, name);
+  const mixer = model.userData.mixer;
+  if (!action || !mixer) return;
+  action.reset().play();
+  mixer.setTime(0);
+  model.updateMatrixWorld(true);
+  model.userData.action = action;
+  model.userData.clip = action.getClip().name;
+}
+
+// Height of the posed body, ignoring a weapon that is parented to the hand.
+// Mesh nodes from meshopt carry a tiny scale; updateMatrixWorld has to run
+// first or the skinned vertices and that scale do not agree.
+function bodyBounds(model) {
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  model.traverse((obj) => {
+    if (!obj.isMesh) return;
+    const pos = obj.geometry && obj.geometry.getAttribute("position");
+    if (!pos) return;
+    for (let i = 0; i < pos.count; i++) {
+      obj.getVertexPosition(i, v);
+      v.applyMatrix4(obj.matrixWorld);
+      box.expandByPoint(v);
+    }
+  });
+  return box;
+}
+
+function fitIdleBody(model, height) {
+  poseClip(model, "idle");
+  const held = [];
+  model.traverse((node) => {
+    if (node !== model && isHeldWeapon(node) && !(node.parent && isHeldWeapon(node.parent))) held.push(node);
+  });
+  const detached = [];
+  for (const node of held) {
+    if (!node.parent) continue;
+    detached.push({ node, parent: node.parent });
+    node.parent.remove(node);
+  }
+  const box = bodyBounds(model);
+  for (const item of detached) item.parent.add(item.node);
+  const h = Math.max(0.001, box.max.y - box.min.y);
+  const s = height / h;
+  model.scale.setScalar(s);
+  model.position.set((-(box.min.x + box.max.x) / 2) * s, -box.min.y * s, (-(box.min.z + box.max.z) / 2) * s);
+  model.userData.baseY = model.position.y;
+  model.updateMatrixWorld(true);
 }
 
 function stripAndBind(model, src) {
