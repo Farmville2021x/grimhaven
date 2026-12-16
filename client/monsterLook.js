@@ -24,10 +24,21 @@ export function drawMonsterGround(ctx, view) {
   for (const enemy of view.enemies.values()) {
     drawMark(ctx, enemy.telegraph);
     for (const mark of enemy.marks || []) {
-      ctx.fillStyle = "rgba(20, 16, 16, 0.45)";
-      ctx.beginPath();
-      ctx.ellipse(mark.x, mark.y, 14, 7, 0, 0, Math.PI * 2);
-      ctx.fill();
+      if (mark.radius) {
+        drawMark(ctx, {
+          kind: "ring",
+          x: mark.x,
+          y: mark.y,
+          radius: mark.radius,
+          color: mark.color || "#d5d8dc",
+          progress: enemy.telegraph?.progress ?? 1,
+        });
+      } else {
+        ctx.fillStyle = "rgba(20, 16, 16, 0.45)";
+        ctx.beginPath();
+        ctx.ellipse(mark.x, mark.y, 14, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     if (enemy.link) {
       const other = view.enemies.get(enemy.link);
@@ -314,7 +325,7 @@ export function paintMonsterName(ctx, enemy, def, x, y, detailed) {
   const lift = (enemy.boss ? 78 : 28) + (showBar ? 10 : 0) + lines.length * 11;
   ctx.font = "bold 12px Georgia, serif";
   ctx.textAlign = "center";
-  const name = def?.name || enemy.kind || "Monster";
+  const name = enemy.name || def?.name || enemy.kind || "Monster";
   const labelW = ctx.measureText(name).width;
   ctx.fillStyle = "rgba(0,0,0,0.55)";
   ctx.fillRect(x - labelW / 2 - 4, y - lift - 11, labelW + 8, 14);

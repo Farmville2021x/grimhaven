@@ -81,6 +81,8 @@ const drops = new Map();
 const shots = new Map();
 const blobPool = [];
 const flames = [];
+const ropes = [];
+const markPool = [];
 const shared = new Map();
 let ringMesh;
 let cursorMesh;
@@ -210,6 +212,7 @@ export function drawWorld(view) {
   syncDrops(view, dt);
   syncShots(view);
   syncFx(view);
+  syncMarks(view);
   flickerFlames(view.time);
   placeMarker(cursorMesh, view.cursor, view.map, false);
   placeMarker(goalMesh, view.moveTo, view.map, true);
@@ -302,6 +305,98 @@ function flickerFlames(time) {
     const s = 0.85 + Math.sin(time * 16 + flame.position.x) * 0.18;
     flame.scale.set(s, 1.05 + Math.sin(time * 22 + flame.position.z) * 0.2, s);
   }
+  for (const rope of ropes) {
+    rope.rotation.z = Math.sin(time * 1.3 + rope.position.x * 0.02) * 0.12;
+  }
+}
+
+function syncMarks(view) {
+  const marks = [];
+  for (const hazard of view.hazards || []) {
+    marks.push({
+      kind: "ring",
+      x: hazard.x,
+      y: hazard.y,
+      radius: hazard.radius || 16,
+      color: hazard.color || "#886644",
+      opacity: hazard.arm > 0 ? 0.22 : 0.5,
+    });
+  }
+  for (const enemy of view.enemies.values()) {
+    if (enemy.windup > 0 && enemy.slamRadius) {
+      marks.push({ kind: "ring", x: enemy.x, y: enemy.y, radius: enemy.slamRadius, color: "#e64632", opacity: 0.72 });
+    }
+    if (enemy.telegraph) marks.push(enemy.telegraph);
+    for (const mark of enemy.marks || []) {
+      marks.push({ kind: "ring", x: mark.x, y: mark.y, radius: mark.radius || 12, color: mark.color || "#201010", opacity: 0.4 });
+    }
+    if (enemy.link) {
+      const other = view.enemies.get(enemy.link);
+      if (other && other.id > enemy.id) {
+        marks.push({
+          kind: "line",
+          x: enemy.x,
+          y: enemy.y,
+          angle: Math.atan2(other.y - enemy.y, other.x - enemy.x),
+          length: Math.hypot(other.x - enemy.x, other.y - enemy.y),
+          color: "#dcb878",
+        });
+      }
+    }
+  }
+  const shown = marks.slice(0, 48);
+  shown.forEach((mark, index) => {
+    const mesh = markPool[index] || makeMarkMesh();
+    if (!mesh.parent) fxGroup.add(mesh);
+    markPool[index] = mesh;
+    placeMark(mesh, mark);
+  });
+  for (let i = shown.length; i < markPool.length; i++) markPool[i].visible = false;
+}
+
+function makeMarkMesh() {
+  const group = new THREE.Group();
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.82, 1, 28),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.name = "ring";
+  const bar = new THREE.Mesh(
+    new THREE.BoxGeometry(1, 0.35, 1),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }),
+  );
+  bar.position.y = 0.5;
+  bar.name = "bar";
+  group.add(ring, bar);
+  return group;
+}
+
+function placeMark(mesh, mark) {
+  const ring = mesh.getObjectByName("ring");
+  const bar = mesh.getObjectByName("bar");
+  const color = new THREE.Color(mark.color || "#e05040");
+  mesh.visible = true;
+  if (mark.kind === "line" || mark.kind === "cone") {
+    ring.visible = false;
+    bar.visible = true;
+    const length = mark.length || 70;
+    const width = Math.max(4, Number(mark.width) > 3 ? Number(mark.width) / 3 : 8);
+    bar.scale.set(length, 1, mark.kind === "cone" ? Math.max(width, length * 0.28) : width);
+    bar.material.color.copy(color);
+    const angle = mark.angle || 0;
+    mesh.position.set(mark.x + Math.cos(angle) * length * 0.5, 0, mark.y + Math.sin(angle) * length * 0.5);
+    mesh.rotation.y = -angle;
+    return;
+  }
+  bar.visible = false;
+  ring.visible = true;
+  const radius = mark.radius || 24;
+  ring.scale.set(radius, radius, 1);
+  ring.material.color.copy(color);
+  ring.material.opacity = mark.opacity == null ? 0.65 : mark.opacity;
+  mesh.position.set(mark.x, 1.2, mark.y);
+  mesh.rotation.y = 0;
 }
 
 function buildTerrain(map) {
@@ -380,6 +475,7 @@ function buildProps(map) {
   if (!map) return;
   while (propGroup.children.length) propGroup.remove(propGroup.children[0]);
   flames.length = 0;
+  ropes.length = 0;
   const ts = map.tileSize;
   for (let row = 0; row < map.rows; row++) {
     for (let col = 0; col < map.cols; col++) {
@@ -400,9 +496,15 @@ function buildProps(map) {
     else if (prop.kind === "stall") propGroup.add(makeStall(prop.x, prop.y));
     else if (prop.kind === "banner") propGroup.add(makeBanner(prop.x, prop.y));
     else if (prop.kind === "sign") propGroup.add(makeSign(prop.x, prop.y));
+    else if (prop.kind === "exit") propGroup.add(makeArch(prop.x, prop.y, prop.name));
+    else if (prop.kind === "rope") propGroup.add(makeRope(prop.x, prop.y));
+    else if (prop.kind === "gibbet") propGroup.add(makeGibbet(prop.x, prop.y));
   }
-  if (templates.statue) {
-    dropProp("statue", 40.5 * ts, 34.5 * ts, 46, 0.4);
+  if (templates.statue && map.cols > 42 && map.rows > 36) {
+    const col = 40;
+    const row = 34;
+    const tile = map.tiles[row * map.cols + col];
+    if (tile != null && tile !== T.WALL) dropProp("statue", (col + 0.5) * ts, (row + 0.5) * ts, 46, 0.4);
   }
   buildTitleBits();
 }
@@ -537,6 +639,58 @@ function makeBanner(x, z) {
   const mark = new THREE.Mesh(new THREE.CircleGeometry(1.6, 8), new THREE.MeshBasicMaterial({ color: 0xe0b45a }));
   mark.position.set(4.2, 20, 0.2);
   g.add(pole, cloth, mark);
+  g.position.set(x, 0, z);
+  return g;
+}
+
+const ARCH_GOLD = new THREE.MeshBasicMaterial({ color: 0xffd36a });
+
+function makeArch(x, z) {
+  const g = new THREE.Group();
+  const left = new THREE.Mesh(new THREE.BoxGeometry(3.2, 28, 3.2), ARCH_GOLD);
+  left.position.set(-12, 14, 0);
+  left.castShadow = true;
+  const right = left.clone();
+  right.position.x = 12;
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(28, 3.4, 3.2), gold);
+  lintel.position.y = 28;
+  lintel.castShadow = true;
+  const glow = new THREE.Mesh(
+    new THREE.PlaneGeometry(16, 18),
+    new THREE.MeshBasicMaterial({ color: 0xffd060, transparent: true, opacity: 0.28, side: THREE.DoubleSide }),
+  );
+  glow.position.y = 14;
+  g.add(left, right, lintel, glow);
+  g.position.set(x, 0, z);
+  g.userData.arch = true;
+  return g;
+}
+
+function makeRope(x, z) {
+  const g = new THREE.Group();
+  const rope = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.35, 0.35, 22, 5),
+    toonMat(0x6a5840, null, 0.15),
+  );
+  rope.position.y = 20;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(5, 8, 3), toonMat(0xc8ccd0, null, 0.1));
+  body.position.y = 7;
+  g.add(rope, body);
+  g.position.set(x, 0, z);
+  ropes.push(g);
+  return g;
+}
+
+function makeGibbet(x, z) {
+  const g = new THREE.Group();
+  const iron = toonMat(0x8a9098, null, 0.35);
+  const cage = new THREE.Mesh(new THREE.BoxGeometry(14, 16, 14), iron);
+  cage.position.y = 16;
+  const hook = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 10, 5), iron);
+  hook.position.y = 28;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(5, 8, 3), toonMat(0x6a6058, null, 0.2));
+  body.position.y = 14;
+  g.add(cage, hook, body);
   g.position.set(x, 0, z);
   return g;
 }
@@ -1121,27 +1275,38 @@ function paintSign(view) {
 
 function paintMinimap(view) {
   const { map } = view;
-  const scale = 3;
+  const fit = Math.max(map.cols, map.rows);
+  const scale = Math.max(1, Math.min(3, Math.floor(168 / fit)));
+  const step = map.cols > 80 ? 2 : 1;
   const mw = map.cols * scale;
   const mh = map.rows * scale;
   const ox = viewW - mw - 14;
   const oy = 64;
   const ctx = labelCtx;
+  if (view.zoneName) {
+    ctx.font = "12px Georgia, serif";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#f3e6c8";
+    ctx.fillText(view.zoneName, ox + mw, oy - 8);
+  }
   ctx.fillStyle = "rgba(8, 6, 10, 0.82)";
   ctx.fillRect(ox - 4, oy - 4, mw + 8, mh + 8);
   ctx.strokeStyle = "#c4a46a";
   ctx.strokeRect(ox - 4, oy - 4, mw + 8, mh + 8);
-  for (let row = 0; row < map.rows; row++) {
-    for (let col = 0; col < map.cols; col++) {
+  for (let row = 0; row < map.rows; row += step) {
+    for (let col = 0; col < map.cols; col += step) {
       const tile = map.tiles[row * map.cols + col];
-      ctx.fillStyle = tile === T.STONE ? "#5a574e" : tile === T.WALL ? "#2a241e" : tile === T.WATER ? "#1a3848" : tile === T.CRYPT ? "#3a2430" : tile === T.PATH || tile === T.BRIDGE ? "#6a5040" : "#243222";
-      ctx.fillRect(ox + col * scale, oy + row * scale, scale, scale);
+      ctx.fillStyle = tile === T.STONE ? "#5a574e" : tile === T.WALL ? "#2a241e" : tile === T.WATER ? "#1a3848" : tile === T.CRYPT ? "#3a2430" : tile === T.PATH || tile === T.BRIDGE ? "#6a5040" : tile === T.GRAVE ? "#4a4038" : "#243222";
+      ctx.fillRect(ox + col * scale, oy + row * scale, scale * step, scale * step);
     }
   }
   const dot = (wx, wy, color, r) => {
     ctx.fillStyle = color;
     ctx.fillRect(ox + (wx / map.tileSize) * scale - r, oy + (wy / map.tileSize) * scale - r, r * 2, r * 2);
   };
+  for (const prop of map.props || []) {
+    if (prop.kind === "exit") dot(prop.x, prop.y, "#e0b040", 2);
+  }
   for (const enemy of view.enemies.values()) dot(enemy.x, enemy.y, enemy.boss ? "#d070ff" : "#c45050", enemy.boss ? 2 : 1);
   for (const player of view.players.values()) {
     const pos = player.id === view.selfId ? view.ghost : player;

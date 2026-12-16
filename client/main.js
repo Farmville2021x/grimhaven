@@ -22,6 +22,7 @@ const ui = {
   hpText: document.getElementById("hp-text"),
   xpFill: document.getElementById("xp-fill"),
   xpText: document.getElementById("xp-text"),
+  zoneTag: document.getElementById("zone-tag"),
   safeTag: document.getElementById("safe-tag"),
   bossbar: document.getElementById("bossbar"),
   bossName: document.getElementById("boss-name"),
@@ -380,6 +381,8 @@ function onMessage(msg) {
   if (msg.type === "welcome") {
     state.selfId = msg.id;
     state.map = msg.map;
+    state.zoneId = msg.map.id;
+    state.zoneName = msg.map.name;
     state.ground = buildGround(msg.map);
     state.itemsById = Object.fromEntries(msg.items.map((item) => [item.id, item]));
     state.enemyDefs = Object.fromEntries(msg.enemies.map((enemy) => [enemy.id, enemy]));
@@ -390,6 +393,7 @@ function onMessage(msg) {
     canvas.focus();
     buildHotbar();
     addChat("You step onto the stone. Bram is in the square — press F beside him.", "sys");
+    showBanner(msg.map.name);
     return;
   }
   if (msg.type === "state") applyState(msg);
@@ -399,8 +403,30 @@ function onMessage(msg) {
 }
 
 function applyState(msg) {
+  if (msg.map && msg.map.id !== state.map?.id) {
+    state.map = msg.map;
+    state.ground = buildGround(msg.map);
+  }
+  const changedZone = msg.zoneId && state.zoneId && msg.zoneId !== state.zoneId;
+  if (msg.zoneId) state.zoneId = msg.zoneId;
+  if (msg.zoneName) state.zoneName = msg.zoneName;
   state.you = msg.you;
-  if (!state.ghost.ready) {
+  if (changedZone) {
+    state.ghost.x = msg.you.x;
+    state.ghost.y = msg.you.y;
+    state.ghost.ready = true;
+    state.camera.x = msg.you.x;
+    state.camera.y = msg.you.y;
+    state.snapCamera = true;
+    state.enemies.clear();
+    state.drops = [];
+    state.projectiles = [];
+    state.hazards = [];
+    state.minions.clear();
+    state.focusId = null;
+    state.moveTo = null;
+    showBanner(state.zoneName || "A new place");
+  } else if (!state.ghost.ready) {
     state.ghost.x = msg.you.x;
     state.ghost.y = msg.you.y;
     state.ghost.ready = true;
@@ -470,6 +496,7 @@ function applyState(msg) {
 }
 
 function applyEvent(event) {
+  if (event.kind === "zone" && event.text) addChat(event.text, "sys");
   if (event.kind === "chat") addChat(event.system ? event.text : event.text, event.system ? "sys" : "say", event.name);
   if (event.kind === "announce") {
     addChat(event.text, "rare");
@@ -686,6 +713,10 @@ function updateHud() {
   const weapon = state.itemsById[you.weaponId];
   const held = (you.inventory || []).find((slot) => slot.uid === you.equippedUid);
   ui.who.textContent = `${you.name}  ·  level ${you.level}`;
+  const lo = state.map?.levelMin;
+  const hi = state.map?.levelMax;
+  const range = lo && hi && lo !== hi ? `  ·  levels ${lo}–${hi}` : lo ? `  ·  level ${lo}` : "";
+  if (ui.zoneTag) ui.zoneTag.textContent = `${state.zoneName || ""}${range}`;
   const hpRatio = you.maxHp ? you.hp / you.maxHp : 0;
   ui.hpFill.style.width = `${Math.max(0, hpRatio) * 100}%`;
   ui.hpText.textContent = `${Math.max(0, you.hp)} / ${you.maxHp}`;
@@ -906,7 +937,8 @@ function updateParticles(dt) {
 
 function updateCamera(dt) {
   if (!state.ghost.ready || !state.map) return;
-  const k = Math.min(1, dt * 8);
+  const k = state.snapCamera ? 1 : Math.min(1, dt * 8);
+  state.snapCamera = false;
   state.camera.x += (state.ghost.x - state.camera.x) * k;
   state.camera.y += (state.ghost.y - state.camera.y) * k;
 }
@@ -960,6 +992,7 @@ function frame(now) {
       moveTo: state.moveTo,
       shake: state.shake || 0,
       selfMoving: wasdDown(),
+      zoneName: state.zoneName,
     });
   }
   requestAnimationFrame(frame);

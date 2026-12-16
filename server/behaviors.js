@@ -14,6 +14,7 @@ export const EFFECT_IDS = new Set([
   "lantern", "censer", "mourner", "heavy", "dive", "grab", "latch", "charge", "slam",
   "burrow", "dart", "cone", "sweep", "snare", "beam", "spin", "shockwave", "lunge",
   "play_dead", "cage", "statue", "kneel", "emerge", "kite", "pierce", "slip", "aegis",
+  "cages",
 ]);
 
 const PASSIVES = new Set([
@@ -40,6 +41,7 @@ const SUMMONS = {
     kit: [{ effect: "play_dead", params: { wake: 80, pose: "corpse" } }, { effect: "melee" }],
   },
   bell: { name: "Drowned", hp: 18, damage: 4, speed: 78, shape: "villager", tint: "#4a6870", radius: 11 },
+  fresh: { name: "Fresh Dead", hp: 36, damage: 8, speed: 72, shape: "brute", tint: "#7d8a72", radius: 12, kit: [{ effect: "melee" }] },
 };
 
 export function unknownEffects(enemies, affixes) {
@@ -380,6 +382,8 @@ function abilityReady(item, e, target, api) {
       return dist > 32 && dist < (p.range || 120) && los;
     case "summon":
       return livingSummons(e, api) < (p.cap || 4);
+    case "cages":
+      return dist > 36 && dist < (p.range || 240) && los;
     case "banner":
       return !api.enemies().some((other) => other.masterId === e.id && other.banner && !other.dead);
     case "warcry":
@@ -418,7 +422,7 @@ function beginAbility(e, item, target, api) {
 function defaultWindup(effect) {
   if (["tar", "caltrops", "summon", "banner", "bones"].includes(effect)) return 0.2;
   if (["bolt", "fan", "bounce", "dart", "lunge"].includes(effect)) return 0.32;
-  if (["charge", "leap", "lob", "beam", "dive", "crows", "hex", "harpoon"].includes(effect)) return 0.55;
+  if (["charge", "leap", "lob", "beam", "dive", "crows", "hex", "harpoon", "cages"].includes(effect)) return 0.7;
   return 0.4;
 }
 
@@ -489,6 +493,22 @@ function aimOf(e, effect, params, target, api) {
       radius: params.radius || (effect === "warcry" ? 140 : 48),
       color: effect === "warcry" ? "#e0c060" : "#e05040",
     };
+  } else if (effect === "cages") {
+    const count = params.count || 3;
+    const spots = [];
+    for (let i = 0; i < count; i++) {
+      const spread = (i - (count - 1) / 2) * (params.spread || 52);
+      const side = angle + Math.PI / 2;
+      spots.push({
+        x: dest.x + Math.cos(side) * spread,
+        y: dest.y + Math.sin(side) * spread,
+      });
+    }
+    data.spots = spots;
+    data.shadows = spots.map((spot) => ({ ...spot, radius: params.radius || 30, color: "#d5d8dc" }));
+    data.telegraph = { kind: "ring", x: spots[0].x, y: spots[0].y, radius: params.radius || 30, color: "#d5d8dc" };
+  } else if (effect === "summon") {
+    data.telegraph = { kind: "ring", x: e.x, y: e.y, radius: params.radius || 48, color: "#8dcea0" };
   } else if (effect === "gravedig") {
     data.ids = deadPack(e, api).slice(0, params.count || 2).map((other) => other.id);
     data.telegraph = { kind: "ring", x: e.x, y: e.y, radius: 40, color: "#9dffb8" };
@@ -576,6 +596,20 @@ function runGo(e, phase, dt, api) {
         style: "bolt",
       });
     }
+  } else if (effect === "cages") {
+    for (const spot of data.spots || []) {
+      hurtAround(e, spot.x, spot.y, params.radius || 30, params.damageMult || 0.85, api, "ranged");
+      api.addHazard({
+        kind: "cage",
+        x: spot.x,
+        y: spot.y,
+        radius: Math.max(12, (params.radius || 30) * 0.45),
+        blocks: true,
+        ttl: params.ttl || 4.5,
+        color: "#d0d4dc",
+      });
+    }
+    api.event({ kind: "mark", x: e.x, y: e.y, radius: 20, color: "rgba(210, 214, 220, 0.9)" });
   } else if (effect === "lob") {
     hurtAround(e, data.x, data.y, params.radius || 32, params.damageMult || 0.85, api, "ranged");
     if (params.puddle === "tar") {
