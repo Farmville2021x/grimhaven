@@ -37,12 +37,17 @@ export function stepActor(obj, spec, dt) {
   obj.rotation.z = spec.dead ? 1.15 : 0;
   obj.rotation.y = obj.userData.face;
 
-  if (obj.userData.kind === "rat") {
+  if (obj.userData.kind === "bird") {
+    stepBird(obj, spec, dt, speed);
+    obj.userData.gait = speed > 14 ? "walk" : "idle";
+    return;
+  }
+  if (obj.userData.kind === "rat" && !obj.userData.mixer) {
     stepRat(obj, spec, dt, speed);
     obj.userData.gait = speed > 26 ? "run" : speed > 14 ? "walk" : "idle";
     return;
   }
-  if (obj.userData.kind === "skeleton") {
+  if (obj.userData.kind === "skeleton" && !obj.userData.mixer) {
     stepSkeleton(obj, spec, dt, speed, attacking);
     obj.userData.gait = attacking ? "attack" : speed > 26 ? "run" : speed > 14 ? "walk" : "idle";
     return;
@@ -137,8 +142,8 @@ function drive(obj, clipName, dt, opts) {
 function plantLowerFoot(obj) {
   const model = obj.userData.bob;
   if (!model) return;
-  const left = model.getObjectByName("foot_L");
-  const right = model.getObjectByName("foot_R");
+  const left = named(model, ["foot_L", "foot.l", "foot_l"]);
+  const right = named(model, ["foot_R", "foot.r", "foot_r"]);
   if (!left || !right) return;
   model.updateWorldMatrix(true, true);
   const fl = new THREE.Vector3();
@@ -147,6 +152,14 @@ function plantLowerFoot(obj) {
   right.getWorldPosition(fr);
   const low = Math.min(fl.y, fr.y);
   model.position.y += 0.35 - low;
+}
+
+function named(root, names) {
+  for (const name of names) {
+    const found = root.getObjectByName(name);
+    if (found) return found;
+  }
+  return null;
 }
 
 function actionNamed(actions, name) {
@@ -164,6 +177,19 @@ function idleBob(obj, time, amount) {
   if (!bob) return;
   const base = bob.userData.baseY || 0;
   bob.position.y = base + Math.sin(time * 1.7) * amount;
+}
+
+function stepBird(obj, spec, dt, speed) {
+  const inner = obj.userData.bob;
+  if (!inner) return;
+  const moving = speed > 14;
+  const flap = Math.sin((spec.time || 0) * (moving ? 14 : 4));
+  const left = inner.getObjectByName("wing_L");
+  const right = inner.getObjectByName("wing_R");
+  if (left) left.rotation.z = 0.4 + flap * (moving ? 0.7 : 0.25);
+  if (right) right.rotation.z = -0.4 - flap * (moving ? 0.7 : 0.25);
+  const base = inner.userData.baseY || 0;
+  inner.position.y = base + (moving ? 6 + Math.sin((spec.time || 0) * 8) * 1.2 : Math.sin((spec.time || 0) * 2) * 0.3);
 }
 
 function stepRat(obj, spec, dt, speed) {

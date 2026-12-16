@@ -191,6 +191,6 @@ Until that variable is set, the game still runs. Accounts work, but a restart fo
 - Accounts are saved when `DATABASE_URL` points at a Postgres database. Without that, a restart forgets them. The server log says so when it starts.
 - There is no shop yet. Bone chips are still only proof something died. Tokens, crests, and ancient coins pay for respecs at Bram.
 - Act 1 is ten places, each its own map, joined by golden arches. Later acts are not built yet. Waystones (a teleport between towns you have visited) are not in yet.
-- People, monsters, graves, trees, and torches are free 3D models with thick ink outlines and hard bands of light. Names, licenses, and links are in `CREDITS.md`. The server uses [Express](https://github.com/expressjs/express), [ws](https://github.com/websockets/ws), and [pg](https://node-postgres.com/), and the picture uses [Three.js](https://github.com/mrdoob/three.js). All of those are under the MIT license.
+- People, monsters, graves, trees, and torches are free 3D models with painted colors and soft light. No black outlines. Names, licenses, and links are in `CREDITS.md`. The server uses [Express](https://github.com/expressjs/express), [ws](https://github.com/websockets/ws), and [pg](https://node-postgres.com/), and the picture uses [Three.js](https://github.com/mrdoob/three.js). All of those are under the MIT license.
 
 Sensible next steps, when you want them: a shop that spends bone chips, another map past the crypt, and real drawings dropped in beside the squares.
