@@ -901,7 +901,10 @@ function nudge(amount) {
 function easeEntities(dt) {
   const follow = Math.min(1, dt * 14);
   for (const ent of state.players.values()) {
-    if (ent.id === state.selfId) continue;
+    if (ent.id === state.selfId) {
+      if (ent.flash > 0) ent.flash -= dt;
+      continue;
+    }
     ent.rx += ((ent.x ?? ent.rx) - ent.rx) * follow;
     ent.ry += ((ent.y ?? ent.ry) - ent.ry) * follow;
     if (ent.anim > 0) ent.anim -= dt;

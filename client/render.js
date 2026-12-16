@@ -25,6 +25,7 @@ const BEAM = {
 
 const MODEL_URLS = {
   knight: "/models/knight.glb",
+  orc: "/models/orc_warrior.glb",
   ogre: "/models/ogre.glb",
   rat: "/models/rat.glb",
   bram: "/models/wanderer.glb",
@@ -32,6 +33,12 @@ const MODEL_URLS = {
   log: "/models/log.glb",
   statue: "/models/statue.glb",
 };
+
+// The Knight class is this game's warrior. That class wears the orc, whichever
+// weapon they hold. Other classes, and anyone who has not chosen a class yet,
+// still use the knight model. Other weapon animations for the orc come later;
+// until then he only has the two-handed axe clips.
+const WARRIOR_CLASS = "knight";
 
 const TEX_URLS = {
   grass: "/textures/forest_ground_04.jpg",
@@ -788,10 +795,45 @@ function syncActors(view, dt) {
     const shifted = prevX != null && Math.hypot(x - prevX, z - prevZ) > 0.35;
     obj.userData.px = x;
     obj.userData.pz = z;
-    obj.position.set(x, dead ? 2 : 0, z);
+    const life = !!obj.userData.lifeClips;
+    const posedDeath = dead && life && !!actionNamed(obj.userData.actions, "death");
+    let clip = attacking ? "attack" : moving || shifted ? "walk" : "idle";
+    let once = !!attacking;
+    let restart = false;
+    if (life && !dead && attacking && !obj.userData.attackLatch) {
+      const atk = actionNamed(obj.userData.actions, "attack");
+      obj.userData.attackUntil = view.time + (atk ? atk.getClip().duration : 0.4);
+      restart = true;
+    }
+    obj.userData.attackLatch = life && !!attacking;
+    if (life && !dead && flash > 0 && !obj.userData.hitLatch && actionNamed(obj.userData.actions, "hit")) {
+      const hit = actionNamed(obj.userData.actions, "hit");
+      obj.userData.hitUntil = view.time + hit.getClip().duration;
+      obj.userData.hitRestart = true;
+    }
+    obj.userData.hitLatch = life && flash > 0;
+    if (dead) {
+      obj.userData.attackUntil = 0;
+      obj.userData.hitUntil = 0;
+    }
+    if (posedDeath) {
+      clip = "death";
+      once = true;
+      restart = false;
+    } else if (life && !dead && (obj.userData.attackUntil || 0) > view.time) {
+      clip = "attack";
+      once = true;
+    } else if (life && !dead && (obj.userData.hitUntil || 0) > view.time) {
+      clip = "hit";
+      once = true;
+      restart = !!obj.userData.hitRestart;
+      obj.userData.hitRestart = false;
+    }
+    // A real death clip falls on its own. The tip-over is only for models without one.
+    obj.position.set(x, dead && !posedDeath ? 2 : 0, z);
     obj.rotation.y = Math.PI / 2 - (facing || 0) + (obj.userData.yaw || 0);
-    obj.rotation.z = dead ? 1.15 : 0;
-    playClip(obj, attacking ? "attack" : moving || shifted ? "walk" : "idle", dt, attacking);
+    obj.rotation.z = dead && !posedDeath ? 1.15 : 0;
+    playClip(obj, clip, dt, once, restart);
     if (obj.userData.kind === "rat" || obj.userData.kind === "skeleton") animateBob(obj, view.time, moving || shifted);
     if (flash > 0) flashActor(obj, flash);
   };
@@ -800,19 +842,22 @@ function syncActors(view, dt) {
     const pos = player.id === view.selfId ? view.ghost : { x: player.rx ?? player.x, y: player.ry ?? player.y };
     const moving = player.id === view.selfId ? !!view.selfMoving : !!player.moving;
     const attacking = (player.id === view.selfId ? view.localAnim : player.anim || 0) > 0;
+    const templateName = player.classId === WARRIOR_CLASS ? "orc" : "knight";
+    const tint = templateName === "orc" ? 0xffffff : STYLE_TINT[player.style] || STYLE_TINT.sword;
+    const desat = templateName === "orc" ? 0.04 : 0.1;
     touch(
       "p:" + player.id,
-      () => spawnCharacter("knight", STYLE_TINT[player.style] || STYLE_TINT.sword, player.style, 42, 0.1),
+      () => spawnCharacter(templateName, tint, player.style, 42, desat),
       pos.x,
       pos.y,
       player.facing || 0,
       moving,
       attacking,
       !!player.dead,
-      0,
+      templateName === "orc" ? player.flash || 0 : 0,
     );
     const obj = actors.get("p:" + player.id);
-    if (obj && obj.userData.style !== player.style) {
+    if (obj && (obj.userData.style !== player.style || obj.userData.template !== templateName)) {
       actorGroup.remove(obj);
       actors.delete("p:" + player.id);
     }
@@ -877,15 +922,64 @@ function spawnCharacter(templateName, tint, weapon, height, desat) {
   const wrap = new THREE.Group();
   wrap.add(model);
   const mats = gradeMeshes(model, tint, desat);
+  const setGearSlot = setupGear(model);
   fitHeight(model, height);
   if (weapon === "bandit") addCape(model);
-  attachWeapon(model, weapon === "bandit" ? "sword" : weapon, tint);
+  // The orc already holds his axe. A second sword, bow, or staff would float in that hand.
+  if (!hasBuiltInWeapon(model)) attachWeapon(model, weapon === "bandit" ? "sword" : weapon, tint);
   wrap.userData.mixer = model.userData.mixer || null;
   wrap.userData.actions = model.userData.actions || null;
   wrap.userData.style = weapon;
+  wrap.userData.template = templateName;
+  wrap.userData.lifeClips = templateName === "orc";
+  wrap.userData.setGearSlot = setGearSlot;
   wrap.userData.mats = mats;
   wrap.userData.bob = model;
   return wrap;
+}
+
+// Armor_* nodes carry extras.slot and extras.hidesBody (the skin patch under that piece).
+// Equipped shows the armor and hides the patch. An empty slot does the opposite.
+// Call actor.userData.setGearSlot("helm", false) when gear code exists. Nothing in
+// data/items.json fills these slots yet, so a new orc wears the full set.
+function setupGear(model) {
+  const named = new Map();
+  model.traverse((obj) => {
+    if (obj.name) named.set(obj.name, obj);
+  });
+  const slots = {};
+  model.traverse((obj) => {
+    const slot = obj.userData && obj.userData.slot;
+    const hides = obj.userData && obj.userData.hidesBody;
+    if (!slot || !hides) return;
+    slots[slot] = { armor: obj, patch: named.get(hides) || null };
+  });
+  function setSlot(slot, equipped) {
+    const entry = slots[slot];
+    if (!entry) return false;
+    const on = !!equipped;
+    entry.armor.visible = on;
+    if (entry.patch) entry.patch.visible = !on;
+    return true;
+  }
+  for (const slot of Object.keys(slots)) setSlot(slot, true);
+  model.userData.gearSlots = slots;
+  return setSlot;
+}
+
+export function setGearSlot(actor, slot, equipped) {
+  const fn = actor && actor.userData && actor.userData.setGearSlot;
+  if (!fn) return false;
+  return fn(slot, equipped);
+}
+
+function hasBuiltInWeapon(model) {
+  let found = false;
+  model.traverse((obj) => {
+    if (obj.userData && obj.userData.slot === "weapon") found = true;
+    if (obj.name && obj.name.startsWith("Weapon_")) found = true;
+  });
+  return found;
 }
 
 function stripAndBind(model, src) {
@@ -895,7 +989,9 @@ function stripAndBind(model, src) {
       if (name.startsWith("Pivot") || name.startsWith("rig.")) return false;
       return true;
     });
-    return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+    const next = new THREE.AnimationClip(clip.name, clip.duration, tracks);
+    if (clip.userData) next.userData = { ...clip.userData };
+    return next;
   });
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
@@ -913,6 +1009,7 @@ function gradeMeshes(root, tint, desat) {
     const normalMap = prev && prev.normalMap ? prev.normalMap : null;
     if (map) map.colorSpace = THREE.SRGBColorSpace;
     const mat = makeToonMaterial({ color: tint, map, normalMap, desat });
+    if (prev && prev.side != null) mat.side = prev.side;
     child.material = mat;
     child.castShadow = true;
     child.receiveShadow = true;
@@ -986,14 +1083,14 @@ function addCape(model) {
   chest.add(cape);
 }
 
-function playClip(obj, name, dt, once) {
+function playClip(obj, name, dt, once, restart) {
   const mixer = obj.userData.mixer;
   if (mixer) mixer.update(dt);
   const actions = obj.userData.actions;
   if (!actions) return;
   const next = pickAction(actions, name);
   const clipName = next ? next.getClip().name : name;
-  if (!next || obj.userData.clip === clipName) return;
+  if (!next || (obj.userData.clip === clipName && !restart)) return;
   const prev = obj.userData.action;
   if (prev && prev !== next) prev.fadeOut(0.12);
   next.reset().fadeIn(0.12).play();
@@ -1012,7 +1109,15 @@ function pickAction(actions, kind) {
   };
   if (kind === "attack") return find((key) => key === "attack") || find((key) => key.includes("attack") && !key.includes("root"));
   if (kind === "walk") return find((key) => key === "walk") || find((key) => key.includes("walk") && !key.includes("root"));
+  if (kind === "hit") return find((key) => key === "hit");
+  if (kind === "death") return find((key) => key === "death");
   return find((key) => key === "idle") || find((key) => key.includes("idle")) || (entries[0] && entries[0][1]);
+}
+
+function actionNamed(actions, kind) {
+  if (!actions) return null;
+  const hit = Object.entries(actions).find(([key]) => key.toLowerCase() === kind);
+  return hit ? hit[1] : null;
 }
 
 function animateBob(obj, time, moving) {
@@ -1359,6 +1464,11 @@ function loadModels() {
       (gltf) => {
         templates[name] = gltf.scene;
         templates[name].animations = gltf.animations;
+        const defs = (gltf.parser && gltf.parser.json && gltf.parser.json.animations) || [];
+        for (const clip of gltf.animations) {
+          const row = defs.find((def) => def.name === clip.name);
+          if (row && row.extras) clip.userData = { ...row.extras };
+        }
         if (name === "log") barkMap = firstMap(gltf.scene);
         finishModel(left);
         left -= 1;

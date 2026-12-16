@@ -1,0 +1,83 @@
+{
+  "fps": 30,
+  "note": "Durations are base speed (timeScale 1). Scale playback with action.timeScale = baseDuration / wantedDuration; impact time scales with it. Attacks are authored to read at timeScale 0.6-2.0.",
+  "attackTimeScaleRange": [
+    0.6,
+    2.0
+  ],
+  "clips": {
+    "Idle": {
+      "duration": 2.4,
+      "loop": true
+    },
+    "Walk": {
+      "duration": 1.067,
+      "loop": true,
+      "groundSpeed_mps": 0.7
+    },
+    "Run": {
+      "duration": 0.667,
+      "loop": true,
+      "groundSpeed_mps": 2.21
+    },
+    "Attack": {
+      "duration": 1.333,
+      "loop": false,
+      "impact": 0.58,
+      "impactTime": 0.773
+    },
+    "Attack_heavy": {
+      "duration": 1.4,
+      "loop": false,
+      "impact": 0.5,
+      "impactTime": 0.7,
+      "skillEffect": "heavy",
+      "source": "data/enemies.json L6/L8/L28 (windup 0.62-0.7 s); server/behaviors.js L630"
+    },
+    "Attack_sweep": {
+      "duration": 1.4,
+      "loop": false,
+      "impact": 0.5,
+      "impactTime": 0.7,
+      "skillEffect": "sweep",
+      "source": "data/enemies.json L25/L31/L99 (windup 0.6-0.8 s, arc 1.8-2.4); server/behaviors.js L645"
+    },
+    "Attack_slam": {
+      "duration": 1.5,
+      "loop": false,
+      "impact": 0.45,
+      "impactTime": 0.675,
+      "skillEffect": "slam",
+      "source": "data/enemies.json L16 (windup 0.6 s, radius 70); server/behaviors.js L641"
+    },
+    "Attack_spin": {
+      "duration": 1.6,
+      "loop": false,
+      "impact": 0.5,
+      "impactTime": 0.8,
+      "hitWindow": [
+        0.44,
+        0.78
+      ],
+      "skillEffect": "spin",
+      "source": "data/enemies.json L37 (windup 0.7 s, radius 52); server/behaviors.js L641"
+    },
+    "Attack_leap": {
+      "duration": 1.6,
+      "loop": false,
+      "impact": 0.62,
+      "impactTime": 0.992,
+      "skillEffect": "leap",
+      "source": "data/enemies.json L7/L30/L34 (windup 0.4-0.6 s); server/behaviors.js L445/L576"
+    },
+    "Hit": {
+      "duration": 0.6,
+      "loop": false
+    },
+    "Death": {
+      "duration": 2.0,
+      "loop": false,
+      "holdLastFrame": true
+    }
+  }
+}
