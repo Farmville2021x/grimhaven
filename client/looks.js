@@ -1,13 +1,14 @@
 // Which model each class and creature uses.
 // Knight and Warrior both ask for the orc warrior. If that file is not
-// here yet, they wear the painted plate knight, so either merge order works.
+// here yet, they wear KayKit's knight, so either merge order works.
 
 export const ORC_URL = "/models/orc_warrior.glb";
-export const PLATE_URL = "/models/plate_knight.glb";
+export const PLATE_URL = "/models/kaykit_knight.glb";
+const KNIGHT_HIDE = ["1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "2H_Sword"];
 
 export const CLASS_LOOKS = {
-  knight: { url: ORC_URL, fallback: PLATE_URL, rig: "orc", fallbackRig: "knight", height: 42 },
-  warrior: { url: ORC_URL, fallback: PLATE_URL, rig: "orc", fallbackRig: "knight", height: 42 },
+  knight: { url: ORC_URL, fallback: PLATE_URL, rig: "orc", fallbackRig: "kaykitKnight", height: 42 },
+  warrior: { url: ORC_URL, fallback: PLATE_URL, rig: "orc", fallbackRig: "kaykitKnight", height: 42 },
   reaver: {
     url: "/models/reaver.glb",
     rig: "reaver",
@@ -30,7 +31,7 @@ export const CLASS_LOOKS = {
 };
 
 export const ACTORS = {
-  plate: { url: PLATE_URL, rig: "knight", height: 42, yaw: Math.PI },
+  plate: { url: PLATE_URL, rig: "kaykitKnight", height: 42, hide: KNIGHT_HIDE, yaw: Math.PI },
   bram: { url: "/models/bram.glb", rig: "knight", height: 40, kind: "bram", yaw: Math.PI },
   bandit: {
     url: "/models/bandit.glb",
@@ -59,6 +60,19 @@ export const PROP_URLS = {
   crate: "/models/crate.glb",
   table: "/models/table.glb",
   candle: "/models/candle.glb",
+  graveA: "/models/grave_a.glb",
+  graveB: "/models/grave_b.glb",
+  gravestone: "/models/gravestone.glb",
+  fence: "/models/fence.glb",
+  fenceBroken: "/models/fence_broken.glb",
+  fencePost: "/models/fence_pillar.glb",
+  mausoleum: "/models/mausoleum.glb",
+  skullCandle: "/models/skull_candle.glb",
+  candles: "/models/candles.glb",
+  treeSmall: "/models/tree_dead_small.glb",
+  treeMedium: "/models/tree_dead_medium.glb",
+  treeLarge: "/models/tree_dead_large.glb",
+  coffin: "/models/coffin.glb",
 };
 
 const BANDITS = new Set([
@@ -128,7 +142,7 @@ export function resolveClassLook(classId, stateOf) {
     url: row.fallback,
     rig: row.fallbackRig || row.rig,
     height: row.height,
-    hide: row.hide,
+    hide: KNIGHT_HIDE,
     yaw: Math.PI,
     key: `${classId}:${row.fallback}`,
   };

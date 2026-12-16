@@ -42,6 +42,7 @@ export const RIGS = {
     runClip: "Run",
     attack: { clip: "Attack", from: 0.4, to: 0.95 },
   },
+  kaykitKnight: { ...HUMANOID, attack: { clip: "1H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
   reaver: { ...HUMANOID, attack: { clip: "2H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
   ranger: { ...HUMANOID, attack: { clip: "1H_Ranged_Shoot", from: 0.12, to: 0.62 } },
   mage: { ...HUMANOID, attack: { clip: "2H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },

@@ -65,6 +65,7 @@ const shots = new Map();
 const blobPool = [];
 const flames = [];
 const ropes = [];
+const warmSpots = [];
 const markPool = [];
 const shared = new Map();
 let ringMesh;
@@ -81,20 +82,20 @@ export function setPortrait(zoom, lift = 0) {
 
 export function initRenderer(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
-  renderer.setClearColor(0x3c4650, 1);
+  renderer.setClearColor(0x141820, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.NoToneMapping;
 
   scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x3c4650, 0.00145);
-  scene.background = new THREE.Color(0x3c4650);
+  scene.fog = new THREE.FogExp2(0x141820, 0.002);
+  scene.background = new THREE.Color(0x141820);
   camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.4, 900);
 
-  hemi = new THREE.HemisphereLight(0xc5d6ee, 0x6e5138, 1.35);
+  hemi = new THREE.HemisphereLight(0x6e86b0, 0x2a2018, 0.38);
   scene.add(hemi);
-  keyLight = new THREE.DirectionalLight(0xffe2b4, 1.55);
+  keyLight = new THREE.DirectionalLight(0xffd2a4, 0.42);
   keyLight.position.set(-80, 140, -40);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(1024, 1024);
@@ -104,10 +105,10 @@ export function initRenderer(canvas) {
   keyLight.shadow.normalBias = 0.04;
   scene.add(keyLight);
   scene.add(keyLight.target);
-  playerLight = new THREE.PointLight(0xffc090, 1800, 180, 2);
+  playerLight = new THREE.PointLight(0x9eb4d4, 0, 90, 2);
   scene.add(playerLight);
-  for (let i = 0; i < 10; i++) {
-    const light = new THREE.PointLight(0xffaa55, 0, 140, 2);
+  for (let i = 0; i < 14; i++) {
+    const light = new THREE.PointLight(0xffaa55, 0, 150, 2);
     light.visible = false;
     extraLights.push(light);
     scene.add(light);
@@ -233,22 +234,22 @@ function tuneMood(view) {
   const tile = tileUnder(view.map, view.camera.x, view.camera.y);
   const crypt = tile === T.CRYPT;
   const town = tile === T.STONE;
-  const fog = crypt ? 0x2c2836 : town ? 0x4a453c : 0x3d4a40;
-  hemi.intensity = crypt ? 0.85 : 1.35;
-  hemi.color.set(crypt ? 0x9aa4c4 : 0xc5d6ee);
-  keyLight.intensity = crypt ? 0.85 : town ? 1.65 : 1.4;
-  keyLight.color.set(crypt ? 0xd0c4e4 : 0xffe2b4);
-  scene.fog.density = crypt ? 0.0026 : town ? 0.00125 : 0.00145;
+  const fog = crypt ? 0x1a1824 : town ? 0x1c1612 : 0x243848;
+  hemi.intensity = crypt ? 0.45 : town ? 0.62 : 0.85;
+  hemi.color.set(crypt ? 0x8a84b0 : town ? 0xb09078 : 0xa4c4ec);
+  hemi.groundColor.set(town ? 0x4a3420 : 0x241c16);
+  keyLight.intensity = crypt ? 0.5 : town ? 0.55 : 1.05;
+  keyLight.color.set(crypt ? 0xd0c4e8 : town ? 0xffd0a4 : 0xb7d4f4);
+  scene.fog.density = crypt ? 0.0024 : town ? 0.00145 : 0.00105;
   scene.fog.color.set(fog);
   scene.background.set(fog);
   renderer.setClearColor(fog, 1);
   if (view.ghost && view.ghost.ready && !(view.you && view.you.dead)) {
-    playerLight.position.set(view.ghost.x, 12, view.ghost.y);
-    playerLight.position.lerp(camera.position, 0.42);
-    playerLight.intensity = crypt ? 2200 : 1400;
-    playerLight.distance = crypt ? 220 : 170;
-    playerLight.color.set(view.you && view.you.style === "necro" ? 0x9dffc0 : view.you && view.you.style === "magic" ? 0xc8b8ff : 0xffc090);
-    playerLight.visible = true;
+    playerLight.position.set(view.ghost.x, 18, view.ghost.y);
+    playerLight.intensity = town ? 0 : crypt ? 280 : 420;
+    playerLight.distance = 80;
+    playerLight.color.set(town ? 0xffc090 : 0x9eb6dc);
+    playerLight.visible = !town;
   } else {
     playerLight.visible = false;
   }
@@ -264,16 +265,23 @@ function tuneMood(view) {
   };
   if (view.map) {
     const lights = [];
-    for (const prop of view.map.props) {
-      if (prop.kind !== "torch" && prop.kind !== "fire") continue;
-      const d = Math.hypot(prop.x - view.camera.x, prop.y - view.camera.y);
-      lights.push({ d, prop });
+    const spots = warmSpots.length
+      ? warmSpots
+      : (view.map.props || [])
+          .filter((prop) => prop.kind === "torch" || prop.kind === "fire")
+          .map((prop) => ({ x: prop.x, z: prop.y, fire: prop.kind === "fire" }));
+    for (const spot of spots) {
+      const d = Math.hypot(spot.x - view.camera.x, spot.z - view.camera.y);
+      lights.push({ d, spot });
     }
     lights.sort((a, b) => a.d - b.d);
-    for (const entry of lights.slice(0, 6)) {
-      const flick = 0.82 + Math.sin(view.time * 14 + entry.prop.x) * 0.16;
-      const fire = entry.prop.kind === "fire";
-      add(entry.prop.x, entry.prop.y, fire ? 0xff6a32 : 0xffb060, (fire ? 2200 : 1600) * flick, fire ? 120 : 96);
+    for (const entry of lights.slice(0, 12)) {
+      const flick = 0.78 + Math.sin(view.time * 14 + entry.spot.x) * 0.22;
+      const fire = entry.spot.fire;
+      const candle = entry.spot.candle;
+      const intensity = (fire ? 9000 : candle ? 2800 : 7600) * flick;
+      const distance = fire ? 170 : candle ? 70 : 160;
+      add(entry.spot.x, entry.spot.z, fire ? 0xff5a28 : 0xffb060, intensity, distance);
     }
   }
   for (const pr of view.projectiles || []) {
@@ -391,56 +399,131 @@ function placeMark(mesh, mark) {
 
 function buildTerrain(map) {
   while (terrainGroup.children.length) terrainGroup.remove(terrainGroup.children[0]);
-  const buckets = {
-    grass: [],
-    mud: [],
-    path: [],
-    stone: [],
-    water: [],
-    crypt: [],
-    bridge: [],
-    well: [],
-    wallTown: [],
-    wallCrypt: [],
-    wallWild: [],
+  const wallTown = [];
+  const wallCrypt = [];
+  const wallWild = [];
+  const positions = [];
+  const blends = [];
+  const indices = [];
+  const water = [];
+  const lookup = new Map();
+  const ts = map.tileSize;
+  const vert = (c, r) => {
+    const key = `${c},${r}`;
+    const found = lookup.get(key);
+    if (found != null) return found;
+    const id = positions.length / 3;
+    lookup.set(key, id);
+    positions.push(c * ts, 0.08, r * ts);
+    blends.push(...blendAt(map, c, r));
+    return id;
   };
   for (let row = 0; row < map.rows; row++) {
     for (let col = 0; col < map.cols; col++) {
       const tile = map.tiles[row * map.cols + col];
-      const x = (col + 0.5) * map.tileSize;
-      const z = (row + 0.5) * map.tileSize;
+      const x = (col + 0.5) * ts;
+      const z = (row + 0.5) * ts;
       if (tile === T.WALL) {
         const kind = wallKind(map, col, row);
-        const key = kind === "crypt" ? "wallCrypt" : kind === "town" ? "wallTown" : "wallWild";
-        buckets[key].push([x, z]);
-      } else if (tile === T.PATH) buckets.path.push([x, z]);
-      else if (tile === T.STONE) buckets.stone.push([x, z]);
-      else if (tile === T.WATER) buckets.water.push([x, z]);
-      else if (tile === T.CRYPT) buckets.crypt.push([x, z]);
-      else if (tile === T.BRIDGE) buckets.bridge.push([x, z]);
-      else if (tile === T.WELL) buckets.well.push([x, z]);
-      else if (hash(col, row) % 5 === 0) buckets.mud.push([x, z]);
-      else buckets.grass.push([x, z]);
+        const bucket = kind === "crypt" ? wallCrypt : kind === "town" ? wallTown : wallWild;
+        bucket.push([x, z, wallRotation(col, row)]);
+      }
+      if (tile === T.WATER) {
+        water.push([x, z]);
+        continue;
+      }
+      const a = vert(col, row);
+      const b = vert(col + 1, row);
+      const c = vert(col + 1, row + 1);
+      const d = vert(col, row + 1);
+      indices.push(a, d, c, a, c, b);
     }
   }
-  const floors = {
-    grass: { color: 0xffffff, map: maps.grass, h: 3, repeat: 0.55 },
-    mud: { color: 0xffffff, map: maps.mud, h: 3, repeat: 1.2 },
-    path: { color: 0xffffff, map: maps.path, h: 3.4, repeat: 1.2 },
-    stone: { color: 0xffffff, map: maps.stone, h: 3.6, repeat: 0.42 },
-    water: { color: 0x2a4558, map: null, h: 2, y: -1.4, repeat: 1 },
-    crypt: { color: 0xffffff, map: maps.crypt, h: 3.2, repeat: 1 },
-    bridge: { color: 0xffffff, map: maps.wood, h: 4, repeat: 1 },
-    well: { color: 0xffffff, map: maps.wall, h: 3, repeat: 1 },
+  if (indices.length) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("aBlend", new THREE.Float32BufferAttribute(blends, 4));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, makeGroundMaterial());
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    terrainGroup.add(mesh);
+  }
+  if (water.length) addTileLayer(water, 0x163040, null, 1.2, -1.1, false, 1);
+  if (!addWallLayer(wallTown, "wall")) addTileLayer(wallTown.map(([x, z]) => [x, z]), 0x8a8680, maps.crypt, 34, 17, true, 1);
+  if (!addWallLayer(wallCrypt, "wall")) addTileLayer(wallCrypt.map(([x, z]) => [x, z]), 0x6a6470, maps.crypt, 36, 18, true, 1);
+  if (!addWallLayer(wallWild, "wall_broken") && !addWallLayer(wallWild, "wall")) {
+    addTileLayer(wallWild.map(([x, z]) => [x, z]), 0x6a6860, maps.crypt, 28, 14, true, 1);
+  }
+}
+
+function cellBlend(tile, map, col, row) {
+  if (tile === T.PATH) return [1, 0, 0, 0];
+  if (tile === T.STONE || tile === T.WELL) return [0, 1, 0, 0];
+  if (tile === T.CRYPT) return [0, 0, 1, 0];
+  if (tile === T.BRIDGE) return [0, 0, 0, 1];
+  if (tile === T.WALL) {
+    const kind = wallKind(map, col, row);
+    if (kind === "crypt") return [0, 0, 1, 0];
+    if (kind === "town") return [0, 1, 0, 0];
+  }
+  return [0, 0, 0, 0];
+}
+
+function blendAt(map, c, r) {
+  const acc = [0, 0, 0, 0];
+  let n = 0;
+  for (const [dc, dr] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
+    const col = c + dc;
+    const row = r + dr;
+    if (col < 0 || row < 0 || col >= map.cols || row >= map.rows) continue;
+    const tile = map.tiles[row * map.cols + col];
+    if (tile === T.WATER) continue;
+    const sample = cellBlend(tile, map, col, row);
+    for (let i = 0; i < 4; i++) acc[i] += sample[i];
+    n += 1;
+  }
+  if (!n) return acc;
+  for (let i = 0; i < 4; i++) acc[i] /= n;
+  return acc;
+}
+
+function makeGroundMaterial() {
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, metalness: 0 });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uGrass = { value: maps.grass || null };
+    shader.uniforms.uDirt = { value: maps.dirt || maps.path || null };
+    shader.uniforms.uStone = { value: maps.cobble || maps.stone || null };
+    shader.uniforms.uCrypt = { value: maps.crypt || null };
+    shader.uniforms.uWood = { value: maps.wood || null };
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec4 aBlend;\nvarying vec4 vBlend;\nvarying vec2 vWorld;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBlend = aBlend;\nvWorld = (modelMatrix * vec4(position, 1.0)).xz;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+uniform sampler2D uGrass;
+uniform sampler2D uDirt;
+uniform sampler2D uStone;
+uniform sampler2D uCrypt;
+uniform sampler2D uWood;
+varying vec4 vBlend;
+varying vec2 vWorld;`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+vec3 grass = texture2D(uGrass, vWorld / 70.0).rgb;
+vec3 dirt = texture2D(uDirt, vWorld / 52.0).rgb;
+vec3 stone = texture2D(uStone, vWorld / 42.0).rgb;
+vec3 cryptC = texture2D(uCrypt, vWorld / 46.0).rgb;
+vec3 wood = texture2D(uWood, vWorld / 36.0).rgb;
+float mottle = texture2D(uGrass, vWorld / 150.0).r;
+vec3 col = mix(grass, dirt, smoothstep(0.34, 0.66, mottle) * 0.42);
+col = mix(col, dirt, smoothstep(0.15, 0.85, vBlend.x));
+col = mix(col, stone, smoothstep(0.15, 0.85, vBlend.y));
+col = mix(col, cryptC, smoothstep(0.15, 0.85, vBlend.z));
+col = mix(col, wood, smoothstep(0.15, 0.85, vBlend.w));
+diffuseColor.rgb = col;`);
   };
-  for (const [name, spec] of Object.entries(floors)) {
-    addTileLayer(buckets[name], spec.color, spec.map, spec.h, spec.y || 0, false, spec.repeat);
-  }
-  if (!addWallLayer(buckets.wallTown, "wall") ) addTileLayer(buckets.wallTown, 0xffffff, maps.wall, 30, 15, true, 1);
-  if (!addWallLayer(buckets.wallCrypt, "wall") ) addTileLayer(buckets.wallCrypt, 0xffffff, maps.crypt, 36, 18, true, 1);
-  if (!addWallLayer(buckets.wallWild, "wall_broken") && !addWallLayer(buckets.wallWild, "wall")) {
-    addTileLayer(buckets.wallWild, 0xffffff, maps.wall, 26, 13, true, 1);
-  }
+  return mat;
 }
 
 function addWallLayer(spots, name) {
@@ -462,7 +545,7 @@ function addWallLayer(spots, name) {
     const row = Math.floor(z / 32);
     dummy.position.set(x, 0, z);
     dummy.rotation.set(0, wallRotation(col, row), 0);
-    dummy.scale.setScalar(8);
+    dummy.scale.set(8, 11, 8);
     dummy.updateMatrix();
     fill.setMatrixAt(i, dummy.matrix);
   });
@@ -512,25 +595,80 @@ function buildProps(map) {
   while (propGroup.children.length) propGroup.remove(propGroup.children[0]);
   flames.length = 0;
   ropes.length = 0;
+  warmSpots.length = 0;
   const ts = map.tileSize;
+  const piles = {
+    graveA: [],
+    graveB: [],
+    gravestone: [],
+    coffin: [],
+    candle: [],
+    skull: [],
+    fence: [],
+    fenceBroken: [],
+    post: [],
+    treeS: [],
+    treeM: [],
+    treeL: [],
+    crypt: [],
+  };
   for (let row = 0; row < map.rows; row++) {
     for (let col = 0; col < map.cols; col++) {
       const tile = map.tiles[row * map.cols + col];
       const x = (col + 0.5) * ts;
       const z = (row + 0.5) * ts;
-      const yaw = ((hash(col, row) % 8) * Math.PI) / 4;
-      if (tile === T.GRAVE) propGroup.add(makeGrave(x, z, hash(col, row)));
-      else if (tile === T.TREE) {
-        if (hash(col, row) % 5 === 0) dropProp("rubble", x, z, 16, yaw);
-        else propGroup.add(makeTree(x, z, hash(col, row)));
+      const n = hash(col, row);
+      if (tile === T.GRAVE) {
+        const yaw = ((n % 9) - 4) * 0.08;
+        if (n % 5 === 0) piles.gravestone.push([x, z, yaw, 11]);
+        else if (n % 2 === 0) piles.graveA.push([x, z, yaw, 8]);
+        else piles.graveB.push([x, z, yaw + 0.2, 8]);
+        if (n % 3 === 0) piles.candle.push([x + 7, z + 5, yaw, 7]);
+        if (n % 4 === 1) piles.skull.push([x - 6, z + 2, yaw, 7]);
+        if (n % 8 === 0) piles.coffin.push([x, z + 6, yaw + 0.6, 6]);
+        if (at(map, col + 1, row) != null && at(map, col + 1, row) !== T.GRAVE && at(map, col + 1, row) !== T.WALL) {
+          const lean = ((hash(col + 2, row) % 5) - 2) * 0.06;
+          const edge = n % 4 === 0 ? piles.fenceBroken : piles.fence;
+          edge.push([(col + 1) * ts, z, Math.PI / 2 + lean, 8]);
+        }
+        if (at(map, col, row + 1) != null && at(map, col, row + 1) !== T.GRAVE && at(map, col, row + 1) !== T.WALL) {
+          const lean = ((hash(col, row + 3) % 5) - 2) * 0.06;
+          const edge = n % 5 === 0 ? piles.fenceBroken : piles.fence;
+          edge.push([x, (row + 1) * ts, lean, 8]);
+          if (n % 6 === 0) piles.post.push([(col + 1) * ts, (row + 1) * ts, lean, 8]);
+        }
+      } else if (tile === T.TREE) {
+        const yaw = n * 0.17;
+        const lean = ((n % 7) - 3) * 0.04;
+        if (n % 41 === 0) piles.crypt.push([x, z, yaw, 5.4]);
+        else if (n % 3 === 0) piles.treeL.push([x, z, yaw, 9.5, lean]);
+        else if (n % 3 === 1) piles.treeM.push([x, z, yaw, 9, lean]);
+        else piles.treeS.push([x, z, yaw, 8.5, lean]);
       } else if (tile === T.WELL) propGroup.add(makeWell(x, z));
     }
   }
+  lay("graveA", piles.graveA);
+  lay("graveB", piles.graveB);
+  lay("gravestone", piles.gravestone);
+  lay("coffin", piles.coffin);
+  lay("candles", piles.candle);
+  lay("skullCandle", piles.skull);
+  lay("fence", piles.fence);
+  lay("fenceBroken", piles.fenceBroken);
+  lay("fencePost", piles.post);
+  lay("treeSmall", piles.treeS);
+  lay("treeMedium", piles.treeM);
+  lay("treeLarge", piles.treeL);
+  lay("mausoleum", piles.crypt);
+  for (const spot of piles.candle.concat(piles.skull)) warmSpots.push({ x: spot[0], z: spot[1], candle: true });
   for (const prop of map.props) {
     if (prop.kind === "torch") {
-      if (!dropProp("torch", prop.x, prop.y, 14, 0.6)) propGroup.add(makeCampfire(prop.x, prop.y));
-    } else if (prop.kind === "fire") propGroup.add(makeCampfire(prop.x, prop.y));
-    else if (prop.kind === "stall") propGroup.add(makeStall(prop.x, prop.y));
+      warmSpots.push({ x: prop.x, z: prop.y, fire: false });
+      if (!dropProp("torch", prop.x, prop.y, 22, 0.2)) propGroup.add(makeCampfire(prop.x, prop.y));
+    } else if (prop.kind === "fire") {
+      warmSpots.push({ x: prop.x, z: prop.y, fire: true });
+      propGroup.add(makeCampfire(prop.x, prop.y));
+    } else if (prop.kind === "stall") propGroup.add(makeStall(prop.x, prop.y));
     else if (prop.kind === "banner") {
       if (!dropProp("banner", prop.x, prop.y, 28, 0.4)) propGroup.add(makeBanner(prop.x, prop.y));
     } else if (prop.kind === "sign") propGroup.add(makeSign(prop.x, prop.y));
@@ -545,6 +683,32 @@ function buildProps(map) {
     if (tile != null && tile !== T.WALL) dropProp("pillar", (col + 0.5) * ts, (row + 0.5) * ts, 46, 0.4);
   }
   buildTitleBits();
+}
+
+function lay(name, places) {
+  if (!places.length) return;
+  const src = templates.get(PROP_URLS[name]);
+  if (!src) return;
+  let mesh = null;
+  src.traverse((child) => {
+    if (!mesh && child.isMesh) mesh = child;
+  });
+  if (!mesh) return;
+  const mat = standardFrom(mesh.material, mesh);
+  const inst = new THREE.InstancedMesh(mesh.geometry, mat, places.length);
+  inst.castShadow = true;
+  inst.receiveShadow = true;
+  inst.frustumCulled = false;
+  const dummy = new THREE.Object3D();
+  places.forEach(([x, z, yaw, scale, lean], i) => {
+    dummy.position.set(x, 0, z);
+    dummy.rotation.set(lean || 0, yaw || 0, 0);
+    dummy.scale.setScalar(scale || 1);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+  });
+  inst.instanceMatrix.needsUpdate = true;
+  propGroup.add(inst);
 }
 
 function dropProp(name, x, z, size, yaw) {
