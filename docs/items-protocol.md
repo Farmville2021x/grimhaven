@@ -69,7 +69,7 @@ Talking to a vendor (the F key, next to them) sends a chat line and an event `{ 
 
 ## Gems
 
-Gem powers are not in this change. `getLinkedGems(item, socketIndex)` in `server/sockets.js` returns the gem instances that share a link with that socket, including the gem in the socket. A socket with no link is a group of one. The Gems agent can call that helper. This server only checks `type: "gem"` and moves the item.
+Socketed gems cast from the skill bar. The bar shape and the `castSkill` and `setSkillSlot` messages are in `docs/skills-protocol.md`. `getLinkedGems(item, socketIndex)` in `server/sockets.js` returns the gem instances that share a link with that socket, including the gem in the socket. A socket with no link is a group of one. This server only checks `type: "gem"` when it moves a gem in or out.
 
 Mira's shop can also sell gems. The stock entry lives in `data/vendors.json`, on the vendor, in `stock`:
 

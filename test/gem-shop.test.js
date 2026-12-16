@@ -58,9 +58,19 @@ test("missing or empty gem files add no shop gems", () => {
   assert.deepEqual(loadGemCatalog(emptyDir), { skill: [], support: [] });
 
   const fromGame = loadGemCatalog(path.join(root, "data"));
-  assert.deepEqual(fromGame, { skill: [], support: [] });
+  assert.ok(fromGame.skill.length >= 15, "data/gems.json should list the skill gems");
+  assert.ok(fromGame.support.length >= 20, "data/supports.json should list the support gems");
   const stock = rollMira(defs, 1, mulberry32(1), fromGame);
-  assert.equal(gemOffers(stock).length, 0);
+  const offered = gemOffers(stock);
+  assert.equal(offered.length, 4);
+  for (const offer of offered) {
+    assert.ok(offer.item.requiredLevel <= 1);
+    assert.equal(offer.price, offer.item.price);
+    assert.equal(offer.item.type, "gem");
+    assert.equal(offer.item.gemLevel, 1);
+    assert.equal(offer.item.quality, 0);
+    assert.equal(offer.item.itemId, `gem_${offer.item.gemId}`);
+  }
   assert.equal(miraVendor(defs).stock[0].type, "gem");
   assert.equal(miraVendor(defs).stock[0].count, 4);
 });

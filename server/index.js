@@ -10,6 +10,7 @@ import { TICK_HZ } from "../shared/balance.js";
 import { openAccounts } from "./accounts.js";
 import { loadDefs } from "./defs.js";
 import { createWorld } from "./world.js";
+import { clientCatalog, gemItemStubs } from "./gems.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, "..");
@@ -39,7 +40,8 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
       id: player.id,
       classId: player.classId || null,
       map: world.mapPayload(player.id),
-      items: defs.items,
+      items: [...defs.items, ...gemItemStubs()],
+      gems: clientCatalog(),
       passives: defs.passives,
       enemies: defs.enemies.map((enemy) => ({
         id: enemy.id,
@@ -126,6 +128,8 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
       else if (msg.type === "socketGem") world.socketGem(ws.playerId, msg);
       else if (msg.type === "unsocketGem") world.unsocketGem(ws.playerId, msg);
       else if (msg.type === "useFlask") world.useFlask(ws.playerId, msg.slot);
+      else if (msg.type === "castSkill") world.castSkill(ws.playerId, msg);
+      else if (msg.type === "setSkillSlot") world.setSkillSlot(ws.playerId, msg);
       else if (msg.type === "chat") world.playerChat(ws.playerId, msg.text);
       else if (msg.type === "respawn") world.respawnNow(ws.playerId);
       else if (msg.type === "chooseClass" || msg.type === "allocate" || msg.type === "respec") {

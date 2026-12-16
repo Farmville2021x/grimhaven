@@ -1,0 +1,56 @@
+# Skill bar
+
+The HUD reads `you.skillBar`. Keys **1** to **5** drink flasks. The four skill slots are **Q**, **R**, **T**, and **G**. Space (and the right mouse button) stays the weapon's basic attack.
+
+`client/skillbar.js` exports `renderSkillBar`. That is the only place this branch draws the four slots. `client/hud.js` can replace that function and keep reading the same array.
+
+## Player snapshot
+
+`you.skillBar` is always four entries, slots 0 to 3.
+
+```json
+{
+  "slot": 0,
+  "key": "Q",
+  "gemId": "heavy_cleave",
+  "name": "Heavy Cleave",
+  "icon": null,
+  "tags": ["Attack", "Melee", "Strike", "Area", "Physical"],
+  "manaCost": 8,
+  "cooldownMs": 1150,
+  "cooldownRemainingMs": 0,
+  "gemLevel": 1,
+  "supports": [{ "gemId": "ember_touch", "name": "Ember Touch" }],
+  "usable": true,
+  "reason": null
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `slot` | 0, 1, 2, or 3. |
+| `key` | `Q`, `R`, `T`, or `G`, in that order. |
+| `gemId` | The skill gem id, such as `heavy_cleave`. `null` when the slot is empty. |
+| `name` | The name to show, or `null`. |
+| `icon` | An icon id or path. `null` until icons exist. |
+| `tags` | The skill's tags. Empty when the slot is empty. |
+| `manaCost` | Mana for one cast after the linked supports multiply it. |
+| `cooldownMs` | Full cooldown, in milliseconds. |
+| `cooldownRemainingMs` | Time left before it can be cast again. |
+| `gemLevel` | The gem's level. `0` when the slot is empty. |
+| `supports` | Linked supports that actually apply. Each is `{ gemId, name }`. A support that does not match the skill's tags is left out. |
+| `usable` | True when the server would accept a cast right now, ignoring the town rule. |
+| `reason` | `null` when the slot is empty or usable. Otherwise `weapon`, `mana`, or `cooldown`. |
+
+An empty slot is `{ slot, key, gemId: null, name: null, icon: null, tags: [], manaCost: 0, cooldownMs: 0, cooldownRemainingMs: 0, gemLevel: 0, supports: [], usable: false, reason: null }`.
+
+The four chosen gem item ids are saved with the character. The snapshot above is rebuilt every update.
+
+## Messages the browser sends
+
+| Message | Meaning |
+| --- | --- |
+| `{ "type": "castSkill", "slot": 0, "x": 120, "y": 80 }` | Cast that slot toward the world point `x`, `y`. The server checks the weapon, the mana, and the cooldown. |
+| `{ "type": "setSkillSlot", "slot": 0, "gemItemId": "<uid>" }` | Put that socketed skill gem on the slot. `gemItemId` is the gem item's `uid`. `null` clears the slot. |
+
+`socketGem` and `unsocketGem` are unchanged. They are in `docs/items-protocol.md`.

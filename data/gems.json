@@ -1,0 +1,1474 @@
+[
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "damage",
+    "id": "basic_swing",
+    "name": "Basic Swing",
+    "tags": [
+      "Attack",
+      "Melee",
+      "Strike",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "sword",
+      "dual"
+    ],
+    "requiredLevel": 1,
+    "price": 8,
+    "mana": 0,
+    "cooldown": 0.45,
+    "description": "Your normal swing. Socket it when you want supports on the basic attack.",
+    "color": "#e6d7b8",
+    "tier": 1,
+    "shape": {
+      "kind": "melee",
+      "arc": 1.15,
+      "range": 46,
+      "damage": 1,
+      "fx": "swing"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "area",
+    "id": "heavy_cleave",
+    "name": "Heavy Cleave",
+    "tags": [
+      "Attack",
+      "Melee",
+      "Strike",
+      "Area",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "sword"
+    ],
+    "requiredLevel": 1,
+    "price": 12,
+    "mana": 7,
+    "cooldown": 1.15,
+    "description": "A slow overhead chop that hits hard in a wide arc.",
+    "color": "#d4553a",
+    "tier": 1,
+    "shape": {
+      "kind": "melee",
+      "arc": 2.5,
+      "range": 58,
+      "damage": 1.8,
+      "fx": "cleave"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "area",
+    "id": "whirling_reap",
+    "name": "Whirling Reap",
+    "tags": [
+      "Attack",
+      "Melee",
+      "Area",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "sword",
+      "dual"
+    ],
+    "requiredLevel": 4,
+    "price": 20,
+    "mana": 9,
+    "cooldown": 1.35,
+    "description": "Spin in place and hit everything around you.",
+    "color": "#c9843a",
+    "tier": 2,
+    "shape": {
+      "kind": "melee",
+      "arc": 6.3,
+      "range": 50,
+      "damage": 1.3,
+      "fx": "spin"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "damage",
+    "id": "ram_charge",
+    "name": "Ram Charge",
+    "tags": [
+      "Attack",
+      "Melee",
+      "Movement",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "sword"
+    ],
+    "requiredLevel": 8,
+    "price": 28,
+    "mana": 10,
+    "cooldown": 2.1,
+    "description": "Rush forward and shove enemies aside. Ends with a hit.",
+    "color": "#e0a050",
+    "tier": 3,
+    "shape": {
+      "kind": "dash",
+      "distance": 150,
+      "radius": 26,
+      "damage": 1.6,
+      "fx": "dash"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "ailment",
+    "id": "rending_strike",
+    "name": "Rending Strike",
+    "tags": [
+      "Attack",
+      "Melee",
+      "Strike",
+      "Bleed",
+      "DoT",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "sword",
+      "dual"
+    ],
+    "requiredLevel": 14,
+    "price": 40,
+    "mana": 10,
+    "cooldown": 1.1,
+    "description": "A deep cut that leaves the enemy bleeding.",
+    "color": "#a82828",
+    "shape": {
+      "kind": "melee",
+      "arc": 0.7,
+      "range": 48,
+      "damage": 1.35,
+      "bleed": 0.55,
+      "fx": "cut"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "duration",
+    "id": "riposte",
+    "name": "Riposte",
+    "tags": [
+      "Guard",
+      "Melee",
+      "Buff"
+    ],
+    "allowedWeapons": [
+      "sword"
+    ],
+    "requiredLevel": 20,
+    "price": 56,
+    "mana": 8,
+    "cooldown": 6,
+    "description": "Brace. The next hit is turned aside, and your following swing hits harder.",
+    "color": "#d8c48a",
+    "shape": {
+      "kind": "guard",
+      "duration": 4,
+      "reduction": 0,
+      "riposte": true,
+      "fx": "guard"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "area",
+    "id": "dread_shout",
+    "name": "Dread Shout",
+    "tags": [
+      "Shout",
+      "Area",
+      "Buff",
+      "Duration"
+    ],
+    "allowedWeapons": [
+      "sword",
+      "dual"
+    ],
+    "requiredLevel": 26,
+    "price": 64,
+    "mana": 10,
+    "cooldown": 7,
+    "description": "A roar that makes nearby enemies deal less damage for 5 seconds.",
+    "color": "#c8a060",
+    "shape": {
+      "kind": "shout",
+      "radius": 110,
+      "duration": 5,
+      "less": 0.22,
+      "fx": "shout"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "duration",
+    "id": "pyre_brand",
+    "name": "Pyre Brand",
+    "tags": [
+      "Buff",
+      "Duration",
+      "Melee",
+      "Fire",
+      "DoT"
+    ],
+    "allowedWeapons": [
+      "sword"
+    ],
+    "requiredLevel": 32,
+    "price": 72,
+    "mana": 12,
+    "cooldown": 8,
+    "description": "Set your blade alight for 8 seconds. Your hits burn.",
+    "color": "#ff6a28",
+    "shape": {
+      "kind": "buff",
+      "duration": 8,
+      "burn": true,
+      "fx": "brand"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "area",
+    "id": "judgment_leap",
+    "name": "Judgment Leap",
+    "tags": [
+      "Attack",
+      "Melee",
+      "Area",
+      "Movement",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "sword"
+    ],
+    "requiredLevel": 38,
+    "price": 80,
+    "mana": 16,
+    "cooldown": 3.2,
+    "description": "Leap to a spot and slam down with a shockwave.",
+    "color": "#f0d080",
+    "shape": {
+      "kind": "leap",
+      "distance": 180,
+      "radius": 54,
+      "damage": 2,
+      "fx": "leap"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "damage",
+    "id": "shadow_step",
+    "name": "Shadow Step",
+    "tags": [
+      "Attack",
+      "Melee",
+      "Strike",
+      "Movement",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "dual"
+    ],
+    "requiredLevel": 1,
+    "price": 12,
+    "mana": 6,
+    "cooldown": 1.35,
+    "description": "Vanish and reappear behind a target with a free strike.",
+    "color": "#8a9a88",
+    "tier": 1,
+    "shape": {
+      "kind": "blink",
+      "range": 175,
+      "damage": 1.55,
+      "fx": "step"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "speed",
+    "id": "fan_of_knives",
+    "name": "Fan of Knives",
+    "tags": [
+      "Attack",
+      "Projectile",
+      "Area",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "dual"
+    ],
+    "requiredLevel": 4,
+    "price": 20,
+    "mana": 8,
+    "cooldown": 1.15,
+    "description": "Throw a cone of daggers.",
+    "color": "#c0c8b0",
+    "tier": 2,
+    "shape": {
+      "kind": "projectile",
+      "count": 5,
+      "spread": 0.55,
+      "speed": 480,
+      "range": 210,
+      "damage": 0.48,
+      "fx": "knives"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "ailment",
+    "id": "serrated_dance",
+    "name": "Serrated Dance",
+    "tags": [
+      "Attack",
+      "Melee",
+      "Area",
+      "Bleed",
+      "DoT",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "dual",
+      "sword"
+    ],
+    "requiredLevel": 10,
+    "price": 28,
+    "mana": 10,
+    "cooldown": 1.4,
+    "description": "Spin through a group, leaving bleeds behind.",
+    "color": "#b04040",
+    "tier": 3,
+    "shape": {
+      "kind": "melee",
+      "arc": 6.3,
+      "range": 48,
+      "damage": 1.15,
+      "bleed": 0.45,
+      "fx": "spin"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "duration",
+    "id": "venom_edge",
+    "name": "Venom Edge",
+    "tags": [
+      "Buff",
+      "Duration",
+      "Melee",
+      "Poison",
+      "DoT"
+    ],
+    "allowedWeapons": [
+      "dual",
+      "bow"
+    ],
+    "requiredLevel": 16,
+    "price": 40,
+    "mana": 10,
+    "cooldown": 7,
+    "description": "Coat your blades for 8 seconds. Hits poison.",
+    "color": "#7dcc4a",
+    "shape": {
+      "kind": "buff",
+      "duration": 8,
+      "poison": true,
+      "fx": "buff"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "area",
+    "id": "razor_gale",
+    "name": "Razor Gale",
+    "tags": [
+      "Attack",
+      "Melee",
+      "Area",
+      "Channel",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "dual"
+    ],
+    "requiredLevel": 22,
+    "price": 56,
+    "mana": 12,
+    "cooldown": 2.6,
+    "description": "A whirling storm of blades you can walk through for a few seconds.",
+    "color": "#d0d8e0",
+    "shape": {
+      "kind": "barrage",
+      "ticks": 4,
+      "interval": 0.32,
+      "arc": 6.3,
+      "range": 44,
+      "damage": 0.42,
+      "fx": "spin"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "damage",
+    "id": "throat_cut",
+    "name": "Throat Cut",
+    "tags": [
+      "Attack",
+      "Melee",
+      "Strike",
+      "Critical",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "dual"
+    ],
+    "requiredLevel": 28,
+    "price": 64,
+    "mana": 12,
+    "cooldown": 1.3,
+    "description": "A vicious strike that always crits enemies below half life.",
+    "color": "#e05050",
+    "shape": {
+      "kind": "melee",
+      "arc": 0.55,
+      "range": 46,
+      "damage": 1.25,
+      "executeBelow": 0.5,
+      "executeMore": 1,
+      "fx": "cut"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "cooldown",
+    "id": "tumble",
+    "name": "Tumble",
+    "tags": [
+      "Movement",
+      "Guard"
+    ],
+    "allowedWeapons": [
+      "dual",
+      "bow"
+    ],
+    "requiredLevel": 34,
+    "price": 72,
+    "mana": 6,
+    "cooldown": 2.8,
+    "description": "Roll away. You cannot be hit while rolling.",
+    "color": "#b8c8a0",
+    "shape": {
+      "kind": "dash",
+      "distance": 100,
+      "radius": 0,
+      "damage": 0,
+      "back": true,
+      "invuln": 0.45,
+      "fx": "dash"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "damage",
+    "id": "thousand_cuts",
+    "name": "Thousand Cuts",
+    "tags": [
+      "Attack",
+      "Melee",
+      "Strike",
+      "Channel",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "dual"
+    ],
+    "requiredLevel": 40,
+    "price": 80,
+    "mana": 14,
+    "cooldown": 2.2,
+    "description": "A flurry of rapid hits on one target.",
+    "color": "#f0e0c0",
+    "shape": {
+      "kind": "barrage",
+      "ticks": 8,
+      "interval": 0.12,
+      "arc": 0.7,
+      "range": 46,
+      "damage": 0.28,
+      "fx": "cut"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "speed",
+    "id": "basic_shot",
+    "name": "Basic Shot",
+    "tags": [
+      "Attack",
+      "Projectile",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "bow"
+    ],
+    "requiredLevel": 1,
+    "price": 8,
+    "mana": 0,
+    "cooldown": 0.7,
+    "description": "Your normal arrow. Socket it when you want supports on the basic shot.",
+    "color": "#e6dcc4",
+    "shape": {
+      "kind": "projectile",
+      "count": 1,
+      "spread": 0,
+      "speed": 520,
+      "range": 320,
+      "damage": 1,
+      "fx": "shot"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "speed",
+    "id": "split_shot",
+    "name": "Split Shot",
+    "tags": [
+      "Attack",
+      "Projectile",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "bow"
+    ],
+    "requiredLevel": 1,
+    "price": 12,
+    "mana": 6,
+    "cooldown": 0.9,
+    "description": "Fire three arrows in a fan.",
+    "color": "#d8c070",
+    "tier": 1,
+    "shape": {
+      "kind": "projectile",
+      "count": 3,
+      "spread": 0.42,
+      "speed": 500,
+      "range": 300,
+      "damage": 0.72,
+      "fx": "fan"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "damage",
+    "id": "skewer_shot",
+    "name": "Skewer Shot",
+    "tags": [
+      "Attack",
+      "Projectile",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "bow"
+    ],
+    "requiredLevel": 6,
+    "price": 20,
+    "mana": 9,
+    "cooldown": 1.25,
+    "description": "A heavy arrow that passes through every enemy in a line.",
+    "color": "#e8d8a0",
+    "tier": 2,
+    "shape": {
+      "kind": "projectile",
+      "count": 1,
+      "spread": 0,
+      "speed": 560,
+      "range": 420,
+      "damage": 1.35,
+      "pierce": 8,
+      "fx": "skewer"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "area",
+    "id": "arrow_rain",
+    "name": "Arrow Rain",
+    "tags": [
+      "Attack",
+      "Projectile",
+      "Area",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "bow"
+    ],
+    "requiredLevel": 10,
+    "price": 28,
+    "mana": 12,
+    "cooldown": 2.1,
+    "description": "Call a barrage down on a patch of ground after a short delay.",
+    "color": "#c8b060",
+    "tier": 3,
+    "shape": {
+      "kind": "ground",
+      "delay": 0.55,
+      "radius": 58,
+      "damage": 1.6,
+      "range": 260,
+      "fx": "rain"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "area",
+    "id": "pitch_arrow",
+    "name": "Pitch Arrow",
+    "tags": [
+      "Attack",
+      "Projectile",
+      "Area",
+      "Fire",
+      "DoT"
+    ],
+    "allowedWeapons": [
+      "bow"
+    ],
+    "requiredLevel": 18,
+    "price": 48,
+    "mana": 11,
+    "cooldown": 1.8,
+    "description": "An arrow that sets the ground ablaze for 4 seconds.",
+    "color": "#ff6820",
+    "shape": {
+      "kind": "projectile",
+      "count": 1,
+      "speed": 440,
+      "range": 280,
+      "damage": 1.05,
+      "splash": 30,
+      "burnGround": 4,
+      "fx": "fire"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "ailment",
+    "id": "hoarfrost_shot",
+    "name": "Hoarfrost Shot",
+    "tags": [
+      "Attack",
+      "Projectile",
+      "Cold"
+    ],
+    "allowedWeapons": [
+      "bow"
+    ],
+    "requiredLevel": 24,
+    "price": 56,
+    "mana": 10,
+    "cooldown": 1.15,
+    "description": "A frozen arrow that slows enemies it hits.",
+    "color": "#9fd4ff",
+    "shape": {
+      "kind": "projectile",
+      "count": 1,
+      "speed": 500,
+      "range": 300,
+      "damage": 1.05,
+      "slow": 0.4,
+      "fx": "cold"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "ailment",
+    "id": "wyrmgall_arrow",
+    "name": "Wyrmgall Arrow",
+    "tags": [
+      "Attack",
+      "Projectile",
+      "Poison",
+      "DoT"
+    ],
+    "allowedWeapons": [
+      "bow"
+    ],
+    "requiredLevel": 30,
+    "price": 64,
+    "mana": 11,
+    "cooldown": 1.2,
+    "description": "A poisoned arrow. The poison keeps ticking.",
+    "color": "#8dcc44",
+    "shape": {
+      "kind": "projectile",
+      "count": 1,
+      "speed": 480,
+      "range": 300,
+      "damage": 0.9,
+      "poison": 0.55,
+      "fx": "poison"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "damage",
+    "id": "ricochet_shot",
+    "name": "Ricochet Shot",
+    "tags": [
+      "Attack",
+      "Projectile",
+      "Chain",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "bow"
+    ],
+    "requiredLevel": 36,
+    "price": 72,
+    "mana": 12,
+    "cooldown": 1.25,
+    "description": "An arrow that bounces between nearby enemies.",
+    "color": "#f0e090",
+    "shape": {
+      "kind": "projectile",
+      "count": 1,
+      "speed": 480,
+      "range": 280,
+      "damage": 0.9,
+      "chains": 3,
+      "fx": "chain"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "area",
+    "id": "basic_bolt",
+    "name": "Basic Bolt",
+    "tags": [
+      "Spell",
+      "Projectile",
+      "Area"
+    ],
+    "allowedWeapons": [
+      "magic"
+    ],
+    "requiredLevel": 1,
+    "price": 8,
+    "mana": 6,
+    "cooldown": 0.85,
+    "description": "Your normal bursting spell. Socket it when you want supports on the basic bolt.",
+    "color": "#d2c4ff",
+    "shape": {
+      "kind": "projectile",
+      "count": 1,
+      "speed": 420,
+      "range": 280,
+      "damage": 1,
+      "splash": 28,
+      "fx": "bolt"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "area",
+    "id": "emberburst",
+    "name": "Emberburst",
+    "tags": [
+      "Spell",
+      "Projectile",
+      "Area",
+      "Fire"
+    ],
+    "allowedWeapons": [
+      "magic"
+    ],
+    "requiredLevel": 1,
+    "price": 12,
+    "mana": 7,
+    "cooldown": 1,
+    "description": "A fire bolt that explodes on impact.",
+    "color": "#ff5a28",
+    "tier": 1,
+    "shape": {
+      "kind": "projectile",
+      "count": 1,
+      "speed": 400,
+      "range": 280,
+      "damage": 1.25,
+      "splash": 40,
+      "fx": "fire"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "area",
+    "id": "rime_ring",
+    "name": "Rime Ring",
+    "tags": [
+      "Spell",
+      "Area",
+      "Cold"
+    ],
+    "allowedWeapons": [
+      "magic"
+    ],
+    "requiredLevel": 4,
+    "price": 20,
+    "mana": 7,
+    "cooldown": 1.5,
+    "description": "A ring of frost around you that slows everything it touches.",
+    "color": "#8ec8ff",
+    "tier": 2,
+    "shape": {
+      "kind": "nova",
+      "radius": 74,
+      "damage": 0.95,
+      "slow": 0.4,
+      "fx": "cold"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "damage",
+    "id": "storm_chain",
+    "name": "Storm Chain",
+    "tags": [
+      "Spell",
+      "Chain",
+      "Lightning"
+    ],
+    "allowedWeapons": [
+      "magic"
+    ],
+    "requiredLevel": 10,
+    "price": 28,
+    "mana": 11,
+    "cooldown": 1.45,
+    "description": "Lightning that jumps between up to 4 enemies.",
+    "color": "#f4e27a",
+    "tier": 3,
+    "shape": {
+      "kind": "chain",
+      "jumps": 4,
+      "range": 220,
+      "damage": 1,
+      "fx": "chain"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "area",
+    "id": "falling_star",
+    "name": "Falling Star",
+    "tags": [
+      "Spell",
+      "Area",
+      "Fire"
+    ],
+    "allowedWeapons": [
+      "magic"
+    ],
+    "requiredLevel": 16,
+    "price": 40,
+    "mana": 14,
+    "cooldown": 2.6,
+    "description": "After a short delay, a meteor lands on the target spot.",
+    "color": "#ffb050",
+    "shape": {
+      "kind": "ground",
+      "delay": 1,
+      "radius": 52,
+      "damage": 2.35,
+      "range": 240,
+      "fx": "meteor"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "cooldown",
+    "id": "veil_step",
+    "name": "Veil Step",
+    "tags": [
+      "Spell",
+      "Movement"
+    ],
+    "allowedWeapons": [
+      "magic",
+      "necro"
+    ],
+    "requiredLevel": 22,
+    "price": 56,
+    "mana": 8,
+    "cooldown": 2.4,
+    "description": "Blink a short distance and leave smoke behind.",
+    "color": "#c8b8e8",
+    "shape": {
+      "kind": "blink",
+      "range": 140,
+      "damage": 0,
+      "smoke": 36,
+      "fx": "step"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "damage",
+    "id": "scorching_beam",
+    "name": "Scorching Beam",
+    "tags": [
+      "Spell",
+      "Channel",
+      "Fire",
+      "DoT"
+    ],
+    "allowedWeapons": [
+      "magic"
+    ],
+    "requiredLevel": 28,
+    "price": 64,
+    "mana": 13,
+    "cooldown": 2,
+    "description": "A beam of fire that burns what it touches.",
+    "color": "#ff7030",
+    "shape": {
+      "kind": "barrage",
+      "ticks": 5,
+      "interval": 0.22,
+      "line": 220,
+      "damage": 0.4,
+      "burn": 0.3,
+      "fx": "beam"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "speed",
+    "id": "icicle_lance",
+    "name": "Icicle Lance",
+    "tags": [
+      "Spell",
+      "Projectile",
+      "Cold"
+    ],
+    "allowedWeapons": [
+      "magic"
+    ],
+    "requiredLevel": 34,
+    "price": 72,
+    "mana": 10,
+    "cooldown": 0.75,
+    "description": "A fast ice spear that pierces one enemy.",
+    "color": "#b8e4ff",
+    "shape": {
+      "kind": "projectile",
+      "count": 1,
+      "speed": 640,
+      "range": 340,
+      "damage": 1.4,
+      "pierce": 1,
+      "fx": "cold"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "area",
+    "id": "blight_cloud",
+    "name": "Blight Cloud",
+    "tags": [
+      "Spell",
+      "Area",
+      "Poison",
+      "DoT"
+    ],
+    "allowedWeapons": [
+      "magic",
+      "necro"
+    ],
+    "requiredLevel": 40,
+    "price": 80,
+    "mana": 13,
+    "cooldown": 2.8,
+    "description": "A poison cloud that lingers for 6 seconds.",
+    "color": "#6aaa38",
+    "shape": {
+      "kind": "ground",
+      "delay": 0.15,
+      "radius": 54,
+      "damage": 0.35,
+      "linger": 6,
+      "poison": 0.4,
+      "range": 200,
+      "fx": "poison"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "minion",
+    "id": "call_skeleton",
+    "name": "Call Skeleton",
+    "tags": [
+      "Minion",
+      "Summon"
+    ],
+    "allowedWeapons": [
+      "necro"
+    ],
+    "requiredLevel": 1,
+    "price": 8,
+    "mana": 8,
+    "cooldown": 2,
+    "description": "Raise a skeleton to fight for you.",
+    "color": "#c8e0c0",
+    "shape": {
+      "kind": "summon",
+      "summon": "skeleton",
+      "fx": "summon"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "speed",
+    "id": "bone_volley",
+    "name": "Bone Volley",
+    "tags": [
+      "Spell",
+      "Projectile",
+      "Necrotic"
+    ],
+    "allowedWeapons": [
+      "necro"
+    ],
+    "requiredLevel": 1,
+    "price": 12,
+    "mana": 6,
+    "cooldown": 0.85,
+    "description": "A spread of bone bolts.",
+    "color": "#d8f0c8",
+    "tier": 1,
+    "shape": {
+      "kind": "projectile",
+      "count": 4,
+      "spread": 0.5,
+      "speed": 440,
+      "range": 260,
+      "damage": 0.52,
+      "fx": "bone"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "area",
+    "id": "charnel_detonation",
+    "name": "Charnel Detonation",
+    "tags": [
+      "Spell",
+      "Minion",
+      "Area",
+      "Necrotic"
+    ],
+    "allowedWeapons": [
+      "necro"
+    ],
+    "requiredLevel": 5,
+    "price": 20,
+    "mana": 6,
+    "cooldown": 1.2,
+    "description": "Blow up one of your skeletons for a burst of necrotic damage.",
+    "color": "#9dffa8",
+    "tier": 2,
+    "shape": {
+      "kind": "detonate",
+      "radius": 56,
+      "damage": 2.4,
+      "fx": "boom"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "minion",
+    "id": "raise_archer",
+    "name": "Raise Archer",
+    "tags": [
+      "Minion",
+      "Summon",
+      "Projectile"
+    ],
+    "allowedWeapons": [
+      "necro"
+    ],
+    "requiredLevel": 10,
+    "price": 28,
+    "mana": 12,
+    "cooldown": 3,
+    "description": "Summon a skeleton archer that shoots from behind your front line.",
+    "color": "#c8e8a0",
+    "tier": 3,
+    "shape": {
+      "kind": "summon",
+      "summon": "archer",
+      "fx": "summon"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "duration",
+    "id": "bone_cage",
+    "name": "Bone Cage",
+    "tags": [
+      "Spell",
+      "Guard",
+      "Buff",
+      "Necrotic",
+      "Duration"
+    ],
+    "allowedWeapons": [
+      "necro"
+    ],
+    "requiredLevel": 16,
+    "price": 40,
+    "mana": 11,
+    "cooldown": 7,
+    "description": "Bones wall you in. You take less damage for 5 seconds.",
+    "color": "#e8e0c8",
+    "shape": {
+      "kind": "guard",
+      "duration": 5,
+      "reduction": 0.3,
+      "fx": "guard"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "damage",
+    "id": "soul_drain",
+    "name": "Soul Drain",
+    "tags": [
+      "Spell",
+      "Channel",
+      "Necrotic"
+    ],
+    "allowedWeapons": [
+      "necro"
+    ],
+    "requiredLevel": 22,
+    "price": 56,
+    "mana": 12,
+    "cooldown": 2,
+    "description": "A beam that drains life and heals you.",
+    "color": "#88e0a0",
+    "shape": {
+      "kind": "barrage",
+      "ticks": 5,
+      "interval": 0.24,
+      "line": 200,
+      "damage": 0.36,
+      "heal": 0.4,
+      "fx": "beam"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "ailment",
+    "id": "curse_of_rot",
+    "name": "Curse of Rot",
+    "tags": [
+      "Spell",
+      "Curse",
+      "Area",
+      "Necrotic",
+      "DoT",
+      "Duration"
+    ],
+    "allowedWeapons": [
+      "necro"
+    ],
+    "requiredLevel": 28,
+    "price": 64,
+    "mana": 10,
+    "cooldown": 2.8,
+    "description": "Curse an enemy. It rots for damage over time.",
+    "color": "#6a9848",
+    "shape": {
+      "kind": "curse",
+      "duration": 6,
+      "radius": 28,
+      "damage": 0.45,
+      "fx": "curse"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "duration",
+    "id": "grave_command",
+    "name": "Grave Command",
+    "tags": [
+      "Minion",
+      "Buff",
+      "Duration"
+    ],
+    "allowedWeapons": [
+      "necro"
+    ],
+    "requiredLevel": 34,
+    "price": 72,
+    "mana": 10,
+    "cooldown": 8,
+    "description": "Your skeletons attack faster and focus your target for 8 seconds.",
+    "color": "#d0e8b0",
+    "shape": {
+      "kind": "buff",
+      "duration": 8,
+      "minions": true,
+      "fx": "buff"
+    }
+  },
+  {
+    "w": 1,
+    "h": 1,
+    "perLevel": {
+      "damage": 0.08,
+      "mana": 0.03
+    },
+    "quality": "minion",
+    "id": "bone_golem",
+    "name": "Bone Golem",
+    "tags": [
+      "Minion",
+      "Summon",
+      "Physical"
+    ],
+    "allowedWeapons": [
+      "necro"
+    ],
+    "requiredLevel": 40,
+    "price": 80,
+    "mana": 18,
+    "cooldown": 8,
+    "description": "Summon one huge golem that counts as three skeletons.",
+    "color": "#e0d8c0",
+    "shape": {
+      "kind": "summon",
+      "summon": "golem",
+      "fx": "summon"
+    }
+  }
+]

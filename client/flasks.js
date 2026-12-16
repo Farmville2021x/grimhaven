@@ -1,5 +1,5 @@
 // Minimal flask readout. Keys 1 to 5 drink flask1 to flask5.
-// The inventory screen is drawn elsewhere. This only shows charges.
+// Skills use Q, R, T, and G. This only shows charges.
 
 export function mountFlasks({ getState, send }) {
   const hud = document.getElementById("hud");

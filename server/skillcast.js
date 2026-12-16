@@ -1,0 +1,458 @@
+// Turns a prepared skill into hits, projectiles, minions, and pending effects.
+// The world passes an api. This file does not import the world.
+
+function angleDiff(a, b) {
+  let d = Math.abs(a - b) % (Math.PI * 2);
+  if (d > Math.PI) d = Math.PI * 2 - d;
+  return d;
+}
+
+function damageOf(plan, enemy, api, extra = 1) {
+  let amount = Math.max(1, api.baseDamage() * (plan.shape.damage || 1) * plan.damageMul * extra);
+  const below = plan.shape.executeBelow || plan.mods.executeBelow;
+  const more = (plan.shape.executeMore || 0) + (plan.mods.executeMore || 0);
+  if (below && more && enemy?.maxHp && enemy.hp <= enemy.maxHp * below) amount *= 1 + more;
+  const ailment = 1 + (plan.mods.poisonPct || 0) * 0 + qualityAilment(plan);
+  return Math.max(1, Math.round(amount * (ailment > 0 ? 1 : 1)));
+}
+
+function qualityAilment(plan) {
+  return 0;
+}
+
+function statuses(plan, amount) {
+  const info = {};
+  const ailment = 1;
+  if ((plan.shape.burn || plan.mods.burnChance) && (plan.shape.burn || Math.random() < plan.mods.burnChance)) {
+    info.burn = { dps: Math.max(1, Math.round(amount * (plan.shape.burn || 0.28) * ailment)), duration: 3 };
+  }
+  const slow = plan.shape.slow || (plan.mods.slowChance && Math.random() < plan.mods.slowChance ? plan.mods.slowAmount : 0);
+  if (slow) info.slow = { amount: slow, duration: 2 };
+  return info;
+}
+
+function dot(plan, enemy, amount, api, kind, pct) {
+  if (!(pct > 0) || !enemy) return;
+  const dps = Math.max(1, Math.round((amount * pct) / 4));
+  api.dot(enemy, { kind, dps, duration: 4, ownerId: api.ownerId });
+}
+
+function strike(plan, enemy, api, amount, kind) {
+  if (!enemy || enemy.dead) return;
+  const info = {
+    kind,
+    style: plan.def?.allowedWeapons?.[0] || "magic",
+    fromX: api.player.x,
+    fromY: api.player.y,
+    ...statuses(plan, amount),
+  };
+  api.damage(enemy, amount, info);
+  dot(plan, enemy, amount, api, "bleed", (plan.shape.bleed || 0) + (plan.mods.bleedPct || 0));
+  dot(plan, enemy, amount, api, "poison", (plan.shape.poison || 0) + (plan.mods.poisonPct || 0));
+  if (plan.mods.shockChance && Math.random() < plan.mods.shockChance) {
+    api.shock(enemy, plan.mods.shockAmount || 0.15, 3);
+  }
+  if (plan.mods.chains > 0 && kind !== "chain") jumpFrom(plan, enemy, api, amount * 0.75, plan.mods.chains);
+}
+
+function jumpFrom(plan, from, api, amount, jumps) {
+  let current = from;
+  let left = jumps;
+  const seen = new Set([from.id]);
+  while (left > 0) {
+    let next = null;
+    let best = 160;
+    for (const enemy of api.enemies()) {
+      if (enemy.dead || seen.has(enemy.id)) continue;
+      const dist = Math.hypot(enemy.x - current.x, enemy.y - current.y);
+      if (dist < best) {
+        best = dist;
+        next = enemy;
+      }
+    }
+    if (!next) break;
+    seen.add(next.id);
+    api.event({ kind: "skill", fx: "chain", x: current.x, y: current.y, x2: next.x, y2: next.y, color: plan.color });
+    strike(plan, next, api, Math.max(1, Math.round(amount)), "chain");
+    current = next;
+    left -= 1;
+    amount *= 0.85;
+  }
+}
+
+function enemiesIn(api, x, y, radius) {
+  return api.enemies().filter((enemy) => !enemy.dead && Math.hypot(enemy.x - x, enemy.y - y) <= radius + (enemy.radius || 0));
+}
+
+function melee(plan, api, angle) {
+  const shape = plan.shape;
+  const arc = shape.arc ?? 1.2;
+  const range = shape.range || 48;
+  let hits = 0;
+  for (const enemy of api.enemies()) {
+    if (enemy.dead) continue;
+    const dist = Math.hypot(enemy.x - api.player.x, enemy.y - api.player.y);
+    if (dist > range + (enemy.radius || 0)) continue;
+    if (arc < 6) {
+      const aim = Math.atan2(enemy.y - api.player.y, enemy.x - api.player.x);
+      if (angleDiff(aim, angle) > arc / 2) continue;
+    }
+    strike(plan, enemy, api, damageOf(plan, enemy, api), "melee");
+    hits += 1;
+  }
+  api.event({ kind: "skill", fx: plan.fx, x: api.player.x, y: api.player.y, angle, radius: range, arc, color: plan.color });
+  api.event({ kind: "slash", x: api.player.x, y: api.player.y, angle, style: "sword", hit: hits > 0 });
+}
+
+function shoot(plan, api, angle, origin) {
+  const shape = plan.shape;
+  const count = Math.max(1, shape.count || 1);
+  const spread = shape.spread || 0;
+  const start = angle - spread * (count - 1) / 2;
+  for (let i = 0; i < count; i++) {
+    const aim = count === 1 ? angle : start + spread * i;
+    api.projectile({
+      x: origin?.x,
+      y: origin?.y,
+      angle: aim,
+      damage: damageOf(plan, null, api),
+      speed: shape.speed || 460,
+      range: shape.range || 280,
+      splash: shape.splash || 0,
+      pierce: shape.pierce || 0,
+      chains: shape.chains || 0,
+      fork: shape.fork || 0,
+      color: plan.color,
+      style: plan.fx === "bone" || plan.fx === "poison" ? "necro" : plan.fx === "fire" || plan.fx === "cold" ? "magic" : "bow",
+      burn: statuses(plan, damageOf(plan, null, api)).burn || null,
+      slow: shape.slow ? { amount: shape.slow, duration: 2 } : null,
+      poison: (shape.poison || 0) + (plan.mods.poisonPct || 0),
+      bleed: (shape.bleed || 0) + (plan.mods.bleedPct || 0),
+      shock: plan.mods.shockChance || 0,
+      shockAmount: plan.mods.shockAmount || 0,
+    });
+  }
+  api.event({ kind: "skill", fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: plan.color, count });
+}
+
+function nova(plan, api, x, y, radius) {
+  for (const enemy of enemiesIn(api, x, y, radius)) {
+    strike(plan, enemy, api, damageOf(plan, enemy, api), "spell");
+  }
+  api.event({ kind: "skill", fx: plan.fx, x, y, radius, color: plan.color });
+  api.event({ kind: "explosion", x, y, radius, style: "magic" });
+}
+
+function dash(plan, api, angle) {
+  const back = plan.shape.back ? angle + Math.PI : angle;
+  const step = 12;
+  const distance = plan.shape.distance || 120;
+  let moved = 0;
+  while (moved < distance) {
+    const nx = api.player.x + Math.cos(back) * step;
+    const ny = api.player.y + Math.sin(back) * step;
+    if (!api.move(nx, ny)) break;
+    moved += step;
+  }
+  if (plan.shape.invuln) api.player.tumbleUntil = api.clock + plan.shape.invuln;
+  if ((plan.shape.radius || 0) > 0 && (plan.shape.damage || 0) > 0) {
+    nova(plan, api, api.player.x, api.player.y, plan.shape.radius);
+  } else {
+    api.event({ kind: "skill", fx: plan.fx, x: api.player.x, y: api.player.y, angle: back, color: plan.color });
+  }
+}
+
+function blink(plan, api, angle) {
+  let target = null;
+  let best = plan.shape.range || 160;
+  for (const enemy of api.enemies()) {
+    if (enemy.dead) continue;
+    const dist = Math.hypot(enemy.x - api.player.x, enemy.y - api.player.y);
+    if (dist < best && api.los(api.player.x, api.player.y, enemy.x, enemy.y)) {
+      best = dist;
+      target = enemy;
+    }
+  }
+  if (target) {
+    const away = Math.atan2(target.y - api.player.y, target.x - api.player.x);
+    const nx = target.x + Math.cos(away) * 22;
+    const ny = target.y + Math.sin(away) * 22;
+    if (!api.move(nx, ny)) api.move(target.x, target.y);
+    if ((plan.shape.damage || 0) > 0) strike(plan, target, api, damageOf(plan, target, api), "melee");
+  } else {
+    api.move(api.player.x + Math.cos(angle) * Math.min(80, plan.shape.range || 80), api.player.y + Math.sin(angle) * Math.min(80, plan.shape.range || 80));
+  }
+  if (plan.shape.smoke) nova({ ...plan, shape: { ...plan.shape, damage: 0.2 } }, api, api.player.x, api.player.y, plan.shape.smoke);
+  else api.event({ kind: "skill", fx: plan.fx, x: api.player.x, y: api.player.y, color: plan.color });
+}
+
+function leap(plan, api) {
+  const aim = api.aim || { x: api.player.x, y: api.player.y };
+  api.move(aim.x, aim.y);
+  nova(plan, api, api.player.x, api.player.y, plan.shape.radius || 48);
+}
+
+function chainSkill(plan, api, angle) {
+  let first = null;
+  let best = plan.shape.range || 220;
+  const ax = api.player.x + Math.cos(angle) * 40;
+  const ay = api.player.y + Math.sin(angle) * 40;
+  for (const enemy of api.enemies()) {
+    if (enemy.dead) continue;
+    const dist = Math.hypot(enemy.x - ax, enemy.y - ay);
+    if (dist < best) {
+      best = dist;
+      first = enemy;
+    }
+  }
+  if (!first) {
+    api.event({ kind: "skill", fx: "chain", x: api.player.x, y: api.player.y, x2: ax, y2: ay, color: plan.color });
+    return;
+  }
+  api.event({ kind: "skill", fx: "chain", x: api.player.x, y: api.player.y, x2: first.x, y2: first.y, color: plan.color });
+  const hits = plan.shape.jumps || 4;
+  strike(plan, first, api, damageOf(plan, first, api), "chain");
+  jumpFrom(plan, first, api, damageOf(plan, first, api) * 0.85, Math.max(0, hits - 1));
+}
+
+function queue(api, effect) {
+  if (!api.player.gemPending) api.player.gemPending = [];
+  api.player.gemPending.push(effect);
+}
+
+export function performSkill(plan, angle, api) {
+  const kind = plan.shape.kind;
+  api.player.facing = angle;
+  if (kind === "melee") melee(plan, api, angle);
+  else if (kind === "projectile") shoot(plan, api, angle);
+  else if (kind === "nova") nova(plan, api, api.player.x, api.player.y, plan.shape.radius || 60);
+  else if (kind === "dash") dash(plan, api, angle);
+  else if (kind === "blink") blink(plan, api, angle);
+  else if (kind === "leap") leap(plan, api);
+  else if (kind === "chain") chainSkill(plan, api, angle);
+  else if (kind === "ground") {
+    const aim = api.aim || {
+      x: api.player.x + Math.cos(angle) * Math.min(160, plan.shape.range || 160),
+      y: api.player.y + Math.sin(angle) * Math.min(160, plan.shape.range || 160),
+    };
+    api.event({ kind: "mark", x: aim.x, y: aim.y, radius: plan.shape.radius || 40, color: plan.color });
+    queue(api, {
+      t: plan.shape.delay || 0.4,
+      kind: "ground",
+      x: aim.x,
+      y: aim.y,
+      radius: plan.shape.radius || 48,
+      hits: plan.shape.linger ? Math.max(2, Math.round(plan.shape.linger / 0.8)) : 1,
+      every: plan.shape.linger ? 0.8 : 0,
+      plan,
+    });
+  } else if (kind === "summon") summon(plan, api);
+  else if (kind === "detonate") detonate(plan, api);
+  else if (kind === "guard") guard(plan, api);
+  else if (kind === "buff") buff(plan, api);
+  else if (kind === "shout") shout(plan, api);
+  else if (kind === "barrage") {
+    queue(api, {
+      t: 0.05,
+      kind: "barrage",
+      left: plan.shape.ticks || 4,
+      every: plan.shape.interval || 0.25,
+      angle,
+      plan,
+    });
+    api.event({ kind: "skill", fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: plan.color });
+  } else if (kind === "curse") curse(plan, api, angle);
+  if (plan.shape.burnGround) {
+    queue(api, {
+      t: 0.2,
+      kind: "ground",
+      x: api.aim?.x || api.player.x + Math.cos(angle) * 80,
+      y: api.aim?.y || api.player.y + Math.sin(angle) * 80,
+      radius: 36,
+      hits: Math.max(2, Math.round(plan.shape.burnGround / 0.8)),
+      every: 0.8,
+      plan: { ...plan, shape: { ...plan.shape, damage: 0.25, burn: 0.4 } },
+    });
+  }
+}
+
+function summon(plan, api) {
+  const kind = plan.shape.summon || "skeleton";
+  const less = Math.max(0.35, 1 - (plan.mods.minionLess || 0));
+  const lifeMul = plan.mods.minionLifeMore * less * (1 + (plan.def?.qualityInfo?.stat === "minion" ? plan.gem.quality * 0.01 : 0));
+  const dmgMul = plan.mods.minionDamageMore * less;
+  const count = 1 + (plan.mods.extraMinions || 0);
+  for (let i = 0; i < count; i++) {
+    const base = kind === "golem"
+      ? { hp: 120, damage: 14, speed: 90, radius: 14, range: 28, countsAs: 3 }
+      : kind === "archer"
+        ? { hp: 36, damage: 7, speed: 120, radius: 8, range: 210, ranged: true }
+        : { hp: 48, damage: 8, speed: 130, radius: 8, range: 26, ranged: false };
+    const ang = api.player.facing + Math.PI + i * 0.4;
+    api.summon({
+      x: api.player.x + Math.cos(ang) * 24,
+      y: api.player.y + Math.sin(ang) * 24,
+      hp: Math.max(1, Math.round(base.hp * lifeMul)),
+      maxHp: Math.max(1, Math.round(base.hp * lifeMul)),
+      damage: Math.max(1, base.damage * dmgMul),
+      speed: base.speed,
+      radius: base.radius,
+      attackRange: base.range,
+      ranged: !!base.ranged,
+      countsAs: base.countsAs || 1,
+      explodeOnDeath: plan.mods.minionExplode > 0,
+      explodeDamage: Math.max(4, Math.round(base.hp * (plan.mods.minionExplode || 0))),
+      explodeRadius: 48 * (plan.mods.areaMore || 1),
+      color: plan.color,
+    });
+  }
+  api.event({ kind: "summon", x: api.player.x, y: api.player.y, ownerId: api.ownerId });
+  api.event({ kind: "skill", fx: "summon", x: api.player.x, y: api.player.y, color: plan.color });
+}
+
+function detonate(plan, api) {
+  const list = api.minions();
+  if (!list.length) {
+    api.event({ kind: "skill", fx: "boom", x: api.player.x, y: api.player.y, radius: 20, color: plan.color });
+    api.say("You have no skeleton to detonate.");
+    return;
+  }
+  let best = list[0];
+  let bestD = Infinity;
+  const aim = api.aim || api.player;
+  for (const minion of list) {
+    const dist = Math.hypot(minion.x - aim.x, minion.y - aim.y);
+    if (dist < bestD) {
+      best = minion;
+      bestD = dist;
+    }
+  }
+  const x = best.x;
+  const y = best.y;
+  api.killMinion(best);
+  nova(plan, api, x, y, plan.shape.radius || 52);
+}
+
+function guard(plan, api) {
+  const duration = (plan.shape.duration || 4) * (plan.durationScale || 1);
+  const reduction = (plan.shape.reduction || 0) * (1 + (plan.mods.buffMore || 0));
+  api.player.gemAura = {
+    until: api.clock + duration,
+    reduction,
+    riposte: plan.shape.riposte ? 1 : 0,
+  };
+  api.event({ kind: "skill", fx: "guard", x: api.player.x, y: api.player.y, radius: 28, color: plan.color });
+}
+
+function buff(plan, api) {
+  const duration = (plan.shape.duration || 8) * (plan.durationScale || 1);
+  api.player.gemAura = {
+    until: api.clock + duration,
+    burn: !!plan.shape.burn,
+    poison: !!plan.shape.poison,
+    burnDps: 3,
+  };
+  if (plan.shape.minions) {
+    for (const minion of api.minions()) minion.commandUntil = api.clock + duration;
+  }
+  api.event({ kind: "skill", fx: plan.fx || "buff", x: api.player.x, y: api.player.y, radius: 32, color: plan.color });
+}
+
+function shout(plan, api) {
+  const duration = (plan.shape.duration || 5) * (plan.durationScale || 1);
+  api.player.dreadUntil = api.clock + duration;
+  api.player.dreadLess = (plan.shape.less || 0.2) * (1 + (plan.mods.buffMore || 0));
+  api.player.dreadRadius = plan.shape.radius || 100;
+  nova({ ...plan, shape: { ...plan.shape, damage: 0 } }, api, api.player.x, api.player.y, plan.shape.radius || 100);
+}
+
+function curse(plan, api, angle) {
+  let best = null;
+  let bestD = plan.shape.range || 220;
+  for (const enemy of api.enemies()) {
+    if (enemy.dead) continue;
+    const dist = Math.hypot(enemy.x - api.player.x, enemy.y - api.player.y);
+    const aim = Math.atan2(enemy.y - api.player.y, enemy.x - api.player.x);
+    if (dist < bestD && angleDiff(aim, angle) < 0.6) {
+      best = enemy;
+      bestD = dist;
+    }
+  }
+  if (!best) {
+    api.say(`${plan.name} finds no one to curse.`);
+    return;
+  }
+  const dps = Math.max(1, Math.round(api.baseDamage() * (plan.shape.damage || 0.4) * plan.damageMul / 3));
+  api.dot(best, { kind: "rot", dps, duration: (plan.shape.duration || 6) * (plan.durationScale || 1), ownerId: api.ownerId, spread: plan.mods.curseSpread ? (plan.shape.radius || 70) : 0 });
+  api.event({ kind: "skill", fx: "curse", x: best.x, y: best.y, radius: 26, color: plan.color });
+}
+
+export function tickGemEffects(player, dt, api) {
+  const list = player.gemPending || [];
+  const keep = [];
+  for (const effect of list) {
+    effect.t -= dt;
+    if (effect.t > 0) {
+      keep.push(effect);
+      continue;
+    }
+    if (effect.kind === "ground") {
+      for (const enemy of enemiesIn(api, effect.x, effect.y, effect.radius || 40)) {
+        strike(effect.plan, enemy, api, damageOf(effect.plan, enemy, api), "spell");
+      }
+      api.event({ kind: "skill", fx: effect.plan.fx || "rain", x: effect.x, y: effect.y, radius: effect.radius, color: effect.plan.color });
+      effect.hits -= 1;
+      if (effect.hits > 0) {
+        effect.t = effect.every || 0.8;
+        keep.push(effect);
+      }
+    } else if (effect.kind === "barrage") {
+      if (effect.plan.shape.line) {
+        const reach = effect.plan.shape.line;
+        for (const enemy of api.enemies()) {
+          if (enemy.dead) continue;
+          const dx = enemy.x - player.x;
+          const dy = enemy.y - player.y;
+          const along = dx * Math.cos(effect.angle) + dy * Math.sin(effect.angle);
+          const side = Math.abs(-dx * Math.sin(effect.angle) + dy * Math.cos(effect.angle));
+          if (along > 0 && along < reach && side < 18 + (enemy.radius || 0)) {
+            const amount = damageOf(effect.plan, enemy, api);
+            strike(effect.plan, enemy, api, amount, "spell");
+            if (effect.plan.shape.heal) api.heal(Math.max(1, Math.round(amount * effect.plan.shape.heal)));
+          }
+        }
+        const x2 = player.x + Math.cos(effect.angle) * reach;
+        const y2 = player.y + Math.sin(effect.angle) * reach;
+        api.event({ kind: "skill", fx: "beam", x: player.x, y: player.y, x2, y2, color: effect.plan.color });
+      } else {
+        melee(effect.plan, api, effect.angle);
+      }
+      effect.left -= 1;
+      if (effect.left > 0) {
+        effect.t = effect.every || 0.25;
+        keep.push(effect);
+      }
+    }
+  }
+  player.gemPending = keep;
+  for (const enemy of api.enemies()) {
+    if (!enemy.gemDots?.length) continue;
+    const alive = [];
+    for (const row of enemy.gemDots) {
+      if (row.until <= api.clock) continue;
+      api.damage(enemy, row.dps * dt, { raw: true, kind: "spell", style: row.kind === "rot" ? "necro" : "magic", fromX: enemy.x, fromY: enemy.y });
+      alive.push(row);
+    }
+    enemy.gemDots = alive;
+  }
+}
+
+export function noteDotOnKill(enemy, api) {
+  const rot = (enemy.gemDots || []).find((row) => row.kind === "rot" && row.spread);
+  if (!rot) return;
+  for (const other of enemiesIn(api, enemy.x, enemy.y, rot.spread)) {
+    if (other.id === enemy.id) continue;
+    api.dot(other, { kind: "rot", dps: rot.dps, duration: 4, ownerId: rot.ownerId, spread: 0 });
+  }
+  api.event({ kind: "skill", fx: "curse", x: enemy.x, y: enemy.y, radius: rot.spread, color: "#6a9848" });
+}
