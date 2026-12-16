@@ -1,0 +1,65 @@
+# Item messages
+
+This is the contract between the server and the browser. The Graphics agent draws the paper doll from it. The Gems agent owns what a gem does. This file only says how items are shaped and which messages move them.
+
+Gold is the shop money. Bandit tokens, warden crests, and ancient coins are not shop money. Bram still takes those for the passive tree.
+
+## Item instance
+
+Every item the server sends looks like this:
+
+| Field | Meaning |
+| --- | --- |
+| `uid` | This one copy. Use it in messages. |
+| `baseId` | The id from the data files, such as `rusty_sword` or `rusted_cuirass`. |
+| `name` | The name to show. Magic and rare names include the affix names. |
+| `rarity` | `common`, `magic`, `rare`, or `unique`. |
+| `itemLevel` | 1 to 100. Affix ranges and socket caps use it. |
+| `w`, `h` | How many pack cells it covers. The pack is 12 wide and 5 tall. |
+| `qty` | How many are stacked. Gear is always 1. |
+| `hands` | `2` means the weapon needs both hands. Anything else is one hand. |
+| `type` | `gem` when the Gems agent marks it as a gem. Absent on normal gear. |
+| `affixes` | Rolled lines. Each one is `{ id, kind, stat, value, text, active }`. `kind` is `prefix`, `suffix`, or `unique`. `active: false` means the line is saved and shown, but the game does not use it yet. |
+| `rolls` | Present on uniques. The older unique-roll list. The same numbers are also in `affixes`. |
+| `sockets` | `{ gem: null }` or `{ gem: <item instance> }` for each hole. Empty when the base cannot have sockets. |
+| `links` | Groups of socket indexes that are linked, such as `[[0,1,2],[3,4]]`. A socket that is alone is left out. |
+
+Belts, amulets, rings, and flasks have no sockets. Two-handed weapons and body armour can have up to 6. One-handed weapons, off-hands, helmets, gloves, and boots can have up to 4. The item level lowers that cap. The count is at least 2 when the item can have sockets at all. Act 1 vendor stock never has a link longer than 4 sockets.
+
+## What the server sends
+
+On the player (`you` in the state message):
+
+- `equipment` — one entry for each slot. The value is an item instance, or `null`.
+- `inventory` — a list of `{ item, x, y }`. `x` and `y` are the top-left cell. The pack is 12 by 5. Older fields `uid`, `itemId`, `qty`, and `rolls` are copied onto each entry so the current pack still draws.
+- `vendor` — `null` unless you are standing next to a vendor. Then it is `{ id, name, title, act, gold, offers, sell }`. Each offer is `{ offerId, price, item }`. Each sell row is `{ uid, name, qty, rarity, price }`.
+- `bulwark` and `bulwarkMax` — the shield layer over life.
+
+Slot ids, in order: `mainHand`, `offHand`, `helmet`, `body`, `gloves`, `boots`, `belt`, `amulet`, `ring1`, `ring2`, `flask1`, `flask2`, `flask3`, `flask4`, `flask5`.
+
+A weapon with `hands: 2` cannot be equipped while the off-hand is full, and an off-hand cannot be equipped while that weapon is held. Off-hand style bonuses (quiver speed, phylactery minion life) count only while the matching weapon is held. The defence on the off-hand always counts.
+
+Armour trims a hit: `Armour / (Armour + 10 × hit)`, never more than 75%. Evasion can avoid a hit: `Evasion / (Evasion + 600)`, never more than 50%. Bulwark is hit before life. It refills 20% of its size each second after you have not been hit for 4 seconds.
+
+## Messages the browser sends
+
+`from` and `item` are item `uid`s.
+
+| Message | What it does |
+| --- | --- |
+| `{ "type": "equip", "from": "<uid>", "slot": "body" }` | Move a pack item into that slot. If the slot was full, the old item goes back to the pack. |
+| `{ "type": "unequip", "slot": "body", "x": 0, "y": 0 }` | Move that slot back to the pack at `x`, `y`. If the cells are taken, nothing changes. |
+| `{ "type": "moveItem", "from": "<uid>", "x": 2, "y": 1 }` | Move a pack item. It must fit and must not overlap. |
+| `{ "type": "vendorBuy", "offerId": "<id>" }` | Buy that offer if you are next to the vendor and have the gold. |
+| `{ "type": "vendorSell", "uid": "<uid>" }` | Sell a pack item for a quarter of its shop price. Tokens, crests, ancient coins, and gold cannot be sold. |
+| `{ "type": "socketGem", "from": "<gem uid>", "item": "<host uid>", "socketIndex": 0 }` | Move a pack item with `type: "gem"` into an empty socket. The host can be in the pack or equipped. |
+| `{ "type": "unsocketGem", "item": "<host uid>", "socketIndex": 0, "x": 1, "y": 1 }` | Move that gem back to the pack at `x`, `y`. |
+| `{ "type": "useFlask", "slot": "flask1" }` | Drink that flask. A life flask restores life. There is no mana flask. |
+
+The old pack still sends `{ "type": "equip", "uid": "<uid>" }` with no slot. The server treats that as equipping the item into its normal slot.
+
+Talking to a vendor (the F key, next to them) sends a chat line and an event `{ "kind": "vendor", "open": true }`. Stock is per player. It is rolled again when the player leaves town and comes back. Standing still in town does not reroll it. Act 1 sells common and magic only. Act 2 also sells low-level rares (item level 20 or less).
+
+## Gems
+
+Gem powers are not in this change. `getLinkedGems(item, socketIndex)` in `server/sockets.js` returns the gem instances that share a link with that socket, including the gem in the socket. A socket with no link is a group of one. The Gems agent can call that helper. This server only checks `type: "gem"` and moves the item.

@@ -1,11 +1,33 @@
 // The running game. Positions, hits, loot, and chat are decided here.
 // Browsers only send keys and mouse aim. They cannot decide that a hit landed.
 
-import { attackStopRange, DROP_LOCK_MS, inAttackRange, INVENTORY_SLOTS, levelDamageMult, maxHpFor, PLAYER_RADIUS, PLAYER_SPEED, TALK_RANGE, xpToNext, PICKUP_RANGE } from "../shared/balance.js";
+import { attackStopRange, DROP_LOCK_MS, inAttackRange, levelDamageMult, maxHpFor, PLAYER_RADIUS, PLAYER_SPEED, TALK_RANGE, xpToNext, PICKUP_RANGE } from "../shared/balance.js";
 import { angleDiff, angleTo, blockedCircle, hasLineOfSight, isSafePosition, moveToward, tryMove } from "../shared/move.js";
 import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
 import { applyRolls, rollLoot } from "./loot.js";
+import {
+  addItem,
+  applyGearToWeapon,
+  drinkFlask,
+  emptyEquipment,
+  equipmentView,
+  equipFromInventory,
+  hasItemId,
+  inventoryView,
+  mitigateWithGear,
+  moveInGrid,
+  normalizeItem,
+  placeInstance,
+  publicItem,
+  savedItem,
+  socketGem as socketGemInto,
+  summarizeGear,
+  unequipTo as unequipSlot,
+  unsocketGem as unsocketGemFrom,
+} from "./equipment.js";
+import { getLinkedGems } from "./sockets.js";
+import { keptCurrencies, placeTownVendor, rollStock, sellPrice, vendorForAct } from "./vendor.js";
 import { buildZoneMap } from "./zoneMap.js";
 import { planZone } from "./packs.js";
 import { scaleMonster } from "./affixes.js";
@@ -33,7 +55,10 @@ import { adoptPassives, aggregate, classById, pointsForLevel, respecCost, tryAll
 const RARITY_RANK = { common: 0, magic: 1, rare: 2, unique: 3 };
 
 export function createWorld(defs) {
-  const { itemsById, enemiesById, lootTables, lootRarity, spawns, dialogue, game, affixes, packs, zones: zoneSpecs } = defs;
+  const { itemsById, enemiesById, lootTables, lootRarity, spawns, dialogue, game, affixes, packs, zones: zoneSpecs, gearAffixes, vendors } = defs;
+  const shopPrices = vendors?.prices || {};
+  const sellRate = vendors?.sellRate ?? 0.25;
+  const keepItems = keptCurrencies(vendors);
   const passives = defs.passives || { pointsPerLevel: 1, levelCap: 100, respec: {}, classes: [], nodes: [] };
   const players = new Map();
   const zones = new Map();
@@ -65,6 +90,7 @@ export function createWorld(defs) {
   function bootZones() {
     for (const spec of zoneSpecs || []) {
       const built = buildZoneMap(spec);
+      placeTownVendor(built, spec, vendors);
       const zone = {
         id: spec.id,
         spec,
@@ -447,8 +473,9 @@ export function createWorld(defs) {
     if (!p) return;
     const style = itemsById[p.weaponId]?.style || null;
     const before = p.maxHp || 0;
+    p.gear = summarizeGear(p.equipment, itemsById);
     p.mods = aggregate(passives, p.passives, p.classId, style);
-    const bonusLife = p.mods.maxLife || 0;
+    const bonusLife = (p.mods.maxLife || 0) + (p.gear?.maxLife || 0);
     const more = p.mods.maxLifeMore || 0;
     p.maxHp = !bonusLife && !more
       ? maxHpFor(p.level)
@@ -456,6 +483,12 @@ export function createWorld(defs) {
     if (opts.fill) p.hp = p.maxHp;
     else if (p.maxHp > before) p.hp += p.maxHp - before;
     if (p.hp > p.maxHp) p.hp = p.maxHp;
+    const nextBulwark = p.gear?.bulwark || 0;
+    const prevBulwark = p.bulwarkMax || 0;
+    p.bulwarkMax = nextBulwark;
+    if (opts.fill || p.bulwark == null) p.bulwark = nextBulwark;
+    else if (nextBulwark > prevBulwark) p.bulwark = Math.min(nextBulwark, (p.bulwark || 0) + (nextBulwark - prevBulwark));
+    else p.bulwark = Math.min(p.bulwark || 0, nextBulwark);
     syncMinions(p);
   }
 
@@ -495,7 +528,7 @@ export function createWorld(defs) {
 
   function moveMult(p) {
     const mods = p.mods || {};
-    let speed = mods.moveSpeed || 0;
+    let speed = (mods.moveSpeed || 0) + ((p.gear?.moveSpeedPct || 0) / 100);
     let styled = mods.styledMoveSpeed || 0;
     let sprint = mods.killMoveSpeed && clock < (p.dervishUntil || 0) ? mods.killMoveSpeed : 0;
     let hunt = mods.predatorSpeed && clock < (p.predatorUntil || 0) ? mods.predatorSpeed : 0;
@@ -601,9 +634,16 @@ export function createWorld(defs) {
       maxHp: maxHpFor(1),
       hp: maxHpFor(1),
       inventory: [],
+      equipment: emptyEquipment(),
       weaponId: null,
       equippedUid: null,
       gotKit: false,
+      gear: null,
+      bulwark: 0,
+      bulwarkMax: 0,
+      leftTown: false,
+      vendorStocks: {},
+      townVisits: 0,
       classId: null,
       passives: [],
       bonusPoints: 0,
@@ -647,37 +687,20 @@ export function createWorld(defs) {
       p.passives = p.classId ? build.passives : [];
       p.treeRefunded = build.refunded;
       p.gotKit = !!record.gotKit;
-      if (Array.isArray(record.inventory)) {
-        for (const savedSlot of record.inventory) {
-          if (!savedSlot || !itemsById[savedSlot.itemId] || p.inventory.length >= INVENTORY_SLOTS) continue;
-          const def = itemsById[savedSlot.itemId];
-          const restored = {
-            uid: String(savedSlot.uid || uid()).slice(0, 24),
-            itemId: savedSlot.itemId,
-            qty: def.stackable ? clamp(savedSlot.qty | 0 || 1, 1, 99) : 1,
-          };
-          if (!def.stackable && Array.isArray(savedSlot.rolls) && savedSlot.rolls.length) restored.rolls = savedSlot.rolls;
-          p.inventory.push(restored);
-        }
-        const equipped = p.inventory.find((s) => s.uid === record.equippedUid && itemsById[s.itemId]?.equip === "weapon")
-          || p.inventory.find((s) => itemsById[s.itemId]?.equip === "weapon");
-        if (equipped) {
-          p.weaponId = equipped.itemId;
-          p.equippedUid = equipped.uid;
-        }
-      }
+      restoreSavedItems(p, record);
     }
     if (blockedCircle(map, p.x, p.y, p.radius)) {
       p.x = map.spawn.x;
       p.y = map.spawn.y;
     }
     players.set(id, p);
-    if (!p.weaponId) {
-      if (!p.inventory.some((s) => s.itemId === game.starterWeapon)) giveItem(p, game.starterWeapon, 1);
-      const starter = p.inventory.find((s) => s.itemId === game.starterWeapon);
-      p.weaponId = game.starterWeapon;
-      p.equippedUid = starter ? starter.uid : null;
+    if (!record || record.inventory == null) {
+      const purse = game.startingGold | 0;
+      if (purse > 0 && itemsById[game.currency || "gold"]) giveItem(p, game.currency || "gold", purse);
     }
+    if (p.classId) ensureStarter(p);
+    syncHeld(p);
+    refreshShop(p, town);
     rebuild(p, { fill: true });
     pushEvent({ kind: "chat", system: true, global: true, text: `${p.name} arrived in Grimhaven.` });
     if (p.treeRefunded === "keystones") {
@@ -728,21 +751,76 @@ export function createWorld(defs) {
   }
 
   function equip(id, uidToEquip) {
+    return equipToSlot(id, { from: uidToEquip, slot: "" });
+  }
+
+  function equipToSlot(id, msg) {
     const p = players.get(id);
-    if (!p || p.dead) return;
-    // A weapon changes only when you equip an item already in the pack.
-    // A style name or a hotbar number is not an item, so keys 1–5 cannot be faked.
-    if (typeof uidToEquip !== "string" || uidToEquip.length === 0 || uidToEquip.length > 24) return;
-    if (uidToEquip === "sword" || uidToEquip === "dual" || uidToEquip === "bow" || uidToEquip === "magic" || uidToEquip === "necro") return;
-    const slot = p.inventory.find((s) => s.uid === uidToEquip);
-    if (!slot) return;
-    const def = itemsById[slot.itemId];
-    if (!def || def.equip !== "weapon") return;
-    p.weaponId = slot.itemId;
-    p.equippedUid = slot.uid;
-    p.casting = 0;
+    if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
+    const from = typeof msg?.from === "string" ? msg.from : typeof msg?.uid === "string" ? msg.uid : "";
+    if (!from || from.length > 24) return { ok: false, error: "That item is not in your pack." };
+    if (from === "sword" || from === "dual" || from === "bow" || from === "magic" || from === "necro") {
+      return { ok: false, error: "That item is not in your pack." };
+    }
+    const result = equipFromInventory(p, from, msg?.slot || "", itemsById);
+    if (!result.ok) {
+      whisper(p, result.error);
+      return result;
+    }
+    if (result.slot === "mainHand") p.casting = 0;
+    syncHeld(p);
     rebuild(p);
     touch(p);
+    return result;
+  }
+
+  function unequipItem(id, msg) {
+    const p = players.get(id);
+    if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
+    const result = unequipSlot(p, String(msg?.slot || ""), msg?.x, msg?.y);
+    if (!result.ok) {
+      whisper(p, result.error);
+      return result;
+    }
+    syncHeld(p);
+    rebuild(p);
+    touch(p);
+    return result;
+  }
+
+  function moveItem(id, msg) {
+    const p = players.get(id);
+    if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
+    const result = moveInGrid(p, String(msg?.from || msg?.uid || ""), msg?.x, msg?.y);
+    if (!result.ok) whisper(p, result.error);
+    else touch(p);
+    return result;
+  }
+
+  function socketGem(id, msg) {
+    const p = players.get(id);
+    if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
+    const result = socketGemInto(p, String(msg?.from || ""), String(msg?.item || ""), msg?.socketIndex, itemsById);
+    if (!result.ok) whisper(p, result.error);
+    else touch(p);
+    return result;
+  }
+
+  function unsocketGem(id, msg) {
+    const p = players.get(id);
+    if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
+    const result = unsocketGemFrom(p, String(msg?.item || ""), msg?.socketIndex, msg?.x, msg?.y);
+    if (!result.ok) whisper(p, result.error);
+    else touch(p);
+    return result;
+  }
+
+  function useFlask(id, slotId) {
+    const p = players.get(id);
+    if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
+    const result = drinkFlask(p, String(slotId || ""), itemsById, clock);
+    if (!result.ok) whisper(p, result.error);
+    return result;
   }
 
   function playerChat(id, text) {
@@ -784,6 +862,7 @@ export function createWorld(defs) {
     p.autoPickup = null;
     p.exitLock = 0.75;
     p.sendMap = true;
+    refreshShop(p, town);
     pushEvent({
       kind: "zone",
       to: p.id,
@@ -795,11 +874,13 @@ export function createWorld(defs) {
   }
 
   function currentWeapon(p) {
-    const base = itemsById[p.weaponId];
-    if (!base) return null;
-    const slot = p.inventory.find((entry) => entry.uid === p.equippedUid);
-    if (!slot || slot.itemId !== p.weaponId || !slot.rolls?.length) return base;
-    return applyRolls(base, slot.rolls);
+    const held = p.equipment?.mainHand;
+    const id = held?.itemId || held?.baseId || p.weaponId;
+    const base = itemsById[id];
+    if (!base || base.equip !== "weapon") return null;
+    const rolls = held?.rolls;
+    const weapon = rolls?.length ? applyRolls(base, rolls) : { ...base };
+    return applyGearToWeapon(weapon, p.gear);
   }
 
   function zoneAwake(zone) {
@@ -917,7 +998,9 @@ export function createWorld(defs) {
     if (p.autoTalk) {
       if (p.autoTalkT <= 0) p.autoTalk = false;
       else if (nearestNpc(p, TALK_RANGE)) {
-        talkToBram(p);
+        const npc = nearestNpc(p, TALK_RANGE);
+        if (npc?.role === "vendor") talkToVendor(p, npc);
+        else talkToBram(p);
         p.autoTalk = false;
       }
     }
@@ -947,7 +1030,7 @@ export function createWorld(defs) {
       let rate = safe ? 22 : 2.2;
       if (!safe) {
         if (mods.noRegenOutside) rate = 0;
-        else rate += mods.lifeRegen || 0;
+        else rate += (mods.lifeRegen || 0) + (p.gear?.lifeRegen || 0);
       }
       if (!safe && mods.regenCap && p.hp >= p.maxHp * mods.regenCap) rate = 0;
       if (mods.regenPerMinion) rate += mods.regenPerMinion * livingMinions(p.id);
@@ -955,6 +1038,9 @@ export function createWorld(defs) {
         p.hp = Math.min(p.maxHp, p.hp + rate * dt);
         if (!safe && mods.regenCap) p.hp = Math.min(p.hp, p.maxHp * mods.regenCap);
       }
+    }
+    if ((p.bulwarkMax || 0) > 0 && p.bulwark < p.bulwarkMax && p.regenBlock <= 0) {
+      p.bulwark = Math.min(p.bulwarkMax, (p.bulwark || 0) + p.bulwarkMax * 0.2 * dt);
     }
     if (mods.boneWard && clock - (p.lastHurt || 0) >= (mods.boneWardDelay || 3) && p.hp < p.maxHp) {
       p.hp = p.maxHp;
@@ -989,6 +1075,7 @@ export function createWorld(defs) {
     p.input.focusId = null;
     p.exitLock = 0.8;
     p.sendMap = true;
+    refreshShop(p, dest);
     const text = dest.spec.enter || dest.spec.name;
     pushEvent({ kind: "zone", to: p.id, global: true, name: dest.spec.name, zoneId: dest.id, text });
     pushEvent({ kind: "chat", system: true, to: p.id, global: true, text });
@@ -1749,6 +1836,11 @@ export function createWorld(defs) {
     if (factor < 0.25) factor = 0.25;
     if (factor !== 1 || dmg !== amount) dmg = Math.max(1, Math.round(dmg * factor));
     if (!selfHit) dmg = incomingPlayerDamage(p, dmg, info);
+    if (!selfHit) {
+      const gearHit = mitigateWithGear(p, dmg, Math.random);
+      if (gearHit.missed) return 0;
+      dmg = gearHit.damage;
+    }
     if (!selfHit && mods.soulBreak && p.maxHp > 0 && dmg > p.maxHp * mods.soulBreak) p.souls = 0;
     if (!selfHit && mods.painStore) {
       const cap = p.maxHp * (mods.painCap || 1);
@@ -1919,38 +2011,39 @@ export function createWorld(defs) {
   function giveItem(p, itemId, qty, rolls) {
     const def = itemsById[itemId];
     if (!def || !p) return false;
-    const amount = Math.max(1, qty || 1);
-    if (def.stackable && !rolls?.length) {
-      const stack = p.inventory.find((slot) => slot.itemId === itemId);
-      if (stack) {
-        stack.qty = Math.min(99, stack.qty + amount);
-        touch(p);
-        return true;
-      }
-    }
-    if (p.inventory.length >= INVENTORY_SLOTS) return false;
-    const slot = { uid: uid(), itemId, qty: def.stackable ? amount : 1 };
-    if (!def.stackable && rolls?.length) slot.rolls = rolls;
-    p.inventory.push(slot);
+    const placed = addItem(p, def, { qty, rolls, uid: uid(), rng: Math.random });
+    if (!placed) return false;
     touch(p);
     return true;
   }
 
   function talkToBram(p) {
-    const bram = dialogue.bram || { items: [], kit: [], later: [] };
-    for (const itemId of bram.items || []) {
-      if (p.inventory.some((slot) => slot.itemId === itemId)) continue;
-      if (!giveItem(p, itemId, 1)) {
+    const bram = dialogue.bram || { items: [], kit: [], later: [], needClass: [] };
+    if (!p.classId) {
+      for (const line of bram.needClass || []) whisper(p, line);
+      return;
+    }
+    const starterId = bram.byClass?.[p.classId] || game.starterWeapons?.[p.classId];
+    if (starterId && !hasItemId(p, starterId)) {
+      if (!giveItem(p, starterId, 1)) {
         whisper(p, "Your pack is full, so Bram cannot hand you anything.");
         return;
       }
+      if (!p.equipment.mainHand) {
+        const held = p.inventory.find((item) => item.itemId === starterId);
+        if (held) equip(p.id, held.uid);
+      }
     }
-    const ownsAll = (bram.items || []).every((itemId) => p.inventory.some((slot) => slot.itemId === itemId));
-    const firstTime = !p.gotKit && ownsAll;
-    p.gotKit = ownsAll || p.gotKit;
-    const lines = firstTime ? bram.kit : bram.later;
+    const lines = p.gotKit ? bram.later : bram.kit;
+    p.gotKit = true;
     for (const line of lines || []) whisper(p, line);
     touch(p);
+  }
+
+  function talkToVendor(p, npc) {
+    const vendor = vendorForAct(vendors, npc.act || 1) || (vendors?.vendors || []).find((row) => row.id === npc.id);
+    for (const line of vendor?.lines || [`${npc.name}: Have a look.`]) whisper(p, line);
+    pushEvent({ kind: "vendor", to: p.id, open: true, id: npc.id });
   }
 
   function whisper(p, text) {
@@ -2111,6 +2204,8 @@ export function createWorld(defs) {
     if (!cls) return { ok: false, error: "That is not one of the five classes." };
     p.classId = cls.id;
     p.passives = [cls.startNode];
+    ensureStarter(p);
+    syncHeld(p);
     rebuild(p);
     touch(p);
     whisper(p, `You take the path of the ${cls.name}. Press P to open the passive tree.`);
@@ -2208,12 +2303,12 @@ export function createWorld(defs) {
       xp: p.xp,
       classId: p.classId,
       passives: [...(p.passives || [])],
-      inventory: p.inventory.map((slot) => ({
-        uid: slot.uid,
-        itemId: slot.itemId,
-        qty: slot.qty,
-        ...(slot.rolls?.length ? { rolls: slot.rolls } : {}),
-      })),
+      inventory: {
+        grid: (p.inventory || []).map((item) => savedItem(item)),
+        equipment: Object.fromEntries(
+          Object.entries(p.equipment || {}).map(([slot, item]) => [slot, item ? savedItem(item) : null]),
+        ),
+      },
       weaponId: p.weaponId,
       equippedUid: p.equippedUid,
       gotKit: !!p.gotKit,
@@ -2251,8 +2346,7 @@ export function createWorld(defs) {
     const startId = classById(passives, p.classId)?.startNode;
     const spent = (p.passives || []).filter((id) => id !== startId).length;
     const focus = focusWither(p);
-    const bramItems = dialogue.bram?.items || [];
-    const gotKit = !!p.gotKit || bramItems.every((itemId) => p.inventory.some((slot) => slot.itemId === itemId));
+    const gotKit = !!p.gotKit;
     const sameZone = [];
     for (const other of players.values()) if (other.zoneId === zone.id) sameZone.push(publicPlayer(other));
     const payload = {
@@ -2271,12 +2365,11 @@ export function createWorld(defs) {
         castingTime: r(Math.max(0, p.casting)),
         gotKit,
         respawnIn: r(Math.max(0, p.respawnIn)),
-        inventory: p.inventory.map((slot) => ({
-          uid: slot.uid,
-          itemId: slot.itemId,
-          qty: slot.qty,
-          ...(slot.rolls?.length ? { rolls: slot.rolls } : {}),
-        })),
+        inventory: inventoryView(p.inventory),
+        equipment: equipmentView(p.equipment),
+        bulwark: Math.round(p.bulwark || 0),
+        bulwarkMax: Math.round(p.bulwarkMax || 0),
+        vendor: vendorView(p),
         classId: p.classId,
         passives: p.passives || [],
         points: pointsForLevel(p.level, passives, p.bonusPoints || 0),
@@ -2483,6 +2576,7 @@ export function createWorld(defs) {
       p.y = y ?? zone.map.spawn.y;
       p.dead = false;
       p.exitLock = 0.4;
+      refreshShop(p, zone);
     },
     place: (id, x, y) => {
       const p = players.get(id);
@@ -2493,8 +2587,10 @@ export function createWorld(defs) {
     equipItem: (id, itemId) => {
       const p = players.get(id);
       if (!p) return;
-      if (!p.inventory.some((slot) => slot.itemId === itemId)) giveItem(p, itemId, 1);
-      const slot = p.inventory.find((s) => s.itemId === itemId);
+      const held = p.equipment?.mainHand;
+      if (held && (held.itemId === itemId || held.baseId === itemId)) return;
+      if (!p.inventory.some((slot) => slot.itemId === itemId || slot.baseId === itemId)) giveItem(p, itemId, 1);
+      const slot = p.inventory.find((s) => s.itemId === itemId || s.baseId === itemId);
       if (slot) equip(id, slot.uid);
     },
     hurtEnemy: (eid, amount, killerId) => {
@@ -2539,12 +2635,201 @@ export function createWorld(defs) {
     },
   };
 
+  function fail(p, error) {
+    if (p) whisper(p, error);
+    return { ok: false, error };
+  }
+
+  function syncHeld(p) {
+    const main = p.equipment?.mainHand;
+    p.weaponId = main ? main.itemId || main.baseId : null;
+    p.equippedUid = main ? main.uid : null;
+  }
+
+  function ensureStarter(p) {
+    const itemId = game.starterWeapons?.[p.classId] || dialogue.bram?.byClass?.[p.classId];
+    if (!itemId || !itemsById[itemId]) return;
+    if (!hasItemId(p, itemId)) giveItem(p, itemId, 1);
+    if (!p.equipment?.mainHand) {
+      const held = (p.inventory || []).find((item) => item.itemId === itemId);
+      if (held) equipFromInventory(p, held.uid, "mainHand", itemsById);
+    }
+  }
+
+  function refreshShop(p, zone) {
+    const town = zone && (zone.spec.kind === "town" || zone.spec.theme === "town");
+    if (!town) {
+      p.leftTown = true;
+      return;
+    }
+    const vendor = vendorForAct(vendors, zone.spec.act || 1);
+    if (!p.vendorStocks) p.vendorStocks = {};
+    if (vendor && (p.leftTown || !p.vendorStocks[vendor.id])) {
+      p.townVisits = (p.townVisits || 0) + 1;
+      const seed = (hashText(p.id) ^ Math.imul(p.townVisits, 997) ^ Math.imul(vendor.act || 1, 131)) >>> 0;
+      p.vendorStocks[vendor.id] = rollStock(vendor, itemsById, gearAffixes, mulberry32(seed), uid, shopPrices);
+    }
+    p.leftTown = false;
+  }
+
+  function vendorNear(p) {
+    if (!p || p.dead) return null;
+    const npc = nearestNpc(p, TALK_RANGE);
+    if (!npc || npc.role !== "vendor") return null;
+    return npc;
+  }
+
+  function bindPlayer(p) {
+    const zone = p ? zones.get(p.zoneId) : null;
+    if (zone) bindZone(zone);
+  }
+
+  function vendorBuy(id, offerId) {
+    const p = players.get(id);
+    if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
+    bindPlayer(p);
+    const npc = vendorNear(p);
+    if (!npc) return fail(p, "Step closer to the vendor.");
+    const stock = p.vendorStocks?.[npc.id];
+    const index = stock?.offers?.findIndex((offer) => offer.offerId === offerId) ?? -1;
+    if (index < 0) return fail(p, "That is no longer for sale.");
+    const offer = stock.offers[index];
+    const coin = game.currency || "gold";
+    if (countItem(p, coin) < offer.price) return fail(p, "You do not have enough gold.");
+    if (!placeInstance(p, offer.item)) return fail(p, "Your pack is full.");
+    takeItems(p, coin, offer.price);
+    stock.offers.splice(index, 1);
+    touch(p);
+    whisper(p, `You buy ${offer.item.name} for ${offer.price} gold.`);
+    return { ok: true };
+  }
+
+  function vendorSell(id, itemUid) {
+    const p = players.get(id);
+    if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
+    bindPlayer(p);
+    const npc = vendorNear(p);
+    if (!npc) return fail(p, "Step closer to the vendor.");
+    const index = (p.inventory || []).findIndex((item) => item && item.uid === itemUid);
+    if (index < 0) return fail(p, "That is not in your pack. Unequip it first.");
+    const item = p.inventory[index];
+    const itemId = item.itemId || item.baseId;
+    if (keepItems.has(itemId)) return fail(p, "The vendor does not buy tokens, crests, coins, or gold.");
+    const price = sellPrice(item, shopPrices, sellRate);
+    p.inventory.splice(index, 1);
+    giveItem(p, game.currency || "gold", price);
+    touch(p);
+    whisper(p, `You sell ${item.name || itemId} for ${price} gold.`);
+    return { ok: true, price };
+  }
+
+  function vendorView(p) {
+    bindPlayer(p);
+    const npc = vendorNear(p);
+    if (!npc) return null;
+    const stock = p.vendorStocks?.[npc.id];
+    if (!stock) return null;
+    const coin = game.currency || "gold";
+    return {
+      id: npc.id,
+      name: npc.name,
+      title: npc.title,
+      act: npc.act || 1,
+      gold: countItem(p, coin),
+      offers: (stock.offers || []).map((offer) => ({
+        offerId: offer.offerId,
+        price: offer.price,
+        item: publicItem(offer.item),
+      })),
+      sell: (p.inventory || [])
+        .filter((item) => item && !keepItems.has(item.itemId || item.baseId))
+        .map((item) => ({
+          uid: item.uid,
+          name: item.name || itemsById[item.itemId]?.name || item.itemId,
+          qty: item.qty || 1,
+          rarity: item.rarity || itemsById[item.itemId]?.rarity || "common",
+          price: sellPrice(item, shopPrices, sellRate),
+        })),
+    };
+  }
+
+  function restoreSavedItems(p, record) {
+    const saved = record?.inventory;
+    const list = Array.isArray(saved) ? saved : saved?.grid;
+    if (Array.isArray(list)) {
+      for (const slot of list) {
+        const inst = adoptSavedItem(slot);
+        if (!inst) continue;
+        if (!placeInstance(p, inst, inst.x, inst.y)) placeInstance(p, inst);
+      }
+    }
+    if (saved && !Array.isArray(saved) && saved.equipment && typeof saved.equipment === "object") {
+      for (const [slot, raw] of Object.entries(saved.equipment)) {
+        if (!raw || !p.equipment || !(slot in p.equipment)) continue;
+        const inst = adoptSavedItem(raw);
+        if (inst) p.equipment[slot] = inst;
+      }
+      return;
+    }
+    const wanted = record?.equippedUid;
+    const held =
+      (p.inventory || []).find((item) => item.uid === wanted && itemsById[item.itemId]?.equip === "weapon") ||
+      (record?.weaponId
+        ? (p.inventory || []).find((item) => item.itemId === record.weaponId && itemsById[item.itemId]?.equip === "weapon")
+        : null);
+    if (held) equipFromInventory(p, held.uid, "mainHand", itemsById);
+  }
+
+  function adoptSavedItem(slot) {
+    if (!slot || typeof slot !== "object") return null;
+    const id = slot.itemId || slot.baseId;
+    const def = itemsById[id];
+    if (!def && slot.type !== "gem") return null;
+    const item = {
+      uid: String(slot.uid || uid()).slice(0, 24),
+      baseId: slot.baseId || id,
+      itemId: id,
+      name: slot.name || def?.name || id,
+      rarity: slot.rarity || def?.rarity || "common",
+      itemLevel: slot.itemLevel || def?.itemLevel || 1,
+      w: slot.w,
+      h: slot.h,
+      qty: def?.stackable ? clamp(slot.qty | 0 || 1, 1, 9999) : 1,
+      hands: slot.hands || def?.hands || 1,
+      affixes: Array.isArray(slot.affixes) ? slot.affixes.map((affix) => ({ ...affix })) : [],
+      links: Array.isArray(slot.links) ? slot.links.map((group) => (Array.isArray(group) ? group.slice() : [])) : [],
+    };
+    if (slot.type || def?.type) item.type = slot.type || def.type;
+    if (Array.isArray(slot.rolls) && slot.rolls.length) item.rolls = slot.rolls.map((roll) => ({ ...roll }));
+    if (slot.x != null) item.x = slot.x;
+    if (slot.y != null) item.y = slot.y;
+    if (Array.isArray(slot.sockets)) {
+      item.sockets = slot.sockets.map((sock) => ({ gem: sock?.gem ? adoptSavedItem(sock.gem) : null }));
+    }
+    if (def) normalizeItem(item, def);
+    else {
+      item.w = item.w || 1;
+      item.h = item.h || 1;
+      item.sockets = item.sockets || [];
+    }
+    return item;
+  }
+
   return {
     step,
     addPlayer,
     removePlayer,
     handleInput,
     equip,
+    equipToSlot,
+    unequipItem,
+    moveItem,
+    socketGem,
+    unsocketGem,
+    useFlask,
+    vendorBuy,
+    vendorSell,
+    getLinkedGems,
     playerChat,
     respawnNow,
     chooseClass,
@@ -2566,4 +2851,13 @@ export function createWorld(defs) {
 
 function clamp(n, lo, hi) {
   return Math.max(lo, Math.min(hi, n));
+}
+
+function hashText(text) {
+  let hash = 2166136261;
+  for (const ch of String(text)) {
+    hash ^= ch.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
 }
