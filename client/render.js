@@ -1079,7 +1079,7 @@ function syncShots(view) {
     seen.add(id);
     let obj = shots.get(id);
     if (!obj) {
-      const color = pr.style === "necro" ? 0xb8ffc8 : pr.style === "magic" ? 0xe4d8ff : pr.style === "bolt" ? 0xd090ff : 0xf0e2c0;
+      const color = pr.color ? new THREE.Color(pr.color).getHex() : pr.style === "necro" ? 0xb8ffc8 : pr.style === "magic" ? 0xe4d8ff : pr.style === "bolt" ? 0xd090ff : 0xf0e2c0;
       obj = new THREE.Mesh(new THREE.SphereGeometry(pr.style === "magic" ? 4 : 2.2, 10, 8), new THREE.MeshBasicMaterial({ color }));
       fxGroup.add(obj);
       shots.set(id, obj);
@@ -1208,7 +1208,7 @@ function paintLabels(view) {
   for (const drop of view.drops) {
     const color = RARITY_COLORS[drop.rarity] || "#fff";
     const def = view.itemsById[drop.itemId];
-    const label = def ? def.name : drop.itemId;
+    const label = def ? def.name : drop.name || drop.itemId;
     const lines = [label, ...(drop.rolls || []).map((roll) => roll.text).filter(Boolean)];
     const stagger = (hash(Math.round(drop.x), Math.round(drop.y) + label.length) % 4) * 16;
     put(drop.x, drop.y, 36 + stagger + (lines.length - 1) * 12, (x, y) => {

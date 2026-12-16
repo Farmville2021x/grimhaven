@@ -22,6 +22,8 @@ The people, monsters, and places use free 3D models and photographs. Textures we
 
 The standing trees, gravestones, well, stall, banner, sign, campfire, swords, and summoned skeletons are shapes made in `client/render.js`, with the photographs above on the surfaces that need them. That original geometry is released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
+Skill gems, support gems, and their flashes are drawn in the page (`client/skillbar.js` and `client/gemfx.js`). Those shapes are original and released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
 Poly Haven's library is CC0: https://polyhaven.com/license
 
 ## Libraries
