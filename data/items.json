@@ -1,5 +1,5 @@
 {
-  "_help": "Each item needs a unique id. Weapons set equip to \"weapon\" and a style: sword, dual, bow, magic, or necro. rarity is the color: common (white), magic (blue), rare (yellow), or unique (orange). veryRare true is for unique items: they throw the tall orange beam and the whole server hears about them. stackable items pile up in one bag slot. Restart the server after edits.",
+  "_help": "Each item needs a unique id. Weapons set equip to \"weapon\" and a style: sword, dual, bow, magic, or necro. rarity is the color: common (white), magic (blue), rare (yellow), or unique (orange). veryRare true is for unique items: they throw the tall orange beam and the whole server hears about them. A unique lists affixes. Each affix rolls a number between min and max when it drops, so two copies differ. active true means that rolled number changes the weapon today. active false means the line is saved and shown, but the game does not use it yet (it needs an ability, a damage type, or a slot that is not in the game). Nothing is bound. stackable items pile up in one bag slot. Restart the server after edits.",
   "items": [
     {
       "id": "rusty_sword",
@@ -24,19 +24,6 @@
       "cooldown": 0.42,
       "range": 52,
       "arc": 1.35
-    },
-    {
-      "id": "shadowfang",
-      "name": "Shadowfang",
-      "rarity": "unique",
-      "veryRare": true,
-      "description": "A black blade that drinks the light around it.",
-      "equip": "weapon",
-      "style": "sword",
-      "damage": 30,
-      "cooldown": 0.34,
-      "range": 56,
-      "arc": 1.45
     },
     {
       "id": "twin_daggers",
@@ -87,19 +74,6 @@
       "projectileSpeed": 560
     },
     {
-      "id": "nightpiercer",
-      "name": "Nightpiercer",
-      "rarity": "unique",
-      "veryRare": true,
-      "description": "Arrows from this bow punch through the dark in a straight gold line.",
-      "equip": "weapon",
-      "style": "bow",
-      "damage": 26,
-      "cooldown": 0.38,
-      "range": 400,
-      "projectileSpeed": 660
-    },
-    {
       "id": "ash_staff",
       "name": "Ash Staff",
       "rarity": "common",
@@ -107,7 +81,7 @@
       "equip": "weapon",
       "style": "magic",
       "damage": 22,
-      "cooldown": 1.0,
+      "cooldown": 1,
       "range": 300,
       "projectileSpeed": 280,
       "splash": 46,
@@ -145,29 +119,679 @@
       "minionSpeed": 148
     },
     {
+      "id": "shadowfang",
+      "name": "Shadowfang",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "notable",
+      "baseName": "Broadsword",
+      "description": "A black blade that drinks the light. The extra melee damage works today. The double strike, longer bleeds, and life leech are written on the blade, but they are not active yet.",
+      "equip": "weapon",
+      "style": "sword",
+      "damage": 26,
+      "cooldown": 0.43,
+      "range": 52,
+      "arc": 1.35,
+      "affixes": [
+        {
+          "id": "third_hit",
+          "min": 40,
+          "max": 60,
+          "active": false,
+          "text": "Every 3rd hit strikes twice. The second hit deals {value}% damage."
+        },
+        {
+          "id": "melee_damage",
+          "min": 12,
+          "max": 20,
+          "active": true,
+          "text": "+{value}% melee damage.",
+          "applies": "moreDamage"
+        },
+        {
+          "id": "bleed_duration",
+          "min": 30,
+          "max": 50,
+          "active": false,
+          "text": "Bleeds you cause last {value}% longer."
+        },
+        {
+          "id": "life_leech",
+          "min": 4,
+          "max": 7,
+          "active": false,
+          "text": "{value}% of damage dealt is leeched as life."
+        }
+      ]
+    },
+    {
+      "id": "cairn_cleaver",
+      "name": "Cairn-Cleaver",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "powerful",
+      "baseName": "Knight's Longsword",
+      "description": "A heavy grave-steel blade. The wider swing and the slower attacks work today. Heavy Cleave and Judgment Leap are not in the game yet, so those lines are not active.",
+      "equip": "weapon",
+      "style": "sword",
+      "damage": 36,
+      "cooldown": 0.42,
+      "range": 54,
+      "arc": 1.4,
+      "affixes": [
+        {
+          "id": "heavy_cleave",
+          "min": 60,
+          "max": 100,
+          "active": false,
+          "text": "Heavy Cleave deals {value}% more damage."
+        },
+        {
+          "id": "judgment_leap",
+          "min": 40,
+          "max": 70,
+          "active": false,
+          "text": "Judgment Leap leaves a shockwave of {value}% weapon damage."
+        },
+        {
+          "id": "area",
+          "min": 15,
+          "max": 25,
+          "active": true,
+          "text": "+{value}% area.",
+          "applies": "moreArc"
+        },
+        {
+          "id": "slower_attacks",
+          "min": 20,
+          "max": 30,
+          "active": true,
+          "text": "{value}% slower attack speed.",
+          "applies": "lessAttackSpeed"
+        }
+      ]
+    },
+    {
+      "id": "wrathbrand",
+      "name": "Wrathbrand",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "best",
+      "baseName": "Crypt Blade",
+      "description": "A blade that wants to burn. You can equip the sword and fight with it. Pyre Brand, burning hits, fire damage, and Whirling Reap are not in the game yet, so every special line is not active yet.",
+      "equip": "weapon",
+      "style": "sword",
+      "damage": 48,
+      "cooldown": 0.4,
+      "range": 56,
+      "arc": 1.45,
+      "affixes": [
+        {
+          "id": "pyre_brand",
+          "min": 1,
+          "max": 1,
+          "active": false,
+          "text": "Pyre Brand is always active and has no cooldown."
+        },
+        {
+          "id": "burn",
+          "min": 30,
+          "max": 50,
+          "active": false,
+          "text": "Melee hits burn for {value}% of the hit over 3 seconds."
+        },
+        {
+          "id": "fire_damage",
+          "min": 20,
+          "max": 30,
+          "active": false,
+          "text": "+{value}% fire damage."
+        },
+        {
+          "id": "whirling_reap",
+          "min": 25,
+          "max": 40,
+          "active": false,
+          "text": "Whirling Reap ignites for {value}% more."
+        }
+      ]
+    },
+    {
+      "id": "duskwhisper",
+      "name": "Duskwhisper",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "notable",
+      "baseName": "Hooked Knives",
+      "description": "A quiet pair of hooked knives. The extra attack speed works today. Shadow Step, Throat Cut, and Smoke Veil are not in the game yet, so those lines are not active.",
+      "equip": "weapon",
+      "style": "dual",
+      "damage": 15,
+      "cooldown": 0.18,
+      "range": 40,
+      "arc": 0.7,
+      "affixes": [
+        {
+          "id": "shadow_step",
+          "min": 40,
+          "max": 70,
+          "active": false,
+          "text": "The next hit after Shadow Step deals {value}% more damage."
+        },
+        {
+          "id": "attack_speed",
+          "min": 12,
+          "max": 20,
+          "active": true,
+          "text": "+{value}% attack speed.",
+          "applies": "moreAttackSpeed"
+        },
+        {
+          "id": "throat_cut",
+          "min": 15,
+          "max": 25,
+          "active": false,
+          "text": "+{value}% critical chance on Throat Cut."
+        },
+        {
+          "id": "smoke_veil",
+          "min": 20,
+          "max": 35,
+          "active": false,
+          "text": "Smoke Veil lasts {value}% longer."
+        }
+      ]
+    },
+    {
+      "id": "widowmakers",
+      "name": "Widowmakers",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "powerful",
+      "baseName": "Dusk Kris Pair",
+      "description": "Matched kris blades. You can equip them and fight with them. Bleeds, and healing from bleeds, are not in the game yet, so every special line is not active yet.",
+      "equip": "weapon",
+      "style": "dual",
+      "damage": 21,
+      "cooldown": 0.17,
+      "range": 42,
+      "arc": 0.72,
+      "affixes": [
+        {
+          "id": "bleed_heal",
+          "min": 4,
+          "max": 7,
+          "active": false,
+          "text": "Hits on bleeding enemies heal you for {value}% of the damage."
+        },
+        {
+          "id": "bleed_stacks",
+          "min": 3,
+          "max": 5,
+          "active": false,
+          "text": "Bleeds stack up to {value} times."
+        },
+        {
+          "id": "bleed_damage",
+          "min": 20,
+          "max": 35,
+          "active": false,
+          "text": "+{value}% bleed damage."
+        }
+      ]
+    },
+    {
+      "id": "crowfeather_bow",
+      "name": "Crowfeather Bow",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "notable",
+      "baseName": "Yew Longbow",
+      "description": "A longbow fletched in black. The extra projectile damage works today. Ricochet Shot, critical hits, and Quarry Mark are not in the game yet, so those lines are not active.",
+      "equip": "weapon",
+      "style": "bow",
+      "damage": 26,
+      "cooldown": 0.48,
+      "range": 360,
+      "projectileSpeed": 560,
+      "affixes": [
+        {
+          "id": "ricochet",
+          "min": 1,
+          "max": 2,
+          "active": false,
+          "text": "Ricochet Shot bounces {value} extra times."
+        },
+        {
+          "id": "projectile_damage",
+          "min": 12,
+          "max": 20,
+          "active": true,
+          "text": "+{value}% projectile damage.",
+          "applies": "moreDamage"
+        },
+        {
+          "id": "bow_crit",
+          "min": 10,
+          "max": 18,
+          "active": false,
+          "text": "+{value}% critical chance with bows."
+        },
+        {
+          "id": "quarry_mark",
+          "min": 25,
+          "max": 40,
+          "active": false,
+          "text": "Quarry Mark lasts {value}% longer."
+        }
+      ]
+    },
+    {
+      "id": "nightpiercer",
+      "name": "Nightpiercer",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "powerful",
+      "baseName": "Horn Bow",
+      "description": "Arrows from this bow punch through the dark. The extra projectile speed works today. Piercing every target and Split Shot's extra arrows are not active yet.",
+      "equip": "weapon",
+      "style": "bow",
+      "damage": 36,
+      "cooldown": 0.46,
+      "range": 390,
+      "projectileSpeed": 620,
+      "affixes": [
+        {
+          "id": "pierce",
+          "min": 1,
+          "max": 1,
+          "active": false,
+          "text": "Arrows pierce every enemy."
+        },
+        {
+          "id": "pierce_damage",
+          "min": 6,
+          "max": 10,
+          "active": false,
+          "text": "+{value}% damage for each enemy already pierced, up to 5."
+        },
+        {
+          "id": "projectile_speed",
+          "min": 10,
+          "max": 20,
+          "active": true,
+          "text": "+{value}% projectile speed.",
+          "applies": "moreProjectileSpeed"
+        },
+        {
+          "id": "split_shot",
+          "min": 2,
+          "max": 2,
+          "active": false,
+          "text": "Split Shot fires 2 extra arrows."
+        }
+      ]
+    },
+    {
+      "id": "plaguewood_longbow",
+      "name": "Plaguewood Longbow",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "powerful",
+      "baseName": "Gravewood Bow",
+      "description": "A bow grown from sick wood. You can equip it and shoot with it. Poison, damage over time, and spreading poison are not in the game yet, so every special line is not active yet.",
+      "equip": "weapon",
+      "style": "bow",
+      "damage": 48,
+      "cooldown": 0.44,
+      "range": 400,
+      "projectileSpeed": 640,
+      "affixes": [
+        {
+          "id": "poison",
+          "min": 1,
+          "max": 1,
+          "active": false,
+          "text": "Arrows poison on hit."
+        },
+        {
+          "id": "poison_stacks",
+          "min": 3,
+          "max": 5,
+          "active": false,
+          "text": "Poison stacks up to {value} times."
+        },
+        {
+          "id": "dot_damage",
+          "min": 30,
+          "max": 50,
+          "active": false,
+          "text": "+{value}% damage over time."
+        },
+        {
+          "id": "poison_spread",
+          "min": 60,
+          "max": 90,
+          "active": false,
+          "text": "Poison spreads to enemies within {value} units when the target dies."
+        }
+      ]
+    },
+    {
+      "id": "rimeheart_staff",
+      "name": "Rimeheart Staff",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "notable",
+      "baseName": "Oak Staff",
+      "description": "A staff cold to the touch. You can equip it. The bolt still bursts the way a staff does today. Chill, cold damage, and the frost abilities are not in the game yet, so every special line is not active yet.",
+      "equip": "weapon",
+      "style": "magic",
+      "damage": 30,
+      "cooldown": 0.95,
+      "range": 310,
+      "projectileSpeed": 290,
+      "splash": 50,
+      "castTime": 0.2,
+      "affixes": [
+        {
+          "id": "chill",
+          "min": 10,
+          "max": 18,
+          "active": false,
+          "text": "Chilled enemies take {value}% more damage."
+        },
+        {
+          "id": "frost_cooldown",
+          "min": 15,
+          "max": 25,
+          "active": false,
+          "text": "Rime Ring and Icicle Lance recover {value}% faster."
+        },
+        {
+          "id": "cold_damage",
+          "min": 12,
+          "max": 20,
+          "active": false,
+          "text": "+{value}% cold damage."
+        }
+      ]
+    },
+    {
+      "id": "pyre_of_the_hollow_saint",
+      "name": "Pyre of the Hollow Saint",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "powerful",
+      "baseName": "Runed Staff",
+      "description": "A staff that throws a wider burst. The extra area works today. Burning ground and extra fire damage are not in the game yet, so those lines are not active.",
+      "equip": "weapon",
+      "style": "magic",
+      "damage": 54,
+      "cooldown": 0.88,
+      "range": 330,
+      "projectileSpeed": 320,
+      "splash": 58,
+      "castTime": 0.18,
+      "affixes": [
+        {
+          "id": "burning_ground",
+          "min": 30,
+          "max": 50,
+          "active": false,
+          "text": "Fire spells leave burning ground for 3 seconds, dealing {value}% of the hit per second."
+        },
+        {
+          "id": "burst_area",
+          "min": 20,
+          "max": 30,
+          "active": true,
+          "text": "+{value}% burst area.",
+          "applies": "moreSplash"
+        },
+        {
+          "id": "fire_damage",
+          "min": 25,
+          "max": 40,
+          "active": false,
+          "text": "+{value}% fire damage."
+        }
+      ]
+    },
+    {
+      "id": "mourning_star",
+      "name": "Mourning Star",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "best",
+      "baseName": "Void Staff",
+      "description": "A heavy staff. The wider burst works today, and the longer cooldown slows this staff's own cast. Spell echoes and Bulwark are not in the game yet, so those lines are not active.",
+      "equip": "weapon",
+      "style": "magic",
+      "damage": 72,
+      "cooldown": 0.85,
+      "range": 340,
+      "projectileSpeed": 340,
+      "splash": 66,
+      "castTime": 0.16,
+      "affixes": [
+        {
+          "id": "echo",
+          "min": 40,
+          "max": 60,
+          "active": false,
+          "text": "Your spells echo once for {value}% damage."
+        },
+        {
+          "id": "longer_cooldowns",
+          "min": 20,
+          "max": 30,
+          "active": true,
+          "text": "Spell cooldowns are {value}% longer.",
+          "applies": "lessAttackSpeed"
+        },
+        {
+          "id": "area",
+          "min": 25,
+          "max": 40,
+          "active": true,
+          "text": "+{value}% area.",
+          "applies": "moreSplash"
+        },
+        {
+          "id": "bulwark",
+          "min": 30,
+          "max": 45,
+          "active": false,
+          "text": "+{value}% Bulwark."
+        }
+      ]
+    },
+    {
+      "id": "gravetenders_scepter",
+      "name": "Gravetender's Scepter",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "notable",
+      "baseName": "Bone Wand",
+      "description": "A short wand of yellow bone. The extra bone-bolt damage works today. Skeleton archers are not in the game yet, so those lines are not active.",
+      "equip": "weapon",
+      "style": "necro",
+      "damage": 11,
+      "cooldown": 0.4,
+      "range": 240,
+      "projectileSpeed": 360,
+      "summonCooldown": 7,
+      "maxMinions": 2,
+      "minionHp": 58,
+      "minionDamage": 10,
+      "minionSpeed": 148,
+      "affixes": [
+        {
+          "id": "extra_archers",
+          "min": 1,
+          "max": 2,
+          "active": false,
+          "text": "Raise Archer summons {value} extra archers."
+        },
+        {
+          "id": "archer_speed",
+          "min": 30,
+          "max": 50,
+          "active": false,
+          "text": "Skeleton archers shoot {value}% faster."
+        },
+        {
+          "id": "bolt_damage",
+          "min": 15,
+          "max": 25,
+          "active": true,
+          "text": "+{value}% bone bolt damage.",
+          "applies": "moreDamage"
+        }
+      ]
+    },
+    {
       "id": "lichbone",
       "name": "Lichbone",
       "rarity": "unique",
       "veryRare": true,
-      "description": "Three skeletons answer, and they last longer.",
+      "power": "powerful",
+      "baseName": "Marrow Scepter",
+      "description": "The dead answer faster, and more of them can stand at once. Extra skeletons, tougher skeletons, and a faster summon work today. Grave Command is not in the game yet, so that line is not active.",
       "equip": "weapon",
       "style": "necro",
-      "damage": 14,
-      "cooldown": 0.32,
+      "damage": 22,
+      "cooldown": 0.36,
       "range": 260,
       "projectileSpeed": 400,
-      "summonCooldown": 5,
-      "maxMinions": 3,
-      "minionHp": 74,
-      "minionDamage": 12,
-      "minionSpeed": 156
+      "summonCooldown": 6,
+      "maxMinions": 2,
+      "minionHp": 110,
+      "minionDamage": 19,
+      "minionSpeed": 156,
+      "affixes": [
+        {
+          "id": "max_skeletons",
+          "min": 1,
+          "max": 2,
+          "active": true,
+          "text": "+{value} maximum skeletons.",
+          "applies": "moreMinions"
+        },
+        {
+          "id": "skeleton_life",
+          "min": 20,
+          "max": 35,
+          "active": true,
+          "text": "Skeletons have {value}% more life.",
+          "applies": "moreMinionLife"
+        },
+        {
+          "id": "summon_speed",
+          "min": 10,
+          "max": 20,
+          "active": true,
+          "text": "Call Skeleton recovers {value}% faster.",
+          "applies": "fasterSummon"
+        },
+        {
+          "id": "grave_command",
+          "min": 30,
+          "max": 50,
+          "active": false,
+          "text": "Grave Command lasts {value}% longer."
+        }
+      ]
+    },
+    {
+      "id": "pallbearers_tithe",
+      "name": "The Pallbearer's Tithe",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "powerful",
+      "baseName": "Reliquary Charm",
+      "description": "A heavy charm. You can equip it and raise the same kind of skeleton the Grave Charm raises. Exploding skeletons, Charnel Detonation, and Bulwark are not in the game yet, so every special line is not active yet.",
+      "equip": "weapon",
+      "style": "necro",
+      "damage": 30,
+      "cooldown": 0.38,
+      "range": 250,
+      "projectileSpeed": 380,
+      "summonCooldown": 6.5,
+      "maxMinions": 2,
+      "minionHp": 150,
+      "minionDamage": 26,
+      "minionSpeed": 140,
+      "affixes": [
+        {
+          "id": "explode",
+          "min": 60,
+          "max": 100,
+          "active": false,
+          "text": "Skeletons explode on death for {value}% of their life."
+        },
+        {
+          "id": "charnel",
+          "min": 50,
+          "max": 80,
+          "active": false,
+          "text": "Charnel Detonation deals {value}% more damage to skeletons."
+        },
+        {
+          "id": "death_bulwark",
+          "min": 10,
+          "max": 20,
+          "active": false,
+          "text": "You gain {value}% of a skeleton's life as Bulwark when it dies."
+        }
+      ]
+    },
+    {
+      "id": "wardens_lantern",
+      "name": "The Warden's Lantern",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "best",
+      "baseName": "Crypt Phylactery",
+      "description": "An off-hand lantern. There is no off-hand slot yet, so you can carry it and trade it, but you cannot equip it. None of its powers are active yet.",
+      "affixes": [
+        {
+          "id": "rise",
+          "min": 8,
+          "max": 14,
+          "active": false,
+          "text": "{value}% chance for slain enemies to rise as a skeleton for 8 seconds."
+        },
+        {
+          "id": "rise_cap",
+          "min": 3,
+          "max": 5,
+          "active": false,
+          "text": "Up to {value} risen skeletons at once."
+        },
+        {
+          "id": "bulwark",
+          "min": 25,
+          "max": 40,
+          "active": false,
+          "text": "+{value}% Bulwark."
+        },
+        {
+          "id": "minion_damage",
+          "min": 15,
+          "max": 25,
+          "active": false,
+          "text": "+{value}% minion damage."
+        }
+      ]
     },
     {
       "id": "bone_chip",
       "name": "Bone Chips",
       "rarity": "common",
       "stackable": true,
-      "description": "Gnawed remains. Not useful yet \u2014 proof something died."
+      "description": "Gnawed remains. Not useful yet — proof something died."
     },
     {
       "id": "frayed_cloth",

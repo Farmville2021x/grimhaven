@@ -1,0 +1,75 @@
+{
+  "_help": "How monsters are grouped. difficulties is the hook for Normal, Cruel, and Merciless. acts can override the mix (Act 1 is gentler). sizeProfiles.full is the real pack size for later large zones (9 to 25). sizeProfiles.current_map is the smaller count used on today's 48 by 40 map, which cannot hold packs that big yet. A zone picks a sizeProfile and lists anchors. Leave packType off an anchor and the mix rolls it. Set packType to plain, blue, or rare to force that anchor. Two rare packs whose anchors list each other as neighbors are never both rare: the spawner downgrades one to blue. activeZone is the zone spawned into the current map. Later, each zone map can set its own id and pack counts.",
+  "activeZone": "grimhaven_wilds",
+  "difficulties": {
+    "normal": {
+      "plainShare": 0.55,
+      "blueShare": 0.33,
+      "rareShare": 0.12,
+      "blueLeaders": [1, 2],
+      "rareBlues": [2, 3],
+      "rareAffixBonus": 0,
+      "hpMult": 1,
+      "damageMult": 1
+    },
+    "cruel": {
+      "plainShare": 0.42,
+      "blueShare": 0.42,
+      "rareShare": 0.16,
+      "blueLeaders": [2, 3],
+      "rareBlues": [3, 4],
+      "rareAffixBonus": 1,
+      "hpMult": 1.35,
+      "damageMult": 1.2
+    },
+    "merciless": {
+      "plainShare": 0.34,
+      "blueShare": 0.48,
+      "rareShare": 0.18,
+      "blueLeaders": [2, 4],
+      "rareBlues": [3, 5],
+      "rareAffixBonus": 2,
+      "hpMult": 1.8,
+      "damageMult": 1.45
+    }
+  },
+  "acts": {
+    "1": { "plainShare": 0.65, "blueShare": 0.23, "rareShare": 0.12 },
+    "2": { "plainShare": 0.58, "blueShare": 0.28, "rareShare": 0.14 },
+    "3": { "plainShare": 0.52, "blueShare": 0.34, "rareShare": 0.14 },
+    "4": { "plainShare": 0.48, "blueShare": 0.38, "rareShare": 0.14 }
+  },
+  "sizeProfiles": {
+    "full": {
+      "_help": "Use this when a zone is its own large map.",
+      "plain": [9, 14],
+      "blue": [10, 18],
+      "rare": [18, 25]
+    },
+    "current_map": {
+      "_help": "Today's single 48 by 40 map. Same rules, fewer bodies, so the game stays playable until zones are split apart.",
+      "plain": [3, 4],
+      "blue": [4, 5],
+      "rare": [5, 7]
+    }
+  },
+  "zones": [
+    {
+      "id": "grimhaven_wilds",
+      "name": "The wilds outside Grimhaven",
+      "act": 1,
+      "map": "grimhaven",
+      "difficulty": "normal",
+      "sizeProfile": "current_map",
+      "anchors": [
+        { "id": "gate", "tileX": 5, "tileY": 26, "types": ["grave_rat", "shambling_dead"], "packType": "plain", "neighbors": ["south"] },
+        { "id": "south", "tileX": 10, "tileY": 36, "types": ["grave_robber", "barrow_wight"], "packType": "blue", "neighbors": ["gate", "east"] },
+        { "id": "east", "tileX": 18, "tileY": 30, "types": ["feral_hound", "gallows_crow"], "neighbors": ["south", "mill"] },
+        { "id": "woods", "tileX": 36, "tileY": 8, "types": ["grave_rat"], "neighbors": ["road"] },
+        { "id": "road", "tileX": 30, "tileY": 16, "types": ["bandit", "deserter_bowman"], "neighbors": ["woods", "mill"] },
+        { "id": "mill", "tileX": 26, "tileY": 24, "types": ["drowned_miller", "river_leech"], "neighbors": ["road", "east", "gallows"] },
+        { "id": "gallows", "tileX": 42, "tileY": 24, "types": ["gallows_crow", "cage_dead", "feral_hound"], "packType": "rare", "neighbors": ["mill"] }
+      ]
+    }
+  ]
+}

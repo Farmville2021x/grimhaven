@@ -2,7 +2,7 @@
 // The server (server/world.js) decides movement results, hits, and loot.
 
 import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange } from "/shared/balance.js";
-import { RARITY_COLORS, STYLE_HINTS, STYLE_LABELS, STYLE_ORDER } from "/shared/codex.js";
+import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS, STYLE_ORDER } from "/shared/codex.js";
 import { isSafePosition, moveToward, tryMove } from "/shared/move.js";
 import { createAudio } from "./audio.js";
 import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
@@ -57,6 +57,7 @@ const state = {
   projectiles: [],
   drops: [],
   particles: [],
+  hazards: [],
   keys: {},
   aim: Math.PI / 2,
   mouse: { x: 0, y: 0 },
@@ -464,6 +465,7 @@ function applyState(msg) {
   const now = performance.now();
   state.projectiles = msg.projectiles.map((pr) => ({ ...pr, at: now }));
   state.drops = msg.drops;
+  state.hazards = msg.hazards || [];
   updateHud();
 }
 
@@ -529,6 +531,18 @@ function applyEvent(event) {
     });
     burst(event.x, event.y, "#d8c8ff", 12);
     audio.magic();
+  }
+  if (event.kind === "mark") {
+    state.particles.push({
+      kind: "ring",
+      x: event.x,
+      y: event.y,
+      radius: 8,
+      grow: event.radius || 40,
+      life: 0.45,
+      max: 0.45,
+      color: event.color || "rgba(224, 192, 96, 0.9)",
+    });
   }
   if (event.kind === "slam") {
     state.particles.push({
@@ -670,6 +684,7 @@ function updateHud() {
   const you = state.you;
   if (!you) return;
   const weapon = state.itemsById[you.weaponId];
+  const held = (you.inventory || []).find((slot) => slot.uid === you.equippedUid);
   ui.who.textContent = `${you.name}  ·  level ${you.level}`;
   const hpRatio = you.maxHp ? you.hp / you.maxHp : 0;
   ui.hpFill.style.width = `${Math.max(0, hpRatio) * 100}%`;
@@ -680,7 +695,7 @@ function updateHud() {
   const safe = state.map && isSafePosition(state.map, state.ghost.ready ? state.ghost.x : you.x, state.ghost.ready ? state.ghost.y : you.y);
   ui.safeTag.classList.toggle("hidden", !safe);
   ui.styleLine.textContent = weapon
-    ? `${STYLE_LABELS[weapon.style] || weapon.style}: ${weapon.name} — ${weapon.description || ""}`
+    ? `${STYLE_LABELS[weapon.style] || weapon.style}: ${weapon.name} — ${weapon.description || ""}${rollText(held?.rolls)}`
     : "";
 
   const slots = hotbarSlots();
@@ -718,6 +733,12 @@ function updateHud() {
   }
 
   if (state.showBag) renderBag(false);
+}
+
+function rollText(rolls) {
+  if (!rolls?.length) return "";
+  const lines = rolls.map((roll) => roll.text).filter(Boolean);
+  return lines.length ? ` ${lines.join(" ")}` : "";
 }
 
 function nearestBoss() {
@@ -766,8 +787,10 @@ function renderBag(force) {
     }
     cell.addEventListener("mouseenter", () => {
       if (!item) return;
-      const style = item.style ? `${STYLE_LABELS[item.style]}. ${STYLE_HINTS[item.style]}` : "Tucked in the pack.";
-      ui.bagDetail.textContent = `${item.name} (${item.rarity}). ${item.description || ""} ${style}`;
+      const style = item.style ? `${STYLE_LABELS[item.style]}. ${STYLE_HINTS[item.style]}` : "Tucked in the pack. Anyone can trade this.";
+      const base = item.baseName ? ` Base: ${item.baseName}.` : "";
+      const tier = RARITY_LABELS[item.rarity] || item.rarity;
+      ui.bagDetail.textContent = `${item.name} (${tier}). ${item.description || ""}${base}${rollText(slot.rolls)} ${style}`;
     });
     cell.addEventListener("click", () => {
       if (item?.equip === "weapon" && state.ws && state.ws.readyState === 1) {
@@ -925,6 +948,7 @@ function frame(now) {
       minions: state.minions,
       projectiles: state.projectiles,
       drops: state.drops,
+      hazards: state.hazards,
       particles: state.particles,
       itemsById: state.itemsById,
       enemyDefs: state.enemyDefs,

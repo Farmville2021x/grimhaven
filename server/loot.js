@@ -1,8 +1,37 @@
-// Turns a loot table into a list of item ids.
+// Turns a loot table into a list of item drops.
 // rng is a function that returns a number from 0 up to (but not including) 1.
+//
+// When a monster dies, the world passes:
+//   options.monsterRarity  "common", "magic", or "rare" (the monster, not the item)
+//   options.affixCount     how many tricks that monster rolled
+//   options.rarityBonus    the matching row from data/loot-tables.json "_rarity"
+//   options.pity           true on the first Crypt Warden kill after a server start
+//
+// Gear uses the monster's rarity row (or the table's own "rates" for the Crypt Warden).
+// Each unique has its own "oneIn" chance. Grave rats set noUniques, so they never roll those.
+// A unique's lines are fixed, but each number is rolled inside its min and max and stored
+// on that one drop. Two copies of the same unique can show different numbers.
+
+export const ROLL_EFFECTS = [
+  "moreDamage",
+  "moreAttackSpeed",
+  "lessAttackSpeed",
+  "moreProjectileSpeed",
+  "moreSplash",
+  "moreArc",
+  "moreRange",
+  "moreMinionLife",
+  "moreMinionDamage",
+  "moreMinions",
+  "fasterSummon",
+];
+
+const GEAR_TIERS = ["common", "magic", "rare"];
 
 export function rollLoot(table, itemsById, rng, options = {}) {
   if (!table) return [];
+  const affixCount = Math.max(0, Number(options.affixCount) || 0);
+  const rates = resolveRates(table, options.rarityBonus, affixCount);
   const out = [];
 
   for (const row of table.always || []) {
@@ -10,24 +39,185 @@ export function rollLoot(table, itemsById, rng, options = {}) {
     out.push({ itemId: row.itemId, qty: rollQty(rng, row.min, row.max) });
   }
 
-  const entries = table.entries || [];
-  const rolls = table.rolls ?? 1;
-  for (let i = 0; i < rolls; i++) {
-    const picked = pickWeighted(entries, rng);
-    if (picked && picked.itemId) {
-      out.push({ itemId: picked.itemId, qty: rollQty(rng, picked.min, picked.max) });
+  const monsterRarity = options.monsterRarity || "common";
+  for (const row of table.currency || []) {
+    const chance = currencyChance(row, monsterRarity);
+    if (chance > 0 && (chance >= 1 || rng() < chance)) {
+      out.push({ itemId: row.itemId, qty: rollQty(rng, row.min, row.max) });
     }
   }
 
+  if (table.coins !== false) {
+    const coinChance = table.coinChance != null ? Number(table.coinChance) : rates.ancientCoin || 0;
+    if (coinChance > 0 && rng() < coinChance) out.push({ itemId: "ancient_coin", qty: 1 });
+  }
+
+  out.push(...rollGear(table, itemsById, rng, rates));
+  out.push(...rollUniques(table, itemsById, rng, rates));
+
   if (options.pity) {
-    const rares = entries.filter((entry) => entry.itemId && itemsById[entry.itemId]?.veryRare);
-    if (rares.length) {
-      const picked = rares[Math.floor(rng() * rares.length) % rares.length];
-      out.push({ itemId: picked.itemId, qty: 1 });
+    const pool = (table.uniques || []).filter((entry) => entry.itemId && itemsById[entry.itemId]?.veryRare);
+    if (pool.length) {
+      const picked = pool[Math.floor(rng() * pool.length) % pool.length];
+      const item = itemsById[picked.itemId];
+      out.push({ itemId: picked.itemId, qty: 1, rolls: rollUniqueAffixes(item, rng) });
     }
   }
 
   return out;
+}
+
+export function resolveRates(table, rarityBonus, affixCount = 0) {
+  const base = (table && table.rates) || rarityBonus || {};
+  return {
+    gearChance: Number(base.gearChance) || 0,
+    gearCount: Number(base.gearCount) || 0,
+    tiers: base.tiers || {},
+    uniqueMultiplier: base.uniqueMultiplier == null ? 1 : Number(base.uniqueMultiplier) || 0,
+    affixGearBonus: Number(base.affixGearBonus) || 0,
+    affixUniqueBonus: Number(base.affixUniqueBonus) || 0,
+    ancientCoin: base.ancientCoin == null ? 0 : Number(base.ancientCoin) || 0,
+    affixCount: Math.max(0, Number(affixCount) || 0),
+  };
+}
+
+export function uniqueChance(entry, rates) {
+  const oneIn = Number(entry?.oneIn);
+  if (!(oneIn > 0)) return 0;
+  const mult = rates?.uniqueMultiplier == null ? 1 : Number(rates.uniqueMultiplier) || 0;
+  const bonus = 1 + (rates?.affixCount || 0) * (Number(rates?.affixUniqueBonus) || 0);
+  return Math.min(1, (1 / oneIn) * mult * bonus);
+}
+
+export function rollUniqueAffixes(item, rng) {
+  if (!item?.affixes?.length) return [];
+  return item.affixes.map((affix) => {
+    const value = rollSpan(rng, affix.min, affix.max);
+    const active = affix.active === true;
+    const text = String(affix.text || "").replaceAll("{value}", String(value));
+    return {
+      id: affix.id,
+      value,
+      active,
+      applies: active ? affix.applies || null : null,
+      text: active ? text : `Not active yet: ${text}`,
+    };
+  });
+}
+
+export function applyRolls(item, rolls) {
+  const weapon = { ...item };
+  for (const roll of rolls || []) {
+    if (!roll || roll.active === false || !roll.applies) continue;
+    const value = Number(roll.value) || 0;
+    if (roll.applies === "moreDamage") weapon.damage = (weapon.damage || 1) * (1 + value / 100);
+    else if (roll.applies === "moreAttackSpeed") weapon.cooldown = (weapon.cooldown || 0.4) / (1 + value / 100);
+    else if (roll.applies === "lessAttackSpeed") weapon.cooldown = (weapon.cooldown || 0.4) * (1 + value / 100);
+    else if (roll.applies === "moreProjectileSpeed") weapon.projectileSpeed = (weapon.projectileSpeed || 420) * (1 + value / 100);
+    else if (roll.applies === "moreSplash") weapon.splash = (weapon.splash || 0) * (1 + value / 100);
+    else if (roll.applies === "moreArc") weapon.arc = (weapon.arc || 1) * (1 + value / 100);
+    else if (roll.applies === "moreRange") weapon.range = (weapon.range || 1) * (1 + value / 100);
+    else if (roll.applies === "moreMinionLife") weapon.minionHp = (weapon.minionHp || 1) * (1 + value / 100);
+    else if (roll.applies === "moreMinionDamage") weapon.minionDamage = (weapon.minionDamage || 1) * (1 + value / 100);
+    else if (roll.applies === "moreMinions") weapon.maxMinions = (weapon.maxMinions || 0) + value;
+    else if (roll.applies === "fasterSummon") weapon.summonCooldown = (weapon.summonCooldown || 6) / (1 + value / 100);
+  }
+  if (weapon.damage) weapon.damage = round(weapon.damage, 100);
+  if (weapon.cooldown) weapon.cooldown = round(weapon.cooldown, 100);
+  if (weapon.projectileSpeed) weapon.projectileSpeed = Math.round(weapon.projectileSpeed);
+  if (weapon.splash) weapon.splash = round(weapon.splash, 10);
+  if (weapon.arc) weapon.arc = round(weapon.arc, 100);
+  if (weapon.range) weapon.range = Math.round(weapon.range);
+  if (weapon.minionHp) weapon.minionHp = Math.round(weapon.minionHp);
+  if (weapon.minionDamage) weapon.minionDamage = round(weapon.minionDamage, 10);
+  if (weapon.maxMinions != null) weapon.maxMinions = Math.round(weapon.maxMinions);
+  if (weapon.summonCooldown) weapon.summonCooldown = round(weapon.summonCooldown, 100);
+  return weapon;
+}
+
+function rollGear(table, itemsById, rng, rates) {
+  const count = gearCount(rates, rng);
+  if (count <= 0) return [];
+  const pools = gearPools(table, itemsById);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const tier = pickKey(rates.tiers, rng);
+    const pool = poolFor(pools, tier);
+    if (!pool.length) continue;
+    const itemId = pool[Math.floor(rng() * pool.length) % pool.length];
+    out.push({ itemId, qty: 1 });
+  }
+  return out;
+}
+
+function gearCount(rates, rng) {
+  const baseCount = Math.max(0, rates.gearCount || 0);
+  if (baseCount <= 0) return 0;
+  let chance = (rates.gearChance || 0) + (rates.affixCount || 0) * (rates.affixGearBonus || 0);
+  if (!(chance > 0)) return 0;
+  let extra = 0;
+  if (chance > 1) {
+    const overflow = Math.min(1, chance - 1);
+    chance = 1;
+    if (rng() < overflow) extra = 1;
+  }
+  if (rng() >= chance) return 0;
+  return baseCount + extra;
+}
+
+function rollUniques(table, itemsById, rng, rates) {
+  if (!table || table.noUniques) return [];
+  const out = [];
+  for (const entry of table.uniques || []) {
+    if (!entry.itemId) continue;
+    const chance = uniqueChance(entry, rates);
+    if (!(chance > 0) || rng() >= chance) continue;
+    const item = itemsById[entry.itemId];
+    out.push({ itemId: entry.itemId, qty: 1, rolls: rollUniqueAffixes(item, rng) });
+  }
+  return out;
+}
+
+function gearPools(table, itemsById) {
+  if (table.gear) return table.gear;
+  const pools = { common: [], magic: [], rare: [] };
+  for (const item of Object.values(itemsById || {})) {
+    if (!item || item.equip !== "weapon" || item.veryRare || item.rarity === "unique") continue;
+    if (pools[item.rarity]) pools[item.rarity].push(item.id);
+  }
+  for (const tier of GEAR_TIERS) pools[tier].sort();
+  return pools;
+}
+
+function poolFor(pools, tier) {
+  if (tier && pools[tier]?.length) return pools[tier];
+  for (const key of GEAR_TIERS) {
+    if (pools[key]?.length) return pools[key];
+  }
+  return [];
+}
+
+function currencyChance(row, monsterRarity) {
+  if (row.chanceByRarity) {
+    const table = row.chanceByRarity;
+    if (table[monsterRarity] != null) return Number(table[monsterRarity]) || 0;
+    if (table.common != null) return Number(table.common) || 0;
+    return 0;
+  }
+  return Number(row.chance) || 0;
+}
+
+function pickKey(weights, rng) {
+  const entries = Object.entries(weights || {}).filter(([, weight]) => Number(weight) > 0);
+  let total = 0;
+  for (const [, weight] of entries) total += Number(weight);
+  if (total <= 0) return null;
+  let roll = rng() * total;
+  for (const [key, weight] of entries) {
+    roll -= Number(weight);
+    if (roll <= 0) return key;
+  }
+  return entries[entries.length - 1][0];
 }
 
 function rollQty(rng, min, max) {
@@ -37,14 +227,15 @@ function rollQty(rng, min, max) {
   return lo + Math.floor(rng() * (hi - lo + 1));
 }
 
-function pickWeighted(entries, rng) {
-  let total = 0;
-  for (const entry of entries) total += Number(entry.weight) || 0;
-  if (total <= 0) return null;
-  let roll = rng() * total;
-  for (const entry of entries) {
-    roll -= Number(entry.weight) || 0;
-    if (roll <= 0) return entry;
-  }
-  return entries[entries.length - 1] || null;
+function rollSpan(rng, min, max) {
+  const lo = Number(min);
+  const hi = Number(max);
+  if (!Number.isFinite(lo)) return 0;
+  if (!Number.isFinite(hi) || hi <= lo) return lo;
+  if (Number.isInteger(lo) && Number.isInteger(hi)) return lo + Math.floor(rng() * (hi - lo + 1));
+  return round(lo + rng() * (hi - lo), 10);
+}
+
+function round(n, places) {
+  return Math.round(n * places) / places;
 }

@@ -117,26 +117,31 @@ To add a weapon, copy a whole `{ ... }` block, give it a new `id`, and put it in
 
 ### Make a monster tougher, or add one
 
-Open `data/enemies.json`. `hp` is health. `damage` is how hard it hits. `xp` is the experience for the killing blow. `respawn` is how many seconds it stays dead.
+Open `data/enemies.json`. `hp` is health. `damage` is how hard it hits. `xp` is the experience for the killing blow. `respawn` is how many seconds it stays dead. `kit` is how it fights: `charge`, `leap`, `kite`, `burrow`, and the other building blocks in `server/behaviors.js`.
 
-A new monster needs a new `id`, a `lootTable` that exists in `data/loot-tables.json`, and a line in `data/spawns.json`:
+Monsters now come in packs, and each one can be plain (white), magic (blue), or rare (yellow). The multipliers and the list of extra powers are in `data/affixes.json`. Pack size and the mix of white, blue, and yellow packs are in `data/packs.json`. Today's map is still one small wilderness, so the packs there are smaller than the 9-to-25 packs planned for later zones. A later zone sets `sizeProfile` to `full` and lists its own anchors.
 
-```json
-{ "enemy": "grave_rat", "tileX": 6, "tileY": 27, "count": 4, "spread": 2 }
-```
+The Crypt Warden is still a single boss. His spot is the only line in `data/spawns.json`.
 
-`tileX` and `tileY` count tiles from the top-left. `count` is how many. `spread` scatters them so they do not stand on one pixel. The Crypt Warden is the mini-boss: it winds up a red circle, then slams, and it throws a bolt when you stay far away.
+Set `"enabled": false` on an affix to keep it in the file but stop it from being rolled.
+
+`data/game.json` has `"difficulty": "normal"`. Cruel and Merciless are described in `data/packs.json` and are not turned on.
 
 ### Change what drops
 
-Open `data/loot-tables.json`. Each monster name has a table.
+Open `data/loot-tables.json`. Each monster family has a table.
 
-- `always` drops on every kill.
-- `rolls` is how many extra tries.
-- `weight` is the chance next to the other lines. Higher means more often. `"itemId": null` means that try drops nothing.
-- `"firstKillPity": true` on the warden means the first kill after a server start also drops one item marked `veryRare`. Set it to `false` if you do not want that.
+- `always` drops on every kill. Bone chips and the warden's crest live here.
+- `currency` is an extra chance. `0.05` means 5 times in 100. `1` means every kill. A bandit token uses `chanceByRarity`, so a white bandit, a blue bandit, and a yellow bandit do not share one number.
+- `_rarity` is the gear. `gearChance` is how often a kill drops gear. `gearCount` is how many pieces. `tiers` splits those pieces into white, blue, and yellow. They should add up to 100.
+- A yellow monster is better than a blue one, and a blue one is better than a white one. The Crypt Warden has its own `rates` block and is the best.
+- Each unique has its own `oneIn` number. `50000` means 1 drop in 50,000 kills of a white monster. Blue monsters multiply that chance by 5. Yellow monsters multiply it by 20. The warden does not use that multiplier. Its numbers are already per kill.
+- Grave rats set `"noUniques": true`. They never drop a unique, even if you add one to their table by mistake.
+- `"firstKillPity": true` on the warden means the first kill after a server start also drops one unique, so you can see the orange beam. Set it to `false` if you do not want that.
 
-Very rare is chosen on the **item**, in `data/items.json`, not in the loot table.
+Nothing that drops is bound. After 8 seconds, anyone can pick it up.
+
+A unique's special lines are on the item, in `data/items.json`, under `affixes`. `min` and `max` are the range. Each drop rolls a number inside that range, so two copies are not the same. `"active": true` means the game uses that number today (more damage, a faster swing, a wider burst, more skeletons). `"active": false` means the line is saved and shown, but it needs an ability or a slot the game does not have yet. The pack and the label on the ground say "Not active yet" for those lines.
 
 ### Change what Bram says
 
