@@ -119,7 +119,10 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
       else if (msg.type === "equip") world.equip(ws.playerId, msg.uid);
       else if (msg.type === "chat") world.playerChat(ws.playerId, msg.text);
       else if (msg.type === "respawn") world.respawnNow(ws.playerId);
-      else if (msg.type === "chooseClass" || msg.type === "allocate" || msg.type === "respec") {
+      else if (msg.type === "quest") {
+        world.questAction(ws.playerId, msg);
+        saveAccount(ws);
+      } else if (msg.type === "chooseClass" || msg.type === "allocate" || msg.type === "respec") {
         const result = msg.type === "chooseClass"
           ? world.chooseClass(ws.playerId, msg.classId)
           : msg.type === "allocate"

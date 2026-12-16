@@ -6,6 +6,7 @@ import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS } from "/shared
 import { isSafePosition, moveToward, tryMove } from "/shared/move.js";
 import { createAudio } from "./audio.js";
 import { bootProgression } from "./login.js";
+import { mountQuests } from "./quests.js";
 import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
 import { buildGround, drawTitle, drawWorld, initRenderer, resizeRenderer } from "./render.js";
 
@@ -85,6 +86,12 @@ const state = {
 };
 
 ui.name.value = localStorage.getItem("grimhaven-name") || "";
+
+const quests = mountQuests({
+  send(msg) {
+    if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
+  },
+});
 
 // Accounts, class choice, and the passive tree live in their own files.
 let onNet = () => {};
@@ -210,6 +217,10 @@ window.addEventListener("keydown", (ev) => {
     return;
   }
   if (ev.key === "Escape") {
+    if (quests.isOpen()) {
+      quests.close();
+      return;
+    }
     state.focusId = null;
     state.moveTo = null;
     ui.bag.classList.add("hidden");
@@ -417,6 +428,7 @@ function applyState(msg) {
   if (msg.zoneName) state.zoneName = msg.zoneName;
   state.you = msg.you;
   if (changedZone) {
+    quests.close();
     state.ghost.x = msg.you.x;
     state.ghost.y = msg.you.y;
     state.ghost.ready = true;
@@ -503,6 +515,7 @@ function applyState(msg) {
 function applyEvent(event) {
   if (event.kind === "zone" && event.text) addChat(event.text, "sys");
   if (event.kind === "chat") addChat(event.system ? event.text : event.text, event.system ? "sys" : "say", event.name);
+  if (event.kind === "dialogue") quests.show(event);
   if (event.kind === "announce") {
     addChat(event.text, "rare");
     showBanner(event.text);
@@ -749,6 +762,7 @@ function updateHud() {
   }
 
   ui.death.classList.toggle("hidden", !you.dead);
+  quests.sync(you);
   if (you.dead) ui.deathCount.textContent = `Back in town in ${Math.max(0, Math.ceil(you.respawnIn))}…`;
 
   const boss = nearestBoss();
@@ -812,11 +826,12 @@ function renderBag(force) {
       continue;
     }
     const item = state.itemsById[slot.itemId];
-    cell.style.borderColor = item ? RARITY_COLORS[item.rarity] : "#3a322a";
+    const gem = slot.type === "gem";
+    cell.style.borderColor = gem ? "#7eb8ff" : item ? RARITY_COLORS[item.rarity] : "#3a322a";
     if (slot.uid === state.you.equippedUid) cell.classList.add("on");
     const qn = document.createElement("div");
     qn.className = "qn";
-    qn.textContent = item ? item.name : slot.itemId;
+    qn.textContent = gem ? slot.name || slot.gemId : item ? item.name : slot.itemId;
     cell.appendChild(qn);
     if (slot.qty > 1) {
       const qt = document.createElement("div");
@@ -825,6 +840,10 @@ function renderBag(force) {
       cell.appendChild(qt);
     }
     cell.addEventListener("mouseenter", () => {
+      if (gem) {
+        ui.bagDetail.textContent = `${slot.name || slot.gemId} (skill gem). Quality ${slot.quality || 0}%. It stays in your pack until gems can be socketed.`;
+        return;
+      }
       if (!item) return;
       const style = item.style ? `${STYLE_LABELS[item.style]}. ${STYLE_HINTS[item.style]}` : "Tucked in the pack. Anyone can trade this.";
       const base = item.baseName ? ` Base: ${item.baseName}.` : "";
@@ -832,6 +851,7 @@ function renderBag(force) {
       ui.bagDetail.textContent = `${item.name} (${tier}). ${item.description || ""}${base}${rollText(slot.rolls)} ${style}`;
     });
     cell.addEventListener("click", () => {
+      if (gem) return;
       if (item?.equip === "weapon" && state.ws && state.ws.readyState === 1) {
         state.ws.send(JSON.stringify({ type: "equip", uid: slot.uid }));
       }

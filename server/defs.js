@@ -8,6 +8,7 @@ import { validateAffixes } from "./affixes.js";
 import { ROLL_EFFECTS } from "./loot.js";
 import { unknownEffects } from "./behaviors.js";
 import { validatePacks } from "./packs.js";
+import { loadActQuests, useQuestCatalog, validateActQuests } from "./quests.js";
 
 export function loadDefs(root) {
   const dir = path.join(root, "data");
@@ -30,6 +31,8 @@ export function loadDefs(root) {
   const affixFile = read("affixes.json");
   const packFile = read("packs.json");
   const zones = readZones(dir);
+  const quests = loadActQuests(dir);
+  useQuestCatalog(quests);
 
   const items = itemsFile.items || [];
   const enemies = enemiesFile.enemies || [];
@@ -44,6 +47,7 @@ export function loadDefs(root) {
   const itemsById = Object.fromEntries(items.map((item) => [item.id, item]));
   const enemiesById = Object.fromEntries(enemies.map((enemy) => [enemy.id, enemy]));
   const errors = validate({ game, items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, passives, lootRarity, zones });
+  errors.push(...validateActQuests(quests, { itemsById, enemiesById, zones }));
   errors.push(...validateAffixes(affixFile));
   errors.push(...validatePacks(packFile, enemiesById));
   errors.push(...unknownEffects(enemies, affixFile.affixes || []));
@@ -67,6 +71,7 @@ export function loadDefs(root) {
     affixes: affixFile,
     packs: packFile,
     zones,
+    quests,
   };
 }
 

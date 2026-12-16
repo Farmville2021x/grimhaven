@@ -1162,15 +1162,17 @@ function paintLabels(view) {
   for (const npc of view.map.npcs) {
     put(npc.x, npc.y, 92 * LIFT, (x, y) => {
       ctx.fillStyle = "#f0e6d0";
-      ctx.fillText("Bram", x, y);
+      ctx.fillText(npc.name || "Bram", x, y);
       ctx.fillStyle = "#a89880";
       ctx.font = "11px Georgia, serif";
-      ctx.fillText("Quartermaster", x, y + 14);
+      ctx.fillText(npc.title || (npc.id === "bram" ? "Quartermaster" : ""), x, y + 14);
       ctx.font = "13px Georgia, serif";
-      if (view.you && !view.you.gotKit) {
-        ctx.fillStyle = "#ffd060";
+      const questMark = view.you?.questMarkers?.[npc.id] || "";
+      const mark = questMark || (npc.id === "bram" && view.you && !view.you.gotKit ? "!" : "");
+      if (mark) {
+        ctx.fillStyle = mark === "?" ? "#9dffb0" : "#ffd060";
         ctx.font = "bold 18px Georgia, serif";
-        ctx.fillText("!", x, y - 18 + Math.sin(view.time * 4) * 3);
+        ctx.fillText(mark, x, y - 18 + Math.sin(view.time * 4) * 3);
         ctx.font = "13px Georgia, serif";
       }
     });
