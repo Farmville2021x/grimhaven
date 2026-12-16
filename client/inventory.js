@@ -82,6 +82,15 @@ const SLOT_LABEL = {
   flask5: "Flask",
 };
 
+function boneTint(hex) {
+  const body = String(hex || "").trim().replace(/^#/, "");
+  if (!/^[0-9a-fA-F]{6}$/.test(body)) return "";
+  const src = [0, 2, 4].map((index) => parseInt(body.slice(index, index + 2), 16));
+  const bone = [196, 184, 164];
+  const mix = bone.map((value, index) => Math.round(value * 0.72 + src[index] * 0.28));
+  return `#${mix.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+}
+
 function ensureCss() {
   if (document.getElementById("grim-inventory-css")) return;
   const link = document.createElement("link");
@@ -222,7 +231,7 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     onOpenChange?.(open);
     if (open) {
       setNote("", true);
-      paint();
+      fitPanel();
     }
   }
 
@@ -232,6 +241,7 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     wrap.style.width = `${width}px`;
     wrap.style.height = `${height}px`;
     grid.style.width = `${width}px`;
+    grid.style.height = `${height}px`;
     grid.style.gridTemplateColumns = `repeat(${GRID_COLS}, ${cell}px)`;
     grid.style.gridTemplateRows = `repeat(${GRID_ROWS}, ${cell}px)`;
     grid.style.gap = `${gap}px`;
@@ -240,27 +250,86 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     if (flaskRow) flaskRow.style.height = `${Math.round(cell * 1.45)}px`;
   }
 
-  function fitPanel() {
-    const pad = 8;
-    const frameX = 36;
-    const maxW = Math.floor(window.innerWidth * 0.44);
-    const maxH = window.innerHeight - pad * 2;
-    let next = Math.floor((maxW - frameX - 11 * gap) / GRID_COLS);
-    const chrome = 118;
-    const unit = 5.6 + 1.45 + GRID_ROWS;
-    if (chrome + unit * next + 4 * gap > maxH) {
-      next = Math.floor((maxH - chrome - 4 * gap) / unit);
+  function shellInner() {
+    const shell = root.querySelector(".grim-inv-shell");
+    const rect = shell.getBoundingClientRect();
+    const style = getComputedStyle(shell);
+    return {
+      left: rect.left + parseFloat(style.paddingLeft),
+      right: rect.right - parseFloat(style.paddingRight),
+      top: rect.top + parseFloat(style.paddingTop),
+      bottom: rect.bottom - parseFloat(style.paddingBottom),
+      chromeX: parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth),
+    };
+  }
+
+  function cellsInsideFrame() {
+    const inner = shellInner();
+    if (inner.right - inner.left < 20) return false;
+    for (const el of grid.children) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) return false;
+      if (rect.left < inner.left - 0.5 || rect.right > inner.right + 0.5) return false;
+      if (rect.top < inner.top - 0.5 || rect.bottom > inner.bottom + 0.5) return false;
     }
-    next = Math.max(22, Math.min(next, Math.floor((maxW - frameX - 11 * gap) / GRID_COLS)));
-    cell = next;
+    return true;
+  }
+
+  function contentWidth() {
+    const shell = root.querySelector(".grim-inv-shell");
+    const style = getComputedStyle(shell);
+    return shell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  }
+
+  function hugWidth(maxW) {
+    const shell = root.querySelector(".grim-inv-shell");
+    const shellStyle = getComputedStyle(shell);
+    const rootStyle = getComputedStyle(root);
+    const shellChrome = shell.offsetWidth - shell.clientWidth + parseFloat(shellStyle.paddingLeft) + parseFloat(shellStyle.paddingRight);
+    const rootChrome = root.offsetWidth - root.clientWidth + parseFloat(rootStyle.paddingLeft) + parseFloat(rootStyle.paddingRight);
     const gridW = GRID_COLS * cell + (GRID_COLS - 1) * gap;
-    const panelW = gridW + frameX;
-    const panelH = Math.round(cell * 5.6) + Math.round(cell * 1.45) + (GRID_ROWS * cell + (GRID_ROWS - 1) * gap) + chrome;
-    root.style.width = `${Math.min(panelW, window.innerWidth - pad * 2)}px`;
-    root.style.height = `${Math.min(panelH, maxH)}px`;
-    root.style.top = `${pad}px`;
-    root.style.right = `${pad}px`;
+    root.style.width = `${Math.min(maxW, Math.ceil(gridW + shellChrome + rootChrome))}px`;
+  }
+
+  function fitPanel() {
+    const margin = 16;
+    const maxW = Math.min(Math.floor(window.innerWidth * 0.45), window.innerWidth - margin * 2);
+    const maxBottom = window.innerHeight - margin;
+    const wasHidden = root.classList.contains("hidden");
+    if (wasHidden) {
+      root.style.visibility = "hidden";
+      root.classList.remove("hidden");
+    }
+    root.style.top = `${margin}px`;
+    root.style.right = `${margin}px`;
+    root.style.height = "auto";
+    root.style.width = `${maxW}px`;
+    cell = 32;
     applyGridSize();
+    let size = Math.floor((contentWidth() - (GRID_COLS - 1) * gap) / GRID_COLS);
+    size = Math.max(16, Math.min(64, size));
+    const place = (next) => {
+      cell = next;
+      root.style.width = `${maxW}px`;
+      applyGridSize();
+      hugWidth(maxW);
+    };
+    place(size);
+    const fits = () => {
+      const rect = root.getBoundingClientRect();
+      return rect.top >= margin - 1
+        && rect.right <= window.innerWidth - margin + 1
+        && rect.bottom <= maxBottom + 0.5
+        && cellsInsideFrame();
+    };
+    while (size > 16 && !fits()) {
+      size -= 1;
+      place(size);
+    }
+    if (wasHidden) {
+      root.classList.add("hidden");
+      root.style.visibility = "";
+    }
     if (open) paint();
   }
 
@@ -319,7 +388,12 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     el.dataset.rarity = item.rarity;
     const look = rarityStyle(item.rarity);
     el.style.borderColor = look.color;
-    el.style.color = look.color;
+    if (item.flask) el.dataset.flask = item.flask;
+    if (item.gem) {
+      el.dataset.gem = "1";
+      const tint = boneTint(item.color);
+      if (tint) el.style.setProperty("--gem-tint", tint);
+    }
     if (kind === "slot") el.dataset.slot = extra.slot;
     if (kind === "grid") {
       el.dataset.x = String(extra.x);
@@ -432,7 +506,8 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     ghost.style.left = `${ev.clientX}px`;
     ghost.style.top = `${ev.clientY}px`;
     ghost.style.borderColor = item.gem ? (item.color || "#d23a3a") : rarityStyle(item.rarity).color;
-    ghost.innerHTML = iconMarkup(item.icon, item.flask, item.color);
+    ghost.style.color = item.gem ? (boneTint(item.color) || "#c8bfb2") : "#c8bfb2";
+    ghost.innerHTML = iconMarkup(item.icon);
     if (item.gem) {
       root.classList.add("gem-drag");
       for (const el of slotEls.values()) el.classList.remove("grim-slot-ok", "grim-slot-no");
@@ -768,7 +843,10 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
   }
 
   setNote("", true);
+  const cssLink = document.getElementById("grim-inventory-css");
+  cssLink?.addEventListener("load", fitPanel);
   fitPanel();
+  requestAnimationFrame(fitPanel);
   window.addEventListener("resize", fitPanel);
   return {
     setOpen,
