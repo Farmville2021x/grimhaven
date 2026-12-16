@@ -408,6 +408,37 @@ aside b { color: var(--ink); }
 .cell.on { box-shadow: inset 0 0 0 1px #f0d090; }
 #bag-detail { min-height: 2.6em; color: var(--dim); font-size: 13px; margin: 8px 0 0; }
 
+#flask-bar {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+  pointer-events: auto;
+}
+.flask-slot {
+  width: 54px;
+  min-height: 38px;
+  padding: 2px 3px 3px;
+  background: rgba(10, 8, 10, 0.94);
+  border: 1px solid #5a4630;
+  color: #efe4d0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.1;
+}
+.flask-slot .flask-key { font-size: 10px; color: #cbb892; }
+.flask-slot .flask-name { font-size: 11px; }
+.flask-slot .flask-charges { font-size: 11px; color: #d7c39a; }
+.flask-slot.empty { opacity: 0.55; }
+.flask-slot.active { border-color: #e0b45a; }
+.flask-slot.cooling { opacity: 0.75; }
+#mana-readout {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #9ec7ff;
+  text-shadow: 0 1px 2px #000;
+}
+
 @media (max-width: 800px) {
   #hint, #style-line { display: none; }
   #chat { width: min(240px, 70%); }
