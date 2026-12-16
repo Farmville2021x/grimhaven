@@ -1,11 +1,6 @@
 {
-  "_help": "Where monsters stand when the server starts. tileX and tileY count tiles from the top-left of the map (see server/map.js). count is how many. spread jitters them by that many tiles so they don't stack. They return to this spot if they chase too far. Restart the server after edits.",
+  "_help": "Fixed fights that are not packs. Packs of ordinary monsters come from data/packs.json. The Crypt Warden stays a single boss. Restart the server after edits.",
   "groups": [
-    { "enemy": "grave_rat", "tileX": 6, "tileY": 27, "count": 4, "spread": 2 },
-    { "enemy": "grave_rat", "tileX": 12, "tileY": 33, "count": 3, "spread": 2 },
-    { "enemy": "grave_rat", "tileX": 36, "tileY": 8, "count": 3, "spread": 2 },
-    { "enemy": "bandit", "tileX": 30, "tileY": 16, "count": 3, "spread": 2 },
-    { "enemy": "bandit", "tileX": 27, "tileY": 24, "count": 3, "spread": 2 },
     { "enemy": "crypt_warden", "tileX": 38, "tileY": 32, "count": 1, "spread": 0 }
   ]
 }

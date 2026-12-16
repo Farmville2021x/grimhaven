@@ -1038,23 +1038,41 @@ function paintLabels(view) {
     const def = view.enemyDefs[enemy.kind];
     const lift = (enemy.boss ? 120 : enemy.kind === "grave_rat" ? 42 : 78) * LIFT;
     put(enemy.rx ?? enemy.x, enemy.ry ?? enemy.y, lift, (x, y) => {
-      ctx.fillStyle = enemy.boss ? "#e2c0f0" : "#e4d8c4";
+      ctx.fillStyle = enemy.boss ? "#e2c0f0" : enemy.nameColor || "#e4d8c4";
       ctx.fillText(def?.name || enemy.kind, x, y);
-      bar(ctx, x, y + 8, enemy.boss ? 64 : 40, enemy.hp / enemy.maxHp, enemy.boss ? "#7a3ea8" : "#8d2e2e");
+      let barY = y + 8;
+      if (enemy.affixes?.length) {
+        ctx.font = "11px Georgia, serif";
+        ctx.fillStyle = enemy.nameColor || "#c8beb0";
+        ctx.fillText(enemy.affixes.join(" · "), x, y + 14);
+        ctx.font = "13px Georgia, serif";
+        barY = y + 22;
+      }
+      bar(ctx, x, barY, enemy.boss ? 64 : 40, enemy.hp / enemy.maxHp, enemy.boss ? "#7a3ea8" : "#8d2e2e");
     });
   }
   for (const drop of view.drops) {
     const color = RARITY_COLORS[drop.rarity] || "#fff";
     const def = view.itemsById[drop.itemId];
     const label = def ? def.name : drop.itemId;
+    const lines = [label, ...(drop.rolls || []).map((roll) => roll.text).filter(Boolean)];
     const stagger = (hash(Math.round(drop.x), Math.round(drop.y) + label.length) % 4) * 16;
-    put(drop.x, drop.y, 36 + stagger, (x, y) => {
+    put(drop.x, drop.y, 36 + stagger + (lines.length - 1) * 12, (x, y) => {
       ctx.font = "13px Georgia, serif";
-      const w = ctx.measureText(label).width;
+      const widths = lines.map((line, index) => {
+        ctx.font = index === 0 ? "13px Georgia, serif" : "11px Georgia, serif";
+        return ctx.measureText(line).width;
+      });
+      const w = Math.max(...widths);
+      const height = 16 + (lines.length - 1) * 13;
       ctx.fillStyle = "rgba(8,6,8,0.82)";
-      ctx.fillRect(x - w / 2 - 4, y - 13, w + 8, 16);
-      ctx.fillStyle = color;
-      ctx.fillText(label, x, y);
+      ctx.fillRect(x - w / 2 - 4, y - 13, w + 8, height);
+      lines.forEach((line, index) => {
+        ctx.font = index === 0 ? "13px Georgia, serif" : "11px Georgia, serif";
+        ctx.fillStyle = index === 0 ? color : "#f0e2c8";
+        ctx.fillText(line, x, y + index * 13);
+      });
+      ctx.font = "13px Georgia, serif";
     });
   }
   for (const part of view.particles) {
