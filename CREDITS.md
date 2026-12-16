@@ -22,6 +22,8 @@ The people, monsters, and places use free 3D models and photographs. Textures we
 
 The standing trees, gravestones, well, stall, banner, sign, campfire, swords, and summoned skeletons are shapes made in `client/render.js`, with the photographs above on the surfaces that need them. That original geometry is released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
+The inventory frame, the carved statue reliefs behind the paper doll, and the weapon, armour, flask, and gem icons are original drawings in `client/inventory.css` and `client/inventory-icons.js`. No third-party art was added for that screen. Those drawings are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
 Poly Haven's library is CC0: https://polyhaven.com/license
 
 ## Libraries
