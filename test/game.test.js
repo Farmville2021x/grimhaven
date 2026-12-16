@@ -208,6 +208,94 @@ test("a rat dies, drops loot, and the killer can pick it up", () => {
   assert.ok(player.inventory.some((slot) => slot.itemId === "bone_chip"));
 });
 
+test("one weapon stays equipped until you equip another item", () => {
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada");
+  world.consumeEvents();
+  assert.equal(player.weaponId, "rusty_sword");
+  const swordUid = player.equippedUid;
+  assert.equal(typeof swordUid, "string");
+
+  assert.equal(world.chooseClass(player.id, "knight").ok, true);
+  assert.equal(player.weaponId, "rusty_sword");
+  assert.equal(player.equippedUid, swordUid);
+
+  world.debug.give(player.id, "hunters_bow", 1);
+  const bow = player.inventory.find((slot) => slot.itemId === "hunters_bow");
+  assert.ok(bow);
+
+  world.equip(player.id, "bow");
+  world.equip(player.id, "magic");
+  world.equip(player.id, 3);
+  world.equip(player.id, "3");
+  world.handleInput(player.id, {
+    style: "dual",
+    weaponStyle: "necro",
+    index: 4,
+    weapon: 5,
+    attack: false,
+    up: false,
+    down: false,
+    left: false,
+    right: false,
+  });
+  world.step(0.05);
+  assert.equal(player.weaponId, "rusty_sword");
+  assert.equal(player.equippedUid, swordUid);
+
+  world.equip(player.id, bow.uid);
+  assert.equal(player.weaponId, "hunters_bow");
+  assert.equal(player.equippedUid, bow.uid);
+  assert.equal(player.inventory.filter((slot) => slot.uid === player.equippedUid).length, 1);
+});
+
+test("Bram does not tell you to swap weapons with number keys", () => {
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada");
+  world.consumeEvents();
+  const bram = world.debug.map.npcs.find((npc) => npc.id === "bram");
+  world.debug.place(player.id, bram.x, bram.y);
+  world.handleInput(player.id, { interact: true, attack: false, up: false, down: false, left: false, right: false });
+  world.step(0.05);
+  const text = world.consumeEvents().filter((event) => event.kind === "chat").map((event) => event.text).join("\n");
+  assert.match(text, /one weapon/i);
+  assert.doesNotMatch(text, /keys 1|1 to 5|1, 2, 3/i);
+  assert.ok(player.inventory.some((slot) => slot.itemId === "hunters_bow"));
+  assert.equal(player.weaponId, "rusty_sword");
+});
+
+test("a raw style message does not change the equipped weapon", { timeout: 10000 }, async () => {
+  const server = await startServer({ port: 0 });
+  const sockets = [];
+  try {
+    const ada = await join(server.port, "Ada");
+    sockets.push(ada.ws);
+    await waitFor(() => ada.states.length && ada.states.at(-1).you?.weaponId);
+    assert.equal(ada.states.at(-1).you.weaponId, "rusty_sword");
+    const swordUid = ada.states.at(-1).you.equippedUid;
+    const seen = ada.states.length;
+    for (const msg of [
+      { type: "equip", style: "bow" },
+      { type: "equip", uid: 3 },
+      { type: "equip", uid: "bow" },
+      { type: "equip", uid: "3" },
+      { type: "equip", weaponStyle: "magic", index: 4 },
+      { type: "setStyle", style: "dual" },
+      { type: "style", style: "necro" },
+      { type: "input", style: "bow", weapon: 3, index: 2, attack: false, up: false, down: false, left: false, right: false },
+    ]) ada.ws.send(JSON.stringify(msg));
+    await waitFor(() => ada.states.length >= seen + 2);
+    const after = ada.states.at(-1).you;
+    assert.equal(after.weaponId, "rusty_sword");
+    assert.equal(after.equippedUid, swordUid);
+    ada.ws.send(JSON.stringify({ type: "equip", uid: swordUid }));
+    await waitFor(() => ada.states.at(-1).you.weaponId === "rusty_sword" && ada.states.at(-1).you.equippedUid === swordUid);
+  } finally {
+    for (const ws of sockets) ws.terminate();
+    await server.close();
+  }
+});
+
 test("two browsers see each other move and can chat", { timeout: 10000 }, async () => {
   const server = await startServer({ port: 0 });
   const sockets = [];
