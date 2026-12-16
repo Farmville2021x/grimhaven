@@ -70,3 +70,50 @@ Talking to a vendor (the F key, next to them) sends a chat line and an event `{ 
 ## Gems
 
 Gem powers are not in this change. `getLinkedGems(item, socketIndex)` in `server/sockets.js` returns the gem instances that share a link with that socket, including the gem in the socket. A socket with no link is a group of one. The Gems agent can call that helper. This server only checks `type: "gem"` and moves the item.
+
+Mira's shop can also sell gems. The stock entry lives in `data/vendors.json`, on the vendor, in `stock`:
+
+```json
+{ "type": "gem", "count": 4 }
+```
+
+`count` is how many gem offers to add. Act 1 Mira has 4. The offers are rolled again with the rest of her stock, when the player leaves town and comes back. Dying in town does not roll them again.
+
+The shop reads two files. If a file is missing, empty, or not valid JSON, that file is skipped and the game still starts.
+
+| File | `gemKind` | What it is |
+| --- | --- | --- |
+| `data/gems.json` | `skill` | Active skill gems |
+| `data/supports.json` | `support` | Support gems |
+
+Each file is either a top-level array, or an object whose keys are the gem ids. Both shapes are fine:
+
+```json
+[{ "id": "fireball", "name": "Fireball", "requiredLevel": 1, "price": 12 }]
+```
+
+```json
+{ "fireball": { "name": "Fireball", "requiredLevel": 1, "price": 12 } }
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `id` | Yes | The gem id. On an object file, the key is the id when the object itself has none. |
+| `name` | Yes | The name in the shop. |
+| `requiredLevel` | Yes, a number | Hidden when this is above the buyer's level. |
+| `price` | Yes, a number | Gold to buy. A missing price skips that gem. Selling pays a quarter of this, at least 1 gold. |
+| `w`, `h` | No | Pack size. Both default to 1. |
+
+A gem for sale, and the copy in the pack after you buy it, has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `type` | Always `"gem"`, so `{ "type": "socketGem" }` can put it in a socket. |
+| `gemId` | The id from the data file. |
+| `gemKind` | `"skill"` or `"support"`. |
+| `name` | The name to show. |
+| `w`, `h` | Pack size. |
+| `requiredLevel` | The level the gem asked for. |
+| `price` | The gold Mira charged. Sell-back is a quarter of this. |
+
+If `server/gems.js` exists and exports `makeGemItem(def, kind)`, the shop calls that instead of building the item itself. `def` is `{ id, name, requiredLevel, price, w, h }`. `kind` is `"skill"` or `"support"`. The function should return the item. The shop still fills in a `uid` and `type: "gem"` when those are missing, and the offer price stays `def.price`.

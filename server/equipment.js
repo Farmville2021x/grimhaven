@@ -441,6 +441,7 @@ export function publicItem(item) {
     links: (item.links || []).map((group) => group.slice()),
     ...(item.rolls?.length ? { rolls: item.rolls } : {}),
     ...(item.maxCharges ? { charges: item.charges | 0, maxCharges: item.maxCharges | 0 } : {}),
+    ...gemFields(item),
   };
 }
 
@@ -483,6 +484,18 @@ export function savedItem(item) {
     links: (item.links || []).map((group) => group.slice()),
     ...(item.rolls?.length ? { rolls: item.rolls.map((roll) => ({ ...roll })) } : {}),
     ...(item.maxCharges ? { charges: item.charges | 0, maxCharges: item.maxCharges | 0 } : {}),
+    ...gemFields(item),
+  };
+}
+
+function gemFields(item) {
+  if (item?.type !== "gem" && !item?.gemId) return {};
+  const price = Number(item.price);
+  return {
+    gemId: item.gemId || item.baseId || item.itemId || "",
+    gemKind: item.gemKind === "support" ? "support" : "skill",
+    requiredLevel: Number.isFinite(Number(item.requiredLevel)) ? Number(item.requiredLevel) : item.itemLevel || 1,
+    ...(Number.isFinite(price) ? { price } : {}),
   };
 }
 

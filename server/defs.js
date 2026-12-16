@@ -502,6 +502,13 @@ function validateVendors(vendors, itemsById) {
     for (const id of vendor.bases || []) {
       if (!itemsById[id]) errors.push(`Vendor "${vendor.id}" lists base "${id}", which is not an item.`);
     }
+    for (const entry of vendor.stock || []) {
+      if (!entry || entry.type !== "gem") {
+        errors.push(`Vendor "${vendor.id}" has a stock entry that is not { "type": "gem", "count": number }.`);
+        continue;
+      }
+      if (!(entry.count >= 1)) errors.push(`Vendor "${vendor.id}" gem stock needs a count of at least 1.`);
+    }
   }
   if (!acts.has(1)) errors.push("data/vendors.json needs an act 1 vendor.");
   return errors;

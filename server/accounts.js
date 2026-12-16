@@ -117,6 +117,10 @@ function cloneSlot(slot) {
   if (slot.h) copy.h = slot.h;
   if (slot.hands) copy.hands = slot.hands;
   if (slot.type) copy.type = slot.type;
+  if (slot.gemId) copy.gemId = slot.gemId;
+  if (slot.gemKind) copy.gemKind = slot.gemKind;
+  if (slot.requiredLevel != null) copy.requiredLevel = Number(slot.requiredLevel) || 0;
+  if (slot.price != null && Number.isFinite(Number(slot.price))) copy.price = Number(slot.price);
   if (slot.x != null) copy.x = slot.x;
   if (slot.y != null) copy.y = slot.y;
   if (Array.isArray(slot.affixes)) copy.affixes = slot.affixes.map((affix) => ({ ...affix }));

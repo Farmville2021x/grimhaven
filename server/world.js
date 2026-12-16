@@ -2812,7 +2812,9 @@ export function createWorld(defs) {
     if (vendor && (p.leftTown || !p.vendorStocks[vendor.id])) {
       p.townVisits = (p.townVisits || 0) + 1;
       const seed = (hashText(p.id) ^ Math.imul(p.townVisits, 997) ^ Math.imul(vendor.act || 1, 131)) >>> 0;
-      p.vendorStocks[vendor.id] = rollStock(vendor, itemsById, gearAffixes, mulberry32(seed), uid, shopPrices, potions);
+      p.vendorStocks[vendor.id] = rollStock(vendor, itemsById, gearAffixes, mulberry32(seed), uid, shopPrices, potions, {
+        playerLevel: p.level || 1,
+      });
     }
     p.leftTown = false;
   }
@@ -2945,6 +2947,10 @@ export function createWorld(defs) {
       links: Array.isArray(slot.links) ? slot.links.map((group) => (Array.isArray(group) ? group.slice() : [])) : [],
     };
     if (slot.type || def?.type) item.type = slot.type || def.type;
+    if (slot.gemId) item.gemId = slot.gemId;
+    if (slot.gemKind) item.gemKind = slot.gemKind;
+    if (slot.requiredLevel != null) item.requiredLevel = Number(slot.requiredLevel) || 0;
+    if (slot.price != null && Number.isFinite(Number(slot.price))) item.price = Number(slot.price);
     if (slot.charges != null) item.charges = slot.charges | 0;
     if (slot.maxCharges) item.maxCharges = slot.maxCharges | 0;
     if (Array.isArray(slot.rolls) && slot.rolls.length) item.rolls = slot.rolls.map((roll) => ({ ...roll }));

@@ -1,5 +1,5 @@
 {
-  "_help": "One vendor for each act. The server places that vendor in the town whose act number matches. Act 1 is Grimhaven today. A later act's vendor appears on its own as soon as that act has a town zone. Stock is rolled per player and replaced when they leave town and come back. Prices are in gold.",
+  "_help": "One vendor for each act. The server places that vendor in the town whose act number matches. Act 1 is Grimhaven today. A later act's vendor appears on its own as soon as that act has a town zone. Stock is rolled per player and replaced when they leave town and come back. Prices are in gold. stock is an extra list on top of the gear. A gem entry is { \"type\": \"gem\", \"count\": 4 }: that many skill or support gems, when data/gems.json or data/supports.json exists. Missing gem files add nothing.",
   "sellRate": 0.25,
   "keep": ["gold", "bandit_token", "warden_crest", "ancient_coin"],
   "prices": {
@@ -24,6 +24,9 @@
         { "id": "magic", "weight": 45 }
       ],
       "bases": ["rusty_sword", "twin_daggers", "hunters_bow", "ash_staff", "grave_charm"],
+      "stock": [
+        { "type": "gem", "count": 4 }
+      ],
       "maxLink": 4,
       "lines": [
         "Mira: Common and magic gear, and life, mana, and mixed flasks. I do not stock rares yet.",
