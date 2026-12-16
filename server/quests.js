@@ -347,7 +347,7 @@ function tradeDialogue(quest, npc, state, error) {
         questId: quest.id,
         gemId,
         pay: "bone_chips",
-        label: `${gemLabel(gemId)} — ${chips.qty} bone chips`,
+        label: `${gemLabel(gemId)} — ${chips.qty} bone chip${chips.qty === 1 ? "" : "s"}`,
       });
     }
     if (gold) {
@@ -356,7 +356,7 @@ function tradeDialogue(quest, npc, state, error) {
         questId: quest.id,
         gemId,
         pay: "gold",
-        label: `${gemLabel(gemId)} — ${gold.qty} ancient coins`,
+        label: `${gemLabel(gemId)} — ${gold.qty} ancient coin${gold.qty === 1 ? "" : "s"}`,
       });
     }
   }
