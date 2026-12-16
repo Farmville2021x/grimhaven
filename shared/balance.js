@@ -9,12 +9,26 @@ export const PICKUP_RANGE = 44;
 export const TALK_RANGE = 56;
 export const DROP_LOCK_MS = 8000;
 
+// Levels 1–40 use the original straight lines. After 40, life, damage, and the
+// cost of a level still rise, but more slowly, so level 100 is not absurd.
+const EARLY_CAP = 40;
+
 export function xpToNext(level) {
-  return 28 + (level - 1) * 22;
+  const lv = Math.max(1, level | 0);
+  if (lv <= EARLY_CAP) return 28 + (lv - 1) * 22;
+  return 886 + (lv - EARLY_CAP) * 8;
 }
 
 export function maxHpFor(level) {
-  return 100 + (level - 1) * 12;
+  const lv = Math.max(1, level | 0);
+  if (lv <= EARLY_CAP) return 100 + (lv - 1) * 12;
+  return 568 + (lv - EARLY_CAP) * 6;
+}
+
+export function levelDamageMult(level) {
+  const lv = Math.max(1, level | 0);
+  if (lv <= EARLY_CAP) return 1 + (lv - 1) * 0.06;
+  return 1 + 39 * 0.06 + (lv - EARLY_CAP) * 0.02;
 }
 
 // How close a fighter walks before stopping to attack.

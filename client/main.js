@@ -5,6 +5,7 @@ import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange } from "/shared/balance.js
 import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS, STYLE_ORDER } from "/shared/codex.js";
 import { isSafePosition, moveToward, tryMove } from "/shared/move.js";
 import { createAudio } from "./audio.js";
+import { bootProgression } from "./login.js";
 import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
 import { buildGround, drawTitle, drawWorld, initRenderer, resizeRenderer } from "./render.js";
 
@@ -84,6 +85,9 @@ const state = {
 };
 
 ui.name.value = localStorage.getItem("grimhaven-name") || "";
+
+// Accounts, class choice, and the passive tree live in their own files.
+let onNet = () => {};
 
 function resize() {
   state.dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -348,22 +352,23 @@ function toggleBag() {
   if (state.showBag) renderBag(true);
 }
 
-function connect(name) {
+function connect(payload) {
+  const msg = typeof payload === "string" ? { type: "join", name: payload } : payload;
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}`);
   state.ws = ws;
   const early = [];
   ws.addEventListener("open", () => {
-    ws.send(JSON.stringify({ type: "join", name }));
+    ws.send(JSON.stringify(msg));
   });
   ws.addEventListener("message", (ev) => {
-    const msg = JSON.parse(ev.data);
-    if (!state.welcomed && msg.type !== "welcome" && msg.type !== "full") {
-      early.push(msg);
+    const incoming = JSON.parse(ev.data);
+    if (!state.welcomed && incoming.type !== "welcome" && incoming.type !== "full" && incoming.type !== "auth" && incoming.type !== "treeResult") {
+      early.push(incoming);
       return;
     }
-    onMessage(msg);
-    if (msg.type === "welcome") {
+    onMessage(incoming);
+    if (incoming.type === "welcome") {
       for (const queued of early) onMessage(queued);
       early.length = 0;
     }
@@ -374,6 +379,7 @@ function connect(name) {
 }
 
 function onMessage(msg) {
+  onNet(msg);
   if (msg.type === "full") {
     addChat("The town is full (20 adventurers). Try again in a little while.", "sys");
     return;
@@ -712,7 +718,8 @@ function updateHud() {
   if (!you) return;
   const weapon = state.itemsById[you.weaponId];
   const held = (you.inventory || []).find((slot) => slot.uid === you.equippedUid);
-  ui.who.textContent = `${you.name}  ·  level ${you.level}`;
+  const rank = you.classId ? you.classId.charAt(0).toUpperCase() + you.classId.slice(1) : "";
+  ui.who.textContent = rank ? `${you.name}  ·  ${rank}  ·  level ${you.level}` : `${you.name}  ·  level ${you.level}`;
   const lo = state.map?.levelMin;
   const hi = state.map?.levelMax;
   const range = lo && hi && lo !== hi ? `  ·  levels ${lo}–${hi}` : lo ? `  ·  level ${lo}` : "";
@@ -725,6 +732,8 @@ function updateHud() {
   ui.xpText.textContent = `XP ${you.xp} / ${you.xpNext}`;
   const safe = state.map && isSafePosition(state.map, state.ghost.ready ? state.ghost.x : you.x, state.ghost.ready ? state.ghost.y : you.y);
   ui.safeTag.classList.toggle("hidden", !safe);
+  const build = document.getElementById("build-line") || document.getElementById("stats")?.appendChild(Object.assign(document.createElement("div"), { id: "build-line" }));
+  if (build) build.textContent = buildCounters(you);
   ui.styleLine.textContent = weapon
     ? `${STYLE_LABELS[weapon.style] || weapon.style}: ${weapon.name} — ${weapon.description || ""}${rollText(held?.rolls)}`
     : "";
@@ -770,6 +779,17 @@ function rollText(rolls) {
   if (!rolls?.length) return "";
   const lines = rolls.map((roll) => roll.text).filter(Boolean);
   return lines.length ? ` ${lines.join(" ")}` : "";
+}
+
+function buildCounters(you) {
+  const parts = [];
+  if (you.soulsMax) parts.push(`Souls ${you.souls || 0}/${you.soulsMax}`);
+  if (you.momentumOn) parts.push(`Momentum +${Math.round((you.momentum || 0) * 100)}%`);
+  if (you.painOn && you.painStored) parts.push(`Pain stored ${you.painStored}`);
+  if (you.frenzyMax && you.frenzy) parts.push(`Frenzy ${you.frenzy}/${you.frenzyMax}`);
+  const foe = state.focusId ? state.enemies.get(state.focusId) : null;
+  if (foe && foe.wither) parts.push(`Wither ${foe.wither}/${foe.witherMax || 10}`);
+  return parts.join("  ·  ");
 }
 
 function nearestBoss() {
@@ -848,13 +868,14 @@ function predict(dt) {
     state.ghost.y = you.y;
   }
   const speedScale = you.castingTime > 0 ? 0.55 : 1;
+  const pace = PLAYER_SPEED * (you.moveSpeed || 1);
   const body = { x: state.ghost.x, y: state.ghost.y, radius: PLAYER_RADIUS };
   const typing = isTyping();
   const move = typing ? { dx: 0, dy: 0 } : screenKeys();
   if (!typing && wasdDown()) {
     if (move.dx !== 0 || move.dy !== 0) {
       const len = Math.hypot(move.dx, move.dy) || 1;
-      tryMove(body, (move.dx / len) * PLAYER_SPEED * speedScale * dt, (move.dy / len) * PLAYER_SPEED * speedScale * dt, state.map);
+      tryMove(body, (move.dx / len) * pace * speedScale * dt, (move.dy / len) * pace * speedScale * dt, state.map);
     }
     state.ghost.x = body.x;
     state.ghost.y = body.y;
@@ -865,13 +886,13 @@ function predict(dt) {
     const tx = foe.rx ?? foe.x;
     const ty = foe.ry ?? foe.y;
     if (Math.hypot(tx - body.x, ty - body.y) > attackStopRange(weapon)) {
-      moveToward(body, tx, ty, PLAYER_SPEED, dt, state.map, speedScale);
+      moveToward(body, tx, ty, pace, dt, state.map, speedScale);
     }
     state.ghost.x = body.x;
     state.ghost.y = body.y;
     if (err > 36) nudge(0.2);
   } else if (state.moveTo) {
-    moveToward(body, state.moveTo.x, state.moveTo.y, PLAYER_SPEED, dt, state.map, speedScale);
+    moveToward(body, state.moveTo.x, state.moveTo.y, pace, dt, state.map, speedScale);
     state.ghost.x = body.x;
     state.ghost.y = body.y;
     if (Math.hypot(state.moveTo.x - state.ghost.x, state.moveTo.y - state.ghost.y) < 8) state.moveTo = null;
@@ -998,3 +1019,4 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+onNet = bootProgression({ state, connect, ui, unlock: () => audio.unlock() });
