@@ -354,3 +354,84 @@ test("a saved character keeps affixes, sockets, links, and the worn gem", async 
   assert.equal(savedAgain.inventory.equipment.body.sockets[1].gem.uid, "gem9");
   assert.ok(savedAgain.inventory.grid.some((item) => item.itemId === "gold"));
 });
+
+test("the shop restocks only after a real town exit, including a wake-up", () => {
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada");
+  const first = offerIds(player);
+
+  player.dead = true;
+  world.respawnNow(player.id);
+  assert.equal(player.zoneId, "grimhaven");
+  assert.equal(offerIds(player), first);
+
+  world.debug.enter(player.id, "graveyard");
+  assert.equal(player.zoneId, "graveyard");
+  assert.equal(offerIds(player), first);
+
+  world.debug.wake(player.id, "graveyard");
+  assert.equal(player.zoneId, "graveyard");
+  assert.equal(offerIds(player), first);
+
+  world.debug.wake(player.id, "north_road");
+  assert.equal(player.zoneId, "north_road");
+  assert.equal(offerIds(player), first);
+
+  world.debug.wake(player.id, "grimhaven");
+  assert.equal(player.zoneId, "grimhaven");
+  const afterReturn = offerIds(player);
+  assert.notEqual(afterReturn, first);
+
+  player.dead = true;
+  world.respawnNow(player.id);
+  assert.equal(player.zoneId, "grimhaven");
+  assert.equal(offerIds(player), afterReturn);
+
+  world.debug.enter(player.id, "crypt");
+  player.dead = true;
+  world.respawnNow(player.id);
+  assert.equal(player.zoneId, "grimhaven");
+  assert.notEqual(offerIds(player), afterReturn);
+});
+
+function offerIds(player) {
+  return player.vendorStocks.mira.offers.map((offer) => offer.offerId).join(",");
+}
+
+test("an account keeps the checkpoint and the full pack together", async () => {
+  const accounts = await openAccounts("", { warn() {}, info() {} });
+  const created = await accounts.register("Wake_1", "secret12", "Ada");
+  await accounts.save({
+    accountId: created.accountId,
+    name: "Ada",
+    level: 4,
+    xp: 3,
+    classId: "knight",
+    passives: ["start_knight"],
+    inventory: {
+      grid: [{ uid: "gold1", itemId: "gold", baseId: "gold", qty: 9, rarity: "common", x: 0, y: 0, w: 1, h: 1, affixes: [], sockets: [], links: [] }],
+      equipment: { mainHand: { uid: "sword1", itemId: "rusty_sword", baseId: "rusty_sword", qty: 1, rarity: "common", affixes: [], sockets: [{ gem: null }, { gem: null }], links: [[0, 1]] } },
+    },
+    weaponId: "rusty_sword",
+    equippedUid: "sword1",
+    gotKit: true,
+    bonusPoints: 0,
+    checkpoint: { zoneId: "graveyard", x: 80, y: 120 },
+  });
+  const loaded = await accounts.login("Wake_1", "secret12");
+  assert.deepEqual(loaded.character.checkpoint, { zoneId: "graveyard", x: 80, y: 120 });
+  assert.equal(loaded.character.inventory.equipment.mainHand.links[0][0], 0);
+  assert.equal(loaded.character.inventory.grid[0].qty, 9);
+
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ignored", { ...loaded.character, accountId: loaded.accountId });
+  assert.equal(player.checkpoint.zoneId, "graveyard");
+  assert.equal(player.equipment.mainHand.uid, "sword1");
+  const again = world.exportCharacter(player.id);
+  assert.deepEqual(again.checkpoint, { zoneId: "graveyard", x: 80, y: 120 });
+  assert.equal(again.inventory.equipment.mainHand.baseId, "rusty_sword");
+
+  await accounts.save({ ...again, checkpoint: { zoneId: "not a zone!", x: 1, y: 2 } });
+  const rejected = await accounts.login("Wake_1", "secret12");
+  assert.equal(rejected.character.checkpoint, null);
+});

@@ -644,6 +644,7 @@ export function createWorld(defs) {
       leftTown: false,
       vendorStocks: {},
       townVisits: 0,
+      checkpoint: null,
       classId: null,
       passives: [],
       bonusPoints: 0,
@@ -688,6 +689,13 @@ export function createWorld(defs) {
       p.treeRefunded = build.refunded;
       p.gotKit = !!record.gotKit;
       restoreSavedItems(p, record);
+      if (record.checkpoint && typeof record.checkpoint.zoneId === "string" && zones.get(record.checkpoint.zoneId)) {
+        const x = Number(record.checkpoint.x);
+        const y = Number(record.checkpoint.y);
+        if (Number.isFinite(x) && Number.isFinite(y)) {
+          p.checkpoint = { zoneId: record.checkpoint.zoneId, x, y };
+        }
+      }
     }
     if (blockedCircle(map, p.x, p.y, p.radius)) {
       p.x = map.spawn.x;
@@ -848,11 +856,18 @@ export function createWorld(defs) {
     if (current) {
       for (const minion of current.minions) if (minion.ownerId === p.id) minion.dead = true;
     }
+    // Where you wake is chosen here. Shop restock looks only at that zone,
+    // so a later checkpoint outside town does not count as entering town.
+    const dest = town;
+    arrive(p, dest, dest.map.spawn.x, dest.map.spawn.y, dest.spec.enter || dest.spec.name);
+  }
+
+  function arrive(p, zone, x, y, text) {
     p.dead = false;
     rebuild(p, { fill: true });
-    p.zoneId = town.id;
-    p.x = town.map.spawn.x;
-    p.y = town.map.spawn.y;
+    p.zoneId = zone.id;
+    p.x = x;
+    p.y = y;
     p.respawnIn = 0;
     p.casting = 0;
     p.input.attack = false;
@@ -862,14 +877,14 @@ export function createWorld(defs) {
     p.autoPickup = null;
     p.exitLock = 0.75;
     p.sendMap = true;
-    refreshShop(p, town);
+    refreshShop(p, zone);
     pushEvent({
       kind: "zone",
       to: p.id,
       global: true,
-      name: town.spec.name,
-      zoneId: town.id,
-      text: town.spec.enter || town.spec.name,
+      name: zone.spec.name,
+      zoneId: zone.id,
+      text,
     });
   }
 
@@ -2313,6 +2328,9 @@ export function createWorld(defs) {
       equippedUid: p.equippedUid,
       gotKit: !!p.gotKit,
       bonusPoints: p.bonusPoints || 0,
+      checkpoint: p.checkpoint
+        ? { zoneId: p.checkpoint.zoneId, x: p.checkpoint.x, y: p.checkpoint.y }
+        : null,
     };
   }
 
@@ -2578,6 +2596,14 @@ export function createWorld(defs) {
       p.exitLock = 0.4;
       refreshShop(p, zone);
     },
+    wake: (id, zoneId) => {
+      const p = players.get(id);
+      const zone = zones.get(zoneId);
+      if (!p || !zone) return;
+      const current = zones.get(p.zoneId);
+      if (current) for (const minion of current.minions) if (minion.ownerId === p.id) minion.dead = true;
+      arrive(p, zone, zone.map.spawn.x, zone.map.spawn.y, zone.spec.enter || zone.spec.name);
+    },
     place: (id, x, y) => {
       const p = players.get(id);
       if (!p) return;
@@ -2656,9 +2682,14 @@ export function createWorld(defs) {
     }
   }
 
+  function isTownZone(zone) {
+    return !!(zone && (zone.spec.kind === "town" || zone.spec.theme === "town"));
+  }
+
+  // Restock only after the player has left town and later comes back.
+  // The zone argument is wherever they actually arrived, by a gate or by waking up.
   function refreshShop(p, zone) {
-    const town = zone && (zone.spec.kind === "town" || zone.spec.theme === "town");
-    if (!town) {
+    if (!isTownZone(zone)) {
       p.leftTown = true;
       return;
     }
