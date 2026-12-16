@@ -2,7 +2,7 @@
 
 A small multiplayer game you play in a browser. One town, a graveyard, a road with bandits, and a crypt. You walk out of the gate, fight, and pick up what drops. A friend can open the same address and stand next to you.
 
-The picture is drawn by the browser. The **server** (a small program on your computer) decides where everyone is, who got hit, and what fell on the ground. That way one player cannot cheat by editing their browser.
+The picture is drawn by the browser, looking down at an angle, the way Diablo does. The **server** (a small program on your computer) decides where everyone is, who got hit, and what fell on the ground. That way one player cannot cheat by editing their browser. W walks up the screen. The mouse still aims in the world, and a left click still walks to the spot you clicked.
 
 ![The Grimhaven title screen](docs/screenshots/login.png)
 
@@ -48,7 +48,7 @@ Both of you have to be on the same network. This copy of the project does not pu
 
 | What you do | What happens |
 | --- | --- |
-| WASD | Walk |
+| WASD | Walk on the screen. W is away from you, S is toward you |
 | Left click the ground | Walk there |
 | Left click an enemy | Chase it and attack |
 | Hold right click, or hold Space | Attack toward the mouse |
@@ -74,27 +74,26 @@ The five styles:
 
 If you die, you wake up in town. Your pack stays with you. Nothing is written to disk: when you stop the server, levels and items are gone.
 
-![Ada and Ben in town, with the training weapons in the pack](docs/screenshots/town-and-pack.png)
+![Ada and Ben in the town square with Bram](docs/screenshots/town.png)
 
-![A bow in the graveyard. Rats are on the left, bandits on the road](docs/screenshots/graveyard.png)
+![A bow in the graveyard. The rat is bleeding, and the road bandits are out in the dark](docs/screenshots/graveyard.png)
 
-![The Crypt Warden's health bar. Dodge the red circle](docs/screenshots/crypt-warden.png)
+![The Crypt Warden in the crypt. Dodge the red circle](docs/screenshots/crypt-warden.png)
 
 ![Death keeps your pack and sends you back to town. The green bar is experience](docs/screenshots/you-fell.png)
 
-Loot on the ground is colored:
+Loot on the ground glows. Rarer finds throw a taller beam of light:
 
 | Color | Rarity |
 | --- | --- |
-| Gray | Common |
-| Green | Uncommon |
-| Blue | Rare |
-| Purple | Epic |
-| Gold | Legendary, the very rare tier |
+| White | Common |
+| Blue | Magic |
+| Yellow | Rare |
+| Orange | Unique |
 
-A **very rare** drop throws a gold beam into the sky and writes a line in everyone's chat. The first time the Crypt Warden dies after you start the server, that kill also drops one very rare item, so you can see the beam. Later kills use the chances in the loot file. A drop belongs to the killer for 8 seconds, then anyone can take it.
+A **unique** drop throws a tall orange beam into the sky and writes a line in everyone's chat. The first time the Crypt Warden dies after you start the server, that kill also drops one unique item, so you can see the beam. Later kills use the chances in the loot file. A drop belongs to the killer for 8 seconds, then anyone can take it.
 
-![Ben sees Ada's chat message](docs/screenshots/chat.png)
+![A Crypt Warden kill. Orange beams are unique. Blue is magic, yellow is rare, white is common](docs/screenshots/loot.png)
 
 ## Change the game
 
@@ -114,7 +113,7 @@ Open `data/items.json`. Find `"id": "rusty_sword"`. `damage` is how hard it hits
 
 Save the file and restart the server. New fighters get this sword automatically. That id is set in `data/game.json` as `starterWeapon`.
 
-To add a weapon, copy a whole `{ ... }` block, give it a new `id`, and put it in the list. `style` must be one of `sword`, `dual`, `bow`, `magic`, `necro`. Set `"veryRare": true` if a drop of this item should light the gold beam and announce itself. `rarity` is only the color: `common`, `uncommon`, `rare`, `epic`, or `legendary`.
+To add a weapon, copy a whole `{ ... }` block, give it a new `id`, and put it in the list. `style` must be one of `sword`, `dual`, `bow`, `magic`, `necro`. Set `"veryRare": true` and `"rarity": "unique"` if a drop of this item should light the orange beam and announce itself. `rarity` is the color: `common`, `magic`, `rare`, or `unique`.
 
 ### Make a monster tougher, or add one
 
@@ -173,6 +172,6 @@ That starts a tiny world, fights a rat, checks all five styles, and connects two
 - Characters are not saved. Restarting the server resets everyone.
 - There is no shop yet. Bone chips, tokens, and crests are for a later version.
 - There is one map.
-- The art is drawn with colored squares in `client/render.js`, not with image files. There is nothing to license. The server uses two free libraries, [Express](https://github.com/expressjs/express) and [ws](https://github.com/websockets/ws), both under the MIT license.
+- People, monsters, graves, trees, and torches are free 3D models with thick ink outlines and hard bands of light. Names, licenses, and links are in `CREDITS.md`. The server uses two free libraries, [Express](https://github.com/expressjs/express) and [ws](https://github.com/websockets/ws), both under the MIT license, and the picture uses [Three.js](https://github.com/mrdoob/three.js), also MIT.
 
 Sensible next steps, when you want them: save characters between sessions, a shop that spends the materials, another map past the crypt, and real drawings dropped in beside the squares.

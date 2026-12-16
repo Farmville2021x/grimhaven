@@ -1,5 +1,5 @@
 {
-  "_help": "Each item needs a unique id. Weapons set equip to \"weapon\" and a style: sword, dual, bow, magic, or necro. veryRare true shows the gold beam and tells the whole server. Rarity is only the color and the label: common, uncommon, rare, epic, legendary. stackable items pile up in one bag slot. Restart the server after edits.",
+  "_help": "Each item needs a unique id. Weapons set equip to \"weapon\" and a style: sword, dual, bow, magic, or necro. rarity is the color: common (white), magic (blue), rare (yellow), or unique (orange). veryRare true is for unique items: they throw the tall orange beam and the whole server hears about them. stackable items pile up in one bag slot. Restart the server after edits.",
   "items": [
     {
       "id": "rusty_sword",
@@ -16,7 +16,7 @@
     {
       "id": "iron_sword",
       "name": "Iron Sword",
-      "rarity": "uncommon",
+      "rarity": "magic",
       "description": "A proper blade. Still cuts a wide arc.",
       "equip": "weapon",
       "style": "sword",
@@ -28,7 +28,7 @@
     {
       "id": "shadowfang",
       "name": "Shadowfang",
-      "rarity": "legendary",
+      "rarity": "unique",
       "veryRare": true,
       "description": "A black blade that drinks the light around it.",
       "equip": "weapon",
@@ -77,7 +77,7 @@
     {
       "id": "elm_bow",
       "name": "Elm Bow",
-      "rarity": "uncommon",
+      "rarity": "magic",
       "description": "A taller bow. The arrows leave it quicker.",
       "equip": "weapon",
       "style": "bow",
@@ -89,7 +89,7 @@
     {
       "id": "nightpiercer",
       "name": "Nightpiercer",
-      "rarity": "legendary",
+      "rarity": "unique",
       "veryRare": true,
       "description": "Arrows from this bow punch through the dark in a straight gold line.",
       "equip": "weapon",
@@ -116,7 +116,7 @@
     {
       "id": "staff_of_embers",
       "name": "Staff of Embers",
-      "rarity": "epic",
+      "rarity": "rare",
       "description": "The burst is wider and meaner. Still slow to cast.",
       "equip": "weapon",
       "style": "magic",
@@ -147,7 +147,7 @@
     {
       "id": "lichbone",
       "name": "Lichbone",
-      "rarity": "legendary",
+      "rarity": "unique",
       "veryRare": true,
       "description": "Three skeletons answer, and they last longer.",
       "equip": "weapon",
@@ -167,7 +167,7 @@
       "name": "Bone Chips",
       "rarity": "common",
       "stackable": true,
-      "description": "Gnawed remains. Not useful yet — proof something died."
+      "description": "Gnawed remains. Not useful yet \u2014 proof something died."
     },
     {
       "id": "frayed_cloth",
@@ -179,7 +179,7 @@
     {
       "id": "bandit_token",
       "name": "Bandit Token",
-      "rarity": "uncommon",
+      "rarity": "magic",
       "stackable": true,
       "description": "A stamped bit of tin the road-thieves carry."
     },
@@ -193,7 +193,7 @@
     {
       "id": "ancient_coin",
       "name": "Ancient Coin",
-      "rarity": "epic",
+      "rarity": "rare",
       "stackable": true,
       "description": "Warm to the touch, as if it remembers a hand."
     }

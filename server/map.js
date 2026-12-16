@@ -120,7 +120,7 @@ function buildMap() {
     {
       kind: "sign",
       ...center(30, 24),
-      text: "Crypt of the Warden.\nA gold beam in the sky means a very rare drop.",
+      text: "Crypt of the Warden.\nAn orange beam means a unique drop.",
     },
     { kind: "fire", ...center(31, 17) },
     { kind: "torch", ...center(33, 30) },

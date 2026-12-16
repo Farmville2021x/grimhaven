@@ -1,20 +1,19 @@
 // Names and colors shared by the server and the browser.
-// Rarity colors are what you see on loot, the hotbar, and very-rare beams.
+// Rarity colors are what you see on loot, the hotbar, and unique beams.
+// common white, magic blue, rare yellow, unique orange.
 
 export const RARITY_COLORS = {
-  common: "#c8c2b4",
-  uncommon: "#3dcc6e",
-  rare: "#4aa3ff",
-  epic: "#c46bff",
-  legendary: "#ffb020",
+  common: "#f4f4f4",
+  magic: "#3d8bff",
+  rare: "#f2d230",
+  unique: "#ff7a18",
 };
 
 export const RARITY_LABELS = {
   common: "Common",
-  uncommon: "Uncommon",
+  magic: "Magic",
   rare: "Rare",
-  epic: "Epic",
-  legendary: "Legendary",
+  unique: "Unique",
 };
 
 export const RARITIES = Object.keys(RARITY_COLORS);

@@ -5,10 +5,11 @@ import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange } from "/shared/balance.js
 import { RARITY_COLORS, STYLE_HINTS, STYLE_LABELS, STYLE_ORDER } from "/shared/codex.js";
 import { isSafePosition, moveToward, tryMove } from "/shared/move.js";
 import { createAudio } from "./audio.js";
-import { buildGround, drawTitle, drawWorld } from "./render.js";
+import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
+import { buildGround, drawTitle, drawWorld, initRenderer, resizeRenderer } from "./render.js";
 
 const canvas = document.getElementById("view");
-const ctx = canvas.getContext("2d");
+initRenderer(canvas);
 const audio = createAudio();
 
 const ui = {
@@ -60,6 +61,8 @@ const state = {
   keys: {},
   aim: Math.PI / 2,
   mouse: { x: 0, y: 0 },
+  mouseScreen: { x: 0, y: 0 },
+  shake: 0,
   attackHeld: false,
   focusId: null,
   moveTo: null,
@@ -85,8 +88,7 @@ function resize() {
   state.dpr = Math.min(2, window.devicePixelRatio || 1);
   state.viewW = window.innerWidth;
   state.viewH = window.innerHeight;
-  canvas.width = Math.floor(state.viewW * state.dpr);
-  canvas.height = Math.floor(state.viewH * state.dpr);
+  resizeRenderer(state.viewW, state.viewH, state.dpr);
 }
 window.addEventListener("resize", resize);
 resize();
@@ -96,45 +98,75 @@ function isTyping() {
   return !!(el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA"));
 }
 
-function worldFromEvent(ev) {
+function pointerFromEvent(ev) {
   const rect = canvas.getBoundingClientRect();
   return {
-    x: ((ev.clientX - rect.left) / rect.width) * state.viewW + state.camera.x,
-    y: ((ev.clientY - rect.top) / rect.height) * state.viewH + state.camera.y,
+    x: ((ev.clientX - rect.left) / rect.width) * state.viewW,
+    y: ((ev.clientY - rect.top) / rect.height) * state.viewH,
   };
 }
 
-function pickEnemy(w) {
+function projectToScreen(wx, wy) {
+  return worldToScreen(wx, wy, state.camera.x, state.camera.y, state.viewW, state.viewH);
+}
+
+function worldFromEvent(ev) {
+  const p = pointerFromEvent(ev);
+  state.mouseScreen = p;
+  return screenToWorld(p.x, p.y, state.camera.x, state.camera.y, state.viewW, state.viewH);
+}
+
+function screenKeys() {
+  const k = state.keys;
+  return screenKeysToWorld({
+    up: !!(k.w || k.arrowup),
+    down: !!(k.s || k.arrowdown),
+    left: !!(k.a || k.arrowleft),
+    right: !!(k.d || k.arrowright),
+  });
+}
+
+function pickEnemy(sp) {
   let best = null;
-  let bestD = 28;
+  let bestD = 1e9;
   for (const e of state.enemies.values()) {
-    const d = Math.hypot((e.rx ?? e.x) - w.x, (e.ry ?? e.y) - w.y);
-    const reach = Math.max(18, (e.radius || 12) + 10);
-    if (d < Math.max(bestD, reach) && d < reach + 8) {
+    const p = projectToScreen(e.rx ?? e.x, e.ry ?? e.y);
+    const lift = e.boss ? 52 : e.kind === "grave_rat" ? 14 : 34;
+    const rad = e.boss ? 36 : e.kind === "grave_rat" ? 20 : 24;
+    const body = Math.hypot(sp.x - p.x, sp.y - (p.y - lift));
+    const feet = Math.hypot(sp.x - p.x, sp.y - p.y);
+    const score = Math.min(body, feet);
+    if (score < rad && score < bestD) {
       best = e;
-      bestD = d;
+      bestD = score;
     }
   }
   return best;
 }
 
-function pickDrop(w) {
+function pickDrop(sp) {
   let best = null;
-  let bestD = 22;
+  let bestD = 1e9;
   for (const drop of state.drops) {
-    const d = Math.hypot(drop.x - w.x, drop.y - w.y);
-    if (d < bestD) {
-      best = drop;
-      bestD = d;
+    const p = projectToScreen(drop.x, drop.y);
+    const tall = drop.veryRare || drop.rarity === "unique" ? 190 : drop.rarity === "rare" ? 130 : drop.rarity === "magic" ? 80 : 42;
+    const dx = Math.abs(sp.x - p.x);
+    if (dx < 18 && sp.y <= p.y + 12 && sp.y >= p.y - tall) {
+      const d = dx + Math.max(0, p.y - sp.y) * 0.02;
+      if (d < bestD) {
+        best = drop;
+        bestD = d;
+      }
     }
   }
   return best;
 }
 
-function pickNpc(w) {
+function pickNpc(sp) {
   if (!state.map) return null;
   for (const npc of state.map.npcs) {
-    if (Math.hypot(npc.x - w.x, npc.y - w.y) < 22) return npc;
+    const p = projectToScreen(npc.x, npc.y);
+    if (Math.hypot(sp.x - p.x, sp.y - (p.y - 36)) < 26 || Math.hypot(sp.x - p.x, sp.y - p.y) < 18) return npc;
   }
   return null;
 }
@@ -237,6 +269,7 @@ canvas.addEventListener("mousemove", (ev) => {
 });
 canvas.addEventListener("mousedown", (ev) => {
   if (!state.welcomed || (state.you && state.you.dead)) return;
+  const sp = pointerFromEvent(ev);
   const w = worldFromEvent(ev);
   if (ev.button === 2) {
     state.attackHeld = true;
@@ -246,15 +279,15 @@ canvas.addEventListener("mousedown", (ev) => {
     return;
   }
   if (ev.button !== 0) return;
-  const drop = pickDrop(w);
-  if (drop) {
-    state.pickupEdge = drop.id;
-    state.focusId = null;
-    if (Math.hypot(drop.x - state.ghost.x, drop.y - state.ghost.y) > 40) state.moveTo = { x: drop.x, y: drop.y };
+  const enemy = pickEnemy(sp);
+  if (enemy) {
+    state.focusId = enemy.id;
+    state.moveTo = null;
+    whoosh();
     sendInput();
     return;
   }
-  const npc = pickNpc(w);
+  const npc = pickNpc(sp);
   if (npc) {
     state.interactEdge = true;
     state.focusId = null;
@@ -262,11 +295,11 @@ canvas.addEventListener("mousedown", (ev) => {
     sendInput();
     return;
   }
-  const enemy = pickEnemy(w);
-  if (enemy) {
-    state.focusId = enemy.id;
-    state.moveTo = null;
-    whoosh();
+  const drop = pickDrop(sp);
+  if (drop) {
+    state.pickupEdge = drop.id;
+    state.focusId = null;
+    if (Math.hypot(drop.x - state.ghost.x, drop.y - state.ghost.y) > 40) state.moveTo = { x: drop.x, y: drop.y };
     sendInput();
     return;
   }
@@ -371,8 +404,8 @@ function applyState(msg) {
     state.ghost.x = msg.you.x;
     state.ghost.y = msg.you.y;
     state.ghost.ready = true;
-    state.camera.x = msg.you.x - state.viewW / 2;
-    state.camera.y = msg.you.y - state.viewH / 2;
+    state.camera.x = msg.you.x;
+    state.camera.y = msg.you.y;
   }
 
   const seenPlayers = new Set();
@@ -454,15 +487,36 @@ function applyEvent(event) {
       x: event.x + (Math.random() * 10 - 5),
       y: event.y,
       text: String(event.amount),
-      color: event.kind === "hurt" ? "#ff8080" : "#f4f0e4",
-      life: 0.7,
-      max: 0.7,
-      vy: -36,
+      color: event.kind === "hurt" ? "#ff8080" : "#fff2d4",
+      life: 0.75,
+      max: 0.75,
+      rise: 0,
     });
+    spray(event.x, event.y, event.kind === "hurt" ? "#ff4a4a" : "#e02020", event.kind === "hurt" ? 12 : 14, "blood");
     if (event.kind === "hurt" && event.id === state.selfId) {
       state.shake = 0.18;
       audio.hurt();
     } else if (event.kind === "dmg") audio.hit();
+  }
+  if (event.kind === "slash") {
+    state.particles.push({
+      kind: "slash",
+      x: event.x,
+      y: event.y,
+      angle: event.angle || 0,
+      life: 0.14,
+      max: 0.14,
+      color: event.hit ? "#fff0d0" : "#d8ccb4",
+    });
+    if (event.hit) spray(event.x, event.y, "#f0e2c4", 5, "spark");
+  }
+  if (event.kind === "hit") {
+    const color = event.style === "magic" ? "#d8c8ff" : event.style === "necro" ? "#b8ffc8" : event.style === "bolt" ? "#d0a0ff" : "#f4e6c8";
+    spray(event.x, event.y, color, 8, "spark");
+  }
+  if (event.kind === "cast") {
+    const necro = event.style === "necro";
+    spray(event.x, event.y, necro ? "#9dffb8" : event.style === "bolt" ? "#c080ff" : "#d2c4ff", 10, necro ? "wisp" : "spark");
   }
   if (event.kind === "explosion") {
     state.particles.push({
@@ -505,25 +559,37 @@ function applyEvent(event) {
       state.shake = 0.28;
     }
   }
-  if (event.kind === "summon") burst(event.x, event.y, "#9dffb8", 10);
+  if (event.kind === "summon") {
+    spray(event.x, event.y, "#9dffb8", 14, "wisp");
+    burst(event.x, event.y, "#d8ffe4", 8);
+  }
   if (event.kind === "pickup" && event.id === state.selfId) audio.pickup();
-  if (event.kind === "death" && event.foe && event.foe !== "player") burst(event.x, event.y, "#c8c2b4", 8);
+  if (event.kind === "death" && event.foe && event.foe !== "player") {
+    const bone = event.foe === "skeleton";
+    spray(event.x, event.y, bone ? "#e6e0d4" : "#6e1218", 16, bone ? "spark" : "blood");
+  }
 }
 
 function burst(x, y, color, n) {
+  spray(x, y, color, n, "spark");
+}
+
+function spray(x, y, color, n, kind) {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2;
-    const s = 20 + Math.random() * 50;
+    const s = 28 + Math.random() * 100;
     state.particles.push({
-      kind: "bit",
+      kind,
       x,
-      y,
+      y: y + 6,
       vx: Math.cos(a) * s,
-      vy: Math.sin(a) * s,
-      life: 0.4 + Math.random() * 0.3,
-      max: 0.6,
+      vy: Math.sin(a) * s * 0.62,
+      lift: 6 + Math.random() * 14,
+      liftV: 36 + Math.random() * 80,
+      life: 0.32 + Math.random() * 0.4,
+      max: 0.72,
       color,
-      size: 2,
+      size: kind === "blood" ? 1.7 + Math.random() * 2.2 : 1.6 + Math.random() * 1.8,
     });
   }
 }
@@ -558,12 +624,13 @@ function sendInput() {
   if (!state.ws || state.ws.readyState !== 1 || !state.welcomed) return;
   const typing = isTyping();
   const dead = !!(state.you && state.you.dead);
+  const move = screenKeys();
   const packet = {
     type: "input",
-    up: !typing && !dead && !!(state.keys.w || state.keys.arrowup),
-    down: !typing && !dead && !!(state.keys.s || state.keys.arrowdown),
-    left: !typing && !dead && !!(state.keys.a || state.keys.arrowleft),
-    right: !typing && !dead && !!(state.keys.d || state.keys.arrowright),
+    up: !typing && !dead && move.dy < 0,
+    down: !typing && !dead && move.dy > 0,
+    left: !typing && !dead && move.dx < 0,
+    right: !typing && !dead && move.dx > 0,
     aim: state.aim,
     attack: !typing && !dead && state.attackHeld,
     focusId: dead ? null : state.focusId,
@@ -743,19 +810,12 @@ function predict(dt) {
   const speedScale = you.castingTime > 0 ? 0.55 : 1;
   const body = { x: state.ghost.x, y: state.ghost.y, radius: PLAYER_RADIUS };
   const typing = isTyping();
-  const up = !typing && !!(state.keys.w || state.keys.arrowup);
-  const down = !typing && !!(state.keys.s || state.keys.arrowdown);
-  const left = !typing && !!(state.keys.a || state.keys.arrowleft);
-  const right = !typing && !!(state.keys.d || state.keys.arrowright);
-  if (up || down || left || right) {
-    let dx = 0;
-    let dy = 0;
-    if (left) dx -= 1;
-    if (right) dx += 1;
-    if (up) dy -= 1;
-    if (down) dy += 1;
-    const len = Math.hypot(dx, dy) || 1;
-    tryMove(body, (dx / len) * PLAYER_SPEED * speedScale * dt, (dy / len) * PLAYER_SPEED * speedScale * dt, state.map);
+  const move = typing ? { dx: 0, dy: 0 } : screenKeys();
+  if (!typing && wasdDown()) {
+    if (move.dx !== 0 || move.dy !== 0) {
+      const len = Math.hypot(move.dx, move.dy) || 1;
+      tryMove(body, (move.dx / len) * PLAYER_SPEED * speedScale * dt, (move.dy / len) * PLAYER_SPEED * speedScale * dt, state.map);
+    }
     state.ghost.x = body.x;
     state.ghost.y = body.y;
     if (err > 28) nudge(0.18);
@@ -812,46 +872,59 @@ function easeEntities(dt) {
 function updateParticles(dt) {
   for (const part of state.particles) {
     part.life -= dt;
+    if (part.kind === "text") {
+      part.rise = (part.rise || 0) + 34 * dt;
+      continue;
+    }
     if (part.vx) part.x += part.vx * dt;
     if (part.vy) part.y += part.vy * dt;
+    if (part.lift != null) {
+      part.liftV = (part.liftV || 0) - 170 * dt;
+      part.lift += part.liftV * dt;
+      if (part.lift <= 0) {
+        part.lift = 0;
+        part.liftV *= -0.2;
+        part.vx *= 0.55;
+        part.vy *= 0.55;
+      }
+    }
   }
   state.particles = state.particles.filter((part) => part.life > 0);
+  if (state.particles.length > 420) state.particles.splice(0, state.particles.length - 420);
   if (state.shake > 0) state.shake -= dt;
   if (state.localAnim > 0) state.localAnim -= dt;
 }
 
 function updateCamera(dt) {
   if (!state.ghost.ready || !state.map) return;
-  const worldW = state.map.cols * state.map.tileSize;
-  const worldH = state.map.rows * state.map.tileSize;
-  let wantX = state.ghost.x - state.viewW / 2;
-  let wantY = state.ghost.y - state.viewH / 2;
-  if (state.viewW < worldW) wantX = Math.max(0, Math.min(worldW - state.viewW, wantX));
-  else wantX = (worldW - state.viewW) / 2;
-  if (state.viewH < worldH) wantY = Math.max(0, Math.min(worldH - state.viewH, wantY));
-  else wantY = (worldH - state.viewH) / 2;
-  if (state.shake > 0) {
-    wantX += Math.sin(performance.now() * 0.05) * 4 * (state.shake / 0.2);
-    wantY += Math.cos(performance.now() * 0.04) * 3 * (state.shake / 0.2);
-  }
   const k = Math.min(1, dt * 8);
-  state.camera.x += (wantX - state.camera.x) * k;
-  state.camera.y += (wantY - state.camera.y) * k;
+  state.camera.x += (state.ghost.x - state.camera.x) * k;
+  state.camera.y += (state.ghost.y - state.camera.y) * k;
 }
 
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  if (state.ghost && state.ghost.ready) {
+    window.__grim = {
+      x: state.ghost.x,
+      y: state.ghost.y,
+      name: state.you && state.you.name,
+      hp: state.you && state.you.hp,
+      dead: !!(state.you && state.you.dead),
+      drops: state.drops || [],
+      enemies: [...state.enemies.values()].map((e) => ({ id: e.id, kind: e.kind, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp })),
+    };
+  }
   if (!state.welcomed) {
-    ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
-    drawTitle(ctx, state.viewW, state.viewH, now / 1000);
+    drawTitle(now / 1000);
   } else {
     predict(dt);
     easeEntities(dt);
     updateParticles(dt);
     updateCamera(dt);
-    drawWorld(ctx, {
+    drawWorld({
       dpr: state.dpr,
       viewW: state.viewW,
       viewH: state.viewH,
@@ -874,6 +947,10 @@ function frame(now) {
       localAnim: state.localAnim,
       you: state.you,
       showMinimap: state.showMinimap,
+      cursor: state.mouse,
+      moveTo: state.moveTo,
+      shake: state.shake || 0,
+      selfMoving: wasdDown(),
     });
   }
   requestAnimationFrame(frame);
