@@ -25,6 +25,13 @@ export function maxHpFor(level) {
   return 568 + (lv - EARLY_CAP) * 6;
 }
 
+// Mana is only spent by staves and charms. Other weapons leave it full.
+export function maxManaFor(level) {
+  const lv = Math.max(1, level | 0);
+  if (lv <= EARLY_CAP) return 36 + (lv - 1) * 3;
+  return 153 + (lv - EARLY_CAP) * 2;
+}
+
 export function levelDamageMult(level) {
   const lv = Math.max(1, level | 0);
   if (lv <= EARLY_CAP) return 1 + (lv - 1) * 0.06;

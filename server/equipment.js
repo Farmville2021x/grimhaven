@@ -105,6 +105,17 @@ export function createInstance(def, opts = {}) {
     links: [],
   };
   if (def.type) item.type = def.type;
+  if (def.slot === "flask" && def.maxCharges) {
+    item.flask = def.flask || "life";
+    item.maxCharges = def.maxCharges | 0;
+    item.useCost = def.useCost | 0;
+    item.chargesOnKill = def.chargesOnKill | 0;
+    item.cooldown = Number(def.cooldown) || 2;
+    item.duration = Number(def.duration) || 3.5;
+    item.flaskLife = Number(def.life) || 0;
+    item.flaskMana = Number(def.mana) || 0;
+    item.charges = opts.charges != null ? Math.max(0, Math.min(item.maxCharges, opts.charges | 0)) : item.maxCharges;
+  }
   if (rolls) item.rolls = rolls.map((roll) => ({ ...roll }));
   if (Array.isArray(opts.sockets)) {
     item.sockets = opts.sockets;
@@ -378,34 +389,31 @@ export function armourReduction(armour, hit) {
 
 export function mitigateWithGear(player, amount, rng = Math.random) {
   const gear = player?.gear || {};
-  if ((gear.evasion || 0) > 0 && rng() < evasionChance(gear.evasion)) {
+  const buff = player?.flaskBuff || {};
+  const armour = (gear.armour || 0) + (buff.armour || 0);
+  const evasion = (gear.evasion || 0) + (buff.evasion || 0);
+  if (evasion > 0 && rng() < evasionChance(evasion)) {
     return { missed: true, damage: 0, absorbed: 0 };
   }
   let damage = amount;
-  const reduction = armourReduction(gear.armour || 0, damage);
+  const taken = Math.min(0.4, Math.max(0, (buff.damageTakenPct || 0) / 100));
+  if (taken > 0) damage = Math.max(1, Math.round(damage * (1 - taken)));
+  const reduction = armourReduction(armour, damage);
   if (reduction > 0) damage = Math.max(1, Math.round(damage * (1 - reduction)));
   let absorbed = 0;
+  if ((player.flaskShield || 0) > 0 && damage > 0) {
+    const sip = Math.min(player.flaskShield, damage);
+    player.flaskShield -= sip;
+    damage -= sip;
+    absorbed += sip;
+  }
   if ((player.bulwark || 0) > 0 && damage > 0) {
-    absorbed = Math.min(player.bulwark, damage);
-    player.bulwark -= absorbed;
-    damage -= absorbed;
+    const sip = Math.min(player.bulwark, damage);
+    player.bulwark -= sip;
+    damage -= sip;
+    absorbed += sip;
   }
   return { missed: false, damage, absorbed };
-}
-
-export function drinkFlask(player, slotId, itemsById, now) {
-  if (!SLOT_IDS.includes(slotId) || !String(slotId).startsWith("flask")) {
-    return { ok: false, error: "That is not a flask slot." };
-  }
-  const item = player?.equipment?.[slotId];
-  if (!item) return { ok: false, error: "That flask slot is empty." };
-  const def = itemsById[item.baseId || item.itemId];
-  const gain = def?.flaskLife || 0;
-  if (!(gain > 0)) return { ok: false, error: "That flask does nothing." };
-  if ((player.flaskReady || 0) > now) return { ok: false, error: "The flask is not ready." };
-  player.hp = Math.min(player.maxHp, (player.hp || 0) + gain);
-  player.flaskReady = now + 4;
-  return { ok: true, gain };
 }
 
 export function publicItem(item) {
@@ -432,6 +440,7 @@ export function publicItem(item) {
     sockets: (item.sockets || []).map((sock) => ({ gem: sock?.gem ? publicItem(sock.gem) : null })),
     links: (item.links || []).map((group) => group.slice()),
     ...(item.rolls?.length ? { rolls: item.rolls } : {}),
+    ...(item.maxCharges ? { charges: item.charges | 0, maxCharges: item.maxCharges | 0 } : {}),
   };
 }
 
@@ -473,6 +482,7 @@ export function savedItem(item) {
     sockets: (item.sockets || []).map((sock) => ({ gem: sock?.gem ? savedItem(sock.gem) : null })),
     links: (item.links || []).map((group) => group.slice()),
     ...(item.rolls?.length ? { rolls: item.rolls.map((roll) => ({ ...roll })) } : {}),
+    ...(item.maxCharges ? { charges: item.charges | 0, maxCharges: item.maxCharges | 0 } : {}),
   };
 }
 
@@ -485,6 +495,7 @@ function affixesFromRolls(rolls) {
     value: roll.value,
     text: roll.text || "",
     active: roll.active !== false && !!roll.applies,
+    ...(roll.style ? { style: roll.style } : {}),
   }));
 }
 

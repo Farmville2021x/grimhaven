@@ -820,6 +820,143 @@
       "rarity": "rare",
       "stackable": true,
       "description": "Warm to the touch, as if it remembers a hand."
+    },
+    {
+      "id": "bloodgroove_tonic",
+      "name": "Bloodgroove Tonic",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "notable",
+      "slot": "flask",
+      "flask": "life",
+      "w": 1,
+      "h": 1,
+      "description": "A sword-fighter's sip. Hits and Armour work while it lasts. Longer bleeds are written on the glass, but they are not active yet.",
+      "affixes": [
+        { "id": "life_on_hit", "min": 2, "max": 5, "active": true, "applies": "flaskLifeOnHit", "style": "sword", "text": "Sword hits restore {value} life while this tonic lasts." },
+        { "id": "armour", "min": 18, "max": 36, "active": true, "applies": "flaskArmour", "text": "+{value} Armour while this tonic lasts." },
+        { "id": "bleed_duration", "min": 20, "max": 40, "active": false, "text": "Bleeds you cause last {value}% longer." }
+      ]
+    },
+    {
+      "id": "twinflash_draught",
+      "name": "Twinflash Draught",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "notable",
+      "slot": "flask",
+      "flask": "life",
+      "w": 1,
+      "h": 1,
+      "description": "A dual-blade sip. Attack speed and Evasion work while it lasts. Shadow Step is not in the game yet, so that line is not active.",
+      "affixes": [
+        { "id": "attack_speed", "min": 6, "max": 12, "active": true, "applies": "flaskAttackSpeed", "text": "+{value}% attack speed while this draught lasts." },
+        { "id": "evasion", "min": 25, "max": 50, "active": true, "applies": "flaskEvasion", "text": "+{value} Evasion while this draught lasts." },
+        { "id": "shadow_step", "min": 30, "max": 55, "active": false, "text": "The next hit after Shadow Step deals {value}% more damage." }
+      ]
+    },
+    {
+      "id": "fletchers_philter",
+      "name": "Fletcher's Philter",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "notable",
+      "slot": "flask",
+      "flask": "life",
+      "w": 1,
+      "h": 1,
+      "description": "A bow sip. Projectile damage and life on hit work while it lasts. Split Shot is not in the game yet, so that line is not active.",
+      "affixes": [
+        { "id": "projectile_damage", "min": 10, "max": 18, "active": true, "applies": "flaskProjectileDamage", "text": "+{value}% projectile damage while this philter lasts." },
+        { "id": "bow_life", "min": 1, "max": 3, "active": true, "applies": "flaskLifeOnHit", "style": "bow", "text": "Bow hits restore {value} life while this philter lasts." },
+        { "id": "split_shot", "min": 1, "max": 2, "active": false, "text": "Split Shot fires {value} extra arrows." }
+      ]
+    },
+    {
+      "id": "cinder_measure",
+      "name": "Cinder Measure",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "notable",
+      "slot": "flask",
+      "flask": "mana",
+      "w": 1,
+      "h": 1,
+      "description": "A mage's sip. Spell damage and cheaper mana work while it lasts. Burning ground is not in the game yet, so that line is not active.",
+      "affixes": [
+        { "id": "spell_damage", "min": 12, "max": 20, "active": true, "applies": "flaskSpellDamage", "text": "+{value}% spell damage while this measure lasts." },
+        { "id": "mana_cost", "min": 15, "max": 30, "active": true, "applies": "flaskManaCost", "text": "Spells and charms spend {value}% less mana while this measure lasts." },
+        { "id": "burning_ground", "min": 2, "max": 4, "active": false, "text": "Fire spells leave burning ground for {value} seconds." }
+      ]
+    },
+    {
+      "id": "grave_milk",
+      "name": "Grave-Milk",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "powerful",
+      "slot": "flask",
+      "flask": "life",
+      "w": 1,
+      "h": 1,
+      "description": "A necromancer's sip. Minions hit harder and live longer while it lasts. Call Skeleton is not its own ability yet, so that line is not active.",
+      "affixes": [
+        { "id": "minion_damage", "min": 12, "max": 22, "active": true, "applies": "flaskMinionDamage", "text": "Minions deal {value}% more damage while this flask lasts." },
+        { "id": "minion_life", "min": 15, "max": 25, "active": true, "applies": "flaskMinionLife", "text": "Minions have {value}% more life while this flask lasts." },
+        { "id": "call_skeleton", "min": 10, "max": 20, "active": false, "text": "Call Skeleton recovers {value}% faster." }
+      ]
+    },
+    {
+      "id": "wardens_reserve",
+      "name": "Warden's Reserve",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "powerful",
+      "slot": "flask",
+      "flask": "life",
+      "w": 1,
+      "h": 1,
+      "description": "A defender's sip. Bulwark and a faster refill work while it lasts. Nothing in the game stuns you yet, so stun immunity is not active.",
+      "affixes": [
+        { "id": "bulwark", "min": 30, "max": 60, "active": true, "applies": "flaskBulwark", "text": "Grants {value} Bulwark while this flask lasts." },
+        { "id": "recharge", "min": 20, "max": 40, "active": true, "applies": "flaskBulwarkRecharge", "text": "Bulwark recharges {value}% faster while this flask lasts." },
+        { "id": "stun_immune", "min": 1, "max": 1, "active": false, "text": "Immune to stun while this flask lasts." }
+      ]
+    },
+    {
+      "id": "ashen_ward",
+      "name": "Ashen Ward",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "powerful",
+      "slot": "flask",
+      "flask": "hybrid",
+      "w": 1,
+      "h": 1,
+      "description": "A mixed sip. Less damage taken, and slow cannot stick, while it lasts. Resistances are not in the game yet, so that line is not active.",
+      "affixes": [
+        { "id": "damage_taken", "min": 6, "max": 12, "active": true, "applies": "flaskDamageTaken", "text": "{value}% less damage taken while this ward lasts." },
+        { "id": "slow_immune", "min": 1, "max": 2, "active": true, "applies": "flaskSlowImmune", "text": "You cannot be slowed while this ward lasts." },
+        { "id": "extra_time", "min": 1, "max": 2, "active": true, "applies": "flaskDuration", "text": "The ward lasts {value} extra seconds." },
+        { "id": "resist", "min": 8, "max": 14, "active": false, "text": "+{value}% to all resistances while this ward lasts." }
+      ]
+    },
+    {
+      "id": "kingsblood",
+      "name": "Kingsblood",
+      "rarity": "unique",
+      "veryRare": true,
+      "power": "best",
+      "slot": "flask",
+      "flask": "life",
+      "w": 1,
+      "h": 1,
+      "description": "The strongest life sip. It heals more, and you take less damage, while it lasts. Strikes do not echo yet, so that line is not active.",
+      "affixes": [
+        { "id": "heal_more", "min": 20, "max": 40, "active": true, "applies": "flaskHealMore", "text": "Restores {value}% more life." },
+        { "id": "damage_taken", "min": 10, "max": 18, "active": true, "applies": "flaskDamageTaken", "text": "{value}% less damage taken while Kingsblood lasts." },
+        { "id": "echo", "min": 15, "max": 30, "active": false, "text": "Your strikes echo once for {value}% damage." }
+      ]
     }
   ]
 }

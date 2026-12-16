@@ -3,6 +3,7 @@
 
 import { createInstance } from "./equipment.js";
 import { rollCrafted } from "./itemgen.js";
+import { rollPotionCraft, stampFlask } from "./potions.js";
 
 export function vendorForAct(vendors, act) {
   return (vendors?.vendors || []).find((vendor) => vendor.act === act) || null;
@@ -57,11 +58,19 @@ export function vendorPool(itemsById, vendor) {
   return list;
 }
 
-export function rollStock(vendor, itemsById, pools, rng, uid, prices) {
+export function rollStock(vendor, itemsById, pools, rng, uid, prices, potions) {
   const pool = vendorPool(itemsById, vendor);
+  const flasks = flasksForVendor(itemsById, vendor);
   const offers = [];
-  const flask = itemsById.life_flask;
-  if (flask) offers.push(makeOffer(vendor, flask, "common", pools, rng, uid, prices));
+  const life = flasks.find((item) => item.id === "life_flask") || flasks.find((item) => item.flask === "life");
+  if (life) offers.push(makeOffer(vendor, life, "common", pools, rng, uid, prices, potions));
+  const sellsMagic = (vendor?.rarities || []).some((row) => row.id === "magic");
+  if (sellsMagic && flasks.length) {
+    const base = flasks[Math.floor(rng() * flasks.length) % flasks.length];
+    offers.push(makeOffer(vendor, base, "magic", pools, rng, uid, prices, potions));
+  }
+  const mana = flasks.find((item) => item.flask === "mana");
+  if (mana && mana !== life) offers.push(makeOffer(vendor, mana, "common", pools, rng, uid, prices, potions));
   const count = vendor?.count || 12;
   let guard = 0;
   while (offers.length < count && pool.length && guard < 80) {
@@ -70,7 +79,7 @@ export function rollStock(vendor, itemsById, pools, rng, uid, prices) {
     let rarity = rollRarity(vendor, rng);
     const level = base.itemLevel || 1;
     if (rarity === "rare" && vendor.rareItemLevelMax != null && level > vendor.rareItemLevelMax) rarity = "magic";
-    offers.push(makeOffer(vendor, base, rarity, pools, rng, uid, prices));
+    offers.push(makeOffer(vendor, base, rarity, pools, rng, uid, prices, potions));
   }
   return { vendorId: vendor.id, act: vendor.act, offers };
 }
@@ -90,10 +99,28 @@ function rollRarity(vendor, rng) {
   return rows[rows.length - 1].id;
 }
 
-function makeOffer(vendor, base, rarity, pools, rng, uid, prices) {
-  const crafted = base.slot === "flask" || base.currency
+function flasksForVendor(itemsById, vendor) {
+  const min = vendor?.itemLevelMin ?? 1;
+  const max = vendor?.itemLevelMax ?? 100;
+  const list = [];
+  for (const item of Object.values(itemsById || {})) {
+    if (!item || item.slot !== "flask" || item.rarity === "unique" || item.veryRare) continue;
+    const level = item.itemLevel || 1;
+    if (level < min || level > max) continue;
+    list.push(item);
+  }
+  list.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  return list;
+}
+
+function makeOffer(vendor, base, rarity, pools, rng, uid, prices, potions) {
+  const crafted = base.currency
     ? { rarity: "common", itemLevel: base.itemLevel || 1, name: base.name, affixes: [] }
-    : rollCrafted(base, rarity, rng, pools, base.itemLevel || 1);
+    : base.slot === "flask"
+      ? rarity === "magic" && potions
+        ? rollPotionCraft(base, rng, potions)
+        : { rarity: "common", itemLevel: base.itemLevel || 1, name: base.name, affixes: [] }
+      : rollCrafted(base, rarity, rng, pools, base.itemLevel || 1);
   const item = createInstance(base, {
     uid: uid(),
     rarity: crafted.rarity,
@@ -103,6 +130,7 @@ function makeOffer(vendor, base, rarity, pools, rng, uid, prices) {
     rng,
     maxLink: vendor.maxLink || 0,
   });
+  if (base.slot === "flask") stampFlask(item, base, potions);
   return {
     offerId: `${vendor.id}:${item.uid}`,
     price: buyPrice(item, prices),

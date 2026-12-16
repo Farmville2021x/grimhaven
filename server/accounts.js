@@ -121,6 +121,10 @@ function cloneSlot(slot) {
   if (slot.y != null) copy.y = slot.y;
   if (Array.isArray(slot.affixes)) copy.affixes = slot.affixes.map((affix) => ({ ...affix }));
   if (Array.isArray(slot.rolls)) copy.rolls = slot.rolls.map((roll) => ({ ...roll }));
+  if (slot.maxCharges) {
+    copy.maxCharges = slot.maxCharges | 0;
+    copy.charges = Math.max(0, slot.charges | 0);
+  }
   if (Array.isArray(slot.sockets)) {
     copy.sockets = slot.sockets.map((sock) => ({
       gem: sock?.gem ? cloneSlot(sock.gem) : null,

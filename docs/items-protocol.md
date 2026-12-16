@@ -23,6 +23,7 @@ Every item the server sends looks like this:
 | `rolls` | Present on uniques. The older unique-roll list. The same numbers are also in `affixes`. |
 | `sockets` | `{ gem: null }` or `{ gem: <item instance> }` for each hole. Empty when the base cannot have sockets. |
 | `links` | Groups of socket indexes that are linked, such as `[[0,1,2],[3,4]]`. A socket that is alone is left out. |
+| `charges`, `maxCharges` | On a flask only. How many sips are left, and how many it holds when full. A sip spends some charges. Kills put charges back. |
 
 Belts, amulets, rings, and flasks have no sockets. Two-handed weapons and body armour can have up to 6. One-handed weapons, off-hands, helmets, gloves, and boots can have up to 4. The item level lowers that cap. The count is at least 2 when the item can have sockets at all. Act 1 vendor stock never has a link longer than 4 sockets.
 
@@ -33,13 +34,19 @@ On the player (`you` in the state message):
 - `equipment` — one entry for each slot. The value is an item instance, or `null`.
 - `inventory` — a list of `{ item, x, y }`. `x` and `y` are the top-left cell. The pack is 12 by 5. Older fields `uid`, `itemId`, `qty`, and `rolls` are copied onto each entry so the current pack still draws.
 - `vendor` — `null` unless you are standing next to a vendor. Then it is `{ id, name, title, act, gold, offers, sell }`. Each offer is `{ offerId, price, item }`. Each sell row is `{ uid, name, qty, rarity, price }`.
-- `bulwark` and `bulwarkMax` — the shield layer over life.
+- `bulwark` and `bulwarkMax` — the shield layer over life. A flask that grants Bulwark adds to these while the sip lasts.
+- `mana` and `maxMana` — the mana pool. Staves and charms spend it. Swords, blades, and bows do not. Mana did not exist before flasks.
+- `flasks` — five rows, `flask1` through `flask5`. Each row is `{ slot, name, charges, maxCharges, readyIn, active }`. `readyIn` is the cooldown still left, in seconds. `active` is how long the current sip still lasts. Empty slots have `maxCharges` 0.
 
 Slot ids, in order: `mainHand`, `offHand`, `helmet`, `body`, `gloves`, `boots`, `belt`, `amulet`, `ring1`, `ring2`, `flask1`, `flask2`, `flask3`, `flask4`, `flask5`.
 
 A weapon with `hands: 2` cannot be equipped while the off-hand is full, and an off-hand cannot be equipped while that weapon is held. Off-hand style bonuses (quiver speed, phylactery minion life) count only while the matching weapon is held. The defence on the off-hand always counts.
 
-Armour trims a hit: `Armour / (Armour + 10 × hit)`, never more than 75%. Evasion can avoid a hit: `Evasion / (Evasion + 600)`, never more than 50%. Bulwark is hit before life. It refills 20% of its size each second after you have not been hit for 4 seconds.
+Armour trims a hit: `Armour / (Armour + 10 × hit)`, never more than 75%. Evasion can avoid a hit: `Evasion / (Evasion + 600)`, never more than 50%. Bulwark is hit before life. It refills 20% of its size each second after you have not been hit for 4 seconds. A flask can add Armour, Evasion, Bulwark, faster Bulwark recharge, or less damage taken, but only while its sip is still going.
+
+Flasks are reusable. Each tier, from Small to Divine, has its own heal, charge pool, sip cost, and cooldown. A kill adds that flask's `chargesOnKill` back, up to `maxCharges`. Magic flasks roll at most one prefix and one suffix. A line with `active: false` is shown with the words "Not active yet" and does not change the fight. Unique flasks roll each number inside its min and max, the same way unique weapons do. Their heal follows the tier for the flask's item level, so a stronger monster's copy restores more. Nothing on a flask is bound.
+
+Keys 1, 2, 3, 4, and 5 drink `flask1` through `flask5`. Those keys were not used. Walking is WASD, attack is Space, loot is E, talk is F, the bag is I, and the passive tree is P. No ability sits on 1 to 5.
 
 ## Messages the browser sends
 
@@ -54,7 +61,7 @@ Armour trims a hit: `Armour / (Armour + 10 × hit)`, never more than 75%. Evasio
 | `{ "type": "vendorSell", "uid": "<uid>" }` | Sell a pack item for a quarter of its shop price. Tokens, crests, ancient coins, and gold cannot be sold. |
 | `{ "type": "socketGem", "from": "<gem uid>", "item": "<host uid>", "socketIndex": 0 }` | Move a pack item with `type: "gem"` into an empty socket. The host can be in the pack or equipped. |
 | `{ "type": "unsocketGem", "item": "<host uid>", "socketIndex": 0, "x": 1, "y": 1 }` | Move that gem back to the pack at `x`, `y`. |
-| `{ "type": "useFlask", "slot": "flask1" }` | Drink that flask. A life flask restores life. There is no mana flask. |
+| `{ "type": "useFlask", "slot": "flask1" }` | Drink that flask. Keys 1 to 5 send `flask1` to `flask5`. A sip spends charges, then the flask restores life, mana, or both over a few seconds. Magic lines (Armour, Evasion, Bulwark, and the rest) last only while that sip is still working. The flask cannot be drunk again until its short cooldown ends, and it cannot be drunk with too few charges. |
 
 The old pack still sends `{ "type": "equip", "uid": "<uid>" }` with no slot. The server treats that as equipping the item into its normal slot.
 
