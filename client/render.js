@@ -9,8 +9,10 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { clone as cloneScene } from "three/addons/utils/SkeletonUtils.js";
 import { T } from "/shared/tiles.js";
 import { RARITY_COLORS } from "/shared/codex.js";
+import { stepActor } from "./animate.js";
 import { SCALE, cameraEye, worldToScreen } from "./iso.js";
 import { createComposer, makeToonMaterial } from "./ink.js";
+import { measureStep } from "./motion.js";
 
 const EYE = cameraEye();
 const BACK = new THREE.Vector3(EYE.x, EYE.y, EYE.z);
@@ -87,6 +89,8 @@ const shared = new Map();
 let ringMesh;
 let cursorMesh;
 let goalMesh;
+let titleFigure = null;
+let titleTime = 0;
 let portrait = { zoom: 1, lift: 0 };
 
 export function setPortrait(zoom, lift = 0) {
@@ -193,6 +197,9 @@ export function drawTitle(time) {
   if (!renderer) return;
   worldGroup.visible = false;
   titleGroup.visible = true;
+  const dt = titleTime ? Math.min(0.05, Math.max(0, time - titleTime)) : 0.016;
+  titleTime = time;
+  if (titleFigure && titleFigure.userData.mixer) titleFigure.userData.mixer.update(dt);
   const bob = Math.sin(time * 0.6) * 10;
   aimCamera(bob, 0, 0, time);
   composer.render();
@@ -203,7 +210,7 @@ export function drawWorld(view) {
   if (!renderer) return;
   titleGroup.visible = false;
   worldGroup.visible = true;
-  const dt = Math.min(0.05, Math.max(0, view.time - clockTime));
+  const dt = view.frameDt > 0 ? view.frameDt : Math.min(0.05, Math.max(0, view.time - clockTime));
   clockTime = view.time;
   const focus = view.ghost && view.ghost.ready ? view.ghost : { x: view.camera.x, y: view.camera.y };
   aimCamera(focus.x, focus.y, view.shake || 0, view.time);
@@ -218,6 +225,10 @@ export function drawWorld(view) {
   placeMarker(goalMesh, view.moveTo, view.map, true);
   composer.render();
   paintLabels(view);
+  const selfActor = actors.get("p:" + view.selfId);
+  if (selfActor && typeof window !== "undefined" && window.__grim) {
+    window.__grim.gait = selfActor.userData.gait || "idle";
+  }
 }
 
 function aimCamera(x, z, shake, time) {
@@ -735,7 +746,7 @@ function makeRat() {
   fitMax(model, 20);
   wrap.userData.kind = "rat";
   wrap.userData.bob = model;
-  wrap.userData.yaw = Math.PI;
+  wrap.userData.modelYaw = Math.PI;
   return wrap;
 }
 
@@ -750,6 +761,17 @@ function makeSkeleton() {
     g.add(m);
     return m;
   };
+  const limb = (x, y, length, radius, tilt) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, y, 0);
+    pivot.rotation.z = tilt || 0;
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.85, radius, length, 5), bone);
+    mesh.position.y = -length / 2;
+    mesh.castShadow = true;
+    pivot.add(mesh);
+    g.add(pivot);
+    return pivot;
+  };
   add(new THREE.CylinderGeometry(0.7, 0.8, 8, 6), 0, 10, 0);
   const skull = add(new THREE.SphereGeometry(2.3, 10, 8), 0, 16.2, 0.2);
   skull.scale.set(1, 1.15, 0.95);
@@ -761,20 +783,21 @@ function makeSkeleton() {
     rib.rotation.x = Math.PI / 2;
   }
   add(new THREE.BoxGeometry(7, 0.7, 1.2), 0, 13.2, 0);
-  add(new THREE.CylinderGeometry(0.45, 0.4, 7, 5), -3.2, 11, 0).rotation.z = 0.35;
-  add(new THREE.CylinderGeometry(0.45, 0.4, 7, 5), 3.2, 11, 0).rotation.z = -0.35;
-  add(new THREE.CylinderGeometry(0.5, 0.45, 8, 5), -1.3, 4.2, 0);
-  add(new THREE.CylinderGeometry(0.5, 0.45, 8, 5), 1.3, 4.2, 0);
+  const armL = limb(-3.2, 14.2, 7, 0.45, 0.35);
+  const armR = limb(3.2, 14.2, 7, 0.45, -0.35);
+  const legL = limb(-1.3, 8.2, 8, 0.5, 0);
+  const legR = limb(1.3, 8.2, 8, 0.5, 0);
   const wrap = new THREE.Group();
   wrap.add(g);
   wrap.userData.kind = "skeleton";
   wrap.userData.bob = g;
+  wrap.userData.limbs = { armL, armR, legL, legR };
   return wrap;
 }
 
 function syncActors(view, dt) {
   const seen = new Set();
-  const touch = (key, factory, x, z, facing, moving, attacking, dead, flash) => {
+  const touch = (key, factory, x, z, spec) => {
     seen.add(key);
     let obj = actors.get(key);
     if (!obj) {
@@ -783,33 +806,63 @@ function syncActors(view, dt) {
       actorGroup.add(obj);
       actors.set(key, obj);
     }
-    const prevX = obj.userData.px;
-    const prevZ = obj.userData.pz;
-    const shifted = prevX != null && Math.hypot(x - prevX, z - prevZ) > 0.35;
+    const measured = measureStep(obj.userData.px, obj.userData.pz, x, z, dt);
     obj.userData.px = x;
     obj.userData.pz = z;
-    obj.position.set(x, dead ? 2 : 0, z);
-    obj.rotation.y = Math.PI / 2 - (facing || 0) + (obj.userData.yaw || 0);
-    obj.rotation.z = dead ? 1.15 : 0;
-    playClip(obj, attacking ? "attack" : moving || shifted ? "walk" : "idle", dt, attacking);
-    if (obj.userData.kind === "rat" || obj.userData.kind === "skeleton") animateBob(obj, view.time, moving || shifted);
-    if (flash > 0) flashActor(obj, flash);
+    obj.position.set(x, spec.dead ? 2 : 0, z);
+
+    let speed = spec.speed;
+    let moveAngle = spec.moveAngle;
+    if (speed == null) {
+      speed = measured.speed;
+      if (measured.angle != null) moveAngle = measured.angle;
+      if (spec.intent === false && speed < 140) speed = 0;
+    }
+    if (measured.teleport && spec.speed == null) speed = 0;
+    const attackGen = spec.attackGen || 0;
+    const attackRestart = !!spec.attacking && attackGen !== (obj.userData.seenAttack || 0);
+    if (spec.attacking) obj.userData.seenAttack = attackGen;
+
+    stepActor(
+      obj,
+      {
+        time: view.time,
+        speed,
+        moveAngle,
+        aim: spec.aim,
+        attacking: spec.attacking,
+        attackLeft: spec.attackLeft || 0,
+        attackRestart,
+        slam: spec.slam,
+        windupMax: spec.windupMax,
+        dead: spec.dead,
+        teleport: measured.teleport,
+      },
+      dt,
+    );
+    if (spec.flash > 0) flashActor(obj, spec.flash);
   };
 
   for (const player of view.players.values()) {
-    const pos = player.id === view.selfId ? view.ghost : { x: player.rx ?? player.x, y: player.ry ?? player.y };
-    const moving = player.id === view.selfId ? !!view.selfMoving : !!player.moving;
-    const attacking = (player.id === view.selfId ? view.localAnim : player.anim || 0) > 0;
+    const self = player.id === view.selfId;
+    const pos = self ? view.ghost : { x: player.rx ?? player.x, y: player.ry ?? player.y };
+    const attackLeft = self ? view.localAnim : player.anim || 0;
     touch(
       "p:" + player.id,
       () => spawnCharacter("knight", STYLE_TINT[player.style] || STYLE_TINT.sword, player.style, 42, 0.1),
       pos.x,
       pos.y,
-      player.facing || 0,
-      moving,
-      attacking,
-      !!player.dead,
-      0,
+      {
+        speed: self ? view.ghost?.speed || 0 : player.speed || 0,
+        moveAngle: self ? view.ghost?.angle : Math.atan2(player.vy || 0, player.vx || 0),
+        aim: self ? view.aim : player.facing || 0,
+        attacking: attackLeft > 0,
+        attackLeft,
+        attackGen: self ? view.attackGen || 0 : player.attackGen || 0,
+        dead: !!player.dead,
+        intent: self ? !!view.selfIntent : true,
+        flash: player.flash || 0,
+      },
     );
     const obj = actors.get("p:" + player.id);
     if (obj && obj.userData.style !== player.style) {
@@ -818,20 +871,17 @@ function syncActors(view, dt) {
     }
   }
   for (const npc of view.map.npcs) {
-    touch(
-      "n:" + npc.id,
-      () => spawnCharacter("bram", 0xfff6ee, null, 42, 0.06),
-      npc.x,
-      npc.y,
-      Math.sin(view.time * 0.3) * 0.4,
-      false,
-      false,
-      false,
-      0,
-    );
+    touch("n:" + npc.id, () => spawnCharacter("bram", 0xfff6ee, null, 42, 0.06), npc.x, npc.y, {
+      speed: 0,
+      aim: Math.sin(view.time * 0.35) * 0.45,
+      attacking: false,
+      flash: 0,
+    });
   }
   for (const enemy of view.enemies.values()) {
     const kind = enemy.kind === "grave_rat" ? "rat" : enemy.kind === "crypt_warden" ? "warden" : "bandit";
+    const winding = (enemy.windup || 0) > 0.05;
+    const attackLeft = winding ? enemy.windup : enemy.anim || 0;
     touch(
       "e:" + enemy.id,
       () => {
@@ -841,25 +891,29 @@ function syncActors(view, dt) {
       },
       enemy.rx ?? enemy.x,
       enemy.ry ?? enemy.y,
-      enemy.facing || 0,
-      false,
-      enemy.windup > 0,
-      false,
-      enemy.flash || 0,
+      {
+        speed: enemy.speed || 0,
+        moveAngle: Math.atan2(enemy.vy || 0, enemy.vx || 0),
+        aim: enemy.facing || 0,
+        attacking: attackLeft > 0,
+        attackLeft,
+        attackGen: enemy.attackGen || 0,
+        slam: winding,
+        windupMax: enemy.windupMax || 0.62,
+        flash: enemy.flash || 0,
+      },
     );
   }
   for (const minion of view.minions.values()) {
-    touch(
-      "m:" + minion.id,
-      () => makeSkeleton(),
-      minion.rx ?? minion.x,
-      minion.ry ?? minion.y,
-      minion.facing || 0,
-      false,
-      false,
-      false,
-      0,
-    );
+    touch("m:" + minion.id, () => makeSkeleton(), minion.rx ?? minion.x, minion.ry ?? minion.y, {
+      speed: minion.speed || 0,
+      moveAngle: Math.atan2(minion.vy || 0, minion.vx || 0),
+      aim: minion.facing || 0,
+      attacking: (minion.anim || 0) > 0,
+      attackLeft: minion.anim || 0,
+      attackGen: minion.attackGen || 0,
+      flash: 0,
+    });
   }
   for (const [key, obj] of actors) {
     if (seen.has(key)) continue;
@@ -882,10 +936,28 @@ function spawnCharacter(templateName, tint, weapon, height, desat) {
   attachWeapon(model, weapon === "bandit" ? "sword" : weapon, tint);
   wrap.userData.mixer = model.userData.mixer || null;
   wrap.userData.actions = model.userData.actions || null;
+  wrap.userData.rig = templateName === "ogre" ? "ogre" : templateName === "knight" ? "knight" : null;
+  wrap.userData.modelScale = model.scale.x;
   wrap.userData.style = weapon;
   wrap.userData.mats = mats;
   wrap.userData.bob = model;
+  wrap.userData.kind = templateName === "bram" ? "bram" : null;
   return wrap;
+}
+
+// Idle, walk, and run keep their up-and-down bob, but not a sideways
+// drift. A drifting pelvis makes a turn swing the body off its feet.
+function holdPelvisOverFeet(track, clipName) {
+  if (track.name !== "pelvis.position") return track;
+  if (clipName !== "Idle" && clipName !== "Walk" && clipName !== "Run") return track;
+  const values = track.values.slice();
+  const x0 = values[0];
+  const z0 = values[2];
+  for (let i = 0; i < values.length; i += 3) {
+    values[i] = x0;
+    values[i + 2] = z0;
+  }
+  return new THREE.VectorKeyframeTrack(track.name, track.times.slice(), values);
 }
 
 function stripAndBind(model, src) {
@@ -894,7 +966,7 @@ function stripAndBind(model, src) {
       const name = track.name;
       if (name.startsWith("Pivot") || name.startsWith("rig.")) return false;
       return true;
-    });
+    }).map((track) => holdPelvisOverFeet(track, clip.name));
     return new THREE.AnimationClip(clip.name, clip.duration, tracks);
   });
   const mixer = new THREE.AnimationMixer(model);
@@ -984,42 +1056,6 @@ function addCape(model) {
   cape.position.set(0, -0.15, -0.16);
   cape.castShadow = true;
   chest.add(cape);
-}
-
-function playClip(obj, name, dt, once) {
-  const mixer = obj.userData.mixer;
-  if (mixer) mixer.update(dt);
-  const actions = obj.userData.actions;
-  if (!actions) return;
-  const next = pickAction(actions, name);
-  const clipName = next ? next.getClip().name : name;
-  if (!next || obj.userData.clip === clipName) return;
-  const prev = obj.userData.action;
-  if (prev && prev !== next) prev.fadeOut(0.12);
-  next.reset().fadeIn(0.12).play();
-  next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
-  next.clampWhenFinished = !!once;
-  obj.userData.action = next;
-  obj.userData.clip = clipName;
-}
-
-function pickAction(actions, kind) {
-  const entries = Object.entries(actions);
-  const lower = entries.map(([key, action]) => [key.toLowerCase(), action]);
-  const find = (pred) => {
-    const hit = lower.find(([key]) => pred(key));
-    return hit ? hit[1] : null;
-  };
-  if (kind === "attack") return find((key) => key === "attack") || find((key) => key.includes("attack") && !key.includes("root"));
-  if (kind === "walk") return find((key) => key === "walk") || find((key) => key.includes("walk") && !key.includes("root"));
-  return find((key) => key === "idle") || find((key) => key.includes("idle")) || (entries[0] && entries[0][1]);
-}
-
-function animateBob(obj, time, moving) {
-  const inner = obj.userData.bob;
-  if (!inner) return;
-  inner.position.y = (moving ? Math.abs(Math.sin(time * 16)) * 0.8 : Math.sin(time * 2) * 0.25) + (inner.userData.baseY || 0);
-  if (obj.userData.kind === "rat") inner.rotation.x = moving ? Math.sin(time * 14) * 0.18 : 0;
 }
 
 function flashActor(obj, flash) {
@@ -1396,6 +1432,7 @@ function buildTitleBits() {
     titleGroup.add(figure);
     const idle = figure.userData.actions && (figure.userData.actions.Idle || figure.userData.actions.idle);
     if (idle) idle.play();
+    titleFigure = figure;
   }
 }
 
