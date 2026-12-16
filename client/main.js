@@ -5,6 +5,7 @@ import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange } from "/shared/balance.js
 import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS } from "/shared/codex.js";
 import { isSafePosition, moveToward, tryMove } from "/shared/move.js";
 import { createAudio } from "./audio.js";
+import { mountHud } from "./hud.js";
 import { attachInventory } from "./inventory.js";
 import { bootProgression } from "./login.js";
 import { mountVendor } from "./vendor-ui.js";
@@ -267,6 +268,12 @@ window.addEventListener("keydown", (ev) => {
     }
   }
   if (key === "i") toggleBag();
+  if (!ev.repeat && key >= "1" && key <= "5") {
+    if (state.ws && state.ws.readyState === 1 && state.you && !state.you.dead) {
+      state.ws.send(JSON.stringify({ type: "useFlask", slot: `flask${key}` }));
+    }
+    ev.preventDefault();
+  }
   if (key === "m") state.showMinimap = !state.showMinimap;
   if (key === "h") ui.help.classList.toggle("hidden");
 });
@@ -353,7 +360,9 @@ document.getElementById("respawn-btn").addEventListener("click", () => {
 });
 ui.mute.addEventListener("click", () => {
   const muted = audio.toggle();
-  ui.mute.textContent = muted ? "Sound off" : "Sound on";
+  ui.mute.dataset.muted = muted ? "1" : "0";
+  ui.mute.title = muted ? "Sound off" : "Sound on";
+  ui.mute.setAttribute("aria-label", ui.mute.title);
 });
 
 inventoryPanel = attachInventory({
@@ -372,6 +381,17 @@ inventoryPanel = attachInventory({
 function toggleBag() {
   inventoryPanel.setOpen(!state.showBag);
 }
+
+const grimHud = mountHud({
+  send(message) {
+    if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(message));
+  },
+  onInventory: () => toggleBag(),
+  onMenu: () => ui.help.classList.toggle("hidden"),
+  onTree: () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "p", bubbles: true }));
+  },
+});
 
 function connect(payload) {
   const msg = typeof payload === "string" ? { type: "join", name: payload } : payload;
@@ -785,6 +805,7 @@ function updateHud() {
 
   if (state.showBag) renderBag(false);
   inventoryPanel?.sync();
+  grimHud.sync(you, state.itemsById);
 }
 
 function rollText(rolls) {

@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/tree.css" />
     <link rel="stylesheet" href="/inventory.css" />
+    <link rel="stylesheet" href="/hud.css" />
     <script type="importmap">
       {
         "imports": {
@@ -37,6 +38,7 @@
           <li><b>Left click</b> the ground to walk there. Left click an enemy to attack it.</li>
           <li><b>Hold right click</b> or <b>Space</b> to fight toward the cursor.</li>
           <li>You hold <b>one weapon</b>. Press <b>I</b> and click another in your inventory to change it.</li>
+          <li>Life is the red globe. Flasks are keys <b>1</b> to <b>5</b>.</li>
           <li><b>F</b> talk to Bram or Mira. <b>E</b> pick up loot. <b>I</b> bag. <b>Enter</b> chat.</li>
         </ul>
         <p class="fine">Talk to Bram in the square before you leave. Stone streets are safe. A golden arch is a gate to the next place.</p>
@@ -75,7 +77,7 @@
 
       <div id="style-line"></div>
       <div id="hotbar"></div>
-      <p id="hint">Left click walks or targets · Right click or Space fights · I inventory · F talk · E loot · Enter chat</p>
+      <p id="hint">Left click walks or targets · Right click or Space fights · 1–5 flasks · I inventory · P passive tree · F talk · E loot · Enter chat</p>
 
       <aside id="bag" class="hidden" aria-label="Pack">
         <header>
@@ -96,6 +98,8 @@
           <li>Left-click an enemy to chase and attack it.</li>
           <li>Hold <b>right click</b> or <b>Space</b> to attack toward the mouse. Useful with a bow.</li>
           <li>You start with one weapon for your class. <b>Mira</b> sells more for gold. <b>Bram</b> handles the passive tree.</li>
+          <li>The red globe is your life. The blue globe is mana. Mana is not used yet, so that globe stays full. The thin gold line on the bottom bar is experience.</li>
+          <li>Flasks sit on the left of that bar. Keys <b>1</b> to <b>5</b> drink them. The weapon on the right swings with <b>right click</b> or <b>Space</b>.</li>
           <li>Press <b>I</b> to open your inventory. Drag gear between the slots and the grid, or click it. Hold <b>Alt</b> to see sockets. A weapon you carry is the one in your hand.</li>
           <li>Light on the ground is loot. Taller beams are better. White, blue, yellow, then orange. <b>E</b> picks up the nearest. An orange beam is unique.</li>
           <li>A <b>golden arch</b> is a gate. Walk through it to the next place. The name of the place shows under your level.</li>
