@@ -40,6 +40,12 @@ const MODEL_URLS = {
 // until then he only has the two-handed axe clips.
 const WARRIOR_CLASS = "knight";
 
+// Multiply the usual fighter height (42) by this. The orc is broad, so 0.9
+// puts the top of his helm a little under the knight. The axe scales with him.
+const MODEL_SIZE = {
+  orc: 0.9,
+};
+
 const TEX_URLS = {
   grass: "/textures/forest_ground_04.jpg",
   mud: "/textures/brown_mud_03.jpg",
@@ -923,11 +929,11 @@ function spawnCharacter(templateName, tint, weapon, height, desat) {
   wrap.add(model);
   const mats = gradeMeshes(model, tint, desat);
   const setGearSlot = setupGear(model);
-  // Axe in the bind pose sticks up past the head and was part of the box
-  // fitHeight measured, so the idle head came out short of the other fighters.
-  // Fit the idle body with the axe left out.
-  if (hasBuiltInWeapon(model)) fitIdleBody(model, height);
-  else fitHeight(model, height);
+  const fitted = height * (MODEL_SIZE[templateName] || 1);
+  // Axe in the bind pose sticks up past the head, so the idle body is fitted
+  // with the axe left out. MODEL_SIZE then scales that height. Feet stay down.
+  if (hasBuiltInWeapon(model)) fitIdleBody(model, fitted);
+  else fitHeight(model, fitted);
   if (weapon === "bandit") addCape(model);
   // The orc already holds his axe. A second sword, bow, or staff would float in that hand.
   if (!hasBuiltInWeapon(model)) attachWeapon(model, weapon === "bandit" ? "sword" : weapon, tint);
