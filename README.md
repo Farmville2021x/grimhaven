@@ -74,6 +74,8 @@ The five kinds of weapon:
 
 If you die, you wake up in town. Your pack stays with you. An account keeps your level, class, tree, and pack. Without a database, that memory lasts only until the server stops.
 
+When you enter, you pick a class: Warrior, Reaver, Ranger, Mage, or Necromancer. A class is only where you start on the passive tree. Any weapon still works. The Warrior is stored as `knight`, so older characters still load.
+
 ![Ada and Ben in the town square with Bram](docs/screenshots/town.png)
 
 ![A bow in the graveyard. The rat is bleeding, and the road bandits are out in the dark](docs/screenshots/graveyard.png)

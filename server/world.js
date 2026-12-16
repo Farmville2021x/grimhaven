@@ -2278,6 +2278,7 @@ export function createWorld(defs) {
           ...(slot.rolls?.length ? { rolls: slot.rolls } : {}),
         })),
         classId: p.classId,
+        className: classById(passives, p.classId)?.name || "",
         passives: p.passives || [],
         points: pointsForLevel(p.level, passives, p.bonusPoints || 0),
         bonusPoints: p.bonusPoints || 0,
