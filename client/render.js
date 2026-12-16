@@ -652,7 +652,7 @@ function makeArch(x, z) {
   left.castShadow = true;
   const right = left.clone();
   right.position.x = 12;
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(28, 3.4, 3.2), gold);
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(28, 3.4, 3.2), ARCH_GOLD);
   lintel.position.y = 28;
   lintel.castShadow = true;
   const glow = new THREE.Mesh(
