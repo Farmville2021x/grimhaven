@@ -709,7 +709,7 @@ function updateHud() {
   if (!you) return;
   const weapon = state.itemsById[you.weaponId];
   const held = (you.inventory || []).find((slot) => slot.uid === you.equippedUid);
-  const rank = you.classId ? you.classId.charAt(0).toUpperCase() + you.classId.slice(1) : "";
+  const rank = you.className || "";
   ui.who.textContent = rank ? `${you.name}  ·  ${rank}  ·  level ${you.level}` : `${you.name}  ·  level ${you.level}`;
   const lo = state.map?.levelMin;
   const hi = state.map?.levelMax;
