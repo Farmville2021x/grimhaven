@@ -30,6 +30,7 @@ import {
   quickEquip,
   quickUnequip,
   rarityStyle,
+  showcaseLoadout,
   socketBars,
   socketColumns,
   socketGemMessage,
@@ -39,8 +40,9 @@ import {
 } from "./inventory-model.js";
 import { INVENTORY_SOURCE } from "./inventory-source.js";
 
-const CELL = 28;
-const GAP = 2;
+let cell = 32;
+let gap = 3;
+const PREVIEW = new URLSearchParams(location.search).get("pack") === "preview";
 const DOLL_SLOTS = ["mainHand", "offHand", "helmet", "amulet", "body", "ring1", "ring2", "gloves", "belt", "boots"];
 const FLASK_SLOTS = ["flask1", "flask2", "flask3", "flask4", "flask5"];
 
@@ -112,6 +114,12 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
   root.setAttribute("aria-label", "Inventory");
   root.innerHTML = `
     <div class="grim-inv-shell">
+      <div class="grim-corners" aria-hidden="true">
+        <svg class="c tl" viewBox="0 0 64 64"><path d="M6 58V10h8v40h40v8z" fill="#8a7044"/><path d="M14 50V18h6v26h26v6z" fill="#c4a46a"/><path d="M8 22c10 2 16 8 18 18" fill="none" stroke="#e0c080" stroke-width="2"/></svg>
+        <svg class="c tr" viewBox="0 0 64 64"><path d="M58 58V10h-8v40H10v8z" fill="#8a7044"/><path d="M50 50V18h-6v26H18v6z" fill="#c4a46a"/><path d="M56 22c-10 2-16 8-18 18" fill="none" stroke="#e0c080" stroke-width="2"/></svg>
+        <svg class="c bl" viewBox="0 0 64 64"><path d="M6 6v48h8V14h40V6z" fill="#8a7044"/><path d="M14 14v32h6V20h26v-6z" fill="#c4a46a"/><path d="M8 42c10-2 16-8 18-18" fill="none" stroke="#e0c080" stroke-width="2"/></svg>
+        <svg class="c br" viewBox="0 0 64 64"><path d="M58 6v48h-8V14H10V6z" fill="#8a7044"/><path d="M50 14v32h-6V20H18v-6z" fill="#c4a46a"/><path d="M56 42c-10-2-16-8-18-18" fill="none" stroke="#e0c080" stroke-width="2"/></svg>
+      </div>
       <header class="grim-inv-banner">
         <h2>INVENTORY</h2>
         <button type="button" class="grim-inv-close" aria-label="Close inventory">×</button>
@@ -144,13 +152,7 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
   footprint.className = "grim-footprint hidden";
   itemsLayer.appendChild(footprint);
 
-  const width = GRID_COLS * CELL + (GRID_COLS - 1) * GAP;
-  const height = GRID_ROWS * CELL + (GRID_ROWS - 1) * GAP;
-  wrap.style.width = `${width}px`;
-  wrap.style.height = `${height}px`;
-  grid.style.gridTemplateColumns = `repeat(${GRID_COLS}, ${CELL}px)`;
-  grid.style.gridTemplateRows = `repeat(${GRID_ROWS}, ${CELL}px)`;
-  grid.style.gap = `${GAP}px`;
+  const dollWrap = root.querySelector(".grim-doll");
 
   const slotEls = new Map();
   for (const id of DOLL_SLOTS) {
@@ -180,7 +182,7 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
   ghost.className = "grim-inv-ghost hidden";
   document.body.appendChild(ghost);
 
-  let model = { equipment: emptyEquipment(), inventory: [] };
+  let model = PREVIEW ? showcaseLoadout() : { equipment: emptyEquipment(), inventory: [] };
   let open = false;
   let drag = null;
   let liveSig = "";
@@ -224,9 +226,48 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     }
   }
 
+  function applyGridSize() {
+    const width = GRID_COLS * cell + (GRID_COLS - 1) * gap;
+    const height = GRID_ROWS * cell + (GRID_ROWS - 1) * gap;
+    wrap.style.width = `${width}px`;
+    wrap.style.height = `${height}px`;
+    grid.style.width = `${width}px`;
+    grid.style.gridTemplateColumns = `repeat(${GRID_COLS}, ${cell}px)`;
+    grid.style.gridTemplateRows = `repeat(${GRID_ROWS}, ${cell}px)`;
+    grid.style.gap = `${gap}px`;
+    root.style.setProperty("--cell", `${cell}px`);
+    if (dollWrap) dollWrap.style.height = `${Math.round(cell * 5.6)}px`;
+    if (flaskRow) flaskRow.style.height = `${Math.round(cell * 1.45)}px`;
+  }
+
+  function fitPanel() {
+    const pad = 8;
+    const frameX = 36;
+    const maxW = Math.floor(window.innerWidth * 0.44);
+    const maxH = window.innerHeight - pad * 2;
+    let next = Math.floor((maxW - frameX - 11 * gap) / GRID_COLS);
+    const chrome = 118;
+    const unit = 5.6 + 1.45 + GRID_ROWS;
+    if (chrome + unit * next + 4 * gap > maxH) {
+      next = Math.floor((maxH - chrome - 4 * gap) / unit);
+    }
+    next = Math.max(22, Math.min(next, Math.floor((maxW - frameX - 11 * gap) / GRID_COLS)));
+    cell = next;
+    const gridW = GRID_COLS * cell + (GRID_COLS - 1) * gap;
+    const panelW = gridW + frameX;
+    const panelH = Math.round(cell * 5.6) + Math.round(cell * 1.45) + (GRID_ROWS * cell + (GRID_ROWS - 1) * gap) + chrome;
+    root.style.width = `${Math.min(panelW, window.innerWidth - pad * 2)}px`;
+    root.style.height = `${Math.min(panelH, maxH)}px`;
+    root.style.top = `${pad}px`;
+    root.style.right = `${pad}px`;
+    applyGridSize();
+    if (open) paint();
+  }
+
   function sync() {
     const you = getYou?.() || null;
     const catalog = getCatalog?.() || {};
+    if (PREVIEW) return;
     if (INVENTORY_SOURCE === "live") {
       if (!you || !you.equipment || !Array.isArray(you.inventory)) return;
       const liveGrid = you.inventory.length === 0 || you.inventory.every((row) => row && Number.isInteger(row.x) && row.item);
@@ -284,10 +325,10 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
       el.dataset.x = String(extra.x);
       el.dataset.y = String(extra.y);
       const size = itemSize(item);
-      el.style.left = `${extra.x * (CELL + GAP)}px`;
-      el.style.top = `${extra.y * (CELL + GAP)}px`;
-      el.style.width = `${size.w * CELL + (size.w - 1) * GAP}px`;
-      el.style.height = `${size.h * CELL + (size.h - 1) * GAP}px`;
+      el.style.left = `${extra.x * (cell + gap)}px`;
+      el.style.top = `${extra.y * (cell + gap)}px`;
+      el.style.width = `${size.w * cell + (size.w - 1) * gap}px`;
+      el.style.height = `${size.h * cell + (size.h - 1) * gap}px`;
     }
     const art = document.createElement("div");
     art.className = "grim-art";
@@ -561,10 +602,10 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     const ok = canPlace(model.inventory, item, toX, toY, ignore);
     footprint.classList.remove("hidden");
     footprint.classList.toggle("bad", !ok);
-    footprint.style.left = `${toX * (CELL + GAP)}px`;
-    footprint.style.top = `${toY * (CELL + GAP)}px`;
-    footprint.style.width = `${size.w * CELL + (size.w - 1) * GAP}px`;
-    footprint.style.height = `${size.h * CELL + (size.h - 1) * GAP}px`;
+    footprint.style.left = `${toX * (cell + gap)}px`;
+    footprint.style.top = `${toY * (cell + gap)}px`;
+    footprint.style.width = `${size.w * cell + (size.w - 1) * gap}px`;
+    footprint.style.height = `${size.h * cell + (size.h - 1) * gap}px`;
   }
 
   function insideGrid(clientX, clientY) {
@@ -574,8 +615,8 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
 
   function cellFromPoint(clientX, clientY) {
     const rect = wrap.getBoundingClientRect();
-    const x = Math.floor((clientX - rect.left) / (CELL + GAP));
-    const y = Math.floor((clientY - rect.top) / (CELL + GAP));
+    const x = Math.floor((clientX - rect.left) / (cell + gap));
+    const y = Math.floor((clientY - rect.top) / (cell + gap));
     if (x < 0 || y < 0 || x >= GRID_COLS || y >= GRID_ROWS) return null;
     return { x, y };
   }
@@ -727,6 +768,8 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
   }
 
   setNote("", true);
+  fitPanel();
+  window.addEventListener("resize", fitPanel);
   return {
     setOpen,
     sync,

@@ -131,6 +131,7 @@ function statsOf(source) {
 
 function iconFor(source, families) {
   if (source.gem || source.type === "gem" || source.equip === "gem") return "gem";
+  if (source.currency || source.id === "gold" || source.baseId === "gold") return "coin";
   if (source.icon) return source.icon;
   if (source.flask || families.includes("flask")) return "flask";
   if (source.style === "bow") return "bow";
@@ -138,7 +139,8 @@ function iconFor(source, families) {
   if (source.style === "necro") return "charm";
   if (source.style === "dual") return "daggers";
   if (source.style === "sword" || families.includes("mainHand")) return "sword";
-  if (families.includes("offHand")) return "lantern";
+  if (source.offhand === "shield" || source.offhand === "buckler") return "shield";
+  if (families.includes("offHand")) return source.icon === "shield" ? "shield" : "lantern";
   if (families.includes("helmet")) return "helmet";
   if (families.includes("body")) return "body";
   if (families.includes("gloves")) return "gloves";
