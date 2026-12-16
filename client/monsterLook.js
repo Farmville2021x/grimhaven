@@ -325,7 +325,7 @@ export function paintMonsterName(ctx, enemy, def, x, y, detailed) {
   const lift = (enemy.boss ? 78 : 28) + (showBar ? 10 : 0) + lines.length * 11;
   ctx.font = "bold 12px Georgia, serif";
   ctx.textAlign = "center";
-  const name = def?.name || enemy.kind || "Monster";
+  const name = enemy.name || def?.name || enemy.kind || "Monster";
   const labelW = ctx.measureText(name).width;
   ctx.fillStyle = "rgba(0,0,0,0.55)";
   ctx.fillRect(x - labelW / 2 - 4, y - lift - 11, labelW + 8, 14);

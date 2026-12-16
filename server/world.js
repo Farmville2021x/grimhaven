@@ -1505,6 +1505,7 @@ export function createWorld(defs) {
         .map((e) => ({
           id: e.id,
           kind: e.kind,
+          name: e.name || "",
           x: r(e.x),
           y: r(e.y),
           hp: Math.max(0, Math.ceil(e.hp)),

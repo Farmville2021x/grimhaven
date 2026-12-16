@@ -106,7 +106,7 @@ function buildOutdoor(spec, rng, cols, rows) {
   if (boss) {
     props.push({
       kind: "sign",
-      ...px({ col: boss.col - 3, row: boss.row }),
+      ...px({ col: Math.max(2, boss.col - 8), row: Math.max(2, boss.row - 5) }),
       text: spec.boss === "old_tom"
         ? "Old Tom the Gravedigger.\nHe swings a shovel in a wide arc\nand digs the dead back up.\nKill the risen ones first."
         : "The keeper of this place waits ahead.",
