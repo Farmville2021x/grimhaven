@@ -294,7 +294,10 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
   function fitPanel() {
     const margin = 16;
     const maxW = Math.min(Math.floor(window.innerWidth * 0.45), window.innerWidth - margin * 2);
-    const maxBottom = window.innerHeight - margin;
+    // Leave the life globe, the mana globe, and the bar uncovered.
+    const foot = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hud-foot"));
+    const reserved = Number.isFinite(foot) ? foot : 0;
+    const maxBottom = window.innerHeight - margin - reserved;
     const wasHidden = root.classList.contains("hidden");
     if (wasHidden) {
       root.style.visibility = "hidden";
