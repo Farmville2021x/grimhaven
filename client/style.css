@@ -332,6 +332,8 @@ button:hover { border-color: var(--brass); background: #3a2c20; }
 .slot.on {
   box-shadow: inset 0 0 0 1px #f0d090, 0 0 14px rgba(224, 180, 90, 0.45);
 }
+.slot.held { width: 168px; }
+.slot.held .nm { max-width: 156px; font-size: 11px; }
 .slot.empty { opacity: 0.55; }
 .slot .cd {
   position: absolute;

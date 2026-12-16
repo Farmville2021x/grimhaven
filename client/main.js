@@ -2,7 +2,7 @@
 // The server (server/world.js) decides movement results, hits, and loot.
 
 import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange } from "/shared/balance.js";
-import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS, STYLE_ORDER } from "/shared/codex.js";
+import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS } from "/shared/codex.js";
 import { isSafePosition, moveToward, tryMove } from "/shared/move.js";
 import { createAudio } from "./audio.js";
 import { bootProgression } from "./login.js";
@@ -258,7 +258,6 @@ window.addEventListener("keydown", (ev) => {
   if (key === "i") toggleBag();
   if (key === "m") state.showMinimap = !state.showMinimap;
   if (key === "h") ui.help.classList.toggle("hidden");
-  if (key >= "1" && key <= "5") equipHotbar(Number(key) - 1);
 });
 
 window.addEventListener("keyup", (ev) => {
@@ -397,7 +396,7 @@ function onMessage(msg) {
     ui.hud.classList.remove("hidden");
     ui.name.blur();
     canvas.focus();
-    buildHotbar();
+    buildWeaponPlate();
     addChat("You step onto the stone. Bram is in the square — press F beside him.", "sys");
     showBanner(msg.map.name);
     return;
@@ -677,40 +676,32 @@ function sendInput() {
 }
 setInterval(sendInput, 1000 / 30);
 
-function hotbarSlots() {
-  const inv = state.you?.inventory || [];
-  return STYLE_ORDER.map((style) => {
-    const match = (slot) => state.itemsById[slot.itemId]?.style === style;
-    return inv.find((slot) => slot.uid === state.you?.equippedUid && match(slot)) || inv.find(match) || null;
-  });
+function weaponMark(style) {
+  if (style === "sword") return "I";
+  if (style === "dual") return "II";
+  if (style === "bow") return "↑";
+  if (style === "magic") return "✶";
+  if (style === "necro") return "☠";
+  return "·";
 }
 
-function buildHotbar() {
+function buildWeaponPlate() {
   ui.hotbar.innerHTML = "";
-  STYLE_ORDER.forEach((style, index) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "slot";
-    btn.dataset.index = String(index);
-    const key = document.createElement("span");
-    key.className = "key";
-    key.textContent = String(index + 1);
-    const mark = document.createElement("span");
-    mark.className = "mark";
-    const nm = document.createElement("span");
-    nm.className = "nm";
-    const cd = document.createElement("span");
-    cd.className = "cd";
-    btn.append(key, mark, nm, cd);
-    btn.addEventListener("click", () => equipHotbar(index));
-    ui.hotbar.appendChild(btn);
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "slot held on";
+  btn.title = "The weapon in your hand. Open your pack to change it.";
+  const mark = document.createElement("span");
+  mark.className = "mark";
+  const nm = document.createElement("span");
+  nm.className = "nm";
+  const cd = document.createElement("span");
+  cd.className = "cd";
+  btn.append(mark, nm, cd);
+  btn.addEventListener("click", () => {
+    if (!state.showBag) toggleBag();
   });
-}
-
-function equipHotbar(index) {
-  const slot = hotbarSlots()[index];
-  if (!slot || !state.ws || state.ws.readyState !== 1) return;
-  state.ws.send(JSON.stringify({ type: "equip", uid: slot.uid }));
+  ui.hotbar.appendChild(btn);
 }
 
 function updateHud() {
@@ -738,27 +729,24 @@ function updateHud() {
     ? `${STYLE_LABELS[weapon.style] || weapon.style}: ${weapon.name} — ${weapon.description || ""}${rollText(held?.rolls)}`
     : "";
 
-  const slots = hotbarSlots();
-  [...ui.hotbar.children].forEach((btn, index) => {
-    const slot = slots[index];
-    const style = STYLE_ORDER[index];
-    const mark = btn.querySelector(".mark");
-    const nm = btn.querySelector(".nm");
-    const cd = btn.querySelector(".cd");
-    btn.classList.toggle("empty", !slot);
-    btn.classList.toggle("on", !!(slot && slot.uid === you.equippedUid));
-    const item = slot ? state.itemsById[slot.itemId] : null;
-    mark.textContent = style === "sword" ? "I" : style === "dual" ? "II" : style === "bow" ? "↑" : style === "magic" ? "✶" : "☠";
-    mark.style.color = item ? RARITY_COLORS[item.rarity] : "#6a6258";
-    nm.textContent = item ? item.name : STYLE_LABELS[style];
-    btn.style.borderColor = item ? RARITY_COLORS[item.rarity] : "#4a3e30";
+  const plate = ui.hotbar.firstElementChild;
+  if (plate) {
+    const mark = plate.querySelector(".mark");
+    const nm = plate.querySelector(".nm");
+    const cd = plate.querySelector(".cd");
+    plate.classList.toggle("empty", !weapon);
+    mark.textContent = weaponMark(weapon?.style);
+    mark.style.color = weapon ? RARITY_COLORS[weapon.rarity] : "#6a6258";
+    nm.textContent = weapon ? weapon.name : "No weapon";
+    plate.style.borderColor = weapon ? RARITY_COLORS[weapon.rarity] : "#4a3e30";
+    plate.setAttribute("aria-label", weapon ? `${weapon.name}. Open your pack to change weapons.` : "No weapon");
     let ratio = 0;
-    if (slot && slot.uid === you.equippedUid && weapon) {
+    if (weapon) {
       if (weapon.style === "necro" && you.summonCooldown) ratio = you.summonCd / you.summonCooldown;
       else if (you.cooldown) ratio = you.attackCd / you.cooldown;
     }
     cd.style.height = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
-  });
+  }
 
   ui.death.classList.toggle("hidden", !you.dead);
   if (you.dead) ui.deathCount.textContent = `Back in town in ${Math.max(0, Math.ceil(you.respawnIn))}…`;

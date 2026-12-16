@@ -52,26 +52,25 @@ Both of you have to be on the same network. This copy of the project does not pu
 | Left click the ground | Walk there |
 | Left click an enemy | Chase it and attack |
 | Hold right click, or hold Space | Attack toward the mouse |
-| 1 2 3 4 5 | Sword, two blades, bow, magic, necromancy |
 | F | Talk to Bram, the quartermaster |
 | E | Pick up the nearest loot (you will walk to it) |
-| I | Open or close your pack. Click a weapon to equip it |
+| I | Open or close your pack. Click a weapon to hold it. You use one weapon at a time |
 | Enter | Talk in chat. Enter again to send |
 | M | Show or hide the map |
 | P | Open the passive tree |
 | H | How to play |
 
-Talk to Bram before you leave. He hands you the other four ways to fight.
+Talk to Bram before you leave. He can hand you other weapons. Open your pack and click one to hold it. Only that weapon is in your hand.
 
 **Stone streets are safe.** Nobody can hurt you there, and you cannot start a fight there. One step south of the gate, the ground is not safe.
 
-The five styles:
+The five kinds of weapon:
 
 - **Sword** — wide swings. Two rats standing together can both get hit.
 - **Dual blades** — you have to stand close, and you swing much faster.
 - **Bow** — an arrow. Stay back.
 - **Magic** — a slow spell that bursts and hits anyone next to the target.
-- **Necromancy** — calls a skeleton that fights for you. While it is on cooldown you throw bone bolts. Press the key again to call another, up to the charm's limit.
+- **Necromancy** — calls a skeleton that fights for you. While it is on cooldown you throw bone bolts. Use the charm again to call another, up to the charm's limit.
 
 If you die, you wake up in town. Your pack stays with you. An account keeps your level, class, tree, and pack. Without a database, that memory lasts only until the server stops.
 
