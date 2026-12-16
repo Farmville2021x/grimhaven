@@ -345,6 +345,40 @@ function drawProp(ctx, prop, time) {
     ctx.fillStyle = "#2a1c12";
     ctx.fillRect(prop.x - 7, prop.y - 13, 14, 2);
     ctx.fillRect(prop.x - 7, prop.y - 9, 10, 2);
+    return;
+  }
+  if (prop.kind === "exit") {
+    const glow = 0.35 + Math.sin(time * 3 + prop.x) * 0.15;
+    ctx.fillStyle = "#e0b040";
+    ctx.fillRect(prop.x - 12, prop.y - 26, 4, 26);
+    ctx.fillRect(prop.x + 8, prop.y - 26, 4, 26);
+    ctx.fillRect(prop.x - 12, prop.y - 26, 24, 4);
+    ctx.fillStyle = `rgba(224, 176, 64, ${glow})`;
+    ctx.fillRect(prop.x - 8, prop.y - 8, 16, 14);
+    return;
+  }
+  if (prop.kind === "rope") {
+    const swing = Math.sin(time * 1.3 + prop.x * 0.02) * 8;
+    ctx.strokeStyle = "#6a5840";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(prop.x, prop.y - 30);
+    ctx.lineTo(prop.x + swing, prop.y + 6);
+    ctx.stroke();
+    ctx.fillStyle = "#c8ccd0";
+    ctx.fillRect(prop.x + swing - 3, prop.y + 2, 6, 8);
+    return;
+  }
+  if (prop.kind === "gibbet") {
+    ctx.strokeStyle = "#8a9098";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(prop.x - 8, prop.y - 22, 16, 20);
+    ctx.beginPath();
+    ctx.moveTo(prop.x, prop.y - 30);
+    ctx.lineTo(prop.x, prop.y - 22);
+    ctx.stroke();
+    ctx.fillStyle = "#6a6058";
+    ctx.fillRect(prop.x - 3, prop.y - 16, 6, 10);
   }
 }
 
@@ -690,26 +724,37 @@ function paintLights(ctx, view, camX, camY) {
 
 function drawMinimap(ctx, view, camX, camY) {
   const { map, viewW } = view;
-  const scale = 3;
+  const fit = Math.max(map.cols, map.rows);
+  const scale = Math.max(1, Math.min(4, Math.floor(168 / fit)));
   const mw = map.cols * scale;
   const mh = map.rows * scale;
   const ox = viewW - mw - 14;
   const oy = 64;
+  if (view.zoneName) {
+    ctx.font = "12px Georgia, serif";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#f3e6c8";
+    ctx.fillText(view.zoneName, ox + mw, oy - 8);
+  }
   ctx.fillStyle = "rgba(8,6,5,0.8)";
   ctx.fillRect(ox - 4, oy - 4, mw + 8, mh + 8);
   ctx.strokeStyle = "#6e5a38";
   ctx.strokeRect(ox - 4, oy - 4, mw + 8, mh + 8);
-  for (let row = 0; row < map.rows; row++) {
-    for (let col = 0; col < map.cols; col++) {
+  const step = map.cols > 80 ? 2 : 1;
+  for (let row = 0; row < map.rows; row += step) {
+    for (let col = 0; col < map.cols; col += step) {
       const tile = map.tiles[row * map.cols + col];
       ctx.fillStyle = minimapColor(tile);
-      ctx.fillRect(ox + col * scale, oy + row * scale, scale, scale);
+      ctx.fillRect(ox + col * scale, oy + row * scale, scale * step, scale * step);
     }
   }
   const dot = (wx, wy, color, r) => {
     ctx.fillStyle = color;
     ctx.fillRect(ox + (wx / map.tileSize) * scale - r, oy + (wy / map.tileSize) * scale - r, r * 2, r * 2);
   };
+  for (const prop of map.props || []) {
+    if (prop.kind === "exit") dot(prop.x, prop.y, "#e0b040", 2);
+  }
   for (const e of view.enemies.values()) dot(e.x, e.y, e.boss ? "#d070ff" : "#c45050", e.boss ? 2 : 1);
   for (const p of view.players.values()) {
     const pos = p.id === view.selfId ? view.ghost : p;

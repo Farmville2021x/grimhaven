@@ -27,6 +27,7 @@ export function loadDefs(root) {
   const dialogue = read("dialogue.json");
   const affixFile = read("affixes.json");
   const packFile = read("packs.json");
+  const zones = readZones(dir);
 
   const items = itemsFile.items || [];
   const enemies = enemiesFile.enemies || [];
@@ -40,7 +41,7 @@ export function loadDefs(root) {
 
   const itemsById = Object.fromEntries(items.map((item) => [item.id, item]));
   const enemiesById = Object.fromEntries(enemies.map((enemy) => [enemy.id, enemy]));
-  const errors = validate({ game, items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, lootRarity });
+  const errors = validate({ game, items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, lootRarity, zones });
   errors.push(...validateAffixes(affixFile));
   errors.push(...validatePacks(packFile, enemiesById));
   errors.push(...unknownEffects(enemies, affixFile.affixes || []));
@@ -62,12 +63,35 @@ export function loadDefs(root) {
     enemiesById,
     affixes: affixFile,
     packs: packFile,
+    zones,
   };
+}
+
+function readZones(dir) {
+  const zoneDir = path.join(dir, "zones");
+  if (!fs.existsSync(zoneDir)) {
+    throw new Error("Could not read data/zones. Add one JSON file per act.");
+  }
+  const zones = [];
+  for (const name of fs.readdirSync(zoneDir).filter((file) => file.endsWith(".json")).sort()) {
+    let json;
+    try {
+      json = JSON.parse(fs.readFileSync(path.join(zoneDir, name), "utf8"));
+    } catch (err) {
+      throw new Error(`Could not read data/zones/${name}. ${err.message}`);
+    }
+    const list = Array.isArray(json) ? json : json.zones;
+    if (!Array.isArray(list)) {
+      throw new Error(`data/zones/${name} needs a "zones" list.`);
+    }
+    zones.push(...list);
+  }
+  return zones;
 }
 
 function validate(defs) {
   const errors = [];
-  const { items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, game } = defs;
+  const { items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, game, zones } = defs;
 
   const seen = new Set();
   for (const item of items) {
@@ -124,7 +148,12 @@ function validate(defs) {
     if (typeof group.tileX !== "number" || typeof group.tileY !== "number") {
       errors.push(`A spawn for "${group.enemy}" needs numeric tileX and tileY.`);
     }
+    if (!group.zone) {
+      errors.push(`A spawn for "${group.enemy}" needs a zone id from data/zones.`);
+    }
   }
+
+  errors.push(...validateZones(zones || [], enemiesById));
 
   for (const id of ["common", "magic", "rare"]) {
     const row = defs.lootRarity?.[id];
@@ -144,5 +173,74 @@ function validate(defs) {
     }
   }
 
+  return errors;
+}
+
+function validateZones(zones, enemiesById) {
+  const errors = [];
+  if (!zones.length) {
+    errors.push("data/zones needs at least one zone.");
+    return errors;
+  }
+  const ids = new Set();
+  for (const zone of zones) {
+    if (!zone.id) {
+      errors.push("A zone is missing an id.");
+      continue;
+    }
+    if (ids.has(zone.id)) errors.push(`Two zones share the id "${zone.id}".`);
+    ids.add(zone.id);
+    if (!zone.name) errors.push(`Zone "${zone.id}" needs a name.`);
+    if (!(zone.levelMin >= 1) || !(zone.levelMax >= zone.levelMin)) {
+      errors.push(`Zone "${zone.id}" needs a level range (levelMin and levelMax).`);
+    }
+    if (zone.boss && !enemiesById[zone.boss]) {
+      errors.push(`Zone "${zone.id}" lists boss "${zone.boss}", which is not in data/enemies.json.`);
+    }
+    for (const enemyId of zone.packs?.types || []) {
+      if (!enemiesById[enemyId]) {
+        errors.push(`Zone "${zone.id}" lists monster "${enemyId}", which is not in data/enemies.json.`);
+      }
+    }
+    if (!zone.safe) {
+      const count = zone.packs?.count || 0;
+      if (count < 10) errors.push(`Zone "${zone.id}" needs at least 10 packs. It has ${count}.`);
+      if (zone.kind === "outdoor" && (zone.cols < 120 || zone.rows < 120)) {
+        errors.push(`Outdoor zone "${zone.id}" should be about 130 by 130 tiles.`);
+      }
+      if (zone.kind === "dungeon" && (zone.cols < 90 || zone.rows < 90)) {
+        errors.push(`Dungeon "${zone.id}" should be about 100 by 100 tiles.`);
+      }
+      if (zone.kind === "outdoor" && (count < 12 || count > 18)) {
+        errors.push(`Outdoor zone "${zone.id}" should have 12 to 18 packs.`);
+      }
+      if (zone.kind === "dungeon" && (count < 10 || count > 14)) {
+        errors.push(`Dungeon "${zone.id}" should have 10 to 14 packs.`);
+      }
+    }
+  }
+  for (const zone of zones) {
+    const gateIds = new Set((zone.gates || []).map((gate) => gate.id));
+    for (const gate of zone.gates || []) {
+      if (!gate.id || !gate.to || !gate.entrance) {
+        errors.push(`Zone "${zone.id}" has a gate missing an id, a destination, or an entrance name.`);
+        continue;
+      }
+      if (!ids.has(gate.to)) {
+        errors.push(`Zone "${zone.id}" gate "${gate.id}" leads to "${gate.to}", which is not a zone.`);
+      }
+    }
+    void gateIds;
+  }
+  for (const zone of zones) {
+    for (const gate of zone.gates || []) {
+      const dest = zones.find((other) => other.id === gate.to);
+      if (!dest) continue;
+      const match = (dest.gates || []).some((other) => other.id === gate.entrance);
+      if (!match && !(dest.kind === "town" && gate.entrance)) {
+        errors.push(`Zone "${zone.id}" arrives at "${gate.entrance}" in "${gate.to}", but that entrance does not exist.`);
+      }
+    }
+  }
   return errors;
 }

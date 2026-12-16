@@ -24,10 +24,21 @@ export function drawMonsterGround(ctx, view) {
   for (const enemy of view.enemies.values()) {
     drawMark(ctx, enemy.telegraph);
     for (const mark of enemy.marks || []) {
-      ctx.fillStyle = "rgba(20, 16, 16, 0.45)";
-      ctx.beginPath();
-      ctx.ellipse(mark.x, mark.y, 14, 7, 0, 0, Math.PI * 2);
-      ctx.fill();
+      if (mark.radius) {
+        drawMark(ctx, {
+          kind: "ring",
+          x: mark.x,
+          y: mark.y,
+          radius: mark.radius,
+          color: mark.color || "#d5d8dc",
+          progress: enemy.telegraph?.progress ?? 1,
+        });
+      } else {
+        ctx.fillStyle = "rgba(20, 16, 16, 0.45)";
+        ctx.beginPath();
+        ctx.ellipse(mark.x, mark.y, 14, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     if (enemy.link) {
       const other = view.enemies.get(enemy.link);

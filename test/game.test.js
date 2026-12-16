@@ -65,25 +65,33 @@ function park(world) {
   }
 }
 
-test("data files load and the wilds are reachable from town", () => {
+test("data files load and each zone can be walked", () => {
   const defs = loadDefs(root);
   assert.equal(new Set(defs.items.map((item) => item.style).filter(Boolean)).size >= 5, true);
   const world = createWorld(defs);
-  const map = world.debug.map;
-  const spawnCol = Math.floor(map.spawn.x / map.tileSize);
-  const spawnRow = Math.floor(map.spawn.y / map.tileSize);
-  assert.equal(isSafeTile(map.tiles[spawnRow * map.cols + spawnCol]), true);
-  for (const enemy of world.debug.enemies()) {
-    const col = Math.floor(enemy.x / map.tileSize);
-    const row = Math.floor(enemy.y / map.tileSize);
-    assert.equal(isSolid(map.tiles[row * map.cols + col]), false, `${enemy.kind} spawned inside a wall`);
-    assert.equal(
-      reachable(map, spawnCol, spawnRow, col, row),
-      true,
-      `${enemy.kind} at tile ${col},${row} cannot be walked to from town`,
-    );
+  const town = world.debug.zone("grimhaven");
+  const spawnCol = Math.floor(town.map.spawn.x / town.map.tileSize);
+  const spawnRow = Math.floor(town.map.spawn.y / town.map.tileSize);
+  assert.equal(isSafeTile(town.map.tiles[spawnRow * town.map.cols + spawnCol]), true);
+  const kinds = new Set();
+  for (const summary of world.debug.zones()) {
+    const zone = world.debug.zone(summary.id);
+    const entrance = Object.values(zone.entrances)[0] || {
+      col: Math.floor(zone.map.spawn.x / zone.map.tileSize),
+      row: Math.floor(zone.map.spawn.y / zone.map.tileSize),
+    };
+    for (const enemy of zone.enemies()) {
+      kinds.add(enemy.kind);
+      const col = Math.floor(enemy.x / zone.map.tileSize);
+      const row = Math.floor(enemy.y / zone.map.tileSize);
+      assert.equal(isSolid(zone.map.tiles[row * zone.map.cols + col]), false, `${enemy.kind} in ${summary.id} spawned inside a wall`);
+      assert.equal(
+        reachable(zone.map, entrance.col, entrance.row, col, row),
+        true,
+        `${enemy.kind} in ${summary.id} at ${col},${row} cannot be walked to`,
+      );
+    }
   }
-  const kinds = new Set(world.debug.enemies().map((enemy) => enemy.kind));
   assert.ok(kinds.has("grave_rat"));
   assert.ok(kinds.has("bandit"));
   assert.ok(kinds.has("crypt_warden"));
@@ -118,6 +126,7 @@ test("town is safe and the five styles do different things", () => {
   assert.equal(player.swings, 0);
 
   park(world);
+  world.debug.enter(player.id, "graveyard");
   const spot = findClearing(world.debug.map);
   world.debug.place(player.id, spot.x, spot.y);
 
@@ -149,7 +158,7 @@ test("town is safe and the five styles do different things", () => {
   world.debug.equipItem(player.id, "ash_staff");
   world.debug.resetCombat(player.id);
   world.debug.clearCombat();
-  const rats = world.debug.enemies().filter((enemy) => enemy.kind === "grave_rat");
+  const rats = world.debug.zone("graveyard").enemies().filter((enemy) => enemy.kind === "grave_rat");
   const a = rats[0];
   const b = rats[1];
   for (const rat of [a, b]) {
@@ -184,10 +193,12 @@ test("a rat dies, drops loot, and the killer can pick it up", () => {
   const world = createWorld(loadDefs(root));
   const player = world.addPlayer("Ada");
   park(world);
+  world.debug.enter(player.id, "graveyard");
   const spot = findClearing(world.debug.map);
-  const rat = world.debug.enemies().find((enemy) => enemy.kind === "grave_rat");
+  const rat = world.debug.zone("graveyard").enemies().find((enemy) => enemy.kind === "grave_rat" && enemy.rarity === "common");
   rat.dead = false;
-  rat.hp = rat.maxHp;
+  rat.hp = 36;
+  rat.maxHp = 36;
   rat.respawnIn = 0;
   rat.x = spot.x + 28;
   rat.y = spot.y;

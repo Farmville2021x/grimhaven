@@ -14,7 +14,7 @@
       <div class="panel">
         <p class="eyebrow">A small multiplayer world</p>
         <h1>GRIMHAVEN</h1>
-        <p class="lede">A dark town, a graveyard, and a crypt that does not stay quiet.</p>
+        <p class="lede">A dark town, and a road of open graves beyond the south gate.</p>
         <form id="login-form">
           <label for="name">Your name</label>
           <input id="name" maxlength="16" autocomplete="nickname" placeholder="Wanderer" />
@@ -27,13 +27,14 @@
           <li><b>1–5</b> sword, two blades, bow, magic, necromancy.</li>
           <li><b>F</b> talk to Bram. <b>E</b> pick up loot. <b>I</b> bag. <b>Enter</b> chat.</li>
         </ul>
-        <p class="fine">Talk to Bram in the square before you leave. Stone streets are safe. Past the south gate, they are not.</p>
+        <p class="fine">Talk to Bram in the square before you leave. Stone streets are safe. A golden arch is a gate to the next place.</p>
       </div>
     </section>
 
     <div id="hud" class="hidden">
       <header id="stats">
         <div id="who"></div>
+        <div id="zone-tag"></div>
         <div class="bar hp"><div id="hp-fill"></div><span id="hp-text"></span></div>
         <div class="bar xp"><div id="xp-fill"></div><span id="xp-text"></span></div>
         <div id="safe-tag" class="hidden">Town — safe</div>
@@ -85,7 +86,8 @@
           <li>Find <b>Bram</b> (gold mark) and press <b>F</b>. He gives you the other four styles.</li>
           <li><b>1</b> sword (wide swings) · <b>2</b> dual blades (fast) · <b>3</b> bow · <b>4</b> magic (slow burst) · <b>5</b> necromancy (skeletons).</li>
           <li>Colored piles on the ground are loot. <b>E</b> picks up the nearest. Gold light is a very rare drop.</li>
-          <li>If you die, you wake up in town. Your pack stays with you.</li>
+          <li>A <b>golden arch</b> is a gate. Walk through it to the next place. The name of the place shows under your level.</li>
+          <li>If you die, you wake up in Grimhaven. Your pack stays with you.</li>
           <li><b>M</b> hides the map. Nothing is saved when the server stops.</li>
         </ul>
       </aside>

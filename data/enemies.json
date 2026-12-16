@@ -72,6 +72,63 @@
       "boltSpeed": 250,
       "boltRange": 300,
       "boltCooldown": 1.4
+    },
+    {
+      "id": "old_tom",
+      "name": "Old Tom the Gravedigger",
+      "family": "bandit",
+      "role": "boss",
+      "act": 1,
+      "blurb": "A huge grave robber. Step out of the shovel's arc. Kill the dead he digs up — he is much tougher while they stand.",
+      "tint": "#6a5030",
+      "shape": "brute",
+      "miniBoss": true,
+      "displayScale": 1.75,
+      "leash": 780,
+      "hp": 520,
+      "damage": 18,
+      "speed": 70,
+      "attackRange": 48,
+      "attackCooldown": 1.35,
+      "aggroRange": 300,
+      "xp": 200,
+      "respawn": 40,
+      "radius": 20,
+      "lootTable": "old_tom",
+      "kit": [
+        { "effect": "sweep", "params": { "cooldown": 2.8, "windup": 0.8, "arc": 2.4, "range": 86 } },
+        { "effect": "summon", "params": { "cooldown": 8, "windup": 0.85, "count": 3, "cap": 4, "kind": "fresh", "radius": 52 } },
+        { "effect": "melee" }
+      ]
+    },
+    {
+      "id": "gallows_knight",
+      "name": "The Gallows Knight",
+      "family": "bandit",
+      "role": "boss",
+      "act": 1,
+      "actBoss": true,
+      "blurb": "A deserter captain. Circles mark falling cages. A line is the noose — step off it before he pulls.",
+      "tint": "#8a4a32",
+      "shape": "knight",
+      "miniBoss": true,
+      "displayScale": 1.55,
+      "leash": 900,
+      "hp": 700,
+      "damage": 17,
+      "speed": 78,
+      "attackRange": 42,
+      "attackCooldown": 1.3,
+      "aggroRange": 340,
+      "xp": 320,
+      "respawn": 48,
+      "radius": 18,
+      "lootTable": "gallows_knight",
+      "kit": [
+        { "effect": "cages", "params": { "cooldown": 6.5, "windup": 0.9, "count": 3, "radius": 32, "spread": 56, "range": 260 } },
+        { "effect": "harpoon", "params": { "cooldown": 4.2, "windup": 0.7, "range": 230, "width": 18, "pull": 90 } },
+        { "effect": "melee" }
+      ]
     }
   ]
 }

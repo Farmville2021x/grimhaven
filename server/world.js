@@ -6,7 +6,8 @@ import { angleDiff, angleTo, blockedCircle, hasLineOfSight, isSafePosition, move
 import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
 import { rollLoot } from "./loot.js";
-import { buildMap } from "./map.js";
+import { buildZoneMap } from "./zoneMap.js";
+import { planZone } from "./packs.js";
 import { scaleMonster } from "./affixes.js";
 import {
   ailmentName,
@@ -27,19 +28,19 @@ import {
   wakeMonster,
   wireBonds,
 } from "./behaviors.js";
-import { planZone } from "./packs.js";
-
 const RARITY_RANK = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
 
 export function createWorld(defs) {
-  const { itemsById, enemiesById, lootTables, lootRarity, spawns, dialogue, game, affixes, packs } = defs;
-  const map = buildMap();
+  const { itemsById, enemiesById, lootTables, lootRarity, spawns, dialogue, game, affixes, packs, zones: zoneSpecs } = defs;
   const players = new Map();
-  const enemies = [];
-  const minions = [];
-  const projectiles = [];
-  const drops = [];
-  const hazards = [];
+  const zones = new Map();
+  let map = null;
+  let enemies = null;
+  let minions = null;
+  let projectiles = null;
+  let drops = null;
+  let hazards = null;
+  let activeZone = null;
   const events = [];
   const pityUsed = new Set();
   let seq = 1;
@@ -48,44 +49,144 @@ export function createWorld(defs) {
   const uid = () => (seq++).toString(36);
   const affixById = Object.fromEntries((affixes?.affixes || []).map((affix) => [affix.id, affix]));
 
-  const spawnRng = mulberry32(99);
-  const plan = planZone(packs, enemiesById, affixes, spawnRng, game.difficulty);
-  const placed = [];
-  for (const pack of plan.packs) {
-    const made = [];
-    for (const member of pack.members) {
-      const def = enemiesById[member.enemyId];
-      if (!def) continue;
-      const spot = placeNear(member.tileX, member.tileY, placed);
-      const enemy = makeEnemy(def, spot.x, spot.y, {
-        rarity: member.rarity,
-        affixIds: member.affixIds,
-        packId: pack.id,
-        difficulty: plan.difficulty,
-      });
-      enemies.push(enemy);
-      made.push(enemy);
-    }
-    wireBonds(made);
-  }
-  for (const group of spawns) {
-    const def = enemiesById[group.enemy];
-    const count = group.count ?? 1;
-    const spread = group.spread ?? 0;
-    for (let i = 0; i < count; i++) {
-      let col = group.tileX;
-      let row = group.tileY;
-      if (spread > 0) {
-        col += Math.round((spawnRng() * 2 - 1) * spread);
-        row += Math.round((spawnRng() * 2 - 1) * spread);
-      }
-      const spot = nearestOpen(col, row);
-      enemies.push(makeEnemy(def, spot.x, spot.y));
-    }
+  function bindZone(zone) {
+    activeZone = zone;
+    map = zone.map;
+    enemies = zone.enemies;
+    minions = zone.minions;
+    projectiles = zone.projectiles;
+    drops = zone.drops;
+    hazards = zone.hazards;
   }
 
+  function bootZones() {
+    for (const spec of zoneSpecs || []) {
+      const built = buildZoneMap(spec);
+      const zone = {
+        id: spec.id,
+        spec,
+        map: built,
+        enemies: [],
+        minions: [],
+        projectiles: [],
+        drops: [],
+        hazards: [],
+        plan: null,
+      };
+      zones.set(spec.id, zone);
+      bindZone(zone);
+      spawnPacks(zone);
+      spawnBoss(zone);
+    }
+    for (const group of spawns || []) {
+      const zone = zones.get(group.zone);
+      const def = enemiesById[group.enemy];
+      if (!zone || !def) continue;
+      bindZone(zone);
+      const count = group.count ?? 1;
+      const spread = group.spread ?? 0;
+      const rng = mulberry32((zone.spec.seed || 1) + 17);
+      for (let i = 0; i < count; i++) {
+        let col = group.tileX;
+        let row = group.tileY;
+        if (spread > 0) {
+          col += Math.round((rng() * 2 - 1) * spread);
+          row += Math.round((rng() * 2 - 1) * spread);
+        }
+        const spot = nearestOpen(col, row);
+        enemies.push(makeEnemy(def, spot.x, spot.y, { level: zone.spec.levelMin || 1 }));
+      }
+    }
+    const town = zones.get("grimhaven") || zones.values().next().value;
+    if (town) bindZone(town);
+  }
+
+  function spawnPacks(zone) {
+    const spec = zone.spec;
+    if (spec.safe || !spec.packs || !(spec.packs.count > 0)) {
+      zone.plan = { zone: spec, difficulty: null, packs: [] };
+      return;
+    }
+    const spots = zone.map.packSpots || [];
+    const spacing = spec.packs.spacing || 26;
+    const anchors = spots.map((spot, index) => ({
+      id: `p${index}`,
+      tileX: spot.col,
+      tileY: spot.row,
+      types: spec.packs.types || [],
+      neighbors: spots
+        .map((other, otherIndex) => ({ other, otherIndex }))
+        .filter(({ other, otherIndex }) => otherIndex !== index && Math.hypot(other.col - spot.col, other.row - spot.row) <= spacing * 1.25)
+        .map(({ otherIndex }) => `p${otherIndex}`),
+    }));
+    const rng = mulberry32(spec.seed || 1);
+    const plan = planZone(
+      {
+        ...packs,
+        activeZone: spec.id,
+        zones: [
+          {
+            id: spec.id,
+            name: spec.name,
+            act: spec.act || 1,
+            difficulty: game.difficulty || "normal",
+            sizeProfile: spec.packs.sizeProfile || "full",
+            anchors,
+          },
+        ],
+      },
+      enemiesById,
+      affixes,
+      rng,
+      game.difficulty || "normal",
+    );
+    zone.plan = plan;
+    const placed = [];
+    plan.packs.forEach((pack, packIndex) => {
+      const level = levelFor(spec, packIndex, plan.packs.length);
+      const made = [];
+      for (const member of pack.members) {
+        const def = enemiesById[member.enemyId];
+        if (!def) continue;
+        const spot = placeNear(member.tileX, member.tileY, placed);
+        const enemy = makeEnemy(def, spot.x, spot.y, {
+          rarity: member.rarity,
+          affixIds: member.affixIds,
+          packId: pack.id,
+          difficulty: plan.difficulty,
+          level,
+        });
+        enemies.push(enemy);
+        made.push(enemy);
+      }
+      wireBonds(made);
+    });
+  }
+
+  function spawnBoss(zone) {
+    if (!zone.spec.boss || !zone.map.boss) return;
+    const def = enemiesById[zone.spec.boss];
+    if (!def) return;
+    const spot = {
+      x: (zone.map.boss.col + 0.5) * zone.map.tileSize,
+      y: (zone.map.boss.row + 0.5) * zone.map.tileSize,
+    };
+    const open = nearestOpen(zone.map.boss.col, zone.map.boss.row);
+    enemies.push(makeEnemy(def, open.x || spot.x, open.y || spot.y, { level: zone.spec.levelMax || 1 }));
+  }
+
+  function levelFor(spec, index, count) {
+    const lo = spec.levelMin ?? 1;
+    const hi = spec.levelMax ?? lo;
+    if (count <= 1) return lo;
+    return Math.round(lo + ((hi - lo) * index) / (count - 1));
+  }
+
+  bootZones();
+
   function pushEvent(event) {
-    if (events.length < 140) events.push(event);
+    if (activeZone && event.zoneId == null && !event.global) event.zoneId = activeZone.id;
+    if (events.length < 240) events.push(event);
   }
 
   function placeNear(col, row, spots) {
@@ -126,7 +227,10 @@ export function createWorld(defs) {
     const affixObjs = affixIds.map((id) => affixById[id]).filter(Boolean);
     const scaled = scaleMonster(def, spec.rarity || "common", affixObjs, affixes, spec.difficulty || {});
     const loadout = compileLoadout(def, affixObjs);
-    const scale = spec.banner ? 1 : scaled.scale || 1;
+    const boss = !!(def.miniBoss || def.actBoss);
+    const level = boss ? spec.level || def.level || 1 : spec.level || 1;
+    const mult = !boss && level > 1 ? 1 + (level - 1) * 0.08 : 1;
+    const scale = spec.banner ? 1 : def.displayScale || scaled.scale || 1;
     const enemy = {
       id: uid(),
       kind: def.id,
@@ -136,8 +240,8 @@ export function createWorld(defs) {
       homeX: x,
       homeY: y,
       radius: Math.max(8, Math.round((def.radius || 12) * scale)),
-      hp: scaled.hp,
-      maxHp: scaled.hp,
+      hp: Math.max(1, Math.round(scaled.hp * mult)),
+      maxHp: Math.max(1, Math.round(scaled.hp * mult)),
       facing: 0,
       attackCd: Math.random() * 0.4,
       windup: 0,
@@ -149,13 +253,16 @@ export function createWorld(defs) {
       wanderX: x,
       wanderY: y,
       lastHit: null,
-      miniBoss: !!def.miniBoss,
-      damage: scaled.damage,
+      miniBoss: boss,
+      actBoss: !!def.actBoss,
+      level,
+      leash: def.leash || 380,
+      damage: Math.max(1, Math.round(scaled.damage * mult)),
       speed: spec.banner ? 0 : scaled.speed,
       attackRange: def.attackRange || 28,
       attackCooldown: scaled.attackCooldown,
       aggroRange: def.aggroRange || 160,
-      xp: spec.noLoot ? spec.xp || 0 : scaled.xp,
+      xp: spec.noLoot ? spec.xp || 0 : Math.max(1, Math.round(scaled.xp * mult)),
       respawn: spec.noRespawn ? 0 : def.respawn || 12,
       lootTable: spec.noLoot ? null : def.lootTable,
       noLoot: !!spec.noLoot,
@@ -180,16 +287,18 @@ export function createWorld(defs) {
       shape: def.shape || "human",
       tint: def.tint || "#888888",
       packId: spec.packId || null,
+      zoneId: activeZone ? activeZone.id : null,
       loadout,
       linkId: null,
     };
-    if (!enemy.miniBoss) initMonster(enemy);
-    else enemy.passives = {};
+    if (def.slamRadius) enemy.passives = {};
+    else initMonster(enemy);
     return enemy;
   }
 
   function spawnFighter(spec) {
-    if (enemies.length > 72) return null;
+    const summoned = enemies.filter((enemy) => enemy.summoned && !enemy.dead).length;
+    if (summoned >= 40) return null;
     const def = {
       id: spec.kind || "summon",
       name: spec.name || "Risen",
@@ -219,7 +328,8 @@ export function createWorld(defs) {
       bannerRadius: spec.bannerRadius,
       bannerDrAmount: spec.bannerDrAmount,
       xp: spec.xp || 0,
-      difficulty: plan.difficulty,
+      difficulty: activeZone?.plan?.difficulty || {},
+      level: 1,
     });
     if (spec.banner) {
       enemy.banner = true;
@@ -286,7 +396,12 @@ export function createWorld(defs) {
     move: (ent, x, y, speed, dt) => moveToward(ent, x, y, speed, dt, map, 1, { avoidSafe: true }),
     place: placeEntity,
     nudge,
-    players: () => [...players.values()],
+    players: () => {
+      const id = activeZone?.id;
+      const list = [];
+      for (const player of players.values()) if (player.zoneId === id) list.push(player);
+      return list;
+    },
     enemies: () => enemies,
     minions: () => minions,
     los: (x0, y0, x1, y1) => hasLineOfSight(map, x0, y0, x1, y1),
@@ -323,11 +438,15 @@ export function createWorld(defs) {
 
   function addPlayer(name) {
     if (players.size >= 20) return null;
+    const town = zones.get("grimhaven") || zones.values().next().value;
+    if (!town) return null;
+    bindZone(town);
     const id = uid();
     const slot = players.size;
     const p = {
       id,
       name: cleanName(name),
+      zoneId: town.id,
       x: map.spawn.x + (slot % 4) * 20 - 30,
       y: map.spawn.y + Math.floor(slot / 4) * 18,
       radius: PLAYER_RADIUS,
@@ -368,7 +487,7 @@ export function createWorld(defs) {
     p.weaponId = game.starterWeapon;
     p.equippedUid = starter ? starter.uid : null;
     players.set(id, p);
-    pushEvent({ kind: "chat", system: true, text: `${p.name} arrived in Grimhaven.` });
+    pushEvent({ kind: "chat", system: true, global: true, text: `${p.name} arrived in Grimhaven.` });
     return p;
   }
 
@@ -377,7 +496,7 @@ export function createWorld(defs) {
     if (!p) return;
     players.delete(id);
     for (const m of minions) if (m.ownerId === id) m.dead = true;
-    pushEvent({ kind: "chat", system: true, text: `${p.name} left Grimhaven.` });
+    pushEvent({ kind: "chat", system: true, global: true, text: `${p.name} left Grimhaven.` });
   }
 
   function handleInput(id, msg) {
@@ -391,10 +510,12 @@ export function createWorld(defs) {
     inp.attack = !!msg.attack;
     if (typeof msg.aim === "number" && Number.isFinite(msg.aim)) inp.aim = msg.aim;
     inp.focusId = msg.focusId ? String(msg.focusId).slice(0, 24) : null;
+    const zone = zones.get(p.zoneId);
+    const bounds = zone ? zone.map : map;
     if (msg.moveTo && Number.isFinite(+msg.moveTo.x) && Number.isFinite(+msg.moveTo.y)) {
       inp.moveTo = {
-        x: clamp(+msg.moveTo.x, 0, map.cols * map.tileSize),
-        y: clamp(+msg.moveTo.y, 0, map.rows * map.tileSize),
+        x: clamp(+msg.moveTo.x, 0, bounds.cols * bounds.tileSize),
+        y: clamp(+msg.moveTo.y, 0, bounds.rows * bounds.tileSize),
       };
     } else {
       inp.moveTo = null;
@@ -432,7 +553,7 @@ export function createWorld(defs) {
     const now = Date.now();
     if (now - p.lastChat < 350) return;
     p.lastChat = now;
-    pushEvent({ kind: "chat", system: false, name: p.name, text: clean });
+    pushEvent({ kind: "chat", system: false, global: true, name: p.name, text: clean });
   }
 
   function respawnNow(id) {
@@ -441,10 +562,16 @@ export function createWorld(defs) {
   }
 
   function respawn(p) {
+    const town = zones.get("grimhaven") || zones.values().next().value;
+    const current = zones.get(p.zoneId);
+    if (current) {
+      for (const minion of current.minions) if (minion.ownerId === p.id) minion.dead = true;
+    }
     p.dead = false;
     p.hp = p.maxHp;
-    p.x = map.spawn.x;
-    p.y = map.spawn.y;
+    p.zoneId = town.id;
+    p.x = town.map.spawn.x;
+    p.y = town.map.spawn.y;
     p.respawnIn = 0;
     p.casting = 0;
     p.input.attack = false;
@@ -452,54 +579,66 @@ export function createWorld(defs) {
     p.input.moveTo = null;
     p.autoTalk = false;
     p.autoPickup = null;
-    for (const m of minions) if (m.ownerId === p.id) m.dead = true;
+    p.exitLock = 0.75;
+    p.sendMap = true;
+    pushEvent({
+      kind: "zone",
+      to: p.id,
+      global: true,
+      name: town.spec.name,
+      zoneId: town.id,
+      text: town.spec.enter || town.spec.name,
+    });
   }
 
   function currentWeapon(p) {
     return itemsById[p.weaponId] || null;
   }
 
+  function zoneAwake(zone) {
+    for (const player of players.values()) if (player.zoneId === zone.id) return true;
+    return false;
+  }
+
   function step(dt) {
     tick += 1;
     worldTime += dt;
-    refreshAuras(enemies, dt);
-    tickHazards(hazards, dt, monsterApi);
-    for (const p of players.values()) updatePlayer(p, dt);
-    for (const e of enemies) updateEnemy(e, dt);
-    for (const m of minions) updateMinion(m, dt);
-    for (const pr of projectiles) updateProjectile(pr, dt);
-    for (let i = minions.length - 1; i >= 0; i--) if (minions[i].dead) minions.splice(i, 1);
-    for (let i = projectiles.length - 1; i >= 0; i--) if (projectiles[i].dead) projectiles.splice(i, 1);
-    for (let i = enemies.length - 1; i >= 0; i--) {
-      const enemy = enemies[i];
-      if (enemy.dead && (enemy.summoned || enemy.noRespawn)) enemies.splice(i, 1);
+    for (const zone of zones.values()) {
+      if (!zoneAwake(zone)) continue;
+      bindZone(zone);
+      refreshAuras(enemies, dt);
+      tickHazards(hazards, dt, monsterApi);
+      for (const p of players.values()) if (p.zoneId === zone.id) updatePlayer(p, dt);
+      for (const e of enemies) updateEnemy(e, dt);
+      for (const m of minions) updateMinion(m, dt);
+      for (const pr of projectiles) updateProjectile(pr, dt);
+      for (let i = minions.length - 1; i >= 0; i--) if (minions[i].dead) minions.splice(i, 1);
+      for (let i = projectiles.length - 1; i >= 0; i--) if (projectiles[i].dead) projectiles.splice(i, 1);
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const enemy = enemies[i];
+        if (enemy.dead && (enemy.summoned || enemy.noRespawn)) enemies.splice(i, 1);
+      }
+      const alive = [];
+      for (const p of players.values()) if (p.zoneId === zone.id && !p.dead) alive.push(p);
+      separate(alive, map);
+      separate(
+        enemies.filter((e) => !e.dead && !e.dormant),
+        map,
+        { avoidSafe: true },
+      );
+      separate(
+        minions.filter((m) => !m.dead),
+        map,
+      );
+      pushOutOfWalls(alive, hazards, map, tryMove);
+      pushOutOfWalls(
+        enemies.filter((e) => !e.dead),
+        hazards,
+        map,
+        tryMove,
+        { avoidSafe: true },
+      );
     }
-    separate(
-      [...players.values()].filter((p) => !p.dead),
-      map,
-    );
-    separate(
-      enemies.filter((e) => !e.dead && !e.dormant),
-      map,
-      { avoidSafe: true },
-    );
-    separate(
-      minions.filter((m) => !m.dead),
-      map,
-    );
-    pushOutOfWalls(
-      [...players.values()].filter((p) => !p.dead),
-      hazards,
-      map,
-      tryMove,
-    );
-    pushOutOfWalls(
-      enemies.filter((e) => !e.dead),
-      hazards,
-      map,
-      tryMove,
-      { avoidSafe: true },
-    );
   }
 
   function updatePlayer(p, dt) {
@@ -510,6 +649,7 @@ export function createWorld(defs) {
       return;
     }
 
+    if (p.exitLock > 0) p.exitLock -= dt;
     if (p.regenBlock > 0) p.regenBlock -= dt;
     tickStatus(p, dt, monsterApi);
     if (p.attackCd > 0) p.attackCd -= dt;
@@ -589,6 +729,35 @@ export function createWorld(defs) {
     }
 
     p.moving = Math.hypot(p.x - beforeX, p.y - beforeY) > 0.2;
+    tryExit(p);
+  }
+
+  function tryExit(p) {
+    if (!activeZone || p.exitLock > 0 || p.dead) return;
+    const ex = exitUnder(activeZone, p.x, p.y);
+    if (!ex) return;
+    const dest = zones.get(ex.to);
+    const arrival = dest?.map?.entrances?.[ex.entrance];
+    if (!dest || !arrival) return;
+    for (const minion of activeZone.minions) if (minion.ownerId === p.id) minion.dead = true;
+    p.zoneId = dest.id;
+    p.x = (arrival.col + 0.5) * dest.map.tileSize;
+    p.y = (arrival.row + 0.5) * dest.map.tileSize;
+    p.input.moveTo = null;
+    p.input.focusId = null;
+    p.exitLock = 0.8;
+    p.sendMap = true;
+    const text = dest.spec.enter || dest.spec.name;
+    pushEvent({ kind: "zone", to: p.id, global: true, name: dest.spec.name, zoneId: dest.id, text });
+    pushEvent({ kind: "chat", system: true, to: p.id, global: true, text });
+  }
+
+  function exitUnder(zone, x, y) {
+    const col = Math.floor(x / zone.map.tileSize);
+    const row = Math.floor(y / zone.map.tileSize);
+    return (zone.map.exits || []).find(
+      (ex) => col >= ex.col && col < ex.col + ex.w && row >= ex.row && row < ex.row + ex.h,
+    );
   }
 
   function beginAttack(p, weapon, angle) {
@@ -722,7 +891,7 @@ export function createWorld(defs) {
 
     e.aggroed = true;
     e.facing = angleTo(e.x, e.y, target.ent.x, target.ent.y);
-    if (Math.hypot(e.x - e.homeX, e.y - e.homeY) > 380) {
+    if (Math.hypot(e.x - e.homeX, e.y - e.homeY) > (e.leash || 380)) {
       e.aggroed = false;
       e.windup = 0;
       moveToward(e, e.homeX, e.homeY, e.speed, dt, map, 1, { avoidSafe: true });
@@ -758,7 +927,7 @@ export function createWorld(defs) {
   }
 
   function slam(e) {
-    for (const p of players.values()) {
+    for (const p of monsterApi.players()) {
       if (p.dead || isSafePosition(map, p.x, p.y)) continue;
       if (Math.hypot(p.x - e.x, p.y - e.y) <= e.slamRadius + p.radius) damagePlayer(p, e.slamDamage);
     }
@@ -815,7 +984,7 @@ export function createWorld(defs) {
       bestD = d;
       best = { ent, kind, d };
     };
-    for (const p of players.values()) consider(p, "player");
+    for (const p of monsterApi.players()) consider(p, "player");
     for (const m of minions) consider(m, "minion");
     return best;
   }
@@ -895,7 +1064,7 @@ export function createWorld(defs) {
       }
     } else {
       if (!pr.hitIds) pr.hitIds = [];
-      for (const p of players.values()) {
+      for (const p of monsterApi.players()) {
         if (p.dead || pr.hitIds.includes(p.id)) continue;
         if (Math.hypot(p.x - pr.x, p.y - pr.y) <= p.radius + pr.radius) {
           const owner = enemies.find((enemy) => enemy.id === pr.ownerId);
@@ -954,8 +1123,11 @@ export function createWorld(defs) {
       if (hit.broke) pushEvent({ kind: "mark", x: e.x, y: e.y, radius: 26, color: "rgba(230,220,190,0.9)" });
       return;
     }
-    const applied = hit.amount;
+    let applied = hit.amount;
     if (!(applied > 0)) return;
+    if (e.kind === "old_tom" && enemies.some((other) => other.masterId === e.id && !other.dead)) {
+      applied = Math.max(1, Math.round(applied * 0.35));
+    }
     e.hp -= applied;
     if (attackerId) e.lastHit = attackerId;
     e.lastFromX = info.fromX ?? attacker?.x ?? e.lastFromX;
@@ -1026,7 +1198,7 @@ export function createWorld(defs) {
     e.lastHit = null;
     e.phase = null;
     e.telegraph = null;
-    if (!e.miniBoss && e.loadout) initMonster(e);
+    if (e.loadout && !(e.slamRadius > 0)) initMonster(e);
   }
 
   function spawnDrops(x, y, rolled, killer) {
@@ -1052,6 +1224,7 @@ export function createWorld(defs) {
         const who = killer ? killer.name : "Someone";
         pushEvent({
           kind: "announce",
+          global: true,
           text: `${who} found a very rare item: ${def.name}!`,
           itemId: def.id,
           itemName: def.name,
@@ -1088,7 +1261,7 @@ export function createWorld(defs) {
       p.respawnIn = 5;
       p.casting = 0;
       for (const m of minions) if (m.ownerId === p.id) m.dead = true;
-      pushEvent({ kind: "chat", system: true, text: `${p.name} was slain.` });
+      pushEvent({ kind: "chat", system: true, global: true, text: `${p.name} was slain.` });
       pushEvent({ kind: "death", id: p.id, x: p.x, y: p.y, foe: "player" });
     }
   }
@@ -1115,8 +1288,8 @@ export function createWorld(defs) {
       leveled = true;
     }
     if (leveled) {
-      pushEvent({ kind: "level", id: p.id, name: p.name, level: p.level, x: p.x, y: p.y });
-      pushEvent({ kind: "chat", system: true, text: `${p.name} reached level ${p.level}.` });
+      pushEvent({ kind: "level", id: p.id, name: p.name, level: p.level, x: p.x, y: p.y, global: true });
+      pushEvent({ kind: "chat", system: true, global: true, text: `${p.name} reached level ${p.level}.` });
     }
   }
 
@@ -1281,14 +1454,37 @@ export function createWorld(defs) {
     };
   }
 
+  function publicMap(zone) {
+    return {
+      id: zone.id,
+      name: zone.spec.name,
+      levelMin: zone.spec.levelMin,
+      levelMax: zone.spec.levelMax,
+      cols: zone.map.cols,
+      rows: zone.map.rows,
+      tileSize: zone.map.tileSize,
+      tiles: zone.map.tiles,
+      props: zone.map.props,
+      npcs: zone.map.npcs,
+      spawn: zone.map.spawn,
+    };
+  }
+
   function snapshotFor(viewerId) {
     const p = players.get(viewerId);
     if (!p) return null;
+    const zone = zones.get(p.zoneId);
+    if (!zone) return null;
+    bindZone(zone);
     const weapon = currentWeapon(p);
     const bramItems = dialogue.bram?.items || [];
     const gotKit = !!p.gotKit || bramItems.every((itemId) => p.inventory.some((slot) => slot.itemId === itemId));
-    return {
+    const sameZone = [];
+    for (const other of players.values()) if (other.zoneId === zone.id) sameZone.push(publicPlayer(other));
+    const payload = {
       tick,
+      zoneId: zone.id,
+      zoneName: zone.spec.name,
       you: {
         ...publicPlayer(p),
         xp: p.xp,
@@ -1303,7 +1499,7 @@ export function createWorld(defs) {
         respawnIn: r(Math.max(0, p.respawnIn)),
         inventory: p.inventory.map((slot) => ({ uid: slot.uid, itemId: slot.itemId, qty: slot.qty })),
       },
-      players: [...players.values()].map(publicPlayer),
+      players: sameZone,
       enemies: enemies
         .filter((e) => !e.dead)
         .map((e) => ({
@@ -1391,19 +1587,98 @@ export function createWorld(defs) {
           blocks: hazard.blocks ? 1 : 0,
         })),
     };
+    if (p.sendMap) {
+      payload.map = publicMap(zone);
+      p.sendMap = false;
+    }
+    return payload;
   }
 
   function consumeEvents() {
     return events.splice(0, events.length);
   }
 
+  function allOf(key) {
+    const list = [];
+    for (const zone of zones.values()) list.push(...zone[key]);
+    return list;
+  }
+
+  function findEnemy(id) {
+    for (const zone of zones.values()) {
+      const enemy = zone.enemies.find((en) => en.id === id);
+      if (enemy) return { zone, enemy };
+    }
+    return null;
+  }
+
   const debug = {
-    map,
+    get map() {
+      const player = players.values().next().value;
+      const zone = player ? zones.get(player.zoneId) : zones.get("grimhaven");
+      return zone ? zone.map : map;
+    },
     player: (id) => players.get(id),
-    enemies: () => enemies,
-    drops: () => drops,
-    projectiles: () => projectiles,
-    minions: () => minions,
+    enemies: () => allOf("enemies"),
+    drops: () => {
+      const list = allOf("drops");
+      const splice = list.splice.bind(list);
+      list.splice = (start, deleteCount, ...items) => {
+        const removed = deleteCount === undefined && items.length === 0
+          ? splice(start)
+          : splice(start, deleteCount, ...items);
+        for (const drop of removed) {
+          for (const zone of zones.values()) {
+            const index = zone.drops.indexOf(drop);
+            if (index >= 0) zone.drops.splice(index, 1);
+          }
+        }
+        return removed;
+      };
+      return list;
+    },
+    projectiles: () => allOf("projectiles"),
+    minions: () => allOf("minions"),
+    zone: (id) => {
+      const zone = zones.get(id);
+      if (!zone) return null;
+      return {
+        id: zone.id,
+        name: zone.spec.name,
+        spec: zone.spec,
+        map: zone.map,
+        exits: zone.map.exits,
+        entrances: zone.map.entrances,
+        plan: zone.plan,
+        enemies: () => zone.enemies,
+      };
+    },
+    zones: () =>
+      [...zones.values()].map((zone) => ({
+        id: zone.id,
+        name: zone.spec.name,
+        kind: zone.spec.kind,
+        cols: zone.map.cols,
+        rows: zone.map.rows,
+        levelMin: zone.spec.levelMin,
+        levelMax: zone.spec.levelMax,
+        packs: zone.plan?.packs || [],
+        boss: zone.spec.boss || null,
+        exits: zone.map.exits || [],
+        entrances: zone.map.entrances || {},
+      })),
+    enter: (id, zoneId, x, y) => {
+      const p = players.get(id);
+      const zone = zones.get(zoneId);
+      if (!p || !zone) return;
+      const current = zones.get(p.zoneId);
+      if (current) for (const minion of current.minions) if (minion.ownerId === p.id) minion.dead = true;
+      p.zoneId = zoneId;
+      p.x = x ?? zone.map.spawn.x;
+      p.y = y ?? zone.map.spawn.y;
+      p.dead = false;
+      p.exitLock = 0.4;
+    },
     place: (id, x, y) => {
       const p = players.get(id);
       if (!p) return;
@@ -1418,10 +1693,18 @@ export function createWorld(defs) {
       if (slot) equip(id, slot.uid);
     },
     hurtEnemy: (eid, amount, killerId) => {
-      const e = enemies.find((en) => en.id === eid);
-      damageEnemy(e, amount, killerId);
+      const found = findEnemy(eid);
+      if (!found) return;
+      bindZone(found.zone);
+      damageEnemy(found.enemy, amount, killerId);
     },
-    hurtPlayer: (id, amount) => damagePlayer(players.get(id), amount),
+    hurtPlayer: (id, amount) => {
+      const p = players.get(id);
+      if (!p) return;
+      const zone = zones.get(p.zoneId);
+      if (zone) bindZone(zone);
+      damagePlayer(p, amount);
+    },
     resetCombat: (id) => {
       const p = players.get(id);
       if (!p) return;
@@ -1431,10 +1714,11 @@ export function createWorld(defs) {
       p.swings = 0;
     },
     clearCombat: () => {
-      projectiles.length = 0;
-      minions.length = 0;
+      for (const zone of zones.values()) {
+        zone.projectiles.length = 0;
+        zone.minions.length = 0;
+      }
     },
-    plan,
   };
 
   return {
@@ -1447,7 +1731,12 @@ export function createWorld(defs) {
     respawnNow,
     snapshotFor,
     consumeEvents,
-    mapPayload: () => map,
+    mapPayload: (id) => {
+      const player = id ? players.get(id) : null;
+      const zone = player ? zones.get(player.zoneId) : zones.get("grimhaven");
+      return zone ? publicMap(zone) : null;
+    },
+    zoneOf: (id) => players.get(id)?.zoneId || null,
     debug,
   };
 }

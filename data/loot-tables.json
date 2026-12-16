@@ -128,6 +128,34 @@
       { "itemId": "warden_crest", "weight": 4 }
     ]
   },
+  "old_tom": {
+    "rolls": 2,
+    "always": [{ "itemId": "bandit_token", "min": 1, "max": 2 }],
+    "entries": [
+      { "itemId": "ancient_coin", "weight": 16 },
+      { "itemId": "iron_sword", "weight": 14 },
+      { "itemId": "paired_sabers", "weight": 12 },
+      { "itemId": "elm_bow", "weight": 12 },
+      { "itemId": "grave_charm", "weight": 10 },
+      { "itemId": "staff_of_embers", "weight": 8 },
+      { "itemId": "warden_crest", "weight": 6 },
+      { "itemId": null, "weight": 8 }
+    ]
+  },
+  "gallows_knight": {
+    "rolls": 2,
+    "always": [{ "itemId": "warden_crest", "min": 1, "max": 1 }],
+    "entries": [
+      { "itemId": "ancient_coin", "weight": 14 },
+      { "itemId": "staff_of_embers", "weight": 14 },
+      { "itemId": "paired_sabers", "weight": 12 },
+      { "itemId": "nightpiercer", "weight": 10 },
+      { "itemId": "shadowfang", "weight": 8 },
+      { "itemId": "lichbone", "weight": 8 },
+      { "itemId": "warden_crest", "weight": 10 },
+      { "itemId": "elm_bow", "weight": 8 }
+    ]
+  },
   "construct": {
     "rolls": 1,
     "always": [{ "itemId": "bone_chip", "min": 1, "max": 2 }],

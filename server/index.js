@@ -51,7 +51,7 @@ export async function startServer({ port = 3000 } = {}) {
           JSON.stringify({
             type: "welcome",
             id: player.id,
-            map: world.mapPayload(),
+            map: world.mapPayload(player.id),
             items: defs.items,
             enemies: defs.enemies.map((enemy) => ({
               id: enemy.id,
@@ -97,7 +97,12 @@ export async function startServer({ port = 3000 } = {}) {
     for (const client of wss.clients) {
       if (client.readyState !== 1 || !client.playerId) continue;
       if (pending.length) {
-        const mine = pending.filter((event) => !event.to || event.to === client.playerId);
+        const zoneId = world.zoneOf(client.playerId);
+        const mine = pending.filter((event) => {
+          if (event.to && event.to !== client.playerId) return false;
+          if (!event.global && event.zoneId && zoneId && event.zoneId !== zoneId) return false;
+          return true;
+        });
         if (mine.length) client.send(JSON.stringify({ type: "events", events: mine }));
       }
       const snap = world.snapshotFor(client.playerId);

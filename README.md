@@ -1,6 +1,6 @@
 # Grimhaven
 
-A small multiplayer game you play in a browser. One town, a graveyard, a road with bandits, and a crypt. You walk out of the gate, fight, and pick up what drops. A friend can open the same address and stand next to you.
+A small multiplayer game you play in a browser. You start in Grimhaven. The south gate leads to the Graveyard, and from there the road continues through Act 1: bridges, a crypt, barrows, a drowned mill, and on to the Hanged Chapel. Each place is its own map. Walk onto a golden arch to go through. A friend can open the same address and stand next to you, if they are in the same place.
 
 The picture is drawn by the browser. The **server** (a small program on your computer) decides where everyone is, who got hit, and what fell on the ground. That way one player cannot cheat by editing their browser.
 
@@ -120,9 +120,9 @@ To add a weapon, copy a whole `{ ... }` block, give it a new `id`, and put it in
 
 Open `data/enemies.json`. `hp` is health. `damage` is how hard it hits. `xp` is the experience for the killing blow. `respawn` is how many seconds it stays dead. `kit` is how it fights: `charge`, `leap`, `kite`, `burrow`, and the other building blocks in `server/behaviors.js`.
 
-Monsters now come in packs, and each one can be plain (white), magic (blue), or rare (yellow). The multipliers and the list of extra powers are in `data/affixes.json`. Pack size and the mix of white, blue, and yellow packs are in `data/packs.json`. Today's map is still one small wilderness, so the packs there are smaller than the 9-to-25 packs planned for later zones. A later zone sets `sizeProfile` to `full` and lists its own anchors.
+Monsters now come in packs, and each one can be plain (white), magic (blue), or rare (yellow). The multipliers and the list of extra powers are in `data/affixes.json`. Pack size and the mix of white, blue, and yellow packs are in `data/packs.json`. Act 1 zones use the full pack size, 9 to 25 monsters. The zone list itself — names, levels, gates, and which monsters live there — is in `data/zones/`.
 
-The Crypt Warden is still a single boss. His spot is the only line in `data/spawns.json`.
+The Crypt Warden, Old Tom, and the Gallows Knight are bosses. Their spots are set on the zone, not in `data/spawns.json`.
 
 Set `"enabled": false` on an affix to keep it in the file but stop it from being rolled.
 
@@ -144,15 +144,17 @@ Very rare is chosen on the **item**, in `data/items.json`, not in the loot table
 
 Open `data/dialogue.json`. `items` is the list of weapon ids he hands over once. `kit` is what he says that first time. `later` is every time after.
 
-### Change the town
+### Change the town or add a place
 
-Open `server/map.js`. It paints rectangles of tiles. **Any stone floor is safe.** Do not paint the wilderness with stone, or that wilderness becomes a safe zone. Walls, water, trees, and the well block walking. The south gate is the way out.
+Open `server/map.js` for Grimhaven itself. It paints rectangles of tiles. **Any stone floor is safe.** Do not paint a wilderness with stone, or that wilderness becomes a safe zone. Walls, water, trees, and the well block walking. The south gate is a golden arch. Walk onto it and you arrive in the Graveyard.
+
+The other places are described in `data/zones/act1.json` and drawn by `server/zoneMap.js`. A gate names the next zone and which entrance you arrive at. Outdoor places are 130 by 130 tiles. Dungeons are 100 by 100.
 
 ## What the folders are
 
 | Folder or file | What it is |
 | --- | --- |
-| `data/` | Items, monsters, loot, spawns, and Bram's lines. Start here. |
+| `data/` | Items, monsters, loot, zones, and Bram's lines. Start here. |
 | `server/` | The rules: movement, hits, drops, chat. |
 | `client/` | The page: picture, buttons, keys. |
 | `shared/` | Numbers both sides agree on, such as walk speed and rarity colors. |
@@ -172,7 +174,7 @@ That starts a tiny world, fights a rat, checks all five styles, and connects two
 
 - Characters are not saved. Restarting the server resets everyone.
 - There is no shop yet. Bone chips, tokens, and crests are for a later version.
-- There is one map.
+- Act 1 is ten places, each its own map, joined by golden arches. Later acts are not built yet. Waystones (a teleport between towns you have visited) are not in yet.
 - The art is drawn with colored squares in `client/render.js`, not with image files. There is nothing to license. The server uses two free libraries, [Express](https://github.com/expressjs/express) and [ws](https://github.com/websockets/ws), both under the MIT license.
 
 Sensible next steps, when you want them: save characters between sessions, a shop that spends the materials, another map past the crypt, and real drawings dropped in beside the squares.

@@ -1,0 +1,195 @@
+{
+  "_help": "Act 1, The Open Graves. Each zone is its own map. Walk onto a golden arch (a gate) to enter the next zone. kind outdoor is about 130 by 130 tiles with 12 to 18 packs. kind dungeon is about 100 by 100 with 10 to 14 packs. Town is safe and has no packs. packs.types are monster ids from data/enemies.json. Bosses are not part of a pack. Restart the server after edits.",
+  "zones": [
+    {
+      "id": "grimhaven",
+      "name": "Grimhaven",
+      "act": 1,
+      "order": 0,
+      "kind": "town",
+      "theme": "town",
+      "safe": true,
+      "levelMin": 1,
+      "levelMax": 1,
+      "seed": 1,
+      "enter": "Grimhaven. The stone streets are safe. Bram waits in the square.",
+      "blurb": "South gate: the Graveyard. A golden arch is a way through.",
+      "gates": [
+        { "id": "south", "edge": "south", "to": "graveyard", "entrance": "north" }
+      ]
+    },
+    {
+      "id": "graveyard",
+      "name": "The Graveyard",
+      "act": 1,
+      "order": 1,
+      "kind": "outdoor",
+      "theme": "graveyard",
+      "levelMin": 1,
+      "levelMax": 2,
+      "cols": 130,
+      "rows": 130,
+      "seed": 11,
+      "blurb": "Graves outside the south gate. They do not stay closed.",
+      "gates": [
+        { "id": "north", "edge": "north", "to": "grimhaven", "entrance": "south" },
+        { "id": "south", "edge": "south", "to": "north_road", "entrance": "north", "forward": true }
+      ],
+      "packs": { "count": 15, "spacing": 26, "types": ["grave_rat", "shambling_dead"] }
+    },
+    {
+      "id": "north_road",
+      "name": "North Road and Bridge",
+      "act": 1,
+      "order": 2,
+      "kind": "outdoor",
+      "theme": "road",
+      "levelMin": 2,
+      "levelMax": 3,
+      "cols": 130,
+      "rows": 130,
+      "seed": 22,
+      "blurb": "A muddy road and a bridge. Thieves watch both banks.",
+      "gates": [
+        { "id": "north", "edge": "north", "to": "graveyard", "entrance": "south" },
+        { "id": "east", "edge": "east", "to": "crypt", "entrance": "west", "forward": true }
+      ],
+      "packs": { "count": 14, "spacing": 26, "types": ["bandit", "grave_rat"] }
+    },
+    {
+      "id": "crypt",
+      "name": "Crypt of the Warden",
+      "act": 1,
+      "order": 3,
+      "kind": "dungeon",
+      "theme": "crypt",
+      "levelMin": 3,
+      "levelMax": 4,
+      "cols": 100,
+      "rows": 100,
+      "seed": 33,
+      "boss": "crypt_warden",
+      "blurb": "The tomb of the last grave-keeper. Dodge the red circle.",
+      "gates": [
+        { "id": "west", "edge": "west", "to": "north_road", "entrance": "east" },
+        { "id": "east", "edge": "east", "to": "barrow_downs", "entrance": "west", "forward": true }
+      ],
+      "packs": { "count": 12, "spacing": 22, "types": ["shambling_dead", "grave_rat", "barrow_wight"] }
+    },
+    {
+      "id": "barrow_downs",
+      "name": "Barrow Downs",
+      "act": 1,
+      "order": 4,
+      "kind": "outdoor",
+      "theme": "barrow",
+      "levelMin": 4,
+      "levelMax": 5,
+      "cols": 130,
+      "rows": 130,
+      "seed": 44,
+      "blurb": "Old mounds split open. Some of the dead still wear shields.",
+      "gates": [
+        { "id": "west", "edge": "west", "to": "crypt", "entrance": "east" },
+        { "id": "east", "edge": "east", "to": "drowned_mill", "entrance": "west", "forward": true }
+      ],
+      "packs": { "count": 16, "spacing": 26, "types": ["shambling_dead", "grave_robber", "barrow_wight"] }
+    },
+    {
+      "id": "drowned_mill",
+      "name": "The Drowned Mill",
+      "act": 1,
+      "order": 5,
+      "kind": "dungeon",
+      "theme": "mill",
+      "levelMin": 5,
+      "levelMax": 6,
+      "cols": 100,
+      "rows": 100,
+      "seed": 55,
+      "blurb": "A flooded mill. Back away when a miller reaches. Hit a leech and it lets go.",
+      "gates": [
+        { "id": "west", "edge": "west", "to": "barrow_downs", "entrance": "east" },
+        { "id": "east", "edge": "east", "to": "gallows_road", "entrance": "west", "forward": true }
+      ],
+      "packs": { "count": 12, "spacing": 22, "types": ["drowned_miller", "river_leech"] }
+    },
+    {
+      "id": "gallows_road",
+      "name": "Gallows Road",
+      "act": 1,
+      "order": 6,
+      "kind": "outdoor",
+      "theme": "gallows",
+      "levelMin": 6,
+      "levelMax": 7,
+      "cols": 130,
+      "rows": 130,
+      "seed": 66,
+      "blurb": "The hanged swing over the road. Step off a crow's shadow.",
+      "gates": [
+        { "id": "west", "edge": "west", "to": "drowned_mill", "entrance": "east" },
+        { "id": "east", "edge": "east", "to": "pilgrims_rest", "entrance": "west", "forward": true }
+      ],
+      "packs": { "count": 15, "spacing": 26, "types": ["deserter_bowman", "gallows_crow", "bandit"] }
+    },
+    {
+      "id": "pilgrims_rest",
+      "name": "Pilgrim's Rest",
+      "act": 1,
+      "order": 7,
+      "kind": "outdoor",
+      "theme": "pilgrim",
+      "levelMin": 7,
+      "levelMax": 8,
+      "cols": 130,
+      "rows": 130,
+      "seed": 77,
+      "boss": "old_tom",
+      "blurb": "A burned waystation. Old Tom digs up the dead. Kill them first, and step out of the shovel.",
+      "gates": [
+        { "id": "west", "edge": "west", "to": "gallows_road", "entrance": "east" },
+        { "id": "east", "edge": "east", "to": "gibbet_fields", "entrance": "west", "forward": true }
+      ],
+      "packs": { "count": 14, "spacing": 26, "types": ["bandit", "feral_hound", "grave_robber"] }
+    },
+    {
+      "id": "gibbet_fields",
+      "name": "Gibbet Fields",
+      "act": 1,
+      "order": 8,
+      "kind": "outdoor",
+      "theme": "gibbet",
+      "levelMin": 8,
+      "levelMax": 9,
+      "cols": 130,
+      "rows": 130,
+      "seed": 88,
+      "blurb": "Iron cages in the fields. Shoot a cage to drop it early.",
+      "gates": [
+        { "id": "west", "edge": "west", "to": "pilgrims_rest", "entrance": "east" },
+        { "id": "south", "edge": "south", "to": "hanged_chapel", "entrance": "north", "forward": true }
+      ],
+      "packs": { "count": 16, "spacing": 26, "types": ["deserter_bowman", "cage_dead", "feral_hound", "gallows_crow"] }
+    },
+    {
+      "id": "hanged_chapel",
+      "name": "Hanged Chapel",
+      "act": 1,
+      "order": 9,
+      "kind": "dungeon",
+      "theme": "chapel",
+      "levelMin": 9,
+      "levelMax": 10,
+      "cols": 100,
+      "rows": 100,
+      "seed": 99,
+      "boss": "gallows_knight",
+      "blurb": "A long hall of ropes and gallows. Leave the marked circles. Sidestep the noose.",
+      "gates": [
+        { "id": "north", "edge": "north", "to": "gibbet_fields", "entrance": "south" }
+      ],
+      "packs": { "count": 12, "spacing": 20, "types": ["deserter_bowman", "cage_dead"] }
+    }
+  ]
+}

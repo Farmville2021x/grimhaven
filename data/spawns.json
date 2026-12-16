@@ -1,6 +1,4 @@
 {
-  "_help": "Fixed fights that are not packs. Packs of ordinary monsters come from data/packs.json. The Crypt Warden stays a single boss. Restart the server after edits.",
-  "groups": [
-    { "enemy": "crypt_warden", "tileX": 38, "tileY": 32, "count": 1, "spread": 0 }
-  ]
+  "_help": "Extra monsters that are not part of a pack. Act 1 bosses are placed by data/zones, so this list can stay empty. To add one, set zone to a zone id, plus enemy, tileX, and tileY. Restart the server after edits.",
+  "groups": []
 }

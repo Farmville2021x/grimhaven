@@ -175,7 +175,7 @@ test("pack mixer hits the mix, keeps rares apart, and can use full or small size
   assert.equal(cruel.difficulty.hpMult, 1.35);
 });
 
-test("the current map spawns Act 1 packs, a boss, and all three rarities", () => {
+test("Act 1 zones spawn full packs, a boss, and all three rarities", () => {
   const defs = loadDefs(root);
   const world = createWorld(defs);
   const enemies = world.debug.enemies();
@@ -194,20 +194,26 @@ test("the current map spawns Act 1 packs, a boss, and all three rarities", () =>
     if (enemy.rarity === "magic") assert.ok(enemy.affixIds.length >= 2 && enemy.affixIds.length <= 3);
     if (enemy.rarity === "rare") assert.ok(enemy.affixIds.length >= 5 && enemy.affixIds.length <= 8);
   }
-  assert.ok(counts.common > 0 && counts.magic > 0 && counts.rare === 1);
+  assert.ok(counts.common > 0 && counts.magic > 0 && counts.rare > 0);
 
-  const plan = world.debug.plan;
-  const byId = Object.fromEntries(plan.packs.map((pack) => [pack.id, pack.type]));
-  for (const anchor of plan.zone.anchors) {
-    if (byId[anchor.id] !== "rare") continue;
-    for (const neighbor of anchor.neighbors || []) {
-      assert.notEqual(byId[neighbor], "rare");
+  for (const summary of world.debug.zones()) {
+    const zone = world.debug.zone(summary.id);
+    const packs = zone.plan?.packs || [];
+    if (!packs.length) continue;
+    const byId = Object.fromEntries(packs.map((pack) => [pack.id, pack.type]));
+    for (const pack of packs) {
+      if (byId[pack.id] !== "rare") continue;
+      for (const neighbor of pack.anchor?.neighbors || []) {
+        assert.notEqual(byId[neighbor], "rare", `${summary.id} ${pack.id} beside ${neighbor}`);
+      }
     }
   }
 
-  const magic = enemies.find((enemy) => enemy.rarity === "magic");
+  const magic = enemies.find((enemy) => enemy.rarity === "magic" && !enemy.miniBoss);
   const base = defs.enemiesById[magic.kind].hp;
-  assert.equal(magic.maxHp, Math.round(base * 2.5));
+  const rarityHp = Math.round(base * 2.5);
+  const mult = magic.level > 1 ? 1 + (magic.level - 1) * 0.08 : 1;
+  assert.equal(magic.maxHp, Math.max(1, Math.round(rarityHp * mult)));
 });
 
 test("loot rolls read monster rarity and the placeholder rarity bonuses", () => {
@@ -263,12 +269,13 @@ test("loot rolls read monster rarity and the placeholder rarity bonuses", () => 
 test("a hound's charge is marked first and misses if you step off the line", () => {
   const world = createWorld(loadDefs(root));
   const player = world.addPlayer("Ada");
+  const hound = world.debug.enemies().find((enemy) => enemy.kind === "feral_hound");
+  world.debug.enter(player.id, hound.zoneId);
   const spot = findClearing(world.debug.map);
   for (const enemy of world.debug.enemies()) {
     enemy.dead = true;
     enemy.respawnIn = 9999;
   }
-  const hound = world.debug.enemies().find((enemy) => enemy.kind === "feral_hound");
   hound.dead = false;
   hound.hp = hound.maxHp;
   hound.respawnIn = 0;
