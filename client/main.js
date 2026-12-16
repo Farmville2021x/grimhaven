@@ -200,7 +200,6 @@ function whoosh() {
   if (now - state.soundAt < 90) return;
   state.soundAt = now;
   audio.swing();
-  state.localAnim = 0.12;
 }
 
 window.addEventListener("keydown", (ev) => {
@@ -228,7 +227,6 @@ window.addEventListener("keydown", (ev) => {
   }
   if (ev.code === "Space") {
     state.attackHeld = true;
-    if (state.welcomed && state.you && !state.you.dead) whoosh();
     ev.preventDefault();
   }
   if (key === "e") {
@@ -278,7 +276,6 @@ canvas.addEventListener("mousedown", (ev) => {
   if (ev.button === 2) {
     state.attackHeld = true;
     state.focusId = null;
-    whoosh();
     sendInput();
     return;
   }
@@ -287,7 +284,6 @@ canvas.addEventListener("mousedown", (ev) => {
   if (enemy) {
     state.focusId = enemy.id;
     state.moveTo = null;
-    whoosh();
     sendInput();
     return;
   }
@@ -444,12 +440,12 @@ function applyState(msg) {
     seenPlayers.add(p.id);
     const prev = state.players.get(p.id);
     const ent = prev || { rx: p.x, ry: p.y, anim: 0, swinging: false };
-    if (p.swing > 0.01 && !ent.swinging) {
+    const prevSwing = ent.swing || 0;
+    // A new swing jumps the timer up. The server is the only thing that does that.
+    if (p.swing > 0.04 && p.swing > prevSwing + 0.03) {
       if (p.id === state.selfId) {
-        if (state.localAnim <= 0) {
-          state.localAnim = 0.12;
-          whoosh();
-        }
+        state.localAnim = 0.12;
+        whoosh();
       } else ent.anim = 0.12;
     }
     ent.swinging = p.swing > 0.01;

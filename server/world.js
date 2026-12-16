@@ -621,6 +621,8 @@ export function createWorld(defs) {
       respawnIn: 0,
       facing: Math.PI / 2,
       attackCd: 0,
+      lastAttackAt: -1e9,
+      attackQueued: false,
       summonCd: 0,
       casting: 0,
       castAngle: 0,
@@ -705,6 +707,8 @@ export function createWorld(defs) {
     inp.left = !!msg.left;
     inp.right = !!msg.right;
     inp.attack = !!msg.attack;
+    // One waiting swing. Extra presses while the weapon is still recovering do not stack.
+    if (inp.attack) p.attackQueued = true;
     if (typeof msg.aim === "number" && Number.isFinite(msg.aim)) inp.aim = msg.aim;
     inp.focusId = msg.focusId ? String(msg.focusId).slice(0, 24) : null;
     const zone = zones.get(p.zoneId);
@@ -778,6 +782,7 @@ export function createWorld(defs) {
     p.respawnIn = 0;
     p.casting = 0;
     p.input.attack = false;
+    p.attackQueued = false;
     p.input.focusId = null;
     p.input.moveTo = null;
     p.autoTalk = false;
@@ -859,7 +864,6 @@ export function createWorld(defs) {
     if (p.exitLock > 0) p.exitLock -= dt;
     if (p.regenBlock > 0) p.regenBlock -= dt;
     tickStatus(p, dt, monsterApi);
-    if (p.attackCd > 0) p.attackCd -= dt;
     if (p.summonCd > 0) p.summonCd -= dt;
     if (p.swing > 0) p.swing -= dt;
     if (p.autoTalkT > 0) p.autoTalkT -= dt;
@@ -900,9 +904,7 @@ export function createWorld(defs) {
       if (dist > attackStopRange(weapon)) {
         moveToward(p, focus.x, focus.y, pace, dt, map, speedScale);
       }
-      if (weapon && inAttackRange(weapon, dist, focus.radius) && p.attackCd <= 0 && p.casting <= 0) {
-        beginAttack(p, weapon, p.facing);
-      }
+      if (weapon && inAttackRange(weapon, dist, focus.radius)) beginAttack(p, weapon, p.facing);
     } else if (inp.moveTo) {
       const dist = Math.hypot(inp.moveTo.x - p.x, inp.moveTo.y - p.y);
       if (dist > 6) moveToward(p, inp.moveTo.x, inp.moveTo.y, pace, dt, map, speedScale);
@@ -910,8 +912,13 @@ export function createWorld(defs) {
 
     if (!focus && Number.isFinite(inp.aim)) p.facing = inp.aim;
 
-    if (!focus && inp.attack && weapon && p.attackCd <= 0 && p.casting <= 0) {
-      beginAttack(p, weapon, p.facing);
+    if (!focus && weapon && (inp.attack || p.attackQueued)) beginAttack(p, weapon, p.facing);
+
+    if (weapon) {
+      const interval = attackInterval(p, weapon);
+      p.attackCd = Math.max(0, interval - (clock - p.lastAttackAt));
+    } else {
+      p.attackCd = 0;
     }
 
     if (p.autoTalk) {
@@ -1002,16 +1009,38 @@ export function createWorld(defs) {
     );
   }
 
+  // Seconds between swings. The weapon's own cooldown wins. attacksPerSecond is
+  // the same fact written the other way. A weapon with neither uses its style.
+  function baseAttackInterval(weapon) {
+    if (!weapon) return 0.46;
+    if (Number(weapon.cooldown) > 0) return Number(weapon.cooldown);
+    if (Number(weapon.attacksPerSecond) > 0) return 1 / Number(weapon.attacksPerSecond);
+    const fallback = Number(game.attackInterval?.[weapon.style]);
+    return fallback > 0 ? fallback : 0.46;
+  }
+
+  function attackInterval(p, weapon) {
+    return baseAttackInterval(weapon) * haste(p, weapon) * attackTimeMul(p);
+  }
+
+  function attackReady(p, weapon) {
+    if (!weapon || p.casting > 0) return false;
+    return clock - p.lastAttackAt + 1e-4 >= attackInterval(p, weapon);
+  }
+
   function beginAttack(p, weapon, angle) {
-    if (!weapon) return;
+    if (!attackReady(p, weapon)) return false;
+    // Remember this moment. The next swing waits out the current interval.
+    p.lastAttackAt = clock;
+    p.attackQueued = false;
+
     if (isSafePosition(map, p.x, p.y)) {
       const now = Date.now();
       if (now - p.townWarn > 2500) {
         p.townWarn = now;
         whisper(p, "The town watch forbids fighting on the stone streets.");
       }
-      p.attackCd = 0.35;
-      return;
+      return true;
     }
 
     p.facing = angle;
@@ -1023,9 +1052,8 @@ export function createWorld(defs) {
       p.casting = (weapon.castTime ?? 0.2) * scale;
       p.castAngle = angle;
       p.castWeaponId = weapon.id;
-      p.attackCd = (weapon.cooldown ?? 1) * scale * attackTimeMul(p);
       pushEvent({ kind: "cast", x: p.x, y: p.y, style: "magic", id: p.id });
-      return;
+      return true;
     }
 
     if (weapon.style === "necro") {
@@ -1035,14 +1063,13 @@ export function createWorld(defs) {
       if (p.summonCd <= 0 && alive < cap) {
         summon(p, weapon);
         p.summonCd = (weapon.summonCooldown ?? 6) * Math.max(0.25, 1 - (p.mods?.summonSpeed || 0));
-        p.attackCd = 0.35;
-        return;
+        return true;
       }
     }
 
-    p.attackCd = (weapon.cooldown ?? 0.4) * haste(p, weapon) * attackTimeMul(p);
     if (weapon.style === "sword" || weapon.style === "dual") melee(p, weapon, angle);
     else shootPlayer(p, weapon, angle);
+    return true;
   }
 
   function pierceCount(mods, weapon) {
@@ -2265,7 +2292,7 @@ export function createWorld(defs) {
         xpNext: xpToNext(p.level),
         equippedUid: p.equippedUid,
         attackCd: r(Math.max(0, p.attackCd)),
-        cooldown: (baseWeapon?.cooldown || 0.4) * scale,
+        cooldown: (baseWeapon ? baseAttackInterval(baseWeapon) : 0.4) * scale,
         summonCd: r(Math.max(0, p.summonCd)),
         summonCooldown: (baseWeapon?.summonCooldown || 0) * Math.max(0.25, 1 - (p.mods?.summonSpeed || 0)),
         castingTime: r(Math.max(0, p.casting)),
@@ -2527,6 +2554,8 @@ export function createWorld(defs) {
       const p = players.get(id);
       if (!p) return;
       p.attackCd = 0;
+      p.lastAttackAt = -1e9;
+      p.attackQueued = false;
       p.casting = 0;
       p.summonCd = 0;
       p.swings = 0;

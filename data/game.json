@@ -1,5 +1,12 @@
 {
-  "_help": "starterWeapon is put in every new player's pack and equipped. Use any weapon id from items.json. difficulty is the hook for Normal, Cruel, and Merciless. A zone in data/packs.json can override it. Only normal is tuned for the current map.",
+  "_help": "starterWeapon is put in every new player's pack and equipped. Use any weapon id from items.json. difficulty is the hook for Normal, Cruel, and Merciless. A zone in data/packs.json can override it. Only normal is tuned for the current map. attackInterval is the pause between swings, in seconds, when a weapon does not set its own cooldown or attacksPerSecond. One number per style.",
   "starterWeapon": "rusty_sword",
-  "difficulty": "normal"
+  "difficulty": "normal",
+  "attackInterval": {
+    "sword": 0.46,
+    "dual": 0.2,
+    "bow": 0.5,
+    "magic": 1,
+    "necro": 0.4
+  }
 }
