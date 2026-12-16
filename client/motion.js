@@ -14,23 +14,48 @@ const MAX_SPEED = 420;
 // in one cycle) divided by the cycle length. Multiply by the model's scale
 // to get world units per second, then play the clip at speed / that number
 // so the feet keep up with the ground.
+// Walk and run are how far the figure travels, in the model's own units,
+// during one second of the clip played at normal speed. The plate knight's
+// cycles were measured from the stride. The orc uses the same clip names.
+const HUMANOID = {
+  walk: 1.35,
+  run: 3.1,
+  idle: "Idle",
+  walkClip: "Walking_A",
+  runClip: "Running_A",
+};
+
 export const RIGS = {
   knight: {
-    walk: 2.896 / 2.708,
-    run: 4.875 / 1.667,
+    walk: 1.25,
+    run: 2.8,
     idle: "Idle",
     walkClip: "Walk",
     runClip: "Run",
-    attack: { clip: "Attack", from: 1.5, to: 2.45 },
+    attack: { clip: "Attack", from: 0.08, to: 0.42 },
   },
-  ogre: {
-    walk: 1.499 / 1.833,
-    run: 2.719 / 1,
+  orc: {
+    walk: 1.62,
+    run: 3.7,
     idle: "Idle",
     walkClip: "Walk",
     runClip: "Run",
-    attack: { clip: "Attack", from: 1.35, to: 2.25 },
-    slam: { clip: "GroundSlam", from: 0.4, to: 1.45 },
+    attack: { clip: "Attack", from: 0.4, to: 0.95 },
+  },
+  reaver: { ...HUMANOID, attack: { clip: "2H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
+  ranger: { ...HUMANOID, attack: { clip: "1H_Ranged_Shoot", from: 0.12, to: 0.62 } },
+  mage: { ...HUMANOID, attack: { clip: "2H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
+  bandit: { ...HUMANOID, attack: { clip: "Dualwield_Melee_Attack_Chop", from: 0.15, to: 0.62 } },
+  necro: { ...HUMANOID, attack: { clip: "1H_Melee_Attack_Chop", from: 0.18, to: 0.62 } },
+  warden: { ...HUMANOID, walk: 1.15, run: 2.6, attack: { clip: "1H_Melee_Attack_Chop", from: 0.2, to: 0.7 } },
+  skeleton: { ...HUMANOID, walk: 1.15, run: 2.6, attack: { clip: "1H_Melee_Attack_Chop", from: 0.18, to: 0.62 } },
+  rat: {
+    walk: 1.6,
+    run: 3.2,
+    idle: "Idle",
+    walkClip: "Walk",
+    runClip: "Run",
+    attack: { clip: "Attack", from: 0.02, to: 0.26 },
   },
 };
 

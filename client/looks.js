@@ -1,0 +1,149 @@
+// Which model each class and creature uses.
+// Knight and Warrior both ask for the orc warrior. If that file is not
+// here yet, they wear the painted plate knight, so either merge order works.
+
+export const ORC_URL = "/models/orc_warrior.glb";
+export const PLATE_URL = "/models/plate_knight.glb";
+
+export const CLASS_LOOKS = {
+  knight: { url: ORC_URL, fallback: PLATE_URL, rig: "orc", fallbackRig: "knight", height: 42 },
+  warrior: { url: ORC_URL, fallback: PLATE_URL, rig: "orc", fallbackRig: "knight", height: 42 },
+  reaver: {
+    url: "/models/reaver.glb",
+    rig: "reaver",
+    height: 42,
+    hide: ["1H_Axe", "1H_Axe_Offhand", "Barbarian_Round_Shield", "Mug"],
+  },
+  ranger: {
+    url: "/models/ranger.glb",
+    rig: "ranger",
+    height: 42,
+    hide: ["Knife", "Knife_Offhand", "2H_Crossbow", "Throwable"],
+  },
+  mage: {
+    url: "/models/mage.glb",
+    rig: "mage",
+    height: 42,
+    hide: ["Spellbook", "Spellbook_open", "1H_Wand"],
+  },
+  necromancer: { url: "/models/necromancer.glb", rig: "necro", height: 42 },
+};
+
+export const ACTORS = {
+  plate: { url: PLATE_URL, rig: "knight", height: 42, yaw: Math.PI },
+  bram: { url: "/models/bram.glb", rig: "knight", height: 40, kind: "bram", yaw: Math.PI },
+  bandit: {
+    url: "/models/bandit.glb",
+    rig: "bandit",
+    height: 40,
+    hide: ["1H_Crossbow", "2H_Crossbow", "Throwable"],
+  },
+  rat: { url: "/models/grave_rat.glb", rig: "rat", height: 13, fit: "max", kind: "rat", yaw: Math.PI },
+  hound: { url: "/models/hound.glb", rig: "rat", height: 22, fit: "max", kind: "rat", yaw: Math.PI },
+  warden: { url: "/models/crypt_warden.glb", rig: "warden", height: 74 },
+  skeleton: { url: "/models/skeleton.glb", rig: "skeleton", height: 40 },
+  reaver: CLASS_LOOKS.reaver,
+  mage: CLASS_LOOKS.mage,
+};
+
+export const PROP_URLS = {
+  wall: "/models/wall.glb",
+  wall_broken: "/models/wall_broken.glb",
+  torch: "/models/torch.glb",
+  banner: "/models/banner.glb",
+  barrel: "/models/barrel.glb",
+  chest: "/models/chest.glb",
+  pillar: "/models/pillar.glb",
+  rubble: "/models/rubble.glb",
+  column: "/models/column.glb",
+  crate: "/models/crate.glb",
+  table: "/models/table.glb",
+  candle: "/models/candle.glb",
+};
+
+const BANDITS = new Set([
+  "bandit",
+  "grave_robber",
+  "deserter_bowman",
+  "gallows_knight",
+  "court_husk",
+  "ashen_crossbowman",
+  "cult_miner",
+  "ashen_guard",
+]);
+const UNDEAD = new Set([
+  "shambling_dead",
+  "barrow_wight",
+  "cage_dead",
+  "bog_dead",
+  "cave_dead",
+  "revenant",
+  "ghoul",
+  "bone_construct",
+  "crypt_dead",
+  "kneeling_dead",
+  "plague_knight",
+  "drowned_miller",
+  "drowned_villager",
+  "bound_thrall",
+]);
+const HOUNDS = new Set(["feral_hound", "dire_wolf", "ash_hound"]);
+const RATS = new Set(["grave_rat", "river_leech", "mire_crawler", "thornling"]);
+const CASTERS = new Set([
+  "bog_hag",
+  "hedge_witch",
+  "pale_cultist",
+  "plague_doctor",
+  "ash_wraith",
+  "inquisitor_acolyte",
+  "bell_thrall",
+]);
+
+export function modelUrls() {
+  const urls = new Set(Object.values(PROP_URLS));
+  urls.add(PLATE_URL);
+  urls.add(ORC_URL);
+  for (const row of Object.values(CLASS_LOOKS)) {
+    urls.add(row.url);
+    if (row.fallback) urls.add(row.fallback);
+  }
+  for (const row of Object.values(ACTORS)) if (row.url) urls.add(row.url);
+  return [...urls];
+}
+
+// stateOf(url) is "ready", "missing", or "loading".
+export function resolveClassLook(classId, stateOf) {
+  const row = classId && CLASS_LOOKS[classId];
+  if (!row) return { ...ACTORS.plate, key: PLATE_URL };
+  const state = stateOf(row.url);
+  if (state === "loading" && row.fallback) {
+    const fallback = stateOf(row.fallback);
+    if (fallback === "loading") return null;
+  }
+  if (state === "ready" || !row.fallback) {
+    return { url: row.url, rig: row.rig, height: row.height, hide: row.hide, key: `${classId}:${row.url}` };
+  }
+  if (state === "loading") return null;
+  return {
+    url: row.fallback,
+    rig: row.fallbackRig || row.rig,
+    height: row.height,
+    hide: row.hide,
+    yaw: Math.PI,
+    key: `${classId}:${row.fallback}`,
+  };
+}
+
+export function lookForEnemy(kind) {
+  if (kind === "crypt_warden") return { ...ACTORS.warden, key: ACTORS.warden.url };
+  if (kind === "old_tom") return { ...ACTORS.reaver, height: 70, key: "old_tom" };
+  if (kind === "gallows_crow") return { procedural: "bird", key: "bird" };
+  if (kind === "twisted_treant" || kind === "root_horror") return { procedural: "tree", key: "tree" };
+  if (kind === "stone_gargoyle") return { procedural: "pillar", key: "pillar" };
+  if (RATS.has(kind)) return { ...ACTORS.rat, key: ACTORS.rat.url };
+  if (HOUNDS.has(kind)) return { ...ACTORS.hound, key: ACTORS.hound.url };
+  if (UNDEAD.has(kind)) return { ...ACTORS.skeleton, key: `${ACTORS.skeleton.url}:${kind}` };
+  if (CASTERS.has(kind)) return { ...ACTORS.mage, key: `${ACTORS.mage.url}:caster` };
+  if (BANDITS.has(kind)) return { ...ACTORS.bandit, key: ACTORS.bandit.url };
+  return { ...ACTORS.bandit, key: `bandit:${kind}` };
+}
