@@ -157,6 +157,8 @@ test("casting spends mana and the linked support changes the swing", () => {
   assert.equal(bar.length, 4);
   assert.deepEqual(bar.map((row) => row.key), ["Q", "R", "T", "G"]);
   assert.equal(bar[0].gemId, "heavy_cleave");
+  assert.equal(bar[0].icon, "gems/heavy_cleave");
+  assert.equal(bar[1].icon, null);
   assert.equal(bar[0].usable, true);
   assert.equal(bar[0].reason, null);
   assert.ok(bar[0].manaCost >= 1 && bar[0].manaCost <= 9);

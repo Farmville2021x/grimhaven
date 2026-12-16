@@ -491,7 +491,7 @@ export function buildSkillBar(player, weapon, clock) {
       key: SKILL_KEYS[index],
       gemId: def.id,
       name: def.name,
-      icon: null,
+      icon: `gems/${def.id}`,
       tags: def.tags || [],
       manaCost,
       cooldownMs,

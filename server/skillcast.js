@@ -100,7 +100,17 @@ function melee(plan, api, angle) {
     strike(plan, enemy, api, damageOf(plan, enemy, api), "melee");
     hits += 1;
   }
-  api.event({ kind: "skill", fx: plan.fx, x: api.player.x, y: api.player.y, angle, radius: range, arc, color: plan.color });
+  const fiery = (plan.mods.fireMore || 0) > 0 || plan.shape.burn;
+  api.event({
+    kind: "skill",
+    fx: fiery ? "fire" : plan.fx,
+    x: api.player.x,
+    y: api.player.y,
+    angle,
+    radius: range,
+    arc,
+    color: fiery ? "#ff6a28" : plan.color,
+  });
   api.event({ kind: "slash", x: api.player.x, y: api.player.y, angle, style: "sword", hit: hits > 0 });
 }
 

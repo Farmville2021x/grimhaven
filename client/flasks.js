@@ -25,8 +25,7 @@ export function mountFlasks({ getState, send }) {
   stats?.appendChild(mana);
 
   const hint = document.getElementById("hint");
-  if (hint && !hint.dataset.flasks) {
-    hint.dataset.flasks = "1";
+  if (hint && !hint.textContent.includes("drink flasks")) {
     hint.textContent += " · 1–5 drink flasks";
   }
 

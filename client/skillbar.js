@@ -30,16 +30,16 @@ export function renderSkillBar(buttons, skillBar, { onCast } = {}) {
 export function mountSkillBar({ getState, getAim, send }) {
   const style = document.createElement("style");
   style.textContent = `
-    #skill-bar { position: fixed; left: 50%; bottom: 118px; transform: translateX(-50%);
+    #gem-skillbar { position: fixed; left: 50%; bottom: 118px; transform: translateX(-50%);
       display: flex; gap: 6px; z-index: 24; align-items: flex-end; }
-    #skill-bar button { width: 64px; height: 64px; padding: 4px; cursor: pointer;
+    #gem-skillbar button { width: 64px; height: 64px; padding: 4px; cursor: pointer;
       background: #16130f; color: #f0e6d0; border: 1px solid #6a5a40; font: 11px Georgia, serif; }
-    #skill-bar button.basic { width: 72px; cursor: default; }
-    #skill-bar button.ready { border-color: #e0b040; }
-    #skill-bar button.locked { opacity: 0.55; }
-    #skill-bar .gem-mark { display: block; width: 18px; height: 22px; margin: 0 auto 2px;
+    #gem-skillbar button.basic { width: 72px; cursor: default; }
+    #gem-skillbar button.ready { border-color: #e0b040; }
+    #gem-skillbar button.locked { opacity: 0.55; }
+    #gem-skillbar .gem-mark { display: block; width: 18px; height: 22px; margin: 0 auto 2px;
       background: currentColor; clip-path: polygon(50% 0, 100% 28%, 82% 100%, 18% 100%, 0 28%); }
-    #skill-bar .skill-name { display: block; line-height: 1.15; white-space: pre-line; }
+    #gem-skillbar .skill-name { display: block; line-height: 1.15; white-space: pre-line; }
     #skill-tip { position: fixed; z-index: 40; max-width: 280px; padding: 8px 10px;
       background: #120f0c; color: #f0e6d0; border: 1px solid #e0b040; font: 13px Georgia, serif;
       pointer-events: none; display: none; }
@@ -58,7 +58,7 @@ export function mountSkillBar({ getState, getAim, send }) {
   document.head.appendChild(style);
 
   const bar = document.createElement("div");
-  bar.id = "skill-bar";
+  bar.id = "gem-skillbar";
   bar.setAttribute("aria-label", "Skills");
   const tip = document.createElement("div");
   tip.id = "skill-tip";

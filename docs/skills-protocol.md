@@ -2,7 +2,7 @@
 
 The HUD reads `you.skillBar`. Keys **1** to **5** drink flasks. The four skill slots are **Q**, **R**, **T**, and **G**. Space (and the right mouse button) stays the weapon's basic attack.
 
-`client/skillbar.js` exports `renderSkillBar`. That is the only place this branch draws the four slots. `client/hud.js` can replace that function and keep reading the same array.
+The temporary bar’s root element is `#gem-skillbar`. The HUD can hide that node and draw the slots itself. `client/skillbar.js` exports `renderSkillBar`, which is the only place this branch paints those four buttons.
 
 ## Player snapshot
 
@@ -14,7 +14,7 @@ The HUD reads `you.skillBar`. Keys **1** to **5** drink flasks. The four skill s
   "key": "Q",
   "gemId": "heavy_cleave",
   "name": "Heavy Cleave",
-  "icon": null,
+  "icon": "gems/heavy_cleave",
   "tags": ["Attack", "Melee", "Strike", "Area", "Physical"],
   "manaCost": 8,
   "cooldownMs": 1150,
@@ -32,7 +32,7 @@ The HUD reads `you.skillBar`. Keys **1** to **5** drink flasks. The four skill s
 | `key` | `Q`, `R`, `T`, or `G`, in that order. |
 | `gemId` | The skill gem id, such as `heavy_cleave`. `null` when the slot is empty. |
 | `name` | The name to show, or `null`. |
-| `icon` | An icon id or path. `null` until icons exist. |
+| `icon` | `gems/<gemId>` when a skill is socketed, for example `gems/heavy_cleave`. The HUD loads `client/icons/gems/<gemId>.svg` and has its own fallback, so this branch does not ship the pictures. `null` when the slot is empty. |
 | `tags` | The skill's tags. Empty when the slot is empty. |
 | `manaCost` | Mana for one cast after the linked supports multiply it. |
 | `cooldownMs` | Full cooldown, in milliseconds. |
