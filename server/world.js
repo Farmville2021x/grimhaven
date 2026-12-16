@@ -5,7 +5,7 @@ import { attackStopRange, DROP_LOCK_MS, inAttackRange, INVENTORY_SLOTS, maxHpFor
 import { angleDiff, angleTo, blockedCircle, hasLineOfSight, isSafePosition, moveToward, tryMove } from "../shared/move.js";
 import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
-import { rollLoot } from "./loot.js";
+import { applyRolls, rollLoot } from "./loot.js";
 import { buildMap } from "./map.js";
 import { scaleMonster } from "./affixes.js";
 import {
@@ -456,7 +456,11 @@ export function createWorld(defs) {
   }
 
   function currentWeapon(p) {
-    return itemsById[p.weaponId] || null;
+    const base = itemsById[p.weaponId];
+    if (!base) return null;
+    const slot = p.inventory.find((entry) => entry.uid === p.equippedUid);
+    if (!slot || slot.itemId !== p.weaponId || !slot.rolls?.length) return base;
+    return applyRolls(base, slot.rolls);
   }
 
   function step(dt) {
@@ -522,7 +526,7 @@ export function createWorld(defs) {
       p.casting -= dt;
       if (p.casting <= 0) {
         p.casting = 0;
-        const weapon = itemsById[p.castWeaponId] || currentWeapon(p);
+        const weapon = p.castWeaponId && p.castWeaponId !== p.weaponId ? itemsById[p.castWeaponId] : currentWeapon(p);
         if (weapon) shootPlayer(p, weapon, p.castAngle);
       }
     }
@@ -1047,6 +1051,7 @@ export function createWorld(defs) {
         ownerId: killer ? killer.id : null,
         lockUntil: killer ? Date.now() + DROP_LOCK_MS : 0,
       };
+      if (drop.rolls?.length) created.rolls = drop.rolls;
       drops.push(created);
       if (def.veryRare) {
         const who = killer ? killer.name : "Someone";
@@ -1128,7 +1133,7 @@ export function createWorld(defs) {
       whisper(p, "That drop belongs to someone else for a few more seconds.");
       return "locked";
     }
-    if (!giveItem(p, drop.itemId, drop.qty)) {
+    if (!giveItem(p, drop.itemId, drop.qty, drop.rolls)) {
       whisper(p, "Your pack is full.");
       return "full";
     }
@@ -1156,11 +1161,11 @@ export function createWorld(defs) {
     return drops.find((d) => d.id === dropId) || null;
   }
 
-  function giveItem(p, itemId, qty) {
+  function giveItem(p, itemId, qty, rolls) {
     const def = itemsById[itemId];
     if (!def || !p) return false;
     const amount = Math.max(1, qty || 1);
-    if (def.stackable) {
+    if (def.stackable && !rolls?.length) {
       const stack = p.inventory.find((slot) => slot.itemId === itemId);
       if (stack) {
         stack.qty = Math.min(99, stack.qty + amount);
@@ -1168,7 +1173,9 @@ export function createWorld(defs) {
       }
     }
     if (p.inventory.length >= INVENTORY_SLOTS) return false;
-    p.inventory.push({ uid: uid(), itemId, qty: def.stackable ? amount : 1 });
+    const slot = { uid: uid(), itemId, qty: def.stackable ? amount : 1 };
+    if (!def.stackable && rolls?.length) slot.rolls = rolls;
+    p.inventory.push(slot);
     return true;
   }
 
@@ -1301,7 +1308,12 @@ export function createWorld(defs) {
         castingTime: r(Math.max(0, p.casting)),
         gotKit,
         respawnIn: r(Math.max(0, p.respawnIn)),
-        inventory: p.inventory.map((slot) => ({ uid: slot.uid, itemId: slot.itemId, qty: slot.qty })),
+        inventory: p.inventory.map((slot) => ({
+          uid: slot.uid,
+          itemId: slot.itemId,
+          qty: slot.qty,
+          ...(slot.rolls?.length ? { rolls: slot.rolls } : {}),
+        })),
       },
       players: [...players.values()].map(publicPlayer),
       enemies: enemies
@@ -1378,6 +1390,7 @@ export function createWorld(defs) {
         veryRare: d.veryRare ? 1 : 0,
         ownerId: d.ownerId,
         locked: d.ownerId && d.ownerId !== viewerId && Date.now() < d.lockUntil ? 1 : 0,
+        ...(d.rolls?.length ? { rolls: d.rolls } : {}),
       })),
       hazards: hazards
         .filter((hazard) => hazard.ttl > 0)

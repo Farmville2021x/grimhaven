@@ -1,142 +1,118 @@
 {
-  "_help": "The name of each table matches lootTable on a monster. always drops every kill. rolls is how many extra tries. weight is the chance compared with the other lines in that table (higher is more likely). itemId null means that try drops nothing. firstKillPity true: the first time that monster dies after a server start, it also drops one unique item from its table, so you can see the orange beam. Set firstKillPity to false if you do not want that. unique items are marked veryRare on the item, not here. _rarity is the drop bonus for white, blue, and yellow monsters. extraRolls is added on top of rolls. rareWeightBonus multiplies the weight of rare and unique items (yellow and orange), and of any item marked veryRare. It does not look at the monster's color.",
+  "_help": "Each monster family has a table, named by lootTable on the monster. always drops every kill. currency is an extra chance (1 is guaranteed). Gear is not listed item by item: the _rarity block decides how often a kill drops gear, how many pieces, and the split between white, blue, and yellow gear. Uniques are a separate roll. Each unique has its own oneIn chance (1 in that many kills). uniqueMultiplier on the monster's color multiplies that chance: white x1, blue x5, yellow x20. Grave rats set noUniques, so they never drop a unique. The Crypt Warden uses its own rates block and does not use the white/blue/yellow multiplier. affixGearBonus and affixUniqueBonus are a small extra for each trick on that monster. Nothing in here is bound. Anyone can pick a drop up after the short owner lock. firstKillPity on the warden: the first time that monster dies after a server start, it also drops one unique, so you can see the orange beam.",
   "_rarity": {
-    "_help": "common is a white monster, magic is blue, rare is yellow. extraRolls adds that many tries to the monster's own table. rareWeightBonus of 0.5 means rare and unique items are 1.5 times as likely. affix count is passed into the roll as well, in server/loot.js.",
-    "common": { "extraRolls": 0, "rareWeightBonus": 0 },
-    "magic": { "extraRolls": 1, "rareWeightBonus": 0 },
-    "rare": { "extraRolls": 2, "rareWeightBonus": 0.5 }
+    "_help": "common is a white monster, magic is blue, rare is yellow. gearChance is the chance the kill drops gear. gearCount is how many pieces that drop is. tiers is the share of those pieces (they add to 100). Uniques are not part of tiers. uniqueMultiplier scales every unique on that monster's table. affixGearBonus adds that much gear chance per monster trick (if the chance would pass 100%, the leftover is a chance at one extra piece). affixUniqueBonus makes uniques that much more likely per trick (0.04 means 4% more). ancientCoin is the chance of one Ancient Coin.",
+    "common": {
+      "gearChance": 0.07,
+      "gearCount": 1,
+      "tiers": { "common": 80, "magic": 18.5, "rare": 1.5 },
+      "uniqueMultiplier": 1,
+      "affixGearBonus": 0.01,
+      "affixUniqueBonus": 0.04,
+      "ancientCoin": 0.001
+    },
+    "magic": {
+      "gearChance": 0.35,
+      "gearCount": 1,
+      "tiers": { "common": 45, "magic": 45, "rare": 10 },
+      "uniqueMultiplier": 5,
+      "affixGearBonus": 0.01,
+      "affixUniqueBonus": 0.04,
+      "ancientCoin": 0.01
+    },
+    "rare": {
+      "gearChance": 1,
+      "gearCount": 2,
+      "tiers": { "common": 20, "magic": 50, "rare": 30 },
+      "uniqueMultiplier": 20,
+      "affixGearBonus": 0.01,
+      "affixUniqueBonus": 0.04,
+      "ancientCoin": 0.08
+    }
   },
   "grave_rat": {
-    "rolls": 1,
+    "noUniques": true,
     "always": [{ "itemId": "bone_chip", "min": 1, "max": 2 }],
-    "entries": [
-      { "itemId": null, "weight": 52 },
-      { "itemId": "frayed_cloth", "weight": 30, "min": 1, "max": 2 },
-      { "itemId": "iron_sword", "weight": 8 },
-      { "itemId": "elm_bow", "weight": 6 },
-      { "itemId": "twin_daggers", "weight": 4 }
-    ]
+    "currency": [{ "itemId": "frayed_cloth", "chance": 0.35, "min": 1, "max": 2 }]
   },
   "bandit": {
-    "rolls": 2,
-    "always": [{ "itemId": "bandit_token", "min": 1, "max": 1 }],
-    "entries": [
-      { "itemId": "frayed_cloth", "weight": 22, "min": 1, "max": 2 },
-      { "itemId": "bone_chip", "weight": 14 },
-      { "itemId": "iron_sword", "weight": 14 },
-      { "itemId": "elm_bow", "weight": 12 },
-      { "itemId": "ash_staff", "weight": 8 },
-      { "itemId": "grave_charm", "weight": 8 },
-      { "itemId": "paired_sabers", "weight": 7 },
-      { "itemId": "staff_of_embers", "weight": 4 },
-      { "itemId": "ancient_coin", "weight": 3 },
-      { "itemId": null, "weight": 7 },
-      { "itemId": "shadowfang", "weight": 1 }
+    "currency": [
+      { "itemId": "frayed_cloth", "chance": 0.4, "min": 1, "max": 2 },
+      { "itemId": "bone_chip", "chance": 0.25 },
+      { "itemId": "bandit_token", "chanceByRarity": { "common": 0.05, "magic": 0.25, "rare": 1 } }
+    ],
+    "uniques": [
+      { "itemId": "shadowfang", "oneIn": 50000 },
+      { "itemId": "duskwhisper", "oneIn": 55000 },
+      { "itemId": "crowfeather_bow", "oneIn": 60000 },
+      { "itemId": "rimeheart_staff", "oneIn": 65000 },
+      { "itemId": "gravetenders_scepter", "oneIn": 70000 }
     ]
   },
   "crypt_warden": {
-    "rolls": 2,
     "firstKillPity": true,
+    "coinChance": 0.08,
+    "rates": {
+      "gearChance": 1,
+      "gearCount": 2,
+      "tiers": { "common": 0, "magic": 30, "rare": 70 },
+      "uniqueMultiplier": 1,
+      "affixGearBonus": 0.01,
+      "affixUniqueBonus": 0.04
+    },
     "always": [{ "itemId": "warden_crest", "min": 1, "max": 1 }],
-    "entries": [
-      { "itemId": "ancient_coin", "weight": 14 },
-      { "itemId": "staff_of_embers", "weight": 16 },
-      { "itemId": "paired_sabers", "weight": 14 },
-      { "itemId": "iron_sword", "weight": 10 },
-      { "itemId": "elm_bow", "weight": 10 },
-      { "itemId": "warden_crest", "weight": 12 },
-      { "itemId": "nightpiercer", "weight": 8 },
-      { "itemId": "shadowfang", "weight": 8 },
-      { "itemId": "lichbone", "weight": 8 }
+    "currency": [{ "itemId": "warden_crest", "chance": 0.2 }],
+    "uniques": [
+      { "itemId": "cairn_cleaver", "oneIn": 1600 },
+      { "itemId": "widowmakers", "oneIn": 1800 },
+      { "itemId": "nightpiercer", "oneIn": 2000 },
+      { "itemId": "plaguewood_longbow", "oneIn": 2200 },
+      { "itemId": "pyre_of_the_hollow_saint", "oneIn": 2400 },
+      { "itemId": "lichbone", "oneIn": 2800 },
+      { "itemId": "pallbearers_tithe", "oneIn": 3200 },
+      { "itemId": "wrathbrand", "oneIn": 6000 },
+      { "itemId": "mourning_star", "oneIn": 7500 },
+      { "itemId": "wardens_lantern", "oneIn": 10000 }
     ]
   },
   "undead": {
-    "rolls": 1,
+    "noUniques": true,
     "always": [{ "itemId": "bone_chip", "min": 1, "max": 2 }],
-    "entries": [
-      { "itemId": null, "weight": 58 },
-      { "itemId": "frayed_cloth", "weight": 24, "min": 1, "max": 2 },
-      { "itemId": "bone_chip", "weight": 12 },
-      { "itemId": "iron_sword", "weight": 4 },
-      { "itemId": "grave_charm", "weight": 2 }
-    ]
+    "currency": [{ "itemId": "frayed_cloth", "chance": 0.3, "min": 1, "max": 2 }]
   },
   "drowned": {
-    "rolls": 1,
+    "noUniques": true,
     "always": [{ "itemId": "frayed_cloth", "min": 1, "max": 1 }],
-    "entries": [
-      { "itemId": null, "weight": 56 },
-      { "itemId": "bone_chip", "weight": 22 },
-      { "itemId": "frayed_cloth", "weight": 14, "min": 1, "max": 2 },
-      { "itemId": "elm_bow", "weight": 5 },
-      { "itemId": "ash_staff", "weight": 3 }
-    ]
+    "currency": [{ "itemId": "bone_chip", "chance": 0.3 }]
   },
   "beast": {
-    "rolls": 1,
+    "noUniques": true,
     "always": [{ "itemId": "bone_chip", "min": 1, "max": 1 }],
-    "entries": [
-      { "itemId": null, "weight": 62 },
-      { "itemId": "bone_chip", "weight": 22 },
-      { "itemId": "frayed_cloth", "weight": 10 },
-      { "itemId": "elm_bow", "weight": 4 },
-      { "itemId": "twin_daggers", "weight": 2 }
-    ]
+    "currency": [{ "itemId": "frayed_cloth", "chance": 0.15 }]
   },
   "fae": {
-    "rolls": 1,
+    "noUniques": true,
     "always": [{ "itemId": "frayed_cloth", "min": 1, "max": 1 }],
-    "entries": [
-      { "itemId": null, "weight": 55 },
-      { "itemId": "frayed_cloth", "weight": 20 },
-      { "itemId": "ash_staff", "weight": 12 },
-      { "itemId": "grave_charm", "weight": 8 },
-      { "itemId": "staff_of_embers", "weight": 5 }
-    ]
+    "currency": [{ "itemId": "bone_chip", "chance": 0.2 }]
   },
   "cult": {
-    "rolls": 1,
+    "noUniques": true,
     "always": [{ "itemId": "bone_chip", "min": 1, "max": 1 }],
-    "entries": [
-      { "itemId": null, "weight": 54 },
-      { "itemId": "frayed_cloth", "weight": 18 },
-      { "itemId": "iron_sword", "weight": 12 },
-      { "itemId": "ash_staff", "weight": 10 },
-      { "itemId": "ancient_coin", "weight": 6 }
-    ]
+    "currency": [{ "itemId": "frayed_cloth", "chance": 0.25 }]
   },
   "plague": {
-    "rolls": 1,
+    "noUniques": true,
     "always": [{ "itemId": "bone_chip", "min": 1, "max": 2 }],
-    "entries": [
-      { "itemId": null, "weight": 56 },
-      { "itemId": "frayed_cloth", "weight": 22 },
-      { "itemId": "bone_chip", "weight": 12 },
-      { "itemId": "ash_staff", "weight": 6 },
-      { "itemId": "staff_of_embers", "weight": 4 }
-    ]
+    "currency": [{ "itemId": "frayed_cloth", "chance": 0.3 }]
   },
   "ashen": {
-    "rolls": 1,
+    "noUniques": true,
     "always": [{ "itemId": "frayed_cloth", "min": 1, "max": 1 }],
-    "entries": [
-      { "itemId": null, "weight": 50 },
-      { "itemId": "frayed_cloth", "weight": 18 },
-      { "itemId": "iron_sword", "weight": 12 },
-      { "itemId": "ancient_coin", "weight": 10 },
-      { "itemId": "paired_sabers", "weight": 6 },
-      { "itemId": "warden_crest", "weight": 4 }
-    ]
+    "currency": [{ "itemId": "bone_chip", "chance": 0.25 }]
   },
   "construct": {
-    "rolls": 1,
+    "noUniques": true,
     "always": [{ "itemId": "bone_chip", "min": 1, "max": 2 }],
-    "entries": [
-      { "itemId": null, "weight": 58 },
-      { "itemId": "bone_chip", "weight": 24 },
-      { "itemId": "iron_sword", "weight": 10 },
-      { "itemId": "grave_charm", "weight": 5 },
-      { "itemId": "ancient_coin", "weight": 3 }
-    ]
+    "currency": [{ "itemId": "frayed_cloth", "chance": 0.15 }]
   }
 }

@@ -2,7 +2,7 @@
 // The server (server/world.js) decides movement results, hits, and loot.
 
 import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange } from "/shared/balance.js";
-import { RARITY_COLORS, STYLE_HINTS, STYLE_LABELS, STYLE_ORDER } from "/shared/codex.js";
+import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS, STYLE_ORDER } from "/shared/codex.js";
 import { isSafePosition, moveToward, tryMove } from "/shared/move.js";
 import { createAudio } from "./audio.js";
 import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
@@ -684,6 +684,7 @@ function updateHud() {
   const you = state.you;
   if (!you) return;
   const weapon = state.itemsById[you.weaponId];
+  const held = (you.inventory || []).find((slot) => slot.uid === you.equippedUid);
   ui.who.textContent = `${you.name}  ·  level ${you.level}`;
   const hpRatio = you.maxHp ? you.hp / you.maxHp : 0;
   ui.hpFill.style.width = `${Math.max(0, hpRatio) * 100}%`;
@@ -694,7 +695,7 @@ function updateHud() {
   const safe = state.map && isSafePosition(state.map, state.ghost.ready ? state.ghost.x : you.x, state.ghost.ready ? state.ghost.y : you.y);
   ui.safeTag.classList.toggle("hidden", !safe);
   ui.styleLine.textContent = weapon
-    ? `${STYLE_LABELS[weapon.style] || weapon.style}: ${weapon.name} — ${weapon.description || ""}`
+    ? `${STYLE_LABELS[weapon.style] || weapon.style}: ${weapon.name} — ${weapon.description || ""}${rollText(held?.rolls)}`
     : "";
 
   const slots = hotbarSlots();
@@ -732,6 +733,12 @@ function updateHud() {
   }
 
   if (state.showBag) renderBag(false);
+}
+
+function rollText(rolls) {
+  if (!rolls?.length) return "";
+  const lines = rolls.map((roll) => roll.text).filter(Boolean);
+  return lines.length ? ` ${lines.join(" ")}` : "";
 }
 
 function nearestBoss() {
@@ -780,8 +787,10 @@ function renderBag(force) {
     }
     cell.addEventListener("mouseenter", () => {
       if (!item) return;
-      const style = item.style ? `${STYLE_LABELS[item.style]}. ${STYLE_HINTS[item.style]}` : "Tucked in the pack.";
-      ui.bagDetail.textContent = `${item.name} (${item.rarity}). ${item.description || ""} ${style}`;
+      const style = item.style ? `${STYLE_LABELS[item.style]}. ${STYLE_HINTS[item.style]}` : "Tucked in the pack. Anyone can trade this.";
+      const base = item.baseName ? ` Base: ${item.baseName}.` : "";
+      const tier = RARITY_LABELS[item.rarity] || item.rarity;
+      ui.bagDetail.textContent = `${item.name} (${tier}). ${item.description || ""}${base}${rollText(slot.rolls)} ${style}`;
     });
     cell.addEventListener("click", () => {
       if (item?.equip === "weapon" && state.ws && state.ws.readyState === 1) {
