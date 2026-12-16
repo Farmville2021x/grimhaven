@@ -116,7 +116,16 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
 
       if (!ws.playerId) return;
       if (msg.type === "input") world.handleInput(ws.playerId, msg);
-      else if (msg.type === "equip") world.equip(ws.playerId, msg.uid);
+      else if (msg.type === "equip") {
+        if (msg.slot) world.equipToSlot(ws.playerId, msg);
+        else world.equip(ws.playerId, msg.from || msg.uid);
+      } else if (msg.type === "unequip") world.unequipItem(ws.playerId, msg);
+      else if (msg.type === "moveItem") world.moveItem(ws.playerId, msg);
+      else if (msg.type === "vendorBuy") world.vendorBuy(ws.playerId, msg.offerId);
+      else if (msg.type === "vendorSell") world.vendorSell(ws.playerId, msg.uid || msg.from);
+      else if (msg.type === "socketGem") world.socketGem(ws.playerId, msg);
+      else if (msg.type === "unsocketGem") world.unsocketGem(ws.playerId, msg);
+      else if (msg.type === "useFlask") world.useFlask(ws.playerId, msg.slot);
       else if (msg.type === "chat") world.playerChat(ws.playerId, msg.text);
       else if (msg.type === "respawn") world.respawnNow(ws.playerId);
       else if (msg.type === "chooseClass" || msg.type === "allocate" || msg.type === "respec") {

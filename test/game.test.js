@@ -423,13 +423,13 @@ test("one weapon stays equipped until you equip another item", () => {
   const world = createWorld(loadDefs(root));
   const player = world.addPlayer("Ada");
   world.consumeEvents();
-  assert.equal(player.weaponId, "rusty_sword");
-  const swordUid = player.equippedUid;
-  assert.equal(typeof swordUid, "string");
+  assert.equal(player.weaponId, null);
 
   assert.equal(world.chooseClass(player.id, "knight").ok, true);
   assert.equal(player.weaponId, "rusty_sword");
-  assert.equal(player.equippedUid, swordUid);
+  const swordUid = player.equippedUid;
+  assert.equal(typeof swordUid, "string");
+  assert.equal(player.equipment.mainHand.uid, swordUid);
 
   world.debug.give(player.id, "hunters_bow", 1);
   const bow = player.inventory.find((slot) => slot.itemId === "hunters_bow");
@@ -457,7 +457,9 @@ test("one weapon stays equipped until you equip another item", () => {
   world.equip(player.id, bow.uid);
   assert.equal(player.weaponId, "hunters_bow");
   assert.equal(player.equippedUid, bow.uid);
-  assert.equal(player.inventory.filter((slot) => slot.uid === player.equippedUid).length, 1);
+  assert.equal(player.equipment.mainHand.itemId, "hunters_bow");
+  assert.equal(player.inventory.some((slot) => slot.uid === bow.uid), false);
+  assert.ok(player.inventory.some((slot) => slot.itemId === "rusty_sword"));
 });
 
 test("Bram does not tell you to swap weapons with number keys", () => {
@@ -469,10 +471,10 @@ test("Bram does not tell you to swap weapons with number keys", () => {
   world.handleInput(player.id, { interact: true, attack: false, up: false, down: false, left: false, right: false });
   world.step(0.05);
   const text = world.consumeEvents().filter((event) => event.kind === "chat").map((event) => event.text).join("\n");
-  assert.match(text, /one weapon/i);
+  assert.match(text, /pick a path/i);
   assert.doesNotMatch(text, /keys 1|1 to 5|1, 2, 3/i);
-  assert.ok(player.inventory.some((slot) => slot.itemId === "hunters_bow"));
-  assert.equal(player.weaponId, "rusty_sword");
+  assert.equal(player.inventory.some((slot) => slot.itemId === "hunters_bow"), false);
+  assert.equal(player.weaponId, null);
 });
 
 test("a raw style message does not change the equipped weapon", { timeout: 10000 }, async () => {
@@ -481,7 +483,9 @@ test("a raw style message does not change the equipped weapon", { timeout: 10000
   try {
     const ada = await join(server.port, "Ada");
     sockets.push(ada.ws);
-    await waitFor(() => ada.states.length && ada.states.at(-1).you?.weaponId);
+    await waitFor(() => ada.states.length);
+    ada.ws.send(JSON.stringify({ type: "chooseClass", classId: "knight" }));
+    await waitFor(() => ada.states.at(-1).you?.weaponId === "rusty_sword");
     assert.equal(ada.states.at(-1).you.weaponId, "rusty_sword");
     const swordUid = ada.states.at(-1).you.equippedUid;
     const seen = ada.states.length;

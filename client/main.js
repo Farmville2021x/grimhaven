@@ -6,12 +6,19 @@ import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS } from "/shared
 import { isSafePosition, moveToward, tryMove } from "/shared/move.js";
 import { createAudio } from "./audio.js";
 import { bootProgression } from "./login.js";
+import { mountVendor } from "./vendor-ui.js";
 import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
 import { buildGround, drawTitle, drawWorld, initRenderer, resizeRenderer } from "./render.js";
 
 const canvas = document.getElementById("view");
 initRenderer(canvas);
 const audio = createAudio();
+const vendorUi = mountVendor({
+  getState: () => state,
+  send(msg) {
+    if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
+  },
+});
 
 const ui = {
   login: document.getElementById("login"),
@@ -397,7 +404,7 @@ function onMessage(msg) {
     ui.name.blur();
     canvas.focus();
     buildWeaponPlate();
-    addChat("You step onto the stone. Bram is in the square — press F beside him.", "sys");
+    addChat("You step onto the stone. Press F to talk. Mira sells gear. Bram handles the passive tree.", "sys");
     showBanner(msg.map.name);
     return;
   }
@@ -405,6 +412,7 @@ function onMessage(msg) {
   if (msg.type === "events") {
     for (const event of msg.events) applyEvent(event);
   }
+  vendorUi.onMessage(msg);
 }
 
 function applyState(msg) {

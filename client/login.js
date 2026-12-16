@@ -122,7 +122,7 @@ function mountClasses(onChoose) {
     <div class="grim-panel">
       <p class="grim-kicker">Choose a beginning</p>
       <h2>WHERE YOU START</h2>
-      <p class="grim-lede">A class is where you start on the passive tree. You hold one weapon. Bram can give you others, and you equip one from your pack.</p>
+      <p class="grim-lede">A class is where you start on the passive tree. You begin with that path's weapon only. Mira sells the rest for gold.</p>
       <div class="grim-cards"></div>
       <p class="grim-error"></p>
     </div>`;
