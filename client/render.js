@@ -1406,7 +1406,10 @@ function makeDrop(drop) {
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: tier === "common" ? 0.4 : 0.78, side: THREE.DoubleSide, depthWrite: false }),
   );
   beam.position.y = spec.h / 2;
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(3.2, 0), new THREE.MeshBasicMaterial({ color }));
+  const gemGeo = drop.gemKind === "skill"
+    ? new THREE.SphereGeometry(3.3, 16, 12)
+    : new THREE.OctahedronGeometry(3.2, 0);
+  const gem = new THREE.Mesh(gemGeo, new THREE.MeshBasicMaterial({ color }));
   gem.position.y = 7;
   const pool = new THREE.Mesh(new THREE.CircleGeometry(7, 14), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.4, depthWrite: false }));
   pool.rotation.x = -Math.PI / 2;
@@ -1556,7 +1559,9 @@ function paintLabels(view) {
     const color = RARITY_COLORS[drop.rarity] || "#fff";
     const def = view.itemsById[drop.itemId];
     const label = def ? def.name : drop.name || drop.itemId;
-    const lines = [label, ...(drop.rolls || []).map((roll) => roll.text).filter(Boolean)];
+    const gemKind = drop.gemKind || def?.gemKind;
+    const gemLine = gemKind === "support" ? "Support Gem" : gemKind === "skill" ? "Skill Gem" : "";
+    const lines = [label, ...(gemLine ? [gemLine] : []), ...(drop.rolls || []).map((roll) => roll.text).filter(Boolean)];
     const stagger = (hash(Math.round(drop.x), Math.round(drop.y) + label.length) % 4) * 16;
     put(drop.x, drop.y, 36 + stagger + (lines.length - 1) * 12, (x, y) => {
       ctx.font = "13px Georgia, serif";
@@ -1570,7 +1575,8 @@ function paintLabels(view) {
       ctx.fillRect(x - w / 2 - 4, y - 13, w + 8, height);
       lines.forEach((line, index) => {
         ctx.font = index === 0 ? "13px Georgia, serif" : "11px Georgia, serif";
-        ctx.fillStyle = index === 0 ? color : "#f0e2c8";
+        const gemTone = line === "Support Gem" ? "#d5dde6" : line === "Skill Gem" ? "#f0d090" : "";
+        ctx.fillStyle = index === 0 ? color : (gemTone || "#f0e2c8");
         ctx.fillText(line, x, y + index * 13);
       });
       ctx.font = "13px Georgia, serif";

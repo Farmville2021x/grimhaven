@@ -51,7 +51,9 @@ Both of you have to be on the same network. This copy of the project does not pu
 | WASD | Walk on the screen. W is away from you, S is toward you |
 | Left click the ground | Walk there |
 | Left click an enemy | Chase it and attack |
-| Hold right click, or hold Space | Attack toward the mouse |
+| Hold Space | Swing your weapon toward the mouse |
+| Right click | Cast the skill bound to the mouse slot. If that slot is empty, swing instead |
+| Q, R, T, G | Cast the skill bound to that key |
 | F | Talk to Bram, or to Mira the vendor if you are next to her |
 | E | Pick up the nearest loot (you will walk to it) |
 | I | Open or close your pack. Click a weapon to hold it. You use one weapon at a time |

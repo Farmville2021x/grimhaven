@@ -277,6 +277,14 @@
 .grim-item[data-flask="hybrid"] { color: #c4b4c6; }
 .grim-item[data-gem="1"] { color: var(--gem-tint, #c8bfb2); }
 
+.grim-item[data-gem-kind="skill"] {
+  box-shadow: inset 0 0 0 1px rgba(231, 197, 106, 0.55);
+}
+
+.grim-item[data-gem-kind="support"] {
+  box-shadow: inset 0 0 0 1px rgba(213, 221, 230, 0.7);
+}
+
 .grim-art {
   align-self: stretch;
   flex: 1 1 0;
@@ -330,8 +338,14 @@
 
 .grim-link-svg line {
   stroke: #e0c080;
-  stroke-width: 0.16;
+  stroke-width: 0.18;
   stroke-linecap: round;
+}
+
+.grim-link-svg line.is-support {
+  stroke: #c5d0dc;
+  stroke-width: 0.12;
+  stroke-dasharray: 0.14 0.1;
 }
 
 button.grim-socket {
@@ -352,6 +366,19 @@ button.grim-socket {
 button.grim-socket.filled {
   border-color: #f4f0e6;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45), 0 0 6px currentColor;
+}
+
+button.grim-socket.filled.is-skill {
+  border-radius: 50%;
+  border: 2px solid #e7c56a;
+  box-shadow: inset 0 0 0 2px rgba(90, 48, 16, 0.72), 0 0 7px currentColor;
+}
+
+button.grim-socket.filled.is-support {
+  border-radius: 2px;
+  border: 2px solid #d5dde6;
+  transform: translate(-50%, -50%) rotate(45deg);
+  box-shadow: inset 0 0 0 2px rgba(18, 24, 32, 0.75), 0 0 7px currentColor;
 }
 
 .grim-inventory.gem-drag button.grim-socket {
@@ -376,6 +403,12 @@ button.grim-socket.filled {
 .grim-inventory.alt-sockets button.grim-socket {
   width: calc(var(--cell) * 0.46);
   height: calc(var(--cell) * 0.46);
+}
+
+.grim-inventory.alt-sockets button.grim-socket.filled.is-support,
+.grim-tip .grim-socket-board button.grim-socket.filled.is-support {
+  border-radius: 2px;
+  transform: translate(-50%, -50%) rotate(45deg);
 }
 
 .grim-socket-board {
@@ -442,6 +475,16 @@ button.grim-socket.filled {
 .grim-tip ul { margin: 6px 0 0; padding-left: 16px; }
 .grim-tip li { font-size: 12px; line-height: 1.35; color: #e8dcc6; }
 .grim-tip p { margin: 6px 0 0; font-size: 12px; line-height: 1.35; color: #cbb892; }
+
+.grim-tip-gem {
+  width: 28px;
+  height: 28px;
+  margin-top: 6px;
+}
+
+.grim-tip-gem svg { width: 100%; height: 100%; display: block; }
+
+.grim-tip-role { color: #f0e2c8; }
 
 .grim-inv-ghost {
   position: fixed;

@@ -175,9 +175,10 @@ export function normalizeItem(raw, catalog = {}) {
     families,
     equip: source.equip || "",
     style: source.style || "",
-    icon: iconFor(source, families),
+    icon: isGem ? (source.gemKind === "support" ? "gem-support" : "gem-skill") : iconFor(source, families),
     flask: source.flask || "",
     gem: isGem,
+    gemKind: isGem ? (source.gemKind === "support" ? "support" : "skill") : "",
     color: source.color || (isGem ? stubGemColor(source.uid || source.name) : ""),
     twoHand: !!(source.twoHand || source.hands === 2),
     stats: statsOf(source),
@@ -278,9 +279,37 @@ export function rarityStyle(rarity) {
   };
 }
 
+// Skill gems are round and cast from the bar. Support gems are diamonds and only change a linked skill.
+export function gemPresentation(kind) {
+  const support = kind === "support";
+  return {
+    kind: support ? "support" : "skill",
+    label: support ? "Support Gem" : "Skill Gem",
+    role: support
+      ? "Does not cast. Link it to a skill gem and it changes that skill."
+      : "Cast this from the skill bar. It spends mana, then waits out its cooldown.",
+    shape: support ? "diamond" : "round",
+  };
+}
+
 export function describeItem(item) {
   if (!item) return null;
   const look = rarityStyle(item.rarity);
+  if (item.gem || item.gemKind) {
+    const gem = gemPresentation(item.gemKind);
+    return {
+      name: item.name,
+      rarity: item.rarity,
+      color: item.color || look.color,
+      label: gem.label,
+      gemKind: gem.kind,
+      shape: gem.shape,
+      role: gem.role,
+      baseName: item.baseName || "",
+      lines: item.stats || [],
+      description: item.description || "",
+    };
+  }
   return {
     name: item.name,
     rarity: item.rarity,
