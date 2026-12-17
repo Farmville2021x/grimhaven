@@ -72,6 +72,7 @@ import {
   guardHit,
   normalizeSkillBar,
   offerSkillKey,
+  SKILL_KEYS,
   prepareCast,
   rollSupportDrop,
   takeSwingBonus,
@@ -1077,8 +1078,8 @@ export function createWorld(defs) {
     if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
     bindPlayer(p);
     const slot = Number(msg?.slot);
-    if (!Number.isInteger(slot) || slot < 0 || slot > 3) {
-      whisper(p, "That is not a skill slot. Use Q, R, T, or G.");
+    if (!Number.isInteger(slot) || slot < 0 || slot >= SKILL_KEYS.length) {
+      whisper(p, "That is not a skill slot. Use Q, R, T, G, or the right mouse button.");
       return { ok: false, error: "That is not a skill slot." };
     }
     const weapon = currentWeapon(p);
@@ -3212,6 +3213,9 @@ export function createWorld(defs) {
         locked: d.ownerId && d.ownerId !== viewerId && Date.now() < d.lockUntil ? 1 : 0,
         ...(d.rolls?.length ? { rolls: d.rolls } : {}),
         ...(d.name ? { name: d.name } : {}),
+        ...(d.gemItem?.gemKind === "support" || d.gemItem?.gemKind === "skill"
+          ? { gemKind: d.gemItem.gemKind, name: d.name || d.gemItem.name }
+          : {}),
       })),
       hazards: hazards
         .filter((hazard) => hazard.ttl > 0)
@@ -3540,6 +3544,9 @@ export function createWorld(defs) {
           qty: item.qty || 1,
           rarity: item.rarity || itemsById[item.itemId]?.rarity || "common",
           price: sellPrice(item, shopPrices, sellRate),
+          ...(item.type === "gem" || item.gemId
+            ? { gemKind: item.gemKind === "support" ? "support" : "skill", gemId: item.gemId || "" }
+            : {}),
         })),
     };
   }

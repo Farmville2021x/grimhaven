@@ -25,6 +25,42 @@ const GLYPH = {
 // A thick strap and buckle. The licensed belt silhouette collapses into a blob at slot size.
 const BELT = `<path fill="currentColor" fill-rule="evenodd" d="M24 214H156V150H356V214H488V298H356V362H156V298H24Z M198 214H314V298H198Z"/><path fill="currentColor" d="M246 132H266V380H246Z"/><circle cx="90" cy="256" r="16" fill="currentColor"/><circle cx="422" cy="256" r="16" fill="currentColor"/>`;
 
+// A round cabochon for a skill gem, a cut diamond for a support gem.
+// Painted with a few flat facets so it still reads at slot size.
+export function gemArtMarkup(kind, color) {
+  const support = kind === "support";
+  const fill = color || (support ? "#b7c4d0" : "#e0b45a");
+  const deep = support ? "#1c2430" : "#4a2414";
+  const rim = support ? "#d5dde6" : "#f0d090";
+  const hi = support ? "#f4f7fb" : "#fff6e0";
+  if (support) {
+    return `<svg viewBox="0 0 64 64" aria-hidden="true">
+      <polygon points="32,4 58,32 32,60 6,32" fill="${deep}"/>
+      <polygon points="32,10 52,32 32,54 12,32" fill="${fill}"/>
+      <polygon points="32,10 52,32 32,32" fill="${hi}" opacity="0.55"/>
+      <polygon points="32,32 12,32 32,54" fill="${deep}" opacity="0.45"/>
+      <polygon points="32,16 40,32 32,30 24,32" fill="${hi}" opacity="0.8"/>
+      <polygon points="32,4 58,32 32,60 6,32" fill="none" stroke="${rim}" stroke-width="2"/>
+    </svg>`;
+  }
+  return `<svg viewBox="0 0 64 64" aria-hidden="true">
+    <circle cx="32" cy="32" r="26" fill="${deep}"/>
+    <circle cx="32" cy="32" r="22" fill="${rim}"/>
+    <circle cx="32" cy="32" r="18" fill="${fill}"/>
+    <ellipse cx="25" cy="24" rx="7" ry="4" fill="${hi}" opacity="0.75"/>
+    <ellipse cx="34" cy="40" rx="10" ry="4" fill="${deep}" opacity="0.28"/>
+    <circle cx="32" cy="32" r="22" fill="none" stroke="${rim}" stroke-width="1.5"/>
+  </svg>`;
+}
+
+export function mouseArtMarkup() {
+  return `<svg viewBox="0 0 32 32" aria-hidden="true">
+    <rect x="8" y="3" width="16" height="24" rx="8" fill="#2a241c" stroke="currentColor" stroke-width="1.6"/>
+    <path d="M16 3v9" stroke="currentColor" stroke-width="1.4"/>
+    <circle cx="16" cy="8.5" r="1.3" fill="#f0d090"/>
+  </svg>`;
+}
+
 export function iconMarkup(name) {
   const key = GLYPH[name] ? name : "stack";
   const body = key === "belt"

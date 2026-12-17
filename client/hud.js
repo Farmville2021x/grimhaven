@@ -4,12 +4,12 @@
 // No ink outline. See CREDITS.md.
 
 import { assetUrl } from "./asset-url.js";
-import { iconMarkup } from "./inventory-icons.js";
+import { gemArtMarkup, iconMarkup, mouseArtMarkup } from "./inventory-icons.js";
 import { RARITY_COLORS } from "/shared/codex.js";
 
 const FLASK_SLOTS = ["flask1", "flask2", "flask3", "flask4", "flask5"];
-const SKILL_SLOTS = 5;
-const SKILL_LABELS = ["Q", "R", "T", "G"];
+const SKILL_LABELS = ["Q", "R", "T", "G", "RMB"];
+const SKILL_SLOTS = SKILL_LABELS.length + 1;
 const SKILL_KEY = { q: 0, r: 1, t: 2, g: 3 };
 const FOREIGN_BARS = ["flask-bar", "mana-readout", "skill-bar", "gem-bar", "gem-skill-bar", "gem-skillbar", "skillbar"];
 
@@ -121,8 +121,8 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
       if (btn.dataset.pack === "1") onInventory?.();
     });
     btn.addEventListener("contextmenu", (ev) => {
-      if (btn.dataset.skillSlot == null || btn.dataset.skillSlot === "" || btn.dataset.gem !== "1") return;
       ev.preventDefault();
+      if (btn.dataset.skillSlot == null || btn.dataset.skillSlot === "" || btn.dataset.gem !== "1") return;
       send?.({ type: "setSkillSlot", slot: Number(btn.dataset.skillSlot), gemItemId: null });
     });
     skillRow.appendChild(btn);
@@ -165,13 +165,15 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
   function paintPicker() {
     if (pickerSlot == null) return;
     const key = SKILL_LABELS[pickerSlot] || "";
+    const keyName = key === "RMB" ? "the right mouse button" : key;
     const gems = socketedSkills(lastYou);
+    const supports = socketedSupports(lastYou);
     const bound = new Map();
     for (const row of lastYou?.gemBoard?.skills || []) {
       if (row?.gemUid) bound.set(row.gemUid, SKILL_LABELS[(Number(row.slot) || 1) - 1] || "");
     }
     const current = lastYou?.skillBar?.[pickerSlot];
-    const sig = `${pickerSlot}|${gems.map((gem) => `${gem.uid}:${bound.get(gem.uid) || ""}`).join(",")}|${current?.gemId || ""}`;
+    const sig = `${pickerSlot}|${gems.map((gem) => `${gem.uid}:${bound.get(gem.uid) || ""}`).join(",")}|${supports.length}|${current?.gemId || ""}`;
     if (sig === pickerSig) {
       picker.classList.remove("hidden");
       return;
@@ -179,7 +181,7 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
     pickerSig = sig;
     const title = picker.querySelector(".grim-skill-picker-title");
     const list = picker.querySelector(".grim-skill-picker-list");
-    title.textContent = `Choose a skill for ${key}`;
+    title.textContent = `Choose a skill gem for ${keyName}`;
     list.replaceChildren();
     if (!gems.length) {
       const empty = document.createElement("p");
@@ -191,8 +193,18 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
       const choice = document.createElement("button");
       choice.type = "button";
       choice.className = "grim-skill-choice";
+      const pip = document.createElement("span");
+      pip.className = "grim-gem-pip skill";
+      pip.style.setProperty("--pip", gem.color || "#e0b45a");
+      pip.innerHTML = gemArtMarkup("skill", gem.color || "#e0b45a");
+      const label = document.createElement("span");
+      label.className = "grim-skill-choice-name";
       const where = bound.get(gem.uid);
-      choice.textContent = where ? `${gem.name} · ${where}` : gem.name;
+      label.textContent = where ? `${gem.name} · ${where}` : gem.name;
+      const kind = document.createElement("span");
+      kind.className = "grim-skill-choice-kind";
+      kind.textContent = "Skill Gem";
+      choice.append(pip, label, kind);
       if (gem.color) choice.style.color = gem.color;
       choice.addEventListener("click", () => {
         send?.({ type: "setSkillSlot", slot: pickerSlot, gemItemId: gem.uid });
@@ -204,12 +216,20 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
       const clear = document.createElement("button");
       clear.type = "button";
       clear.className = "grim-skill-choice grim-skill-clear";
-      clear.textContent = "Take off this key";
+      clear.textContent = pickerSlot === 4 ? "Clear the right mouse button" : "Take off this key";
       clear.addEventListener("click", () => {
         send?.({ type: "setSkillSlot", slot: pickerSlot, gemItemId: null });
         closePicker();
       });
       list.appendChild(clear);
+    }
+    if (supports.length) {
+      const note = document.createElement("p");
+      note.className = "grim-skill-picker-note";
+      note.textContent = supports.length === 1
+        ? `${supports[0].name} is a support gem. It stays in its socket and changes the skill it is linked to.`
+        : "Support gems stay in their sockets. They change the skill they are linked to, and they are not cast from this bar.";
+      list.appendChild(note);
     }
     picker.classList.remove("hidden");
   }
@@ -308,9 +328,9 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
 
   function paintSkills(you, catalog) {
     const gems = Array.isArray(you?.skillBar) ? you.skillBar : null;
-    bar = gems ? gems.slice(0, 4) : null;
+    bar = gems ? gems.slice(0, SKILL_LABELS.length) : null;
     const shown = gems
-      ? [weaponAttack(you, catalog), ...[0, 1, 2, 3].map((index) => normalizeGem(gems[index], index))]
+      ? [weaponAttack(you, catalog), ...SKILL_LABELS.map((_, index) => normalizeGem(gems[index], index))]
       : pad(skillsFrom(you, catalog), SKILL_SLOTS);
     const sig = shown.map((skill) => skill ? `${skill.name}:${skill.key}:${skill.gemId || ""}:${skill.icon || ""}:${skill.usable}:${skill.reason}` : "").join("|");
     if (sig !== skillSig) {
@@ -321,6 +341,8 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
         const key = btn.querySelector(".key");
         const cost = btn.querySelector(".cost");
         const openSlot = skill?.skillSlot != null;
+        btn.classList.toggle("is-mouse", skill?.key === "RMB");
+        btn.dataset.key = skill?.key || "";
         btn.classList.toggle("empty", !skill || (openSlot && !skill.gemId));
         btn.classList.toggle("unusable", !!(skill && skill.gemId && skill.usable === false));
         btn.dataset.pack = skill?.opensPack ? "1" : "0";
@@ -587,7 +609,7 @@ function weaponAttack(you, catalog) {
   const necro = style === "necro" && (you?.summonCooldown || 0) > 0;
   return {
     name: weapon?.name || "Attack",
-    key: "RMB",
+    key: "Space",
     icon: iconForStyle(style),
     color: RARITY_COLORS[weapon?.rarity] || "#e6d8c4",
     cooldown: necro ? you.summonCooldown : (you?.cooldown || 0),
@@ -595,7 +617,7 @@ function weaponAttack(you, catalog) {
     opensPack: true,
     manaCost: 0,
     title: weapon
-      ? `${weapon.name}. Right mouse or Space. Click to open your pack.`
+      ? `${weapon.name}. Hold Space to swing. Click to open your pack.`
       : "No weapon. Click to open your pack.",
   };
 }
@@ -608,6 +630,7 @@ function normalizeGem(raw, index) {
   const gemId = raw?.gemId || null;
   const bits = [];
   if (name) bits.push(name);
+  else if (key === "RMB") bits.push("Right mouse. Empty. Click to bind a socketed skill gem. Until you bind one, right-click swings your weapon.");
   else bits.push(`${key}. Empty. Click to bind a socketed skill gem.`);
   if (raw?.gemLevel) bits.push(`Level ${raw.gemLevel}`);
   if (tags.length) bits.push(tags.join(", "));
@@ -649,7 +672,8 @@ function paintSkillArt(art, skill) {
   art.style.color = skill.color || tagColor(skill.tags);
   const src = skillIconSrc(skill);
   if (!src) {
-    if (skill.gemId || skill.tags?.length) art.innerHTML = iconMarkup("gem");
+    if (skill.key === "RMB" && !skill.gemId) art.innerHTML = mouseArtMarkup();
+    else if (skill.gemId || skill.tags?.length) art.innerHTML = gemArtMarkup("skill", skill.color);
     else if (skill.icon) art.innerHTML = iconMarkup(skill.icon);
     return;
   }
@@ -657,7 +681,7 @@ function paintSkillArt(art, skill) {
   img.alt = "";
   img.src = src;
   img.addEventListener("error", () => {
-    art.innerHTML = iconMarkup(skill.gemId ? "gem" : (skill.icon || "gem"));
+    art.innerHTML = skill.gemId ? gemArtMarkup("skill", skill.color) : (skill.key === "RMB" ? mouseArtMarkup() : iconMarkup(skill.icon || "gem"));
   });
   art.appendChild(img);
 }
@@ -693,17 +717,25 @@ function hideForeignBars() {
   watch.observe(document.body, { childList: true, subtree: true });
 }
 
-function socketedSkills(you) {
+function socketedByKind(you, kind) {
   const listed = you?.gemBoard?.socketed;
-  if (Array.isArray(listed)) return listed.filter((gem) => gem && gem.kind === "skill" && gem.uid);
+  if (Array.isArray(listed)) return listed.filter((gem) => gem && gem.kind === kind && gem.uid);
   const out = [];
   for (const slot of ["mainHand", "offHand", "helmet", "body", "gloves", "boots"]) {
     for (const sock of you?.equipment?.[slot]?.sockets || []) {
       const gem = sock?.gem;
-      if (gem?.uid && gem.gemKind === "skill") out.push(gem);
+      if (gem?.uid && gem.gemKind === kind) out.push(gem);
     }
   }
   return out;
+}
+
+function socketedSkills(you) {
+  return socketedByKind(you, "skill");
+}
+
+function socketedSupports(you) {
+  return socketedByKind(you, "support");
 }
 
 function isTyping() {
@@ -785,15 +817,15 @@ function skillsFrom(you, catalog) {
   const necro = style === "necro" && (you?.summonCooldown || 0) > 0;
   return [{
     name: weapon?.name || "Attack",
-    key: "RMB",
-    icon: iconForStyle(style),
-    color: RARITY_COLORS[weapon?.rarity] || "#e6d8c4",
-    cooldown: necro ? you.summonCooldown : (you?.cooldown || 0),
-    remaining: necro ? (you?.summonCd || 0) : (you?.attackCd || 0),
-    opensPack: true,
-    title: weapon
-      ? `${weapon.name}. Right mouse or Space. Click to open your pack.`
-      : "No weapon. Click to open your pack.",
+      key: "Space",
+      icon: iconForStyle(style),
+      color: RARITY_COLORS[weapon?.rarity] || "#e6d8c4",
+      cooldown: necro ? you.summonCooldown : (you?.cooldown || 0),
+      remaining: necro ? (you?.summonCd || 0) : (you?.attackCd || 0),
+      opensPack: true,
+      title: weapon
+        ? `${weapon.name}. Hold Space to swing. Click to open your pack.`
+        : "No weapon. Click to open your pack.",
   }];
 }
 

@@ -328,8 +328,13 @@
 }
 
 .grim-key.skill {
-  width: clamp(52px, 5.4vw, 74px);
+  width: clamp(44px, 4.6vw, 66px);
   cursor: pointer;
+}
+
+.grim-key.skill.is-mouse .key {
+  font-size: 9px;
+  letter-spacing: 0;
 }
 
 .grim-key.skill .art { inset: 18% 12% 34% 12%; }
@@ -366,7 +371,7 @@
   right: 0;
   bottom: calc(100% + 8px);
   z-index: 8;
-  width: 220px;
+  width: 280px;
   padding: 8px;
   background: rgba(18, 14, 12, 0.96);
   border: 1px solid #e0b45a;
@@ -391,7 +396,9 @@
 }
 
 .grim-skill-choice {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   margin: 0 0 4px;
   padding: 5px 7px;
@@ -402,6 +409,32 @@
   border: 1px solid #6a5a40;
   border-radius: 3px;
   cursor: pointer;
+}
+
+.grim-gem-pip {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  display: block;
+}
+
+.grim-gem-pip svg { width: 100%; height: 100%; display: block; }
+
+.grim-skill-choice-name { flex: 1 1 auto; min-width: 0; }
+
+.grim-skill-choice-kind {
+  flex: 0 0 auto;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #c8bba6;
+}
+
+.grim-skill-picker-note {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #d5dde6;
 }
 
 .grim-skill-choice:hover { border-color: #f0d090; }
