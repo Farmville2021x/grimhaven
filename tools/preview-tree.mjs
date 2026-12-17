@@ -67,15 +67,22 @@ for (const node of nodes) {
   }
 }
 const color = {
-  small: [200, 194, 180],
-  notable: [74, 163, 255],
-  keystone: [255, 176, 32],
-  start: [196, 107, 255],
+  small: [138, 127, 112],
+  notable: [176, 141, 87],
+  keystone: [139, 30, 30],
+  start: [106, 61, 143],
 };
-const radius = { small: 2.2, notable: 4.2, keystone: 5.2, start: 7 };
+const ring = {
+  notable: [230, 215, 195],
+  keystone: [176, 141, 87],
+  start: [106, 61, 143],
+};
+const radius = { small: 2.4, notable: 4.6, keystone: 6.2, start: 7.5 };
 for (const node of nodes) {
   const [r, g, b] = color[node.type] || color.small;
-  disc(px(node.x), py(node.y), radius[node.type] || 2.2, r, g, b);
+  const halo = ring[node.type];
+  if (halo) disc(px(node.x), py(node.y), (radius[node.type] || 2.4) + 1.6, halo[0], halo[1], halo[2]);
+  disc(px(node.x), py(node.y), radius[node.type] || 2.4, r, g, b);
 }
 function crc32(buf) {
   let c = ~0;

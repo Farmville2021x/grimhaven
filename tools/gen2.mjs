@@ -116,9 +116,9 @@ function buildTree() {
       const pts = [[0, 0]];
       const edges = [];
       for (let i = 1; i <= 4; i++) {
-        const a = -0.6 + i * 0.72;
-        const rad = 42 + i * 20;
-        pts.push([Math.cos(a) * rad * 0.55 + i * 8, Math.sin(a) * rad * 0.72]);
+        const a = i * 1.2;
+        const rad = 30 + i * 32;
+        pts.push([Math.cos(a) * rad, Math.sin(a) * rad]);
         edges.push([i - 1, i]);
       }
       return { pts, edges, root: 0, sockets: [4], leaves: [] };
@@ -130,8 +130,8 @@ function buildTree() {
       const angs = arms >= 3 ? [-0.62, 0.62] : [0.7];
       for (const ang of angs) {
         let prev = 1;
-        for (let i = 1; i <= 2; i++) {
-          pts.push([S + Math.cos(ang) * S * i * 0.92, Math.sin(ang) * S * i * 0.92]);
+        for (let i = 1; i <= 1; i++) {
+          pts.push([S + Math.cos(ang) * S * i * 1.15, Math.sin(ang) * S * i * 1.15]);
           const idx = pts.length - 1;
           edges.push([prev, idx]);
           prev = idx;
@@ -143,15 +143,25 @@ function buildTree() {
     lightning() {
       const pts = [];
       const edges = [];
-      for (let i = 0; i < 5; i++) {
-        const y = i === 0 ? 0 : (i % 2 === 0 ? -42 : 42);
-        pts.push([i * 46, y]);
+      for (let i = 0; i < 4; i++) {
+        const y = i === 0 ? 0 : (i % 2 === 0 ? -92 : 92);
+        pts.push([i * 64, y]);
         if (i) edges.push([i - 1, i]);
       }
-      return { pts, edges, root: 0, sockets: [4], leaves: [] };
+      return { pts, edges, root: 0, sockets: [3], leaves: [] };
     },
     sword() {
-      const pts = [[0, 0], [S, 0], [S * 2, 0], [S * 2, -S], [S * 2, S], [S * 3, 0], [S * 4, 0], [S * 5, 0]];
+      const G = 54;
+      const pts = [
+        [0, 0],
+        [G * 0.55, 0],
+        [G, 0],
+        [G, -G * 0.62],
+        [G, G * 0.62],
+        [G * 2.15, 0],
+        [G * 3.3, 0],
+        [G * 4.45, 0],
+      ];
       const edges = [[0, 1], [1, 2], [2, 3], [2, 4], [2, 5], [5, 6], [6, 7]];
       return { pts, edges, root: 0, sockets: [7], leaves: [3, 4] };
     },
@@ -160,43 +170,45 @@ function buildTree() {
       const edges = [];
       const n = 7;
       for (let i = 0; i < n; i++) {
-        const t = -Math.PI / 2 + (i / (n - 1)) * Math.PI;
-        pts.push([Math.cos(t) * 36 + 70, Math.sin(t) * 92]);
+        const t = i / (n - 1);
+        pts.push([Math.sin(t * Math.PI) * 118, -150 + t * 300]);
       }
       for (let i = 1; i < n; i++) edges.push([i - 1, i]);
-      const string = [pts.length];
-      pts.push([pts[0][0], pts[0][1] * 0.55]);
-      edges.push([0, string[0]]);
-      pts.push([70, 0]);
-      edges.push([string[0], pts.length - 1]);
-      pts.push([pts[n - 1][0], pts[n - 1][1] * 0.55]);
-      edges.push([pts.length - 1, n - 1]);
-      edges.push([pts.length - 2, pts.length - 1]);
-      const grip = pts.length - 2;
-      pts.push([150, 0]);
-      edges.push([3, pts.length - 1]);
-      const socket = pts.length - 1;
-      return { pts, edges, root: grip, sockets: [socket], leaves: [] };
+      pts.push([0, 0]);
+      const grip = pts.length - 1;
+      edges.push([0, grip]);
+      edges.push([grip, n - 1]);
+      const belly = Math.floor(n / 2);
+      pts.push([pts[belly][0] + 78, 0]);
+      edges.push([belly, pts.length - 1]);
+      return { pts, edges, root: grip, sockets: [pts.length - 1], leaves: [] };
     },
     staff() {
       const pts = [];
       const edges = [];
-      for (let i = 0; i < 6; i++) {
-        pts.push([i * 46, 0]);
+      for (let i = 0; i < 4; i++) {
+        pts.push([i * 62, 0]);
         if (i) edges.push([i - 1, i]);
       }
-      pts.push([pts[4][0], 52]);
-      edges.push([4, pts.length - 1]);
-      return { pts, edges, root: 0, sockets: [5], leaves: [pts.length - 1] };
+      const top = 3;
+      const orb = [];
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+        pts.push([pts[top][0] + Math.cos(a) * 30, Math.sin(a) * 30]);
+        orb.push(pts.length - 1);
+      }
+      for (let k = 0; k < 4; k++) edges.push([orb[k], orb[(k + 1) % 4]]);
+      edges.push([top, orb[0]]);
+      return { pts, edges, root: 0, sockets: [orb[1]], leaves: [] };
     },
     scythe() {
       const pts = [];
       const edges = [];
       for (let i = 0; i < 5; i++) {
-        pts.push([i * 46, 0]);
+        pts.push([i * 62, 0]);
         if (i) edges.push([i - 1, i]);
       }
-      const curve = [[48, 36], [78, 78], [40, 118]];
+      const curve = [[46, 48], [78, 102], [62, 156], [16, 188]];
       let prev = 4;
       for (const p of curve) {
         pts.push([pts[4][0] + p[0], p[1]]);
@@ -210,12 +222,12 @@ function buildTree() {
       const edges = [];
       const sockets = [];
       const leaves = [];
-      const dirs = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
+      const dirs = [[1, 1], [-1, -1], [1, -1], [-1, 1]];
       dirs.forEach((d, di) => {
         const len = Math.hypot(d[0], d[1]);
         let prev = 0;
         for (let i = 1; i <= 2; i++) {
-          pts.push([(d[0] / len) * S * i, (d[1] / len) * S * i]);
+          pts.push([(d[0] / len) * 58 * i, (d[1] / len) * 58 * i]);
           edges.push([prev, pts.length - 1]);
           prev = pts.length - 1;
         }
@@ -228,39 +240,43 @@ function buildTree() {
       const pts = [];
       const edges = [];
       const c = 8;
-      const rad = 62;
+      const rad = 74;
+      const cx = 96;
       for (let i = 0; i < c; i++) {
         const a = -Math.PI / 2 + (i / c) * Math.PI * 2;
-        pts.push([Math.cos(a) * rad + 78, Math.sin(a) * rad]);
+        pts.push([cx + Math.cos(a) * rad, Math.sin(a) * rad]);
       }
       for (let i = 0; i < c; i++) edges.push([i, (i + 1) % c]);
+      const eye = (ex, ey, host) => {
+        const a = pts.length;
+        const er = 16;
+        for (let k = 0; k < 3; k++) {
+          const t = (k / 3) * Math.PI * 2;
+          pts.push([ex + Math.cos(t) * er, ey + Math.sin(t) * er]);
+        }
+        edges.push([a, a + 1], [a + 1, a + 2], [a + 2, a], [host, a]);
+      };
+      eye(cx - 24, -18, 7);
+      eye(cx + 24, -18, 1);
       const bottom = 4;
-      pts.push([pts[bottom][0] + 28, pts[bottom][1] + 10]);
+      pts.push([pts[bottom][0], pts[bottom][1] + 48]);
       edges.push([bottom, pts.length - 1]);
-      pts.push([pts[bottom][0] + 62, pts[bottom][1] + 28]);
-      edges.push([pts.length - 2, pts.length - 1]);
-      const socket = pts.length - 1;
-      pts.push([pts[2][0] - 16, pts[2][1]]);
-      edges.push([2, pts.length - 1]);
-      const eyeL = pts.length - 1;
-      pts.push([pts[6][0] - 16, pts[6][1]]);
-      edges.push([6, pts.length - 1]);
-      return { pts, edges, root: 0, sockets: [socket], leaves: [eyeL, pts.length - 1] };
+      return { pts, edges, root: 0, sockets: [pts.length - 1], leaves: [] };
     },
   };
 
-  const signature = {
-    knight: ["sword", "spiral", "lightning"],
-    duelist: ["twins", "sword", "lightning"],
-    reaver: ["twins", "scythe", "lightning"],
-    skirmisher: ["lightning", "spiral"],
-    ranger: ["bow", "lightning", "spiral"],
-    spellbow: ["bow", "spiral"],
-    mage: ["staff", "spiral", "lightning"],
-    occultist: ["skull", "scythe", "spiral"],
-    necromancer: ["skull", "scythe", "spiral"],
-    graveguard: ["scythe", "sword", "skull"],
-    heart: ["spiral", "staff", "fork"],
+  const mix = {
+    knight: ["sword", "spiral", "fork", "lightning", "scythe", "fork"],
+    duelist: ["twins", "lightning", "fork", "sword", "spiral", "fork"],
+    reaver: ["twins", "scythe", "fork", "lightning", "spiral", "fork"],
+    skirmisher: ["lightning", "spiral", "fork", "lightning", "spiral", "fork"],
+    ranger: ["bow", "lightning", "fork", "spiral", "bow", "fork"],
+    spellbow: ["bow", "spiral", "fork", "lightning", "spiral", "fork"],
+    mage: ["staff", "spiral", "fork", "lightning", "staff", "fork"],
+    occultist: ["skull", "spiral", "fork", "scythe", "lightning", "fork"],
+    necromancer: ["skull", "scythe", "fork", "spiral", "lightning", "fork"],
+    graveguard: ["scythe", "skull", "fork", "sword", "spiral", "fork"],
+    heart: ["spiral", "staff", "fork", "lightning", "spiral", "fork"],
   };
   const socketCount = (shape) => (shape === "fork3" ? 3 : shape === "fork" || shape === "twins" ? 2 : 1);
   const buildShape = (shape) => (shape === "fork" ? shapes.fork(2) : shape === "fork3" ? shapes.fork(3) : shapes[shape]());
@@ -277,8 +293,14 @@ function buildTree() {
       const picked = tips.splice(0, take);
       groups.push({ shape, tips: picked, key: picked.some((tip) => tip.kind === "keystone") });
     };
-    for (const shape of signature[region.id] || ["spiral"]) takeShape(shape);
-    while (tips.length) takeShape(tips.length >= 3 ? "fork3" : tips.length === 2 ? "fork" : "lightning");
+    const pal = mix[region.id] || ["spiral", "lightning", "fork"];
+    let cursor = 0;
+    while (tips.length) {
+      let shape = pal[cursor % pal.length];
+      cursor += 1;
+      if (socketCount(shape) > tips.length) shape = tips.length === 2 ? "twins" : "spiral";
+      takeShape(shape);
+    }
     return groups;
   };
 
@@ -332,11 +354,12 @@ function buildTree() {
       const report = group.shape === "fork3" ? "fork" : group.shape;
       layoutShapes[report] = (layoutShapes[report] || 0) + 1;
       clusterCount += 1;
+      const spin = group.shape === "twins" ? 0 : slot.ang;
       const made = spec.pts.map((p, i) => {
-        const ux = Math.sin(slot.ang);
-        const uy = -Math.cos(slot.ang);
-        const vx = Math.cos(slot.ang);
-        const vy = Math.sin(slot.ang);
+        const ux = Math.sin(spin);
+        const uy = -Math.cos(spin);
+        const vx = Math.cos(spin);
+        const vy = Math.sin(spin);
         const theme = region.themes[(seq + i) % region.themes.length];
         seq += 1;
         return addNode({

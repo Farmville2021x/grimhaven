@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import path from "path";
 import { test } from "node:test";
 import { fileURLToPath } from "url";
@@ -129,6 +130,19 @@ test("branch clusters end in a notable or keystone and keep plenty of dead ends"
     .map((node) => Math.min(...starts.map((dist) => dist.get(node.id))));
   assert.ok(Math.min(...costs) >= 10 && Math.max(...costs) <= 26, costs.join(","));
   assert.equal(byId.get("start_knight").name, "Warrior start");
+  const forks = passives._layout.shapes.fork || 0;
+  const clusters = passives._layout.clusters;
+  assert.ok(forks / clusters <= 0.35, `${forks} of ${clusters} clusters are forks`);
+});
+
+test("the passive tree does not use item rarity colors", () => {
+  const src = readFileSync(path.join(root, "client/tree.js"), "utf8").toLowerCase();
+  for (const hex of ["#ffb020", "#4aa3ff", "#ffffff", "#ffff00"]) {
+    assert.equal(src.includes(hex), false, hex);
+  }
+  assert.equal(/(^|[^0-9a-f])#fff([^0-9a-f]|$)/.test(src), false);
+  assert.equal(/(^|[^0-9a-f])#ff0([^0-9a-f]|$)/.test(src), false);
+  assert.equal(/(^|[^0-9a-f])#ffff([^0-9a-f]|$)/.test(src), false);
 });
 
 test("the server only accepts points that touch the tree and keep it connected", () => {
