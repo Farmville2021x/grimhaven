@@ -160,6 +160,36 @@ export function mountTree({ send }) {
     const box = viewBounds();
     const visible = [];
     for (const node of tree?.nodes || []) if (onScreen(node, box)) visible.push(node);
+    const medallion = tree?.medallion || 0;
+    if (medallion) {
+      ctx.beginPath();
+      ctx.arc(0, 0, medallion, 0, Math.PI * 2);
+      ctx.fillStyle = "#120e10";
+      ctx.fill();
+      ctx.lineWidth = 16;
+      ctx.strokeStyle = "#b08d57";
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, medallion - 26, 0, Math.PI * 2);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = "#6a3d8f";
+      ctx.stroke();
+    }
+    const arcOf = new Map();
+    for (const arc of tree?.arcs || []) arcOf.set([arc.a, arc.b].sort().join("|"), arc);
+    const trace = (node, other) => {
+      const arc = arcOf.get([node.id, other.id].sort().join("|"));
+      ctx.moveTo(node.x, node.y);
+      if (!arc) {
+        ctx.lineTo(other.x, other.y);
+        return;
+      }
+      const a0 = Math.atan2(node.y - arc.cy, node.x - arc.cx);
+      let sweep = Math.atan2(other.y - arc.cy, other.x - arc.cx) - a0;
+      while (sweep > Math.PI) sweep -= Math.PI * 2;
+      while (sweep < -Math.PI) sweep += Math.PI * 2;
+      ctx.arc(arc.cx, arc.cy, arc.r, a0, a0 + sweep, sweep < 0);
+    };
     ctx.lineWidth = 2 / Math.max(0.35, cam.z);
     ctx.beginPath();
     ctx.strokeStyle = "rgba(90, 74, 52, 0.7)";
@@ -169,8 +199,7 @@ export function mountTree({ send }) {
         const other = byId.get(id);
         if (!other) continue;
         if (owned.has(node.id) && owned.has(other.id)) continue;
-        ctx.moveTo(node.x, node.y);
-        ctx.lineTo(other.x, other.y);
+        trace(node, other);
       }
     }
     ctx.stroke();
@@ -182,8 +211,7 @@ export function mountTree({ send }) {
         if (id < node.id || !owned.has(id)) continue;
         const other = byId.get(id);
         if (!other) continue;
-        ctx.moveTo(node.x, node.y);
-        ctx.lineTo(other.x, other.y);
+        trace(node, other);
       }
     }
     ctx.stroke();

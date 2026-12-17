@@ -145,6 +145,114 @@ test("the passive tree does not use item rarity colors", () => {
   assert.equal(/(^|[^0-9a-f])#ffff([^0-9a-f]|$)/.test(src), false);
 });
 
+test("the disk has no crossings, keeps its spacing, and fills every sector", () => {
+  const { passives } = loadDefs(root);
+  const nodes = passives.nodes;
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  let minD = Infinity;
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const d = Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y);
+      if (d < minD) minD = d;
+    }
+  }
+  assert.ok(minD >= 40, `nodes sit ${minD} apart`);
+
+  for (const cluster of passives._layout.clusterNodes) {
+    const pts = cluster.ids.map((id) => byId.get(id));
+    let cx = 0;
+    let cy = 0;
+    for (const point of pts) {
+      cx += point.x;
+      cy += point.y;
+    }
+    cx /= pts.length;
+    cy /= pts.length;
+    let radius = 0;
+    for (const point of pts) radius = Math.max(radius, Math.hypot(point.x - cx, point.y - cy));
+    assert.ok(radius <= 120, `${cluster.shape} spans ${radius}`);
+    assert.ok(pts.length >= 2 && pts.length <= 10, `${cluster.shape} has ${pts.length} nodes`);
+  }
+
+  const rMin = passives.medallion + 40;
+  let rMax = 0;
+  for (const node of nodes) rMax = Math.max(rMax, Math.hypot(node.x, node.y));
+  const bands = 6;
+  const sectors = 12;
+  for (let band = 0; band < bands; band++) {
+    const inner = rMin + ((rMax - rMin) * band) / bands;
+    const outer = rMin + ((rMax - rMin) * (band + 1)) / bands;
+    for (let sector = 0; sector < sectors; sector++) {
+      const a0 = sector * 30;
+      const a1 = (sector + 1) * 30;
+      const hit = nodes.some((node) => {
+        const radius = Math.hypot(node.x, node.y);
+        if (radius < inner || radius >= outer) return false;
+        let deg = (Math.atan2(node.x, -node.y) * 180) / Math.PI;
+        if (deg < 0) deg += 360;
+        return deg >= a0 && deg < a1;
+      });
+      assert.ok(hit, `empty cell band ${band} sector ${sector}`);
+    }
+  }
+
+  const arcKey = new Map();
+  for (const arc of passives.arcs || []) arcKey.set([arc.a, arc.b].sort().join("|"), arc);
+  const seen = new Set();
+  const pieces = [];
+  for (const node of nodes) {
+    for (const otherId of node.edges) {
+      const key = node.id < otherId ? `${node.id}|${otherId}` : `${otherId}|${node.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const other = byId.get(otherId);
+      const arc = arcKey.get(key);
+      let pts;
+      if (arc) {
+        const a0 = Math.atan2(node.y - arc.cy, node.x - arc.cx);
+        let sweep = Math.atan2(other.y - arc.cy, other.x - arc.cx) - a0;
+        while (sweep > Math.PI) sweep -= Math.PI * 2;
+        while (sweep < -Math.PI) sweep += Math.PI * 2;
+        const steps = 8;
+        pts = [];
+        for (let step = 0; step <= steps; step++) {
+          const t = a0 + sweep * (step / steps);
+          pts.push([arc.cx + Math.cos(t) * arc.r, arc.cy + Math.sin(t) * arc.r]);
+        }
+      } else pts = [[node.x, node.y], [other.x, other.y]];
+      for (let step = 1; step < pts.length; step++) {
+        pieces.push({ a: node.id, b: otherId, x1: pts[step - 1][0], y1: pts[step - 1][1], x2: pts[step][0], y2: pts[step][1] });
+      }
+    }
+  }
+  const orient = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+  let crosses = 0;
+  for (let i = 0; i < pieces.length; i++) {
+    const left = pieces[i];
+    const minX = Math.min(left.x1, left.x2);
+    const maxX = Math.max(left.x1, left.x2);
+    const minY = Math.min(left.y1, left.y2);
+    const maxY = Math.max(left.y1, left.y2);
+    for (let j = i + 1; j < pieces.length; j++) {
+      const right = pieces[j];
+      if (left.a === right.a || left.a === right.b || left.b === right.a || left.b === right.b) continue;
+      if (maxX < Math.min(right.x1, right.x2) || minX > Math.max(right.x1, right.x2)) continue;
+      if (maxY < Math.min(right.y1, right.y2) || minY > Math.max(right.y1, right.y2)) continue;
+      const o1 = orient(left.x1, left.y1, left.x2, left.y2, right.x1, right.y1);
+      const o2 = orient(left.x1, left.y1, left.x2, left.y2, right.x2, right.y2);
+      const o3 = orient(right.x1, right.y1, right.x2, right.y2, left.x1, left.y1);
+      const o4 = orient(right.x1, right.y1, right.x2, right.y2, left.x2, left.y2);
+      if (o1 * o2 < 0 && o3 * o4 < 0) crosses += 1;
+    }
+  }
+  assert.equal(crosses, 0);
+
+  const dists = passives.classes.map((cls) => distances(passives, cls.startNode));
+  for (const dist of dists) assert.equal(dist.size, nodes.length);
+  const costs = nodes.filter((node) => node.type === "keystone").map((node) => Math.min(...dists.map((dist) => dist.get(node.id))));
+  assert.ok(Math.min(...costs) >= 20 && Math.max(...costs) <= 26, costs.join(","));
+});
+
 test("the server only accepts points that touch the tree and keep it connected", () => {
   const defs = loadDefs(root);
   const world = createWorld(defs);

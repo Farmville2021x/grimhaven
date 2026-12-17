@@ -55,15 +55,43 @@ const line = (x0, y0, x1, y1) => {
     plot(Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t), 90, 74, 52);
   }
 };
+const byId = new Map(nodes.map((node) => [node.id, node]));
+const arcKey = new Map();
+for (const arc of passives.arcs || []) arcKey.set([arc.a, arc.b].sort().join("|"), arc);
+if (passives.medallion) {
+  disc(px(0), py(0), passives.medallion * scale, 176, 141, 87);
+  disc(px(0), py(0), (passives.medallion - 18) * scale, 18, 14, 16);
+  disc(px(0), py(0), (passives.medallion - 28) * scale, 106, 61, 143);
+  disc(px(0), py(0), (passives.medallion - 40) * scale, 13, 11, 10);
+}
 const seen = new Set();
+const curve = (x0, y0, x1, y1, arc) => {
+  const a0 = Math.atan2(y0 - arc.cy, x0 - arc.cx);
+  let d = Math.atan2(y1 - arc.cy, x1 - arc.cx) - a0;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  const steps = 12;
+  let px0 = x0;
+  let py0 = y0;
+  for (let i = 1; i <= steps; i++) {
+    const t = a0 + d * (i / steps);
+    const x = arc.cx + Math.cos(t) * arc.r;
+    const y = arc.cy + Math.sin(t) * arc.r;
+    line(px(px0), py(py0), px(x), py(y));
+    px0 = x;
+    py0 = y;
+  }
+};
 for (const node of nodes) {
   for (const otherId of node.edges) {
     const key = node.id < otherId ? `${node.id}|${otherId}` : `${otherId}|${node.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const other = nodes.find((entry) => entry.id === otherId);
+    const other = byId.get(otherId);
     if (!other) continue;
-    line(px(node.x), py(node.y), px(other.x), py(other.y));
+    const arc = arcKey.get(key);
+    if (arc) curve(node.x, node.y, other.x, other.y, arc);
+    else line(px(node.x), py(node.y), px(other.x), py(other.y));
   }
 }
 const color = {
