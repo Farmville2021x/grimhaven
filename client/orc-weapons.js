@@ -1,0 +1,199 @@
+// Weapon styles for the Knight orc. Clip names and meshes match
+// assets-src/orc_warrior/orc_warrior_weapons.anim.json. Axe is the fallback
+// when the equipped style is missing or is not one of the five weapon styles.
+
+export const ORC_WEAPON_SETS = {
+  "axe": {
+    "idle": "Idle",
+    "walk": "Walk",
+    "run": "Run",
+    "attacks": [
+      "Attack",
+      "Attack_heavy",
+      "Attack_sweep",
+      "Attack_slam",
+      "Attack_spin",
+      "Attack_leap"
+    ],
+    "casts": [],
+    "hit": "Hit",
+    "death": "Death",
+    "weaponMeshes": {
+      "Weapon_Axe": "hand_R_socket"
+    }
+  },
+  "sword": {
+    "idle": "Idle_sword",
+    "walk": "Walk_sword",
+    "run": "Run_sword",
+    "attacks": [
+      "Attack_sword",
+      "Attack_sword_slash",
+      "Attack_sword_thrust"
+    ],
+    "casts": [],
+    "hit": "Hit",
+    "death": "Death",
+    "weaponMeshes": {
+      "Weapon_Sword": "hand_R_socket"
+    }
+  },
+  "dual": {
+    "idle": "Idle_dual",
+    "walk": "Walk_dual",
+    "run": "Run_dual",
+    "attacks": [
+      "Attack_dual",
+      "Attack_dual_flurry"
+    ],
+    "casts": [],
+    "hit": "Hit",
+    "death": "Death",
+    "weaponMeshes": {
+      "Weapon_DaggerR": "hand_R_socket",
+      "Weapon_DaggerL": "hand_L_socket"
+    }
+  },
+  "bow": {
+    "idle": "Idle_bow",
+    "walk": "Walk_bow",
+    "run": "Run_bow",
+    "attacks": [
+      "Attack_bow",
+      "Attack_bow_multishot"
+    ],
+    "casts": [],
+    "hit": "Hit",
+    "death": "Death",
+    "weaponMeshes": {
+      "Weapon_Bow": "hand_L_socket"
+    }
+  },
+  "magic": {
+    "idle": "Idle_magic",
+    "walk": "Walk_magic",
+    "run": "Run_magic",
+    "attacks": [
+      "Attack_magic_bash"
+    ],
+    "casts": [
+      "Cast_magic",
+      "Channel_magic"
+    ],
+    "hit": "Hit",
+    "death": "Death",
+    "weaponMeshes": {
+      "Weapon_Staff": "hand_R_socket"
+    }
+  },
+  "necro": {
+    "idle": "Idle_necro",
+    "walk": "Walk_necro",
+    "run": "Run_necro",
+    "attacks": [],
+    "casts": [
+      "Cast_necro",
+      "Summon_necro"
+    ],
+    "hit": "Hit",
+    "death": "Death",
+    "weaponMeshes": {
+      "Weapon_Wand": "hand_R_socket"
+    }
+  }
+};
+
+const CHANNEL_CLIPS = new Set(["Channel_magic"]);
+
+// World units per second. Full walk speed is 172; a cast slows that to about 95.
+export const RUN_SPEED = 120;
+
+export function resolveWeaponStyle(style) {
+  return Object.prototype.hasOwnProperty.call(ORC_WEAPON_SETS, style) ? style : "axe";
+}
+
+export function isChannelClip(name) {
+  return CHANNEL_CLIPS.has(name);
+}
+
+export function clipFor(style, kind) {
+  const set = ORC_WEAPON_SETS[resolveWeaponStyle(style)];
+  if (kind === "walk" || kind === "run" || kind === "hit" || kind === "death") return set[kind];
+  return set.idle;
+}
+
+// The basic swing uses the style's casts when it has any (magic, necro).
+// A looping channel is not a swing. Styles without casts use their attacks.
+export function combatClipNames(style) {
+  const set = ORC_WEAPON_SETS[resolveWeaponStyle(style)];
+  const casts = (set.casts || []).filter((name) => !CHANNEL_CLIPS.has(name));
+  if (casts.length) return casts.slice();
+  if (set.attacks && set.attacks.length) return set.attacks.slice();
+  return ["Attack"];
+}
+
+export function combatClipName(style, index = 0) {
+  const names = combatClipNames(style);
+  return names[Math.abs(index) % names.length];
+}
+
+export function isBowDrivenClip(name) {
+  const set = ORC_WEAPON_SETS.bow;
+  return name === set.idle || name === set.walk || name === set.run || set.attacks.includes(name) || set.casts.includes(name);
+}
+
+export function shouldResetBowDraw(clipName) {
+  return !isBowDrivenClip(clipName);
+}
+
+// True while the character is moving. Without a previous position, a moving
+// flag is treated as a run so the first frame does not flash the walk.
+export function locomotionKind(moving, speed, hasSample) {
+  if (!moving) return "idle";
+  if (!hasSample) return "run";
+  return speed >= RUN_SPEED ? "run" : "walk";
+}
+
+export function isWeaponObject(node) {
+  let current = node;
+  while (current) {
+    if (current.name && current.name.startsWith("Weapon_")) return true;
+    const slot = current.userData && current.userData.slot;
+    if (typeof slot === "string" && slot.startsWith("weapon")) return true;
+    current = current.parent;
+  }
+  return false;
+}
+
+export function hasBakedWeapon(root) {
+  let found = false;
+  if (!root || typeof root.traverse !== "function") return false;
+  root.traverse((obj) => {
+    if (isWeaponObject(obj)) found = true;
+  });
+  return found;
+}
+
+export function applyWeaponStyle(root, style) {
+  const resolved = resolveWeaponStyle(style);
+  if (!root || typeof root.traverse !== "function") return resolved;
+  const show = new Set(Object.keys(ORC_WEAPON_SETS[resolved].weaponMeshes));
+  root.traverse((obj) => {
+    if (!obj.name || !obj.name.startsWith("Weapon_")) return;
+    obj.visible = show.has(obj.name);
+  });
+  resetBowDraw(root);
+  return resolved;
+}
+
+export function resetBowDraw(root) {
+  if (!root || typeof root.traverse !== "function") return;
+  root.traverse((obj) => {
+    const dict = obj.morphTargetDictionary;
+    const weights = obj.morphTargetInfluences;
+    if (!dict || !weights) return;
+    const index = dict.Draw;
+    if (index == null) return;
+    weights[index] = 0;
+  });
+}

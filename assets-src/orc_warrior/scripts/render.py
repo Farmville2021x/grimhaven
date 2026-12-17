@@ -8,54 +8,81 @@ TASKS=set(argv[0].split(',')) if argv else {'bare','armor','pose','explode'}
 RES=int(argv[1]) if len(argv)>1 else 640
 sc=bpy.context.scene
 rig=bpy.data.objects['Orc_Rig']
-armor=[o for o in bpy.data.collections['ArmorSet1'].objects]
+armor=[o for o in bpy.data.collections['ArmorSet1'].objects]+([o for o in bpy.data.collections['Weapons'].objects] if 'Weapons' in bpy.data.collections else [])
 meshes=[o for o in sc.objects if o.type=='MESH']
 
-# ---- toon preview materials (render-only, the .blend is not saved) ----
-out_m=bpy.data.materials.new('Outline'); out_m.use_nodes=True
-nt=out_m.node_tree; nt.nodes.clear(); e=nt.nodes.new('ShaderNodeEmission'); e.inputs[0].default_value=(0.01,0.008,0.006,1); o=nt.nodes.new('ShaderNodeOutputMaterial'); nt.links.new(e.outputs[0],o.inputs[0])
-out_m.use_backface_culling=True
-def toonify(m):
-    nt=m.node_tree; N=nt.nodes; L=nt.links
-    tex=[n for n in N if n.type=='TEX_IMAGE'][0]
-    tn=tex.name
-    for n in [n for n in N if n.name!=tn]: N.remove(n)
-    tex=N[tn]
-    d=N.new('ShaderNodeBsdfDiffuse'); s2r=N.new('ShaderNodeShaderToRGB'); L.new(d.outputs[0],s2r.inputs[0])
-    bw=N.new('ShaderNodeRGBToBW'); L.new(s2r.outputs[0],bw.inputs[0])
-    cr=N.new('ShaderNodeValToRGB'); cr.color_ramp.interpolation='CONSTANT'
-    el=cr.color_ramp.elements; el[0].position=0.0; el[0].color=(0.42,0.42,0.46,1); el[1].position=0.08; el[1].color=(0.72,0.71,0.72,1)
-    e3=el.new(0.35); e3.color=(1.0,0.98,0.95,1)
-    L.new(bw.outputs[0],cr.inputs[0])
-    mx=N.new('ShaderNodeMix'); mx.data_type='RGBA'; mx.blend_type='MULTIPLY'; mx.inputs[0].default_value=1.0
-    L.new(tex.outputs[0],mx.inputs[6]); L.new(cr.outputs[0],mx.inputs[7])
-    em=N.new('ShaderNodeEmission'); L.new(mx.outputs[2],em.inputs[0]); em.inputs[1].default_value=1.0
-    o=N.new('ShaderNodeOutputMaterial'); L.new(em.outputs[0],o.inputs[0])
-for m in bpy.data.materials:
-    if m.name.startswith('M_'): toonify(m)
-for ob in meshes:
-    ob.data.materials.append(out_m)
-    sm=ob.modifiers.new('outline','SOLIDIFY'); sm.thickness=0.009 if ob.name!='Weapon_Axe' else 0.006; sm.offset=1.0
-    sm.use_flip_normals=True; sm.use_rim=False; sm.material_offset=len(ob.data.materials)-1; sm.use_even_offset=False
+# Art direction (Dec 16, 2026): hand-painted stylized WoW look, soft warm light, NO outlines/toon.
+# Set GH_STYLE=toon to get the old cel-shaded preview.
+STYLE=os.environ.get('GH_STYLE','paint')
+if STYLE=='paint':
+    for m in bpy.data.materials:
+        if not (m.name.startswith('M_') and m.use_nodes): continue
+        for n in m.node_tree.nodes:
+            if n.type=='BSDF_PRINCIPLED':
+                n.inputs['Roughness'].default_value=max(0.65,n.inputs['Roughness'].default_value)
+                try: n.inputs['Specular IOR Level'].default_value=0.22
+                except Exception: pass
+                n.inputs['Metallic'].default_value=0.0
+    w=bpy.data.worlds.new('W'); sc.world=w; w.use_nodes=True
+    w.node_tree.nodes['Background'].inputs[0].default_value=(0.19,0.15,0.12,1); w.node_tree.nodes['Background'].inputs[1].default_value=0.9
+    sd=bpy.data.lights.new('Key','SUN'); sd.energy=3.5; sd.color=(1.0,0.86,0.68); sd.angle=math.radians(28); key=bpy.data.objects.new('Key',sd); sc.collection.objects.link(key)
+    rl=bpy.data.lights.new('Rim','SUN'); rl.energy=1.1; rl.color=(0.75,0.82,1.0); rl.angle=math.radians(30); rim=bpy.data.objects.new('Rim',rl); sc.collection.objects.link(rim)
+    bpy.ops.mesh.primitive_circle_add(vertices=64,radius=1.6,fill_type='NGON',location=(0,0,0))
+    floor=bpy.context.object; fm=bpy.data.materials.new('Floor'); fm.use_nodes=True
+    fb=fm.node_tree.nodes['Principled BSDF']; fb.inputs[0].default_value=(0.16,0.12,0.09,1); fb.inputs['Roughness'].default_value=1.0
+    floor.data.materials.append(fm)
+    key.rotation_euler=Euler((math.radians(50),0,math.radians(-35)))
+else:
+    # ---- toon preview materials (render-only, the .blend is not saved) ----
+    out_m=bpy.data.materials.new('Outline'); out_m.use_nodes=True
+    nt=out_m.node_tree; nt.nodes.clear(); e=nt.nodes.new('ShaderNodeEmission'); e.inputs[0].default_value=(0.01,0.008,0.006,1); o=nt.nodes.new('ShaderNodeOutputMaterial'); nt.links.new(e.outputs[0],o.inputs[0])
+    out_m.use_backface_culling=True
+    def toonify(m):
+        nt=m.node_tree; N=nt.nodes; L=nt.links
+        tex=[n for n in N if n.type=='TEX_IMAGE'][0]
+        tn=tex.name
+        for n in [n for n in N if n.name!=tn]: N.remove(n)
+        tex=N[tn]
+        d=N.new('ShaderNodeBsdfDiffuse'); s2r=N.new('ShaderNodeShaderToRGB'); L.new(d.outputs[0],s2r.inputs[0])
+        bw=N.new('ShaderNodeRGBToBW'); L.new(s2r.outputs[0],bw.inputs[0])
+        cr=N.new('ShaderNodeValToRGB'); cr.color_ramp.interpolation='CONSTANT'
+        el=cr.color_ramp.elements; el[0].position=0.0; el[0].color=(0.42,0.42,0.46,1); el[1].position=0.08; el[1].color=(0.72,0.71,0.72,1)
+        e3=el.new(0.35); e3.color=(1.0,0.98,0.95,1)
+        L.new(bw.outputs[0],cr.inputs[0])
+        mx=N.new('ShaderNodeMix'); mx.data_type='RGBA'; mx.blend_type='MULTIPLY'; mx.inputs[0].default_value=1.0
+        L.new(tex.outputs[0],mx.inputs[6]); L.new(cr.outputs[0],mx.inputs[7])
+        em=N.new('ShaderNodeEmission'); L.new(mx.outputs[2],em.inputs[0]); em.inputs[1].default_value=1.0
+        o=N.new('ShaderNodeOutputMaterial'); L.new(em.outputs[0],o.inputs[0])
+    for m in bpy.data.materials:
+        if m.name.startswith('M_'): toonify(m)
+    for ob in meshes:
+        ob.data.materials.append(out_m)
+        sm=ob.modifiers.new('outline','SOLIDIFY'); sm.thickness=0.009 if not ob.name.startswith('Weapon_') else 0.005; sm.offset=1.0
+        sm.use_flip_normals=True; sm.use_rim=False; sm.material_offset=len(ob.data.materials)-1; sm.use_even_offset=False
 
-# ---- stage ----
-w=bpy.data.worlds.new('W'); sc.world=w; w.use_nodes=True; w.node_tree.nodes['Background'].inputs[0].default_value=(0.045,0.043,0.042,1); w.node_tree.nodes['Background'].inputs[1].default_value=0.6
-sd=bpy.data.lights.new('Key','SUN'); sd.energy=3.2; sd.angle=math.radians(4); key=bpy.data.objects.new('Key',sd); sc.collection.objects.link(key)
-key.rotation_euler=Euler((math.radians(50),0,math.radians(-35)))
-rl=bpy.data.lights.new('Rim','SUN'); rl.energy=1.2; rim=bpy.data.objects.new('Rim',rl); sc.collection.objects.link(rim)
-rim.rotation_euler=Euler((math.radians(-60),0,math.radians(20)))
-bpy.ops.mesh.primitive_circle_add(vertices=64,radius=1.6,fill_type='NGON',location=(0,0,0))
-floor=bpy.context.object; fm=bpy.data.materials.new('Floor'); fm.use_nodes=True
-N=fm.node_tree.nodes; L=fm.node_tree.links; N.clear()
-d=N.new('ShaderNodeBsdfDiffuse'); s2r=N.new('ShaderNodeShaderToRGB'); L.new(d.outputs[0],s2r.inputs[0])
-cr=N.new('ShaderNodeValToRGB'); cr.color_ramp.interpolation='CONSTANT'; cr.color_ramp.elements[0].color=(0.03,0.028,0.027,1); cr.color_ramp.elements[1].position=0.05; cr.color_ramp.elements[1].color=(0.075,0.07,0.066,1)
-bw=N.new('ShaderNodeRGBToBW'); L.new(s2r.outputs[0],bw.inputs[0]); L.new(bw.outputs[0],cr.inputs[0])
-em=N.new('ShaderNodeEmission'); L.new(cr.outputs[0],em.inputs[0]); o=N.new('ShaderNodeOutputMaterial'); L.new(em.outputs[0],o.inputs[0])
-floor.data.materials.append(fm)
+    # ---- stage ----
+    w=bpy.data.worlds.new('W'); sc.world=w; w.use_nodes=True; w.node_tree.nodes['Background'].inputs[0].default_value=(0.045,0.043,0.042,1); w.node_tree.nodes['Background'].inputs[1].default_value=0.6
+    sd=bpy.data.lights.new('Key','SUN'); sd.energy=3.2; sd.angle=math.radians(4); key=bpy.data.objects.new('Key',sd); sc.collection.objects.link(key)
+    key.rotation_euler=Euler((math.radians(50),0,math.radians(-35)))
+    rl=bpy.data.lights.new('Rim','SUN'); rl.energy=1.2; rim=bpy.data.objects.new('Rim',rl); sc.collection.objects.link(rim)
+    rim.rotation_euler=Euler((math.radians(-60),0,math.radians(20)))
+    bpy.ops.mesh.primitive_circle_add(vertices=64,radius=1.6,fill_type='NGON',location=(0,0,0))
+    floor=bpy.context.object; fm=bpy.data.materials.new('Floor'); fm.use_nodes=True
+    N=fm.node_tree.nodes; L=fm.node_tree.links; N.clear()
+    d=N.new('ShaderNodeBsdfDiffuse'); s2r=N.new('ShaderNodeShaderToRGB'); L.new(d.outputs[0],s2r.inputs[0])
+    cr=N.new('ShaderNodeValToRGB'); cr.color_ramp.interpolation='CONSTANT'; cr.color_ramp.elements[0].color=(0.03,0.028,0.027,1); cr.color_ramp.elements[1].position=0.05; cr.color_ramp.elements[1].color=(0.075,0.07,0.066,1)
+    bw=N.new('ShaderNodeRGBToBW'); L.new(s2r.outputs[0],bw.inputs[0]); L.new(bw.outputs[0],cr.inputs[0])
+    em=N.new('ShaderNodeEmission'); L.new(cr.outputs[0],em.inputs[0]); o=N.new('ShaderNodeOutputMaterial'); L.new(em.outputs[0],o.inputs[0])
+    floor.data.materials.append(fm)
+
 sc.render.engine='BLENDER_EEVEE_NEXT'; sc.eevee.taa_render_samples=8
 try: sc.eevee.use_shadows=True
 except Exception: pass
-sc.view_settings.view_transform='Standard'
+sc.view_settings.view_transform='Standard' if STYLE!='paint' else 'AgX'
+if STYLE=='paint':
+    try: sc.view_settings.look='AgX - Medium High Contrast'
+    except Exception: pass
+    sc.eevee.taa_render_samples=16
 cd=bpy.data.cameras.new('Cam'); cam=bpy.data.objects.new('Cam',cd); sc.collection.objects.link(cam); sc.camera=cam
 cd.type='ORTHO'
 def shoot(path, ang, zc=1.05, scale=2.75, el=8, w=RES, h=None):

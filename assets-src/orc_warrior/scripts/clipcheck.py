@@ -56,17 +56,27 @@ def mesh_world(objs,dg):
         e=o.evaluated_get(dg); me=e.to_mesh(); M=o.matrix_world; b=len(V)
         V+=[M@v.co for v in me.vertices]; P+=[[b+i for i in p.vertices] for p in me.polygons]; e.to_mesh_clear()
     return V,P
-def inside(T,p):
+DIRS=[UP,Vector((0.71,0.69,-0.12)).normalized(),Vector((-0.6,0.3,0.74)).normalized()]
+def _par(T,p,D):
     n=0;o=p.copy()
     for _ in range(30):
-        loc,nor,idx,d=T.ray_cast(o,UP)
+        loc,nor,idx,d=T.ray_cast(o,D)
         if loc is None: break
-        n+=1; o=loc+UP*1e-4
+        n+=1; o=loc+D*1e-4
     return n%2==1
+def inside(T,p):
+    # majority vote of 3 ray directions: the skin mesh is open under the gloves/boots, so a single ray
+    # that exits through such a hole gives a false 'inside' (e.g. a staff butt straight below the fist)
+    return sum(_par(T,p,D) for D in DIRS)>=2
 res={}
-clips=CL or [a.name for a in bpy.data.actions if not a.name.startswith('C_')]
+clips=CL or [a.name for a in bpy.data.actions if not a.name.startswith(('C_','SK_'))]
+WPN={'sword':['Weapon_Sword'],'dual':['Weapon_DaggerR','Weapon_DaggerL'],'bow':['Weapon_Bow'],'magic':['Weapon_Staff'],'necro':['Weapon_Wand']}
+def clip_probes(c):
+    for k,v in WPN.items():
+        if c.endswith('_'+k) or ('_'+k+'_') in c: return dict({'Armor_Gloves':2},**{n:1 for n in v})
+    return {'Armor_Gloves':2,'Weapon_Axe':1}
 for c in clips:
-    act=bpy.data.actions[c]; ad.action=act; n=int(act.frame_end)
+    act=bpy.data.actions[c]; ad.action=act; n=int(round(act.frame_range[1])); PROBES=clip_probes(c)
     worst=0;bad=[];detail={};fold={}
     for f in range(n+1):
         sc.frame_set(f); dg=bpy.context.evaluated_depsgraph_get(); fw=0

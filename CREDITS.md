@@ -4,7 +4,7 @@ The people, monsters, and places use free 3D models and photographs. Textures we
 
 | What you see | File | Author | License | Source |
 | --- | --- | --- | --- | --- |
-| Knight class (the warrior), whichever weapon they hold | `client/models/orc_warrior.glb` | Original work made for Grimhaven in Blender | CC0 1.0 | `assets-src/orc_warrior/` |
+| Knight class (the warrior), whichever weapon they hold | `client/models/orc_warrior.glb` | Orc, armor, and axe made for Grimhaven. Sword, dual-dagger, bow, staff, and wand motion retargeted from KayKit Character Animations by Kay Lousberg | CC0 1.0 | `assets-src/orc_warrior/CREDITS.md` |
 | Other classes, and the road bandits | `client/models/knight.glb` | Patch, made with anymove (the mesh and the motion were generated with AI) | CC0 1.0 | https://patch.gg/create/toolbox/assets/anymove:knight and https://github.com/patch-gg/anymove |
 | Bram, the quartermaster | `client/models/wanderer.glb` | Scenario (AI image-to-3D, Meta SAM 3D). Title by Patch | CC BY 4.0 | https://huggingface.co/datasets/scenario-labs/3d-collection/blob/55b4c002b4c1529fc48da3dff98516c3069bfa3f/assets/scenario_asset_jER3Z8V2Thktj7ZozLV81Nex/output.glb |
 | Crypt Warden | `client/models/ogre.glb` | Patch, made with anymove (the mesh and the motion were generated with AI) | CC0 1.0 | https://patch.gg/create/toolbox/assets/anymove:ogre and https://github.com/patch-gg/anymove |

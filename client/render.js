@@ -9,8 +9,19 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { clone as cloneScene } from "three/addons/utils/SkeletonUtils.js";
 import { T } from "/shared/tiles.js";
 import { RARITY_COLORS } from "/shared/codex.js";
+import { setupGear } from "./gear.js";
 import { SCALE, cameraEye, worldToScreen } from "./iso.js";
 import { createComposer, makeToonMaterial } from "./ink.js";
+import {
+  applyWeaponStyle,
+  clipFor,
+  combatClipNames,
+  hasBakedWeapon,
+  isWeaponObject,
+  locomotionKind,
+  resetBowDraw,
+  shouldResetBowDraw,
+} from "./orc-weapons.js";
 
 const EYE = cameraEye();
 const BACK = new THREE.Vector3(EYE.x, EYE.y, EYE.z);
@@ -36,8 +47,8 @@ const MODEL_URLS = {
 
 // The Knight class is this game's warrior. That class wears the orc, whichever
 // weapon they hold. Other classes, and anyone who has not chosen a class yet,
-// still use the knight model. Other weapon animations for the orc come later;
-// until then he only has the two-handed axe clips.
+// still use the knight model. The orc's baked Weapon_* meshes and clips follow
+// the equipped style. Axe is the fallback when the style is not one of the five.
 const WARRIOR_CLASS = "knight";
 
 // Multiply the usual fighter height (42) by this. The orc is broad, so 0.9
@@ -798,16 +809,24 @@ function syncActors(view, dt) {
     }
     const prevX = obj.userData.px;
     const prevZ = obj.userData.pz;
-    const shifted = prevX != null && Math.hypot(x - prevX, z - prevZ) > 0.35;
+    const dist = prevX != null ? Math.hypot(x - prevX, z - prevZ) : 0;
+    const shifted = prevX != null && dist > 0.35;
+    const speed = dt > 0 ? dist / dt : 0;
     obj.userData.px = x;
     obj.userData.pz = z;
     const life = !!obj.userData.lifeClips;
     const posedDeath = dead && life && !!actionNamed(obj.userData.actions, "death");
-    let clip = attacking ? "attack" : moving || shifted ? "walk" : "idle";
+    const moved = moving || shifted;
+    let loco = locomotionKind(moved, speed, prevX != null);
+    if (!life && loco === "run") loco = "walk";
+    let clip = attacking ? "attack" : loco;
     let once = !!attacking;
     let restart = false;
     if (life && !dead && attacking && !obj.userData.attackLatch) {
-      const atk = actionNamed(obj.userData.actions, "attack");
+      const names = combatClipNames(obj.userData.style);
+      const index = obj.userData.attackCursor || 0;
+      const clipName = names[index % names.length];
+      const atk = obj.userData.actions && obj.userData.actions[clipName];
       obj.userData.attackUntil = view.time + (atk ? atk.getClip().duration : 0.4);
       restart = true;
     }
@@ -851,8 +870,21 @@ function syncActors(view, dt) {
     const templateName = player.classId === WARRIOR_CLASS ? "orc" : "knight";
     const tint = templateName === "orc" ? 0xffffff : STYLE_TINT[player.style] || STYLE_TINT.sword;
     const desat = templateName === "orc" ? 0.04 : 0.1;
+    const key = "p:" + player.id;
+    let existing = actors.get(key);
+    if (existing && existing.userData.template !== templateName) {
+      actorGroup.remove(existing);
+      actors.delete(key);
+    } else if (existing && existing.userData.lifeClips && existing.userData.style !== player.style) {
+      applyWeaponStyle(existing, player.style);
+      existing.userData.style = player.style;
+      existing.userData.attackCursor = 0;
+    } else if (existing && existing.userData.style !== player.style) {
+      actorGroup.remove(existing);
+      actors.delete(key);
+    }
     touch(
-      "p:" + player.id,
+      key,
       () => spawnCharacter(templateName, tint, player.style, 42, desat),
       pos.x,
       pos.y,
@@ -862,11 +894,6 @@ function syncActors(view, dt) {
       !!player.dead,
       templateName === "orc" ? player.flash || 0 : 0,
     );
-    const obj = actors.get("p:" + player.id);
-    if (obj && (obj.userData.style !== player.style || obj.userData.template !== templateName)) {
-      actorGroup.remove(obj);
-      actors.delete("p:" + player.id);
-    }
   }
   for (const npc of view.map.npcs) {
     touch(
@@ -930,53 +957,30 @@ function spawnCharacter(templateName, tint, weapon, height, desat) {
   const mats = gradeMeshes(model, tint, desat);
   const setGearSlot = setupGear(model);
   const fitted = height * (MODEL_SIZE[templateName] || 1);
-  // Axe in the bind pose sticks up past the head, so the idle body is fitted
-  // with the axe left out. MODEL_SIZE then scales that height. Feet stay down.
-  if (hasBuiltInWeapon(model)) fitIdleBody(model, fitted);
+  // Weapons stick out past the body, so the idle body is fitted with every
+  // Weapon_* mesh left out. MODEL_SIZE then scales that height. Feet stay down.
+  if (hasBakedWeapon(model)) fitIdleBody(model, fitted);
   else fitHeight(model, fitted);
   if (weapon === "bandit") addCape(model);
-  // The orc already holds his axe. A second sword, bow, or staff would float in that hand.
-  if (!hasBuiltInWeapon(model)) attachWeapon(model, weapon === "bandit" ? "sword" : weapon, tint);
+  // The orc already holds the baked sword, daggers, bow, staff, wand, or axe.
+  // A second procedural weapon would float in that hand.
+  if (!hasBakedWeapon(model)) attachWeapon(model, weapon === "bandit" ? "sword" : weapon, tint);
+  if (templateName === "orc") {
+    applyWeaponStyle(wrap, weapon);
+    poseClip(model, clipFor(weapon, "idle"));
+  }
   wrap.userData.mixer = model.userData.mixer || null;
   wrap.userData.actions = model.userData.actions || null;
   wrap.userData.action = model.userData.action || null;
   wrap.userData.clip = model.userData.clip || null;
   wrap.userData.style = weapon;
+  wrap.userData.attackCursor = 0;
   wrap.userData.template = templateName;
   wrap.userData.lifeClips = templateName === "orc";
   wrap.userData.setGearSlot = setGearSlot;
   wrap.userData.mats = mats;
   wrap.userData.bob = model;
   return wrap;
-}
-
-// Armor_* nodes carry extras.slot and extras.hidesBody (the skin patch under that piece).
-// Equipped shows the armor and hides the patch. An empty slot does the opposite.
-// Call actor.userData.setGearSlot("helm", false) when gear code exists. Nothing in
-// data/items.json fills these slots yet, so a new orc wears the full set.
-function setupGear(model) {
-  const named = new Map();
-  model.traverse((obj) => {
-    if (obj.name) named.set(obj.name, obj);
-  });
-  const slots = {};
-  model.traverse((obj) => {
-    const slot = obj.userData && obj.userData.slot;
-    const hides = obj.userData && obj.userData.hidesBody;
-    if (!slot || !hides) return;
-    slots[slot] = { armor: obj, patch: named.get(hides) || null };
-  });
-  function setSlot(slot, equipped) {
-    const entry = slots[slot];
-    if (!entry) return false;
-    const on = !!equipped;
-    entry.armor.visible = on;
-    if (entry.patch) entry.patch.visible = !on;
-    return true;
-  }
-  for (const slot of Object.keys(slots)) setSlot(slot, true);
-  model.userData.gearSlots = slots;
-  return setSlot;
 }
 
 export function setGearSlot(actor, slot, equipped) {
@@ -986,29 +990,19 @@ export function setGearSlot(actor, slot, equipped) {
 }
 
 function isHeldWeapon(node) {
-  let current = node;
-  while (current) {
-    if (current.userData && current.userData.slot === "weapon") return true;
-    if (current.name && current.name.startsWith("Weapon_")) return true;
-    current = current.parent;
-  }
-  return false;
-}
-
-function hasBuiltInWeapon(model) {
-  let found = false;
-  model.traverse((obj) => {
-    if (isHeldWeapon(obj)) found = true;
-  });
-  return found;
+  return isWeaponObject(node);
 }
 
 // Leave the skeleton on the first frame of a clip so the fitted height matches
 // the pose players see, not the bind pose.
 function poseClip(model, name) {
-  const action = actionNamed(model.userData.actions, name);
+  const actions = model.userData.actions || {};
+  const action = actions[name] || actionNamed(actions, name);
   const mixer = model.userData.mixer;
   if (!action || !mixer) return;
+  for (const other of Object.values(actions)) {
+    if (other !== action) other.stop();
+  }
   action.reset().play();
   mixer.setTime(0);
   model.updateMatrixWorld(true);
@@ -1024,7 +1018,7 @@ function bodyBounds(model) {
   const box = new THREE.Box3();
   const v = new THREE.Vector3();
   model.traverse((obj) => {
-    if (!obj.isMesh) return;
+    if (!obj.isMesh || isHeldWeapon(obj)) return;
     const pos = obj.geometry && obj.geometry.getAttribute("position");
     if (!pos) return;
     for (let i = 0; i < pos.count; i++) {
@@ -1036,11 +1030,10 @@ function bodyBounds(model) {
   return box;
 }
 
-function fitIdleBody(model, height) {
-  poseClip(model, "idle");
+function withoutWeapons(obj, measure) {
   const held = [];
-  model.traverse((node) => {
-    if (node !== model && isHeldWeapon(node) && !(node.parent && isHeldWeapon(node.parent))) held.push(node);
+  obj.traverse((node) => {
+    if (node !== obj && isHeldWeapon(node) && !(node.parent && isHeldWeapon(node.parent))) held.push(node);
   });
   const detached = [];
   for (const node of held) {
@@ -1048,8 +1041,16 @@ function fitIdleBody(model, height) {
     detached.push({ node, parent: node.parent });
     node.parent.remove(node);
   }
-  const box = bodyBounds(model);
-  for (const item of detached) item.parent.add(item.node);
+  try {
+    return measure();
+  } finally {
+    for (const item of detached) item.parent.add(item.node);
+  }
+}
+
+function fitIdleBody(model, height) {
+  poseClip(model, "idle");
+  const box = withoutWeapons(model, () => bodyBounds(model));
   const h = Math.max(0.001, box.max.y - box.min.y);
   const s = height / h;
   model.scale.setScalar(s);
@@ -1164,19 +1165,27 @@ function playClip(obj, name, dt, once, restart) {
   if (mixer) mixer.update(dt);
   const actions = obj.userData.actions;
   if (!actions) return;
-  const next = pickAction(actions, name);
+  const orcStyle = obj.userData.lifeClips ? obj.userData.style : null;
+  const next = pickAction(actions, name, orcStyle, obj, restart);
   const clipName = next ? next.getClip().name : name;
-  if (!next || (obj.userData.clip === clipName && !restart)) return;
-  const prev = obj.userData.action;
-  if (prev && prev !== next) prev.fadeOut(0.12);
-  next.reset().fadeIn(0.12).play();
-  next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
-  next.clampWhenFinished = !!once;
-  obj.userData.action = next;
-  obj.userData.clip = clipName;
+  if (next && (obj.userData.clip !== clipName || restart)) {
+    const prev = obj.userData.action;
+    if (prev && prev !== next) prev.fadeOut(0.12);
+    next.reset().fadeIn(0.12).play();
+    next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+    next.clampWhenFinished = !!once;
+    obj.userData.action = next;
+    obj.userData.clip = clipName;
+  }
+  // A bow clip keys the string. Any other clip leaves the last draw in place.
+  if (obj.userData.lifeClips && shouldResetBowDraw(obj.userData.clip)) resetBowDraw(obj);
 }
 
-function pickAction(actions, kind) {
+function pickAction(actions, kind, orcStyle, actor, restart) {
+  if (orcStyle) {
+    const clipName = kind === "attack" ? nextAttackClip(orcStyle, actor, restart) : clipFor(orcStyle, kind);
+    if (clipName && actions[clipName]) return actions[clipName];
+  }
   const entries = Object.entries(actions);
   const lower = entries.map(([key, action]) => [key.toLowerCase(), action]);
   const find = (pred) => {
@@ -1185,9 +1194,19 @@ function pickAction(actions, kind) {
   };
   if (kind === "attack") return find((key) => key === "attack") || find((key) => key.includes("attack") && !key.includes("root"));
   if (kind === "walk") return find((key) => key === "walk") || find((key) => key.includes("walk") && !key.includes("root"));
+  if (kind === "run") return find((key) => key === "run") || find((key) => key.includes("run") && !key.includes("root"));
   if (kind === "hit") return find((key) => key === "hit");
   if (kind === "death") return find((key) => key === "death");
   return find((key) => key === "idle") || find((key) => key.includes("idle")) || (entries[0] && entries[0][1]);
+}
+
+function nextAttackClip(style, actor, restart) {
+  const names = combatClipNames(style);
+  if (!restart && actor && names.includes(actor.userData.clip)) return actor.userData.clip;
+  const index = actor?.userData.attackCursor || 0;
+  const name = names[index % names.length];
+  if (restart && actor) actor.userData.attackCursor = index + 1;
+  return name;
 }
 
 function actionNamed(actions, kind) {
@@ -1618,7 +1637,7 @@ function fitHeight(obj, height) {
   obj.scale.setScalar(1);
   obj.position.set(0, 0, 0);
   obj.updateWorldMatrix(true, true);
-  const box = new THREE.Box3().setFromObject(obj);
+  const box = withoutWeapons(obj, () => new THREE.Box3().setFromObject(obj));
   const h = Math.max(0.001, box.max.y - box.min.y);
   const s = height / h;
   obj.scale.setScalar(s);
