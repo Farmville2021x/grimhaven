@@ -13,6 +13,7 @@ import { stepActor } from "./animate.js";
 import { fitIdleBody } from "./fit-body.js";
 import { setupGear } from "./gear.js";
 import { SCALE, cameraEye, worldToScreen } from "./iso.js";
+import { SHADOW_MAP_SIZE, fitShadowCamera, snapShadowFocus } from "./shadow-fit.js";
 import { assetUrl } from "./asset-url.js";
 import { ACTORS, PROP_URLS, lookForEnemy, modelUrls, resolveClassLook, titleModelUrls } from "./looks.js";
 import { measureStep } from "./motion.js";
@@ -109,7 +110,7 @@ export function initRenderer(canvas) {
   keyLight = new THREE.DirectionalLight(0xffd2a4, 0.42);
   keyLight.position.set(-80, 140, -40);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(1024, 1024);
+  keyLight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
   keyLight.shadow.camera.near = 1;
   keyLight.shadow.camera.far = 420;
   keyLight.shadow.bias = -0.0004;
@@ -234,12 +235,48 @@ function aimCamera(x, z, shake, time) {
   keyLight.position.set(tx - 70, 120, tz - 36);
   keyLight.target.position.set(tx, 0, tz);
   keyLight.target.updateMatrixWorld();
+  fitKeyShadow(tx, portrait.lift, tz);
+}
+
+const shadowRight = new THREE.Vector3();
+const shadowUp = new THREE.Vector3();
+const shadowDir = new THREE.Vector3();
+const shadowLook = new THREE.Vector3();
+
+function fitKeyShadow(lookX, lookY, lookZ) {
+  camera.updateMatrixWorld(true);
+  shadowRight.setFromMatrixColumn(camera.matrixWorld, 0);
+  shadowUp.setFromMatrixColumn(camera.matrixWorld, 1);
+  shadowDir.setFromMatrixColumn(camera.matrixWorld, 2).negate();
+  const zoom = camera.zoom || 1;
+  const halfW = (camera.right - camera.left) / (2 * zoom);
+  const halfH = (camera.top - camera.bottom) / (2 * zoom);
+  if (!(halfW > 1 && halfH > 1)) return;
+  const fit = fitShadowCamera({
+    focus: keyLight.target.position,
+    lightPosition: keyLight.position,
+    look: shadowLook.set(lookX, lookY, lookZ),
+    right: shadowRight,
+    up: shadowUp,
+    viewDir: shadowDir,
+    halfW,
+    halfH,
+    mapSize: keyLight.shadow.mapSize.x,
+  });
   const shadow = keyLight.shadow.camera;
-  shadow.left = -140;
-  shadow.right = 140;
-  shadow.top = 140;
-  shadow.bottom = -140;
+  shadow.left = fit.left;
+  shadow.right = fit.right;
+  shadow.top = fit.top;
+  shadow.bottom = fit.bottom;
+  shadow.near = fit.near;
+  shadow.far = fit.far;
   shadow.updateProjectionMatrix();
+  if (fit.pull) keyLight.position.addScaledVector(fit.axisZ, fit.pull);
+  snapShadowFocus(keyLight.position, keyLight.target.position, fit);
+  keyLight.target.updateMatrixWorld();
+  // Bias is in shadow-map units. Keep it about the same distance in the world
+  // when the fitted depth changes with the window.
+  keyLight.shadow.bias = -0.16 / Math.max(1, fit.far - fit.near);
 }
 
 function tuneMood(view) {
