@@ -8,6 +8,7 @@ import { validateAffixes } from "./affixes.js";
 import { ROLL_EFFECTS } from "./loot.js";
 import { unknownEffects } from "./behaviors.js";
 import { validatePacks } from "./packs.js";
+import { expandPotionBases, FLASK_ROLLS, validatePotions } from "./potions.js";
 
 export function loadDefs(root) {
   const dir = path.join(root, "data");
@@ -32,9 +33,10 @@ export function loadDefs(root) {
   const basesFile = read("bases.json");
   const gearAffixes = read("gear-affixes.json");
   const vendors = read("vendors.json");
+  const potions = read("potions.json");
   const zones = readZones(dir);
 
-  const items = [...(itemsFile.items || []), ...(basesFile.bases || [])];
+  const items = [...(itemsFile.items || []), ...(basesFile.bases || []), ...expandPotionBases(potions)];
   const enemies = enemiesFile.enemies || [];
   const spawns = spawnsFile.groups || [];
   const lootRarity = lootFile._rarity || {};
@@ -46,8 +48,9 @@ export function loadDefs(root) {
 
   const itemsById = Object.fromEntries(items.map((item) => [item.id, item]));
   const enemiesById = Object.fromEntries(enemies.map((enemy) => [enemy.id, enemy]));
-  const errors = validate({ game, items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, passives, lootRarity, zones, gearAffixes, vendors });
+  const errors = validate({ game, items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, passives, lootRarity, zones, gearAffixes, vendors, potions });
   errors.push(...validateAffixes(affixFile));
+  errors.push(...validatePotions(potions));
   errors.push(...validatePacks(packFile, enemiesById));
   errors.push(...unknownEffects(enemies, affixFile.affixes || []));
   if (errors.length) {
@@ -71,6 +74,7 @@ export function loadDefs(root) {
     packs: packFile,
     gearAffixes,
     vendors,
+    potions,
     zones,
   };
 }
@@ -140,9 +144,10 @@ function validate(defs) {
           }
           if (!affix.text) errors.push(`Unique "${item.id}" affix "${affix.id}" needs text. Use {value} where the rolled number goes.`);
           if (affix.active === true) {
-            if (!ROLL_EFFECTS.includes(affix.applies)) {
+            const allowed = item.slot === "flask" ? FLASK_ROLLS : ROLL_EFFECTS;
+            if (!allowed.includes(affix.applies)) {
               errors.push(
-                `Unique "${item.id}" affix "${affix.id}" is active but applies "${affix.applies}". Use one of: ${ROLL_EFFECTS.join(", ")}.`,
+                `Unique "${item.id}" affix "${affix.id}" is active but applies "${affix.applies}". Use one of: ${allowed.join(", ")}.`,
               );
             }
           } else if (affix.active !== false) {
@@ -496,6 +501,13 @@ function validateVendors(vendors, itemsById) {
     }
     for (const id of vendor.bases || []) {
       if (!itemsById[id]) errors.push(`Vendor "${vendor.id}" lists base "${id}", which is not an item.`);
+    }
+    for (const entry of vendor.stock || []) {
+      if (!entry || entry.type !== "gem") {
+        errors.push(`Vendor "${vendor.id}" has a stock entry that is not { "type": "gem", "count": number }.`);
+        continue;
+      }
+      if (!(entry.count >= 1)) errors.push(`Vendor "${vendor.id}" gem stock needs a count of at least 1.`);
     }
   }
   if (!acts.has(1)) errors.push("data/vendors.json needs an act 1 vendor.");

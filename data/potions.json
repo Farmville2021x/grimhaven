@@ -1,0 +1,117 @@
+{
+  "_help": "Reusable flasks for the five flask slots. Tiers run from Small (item level 1) to Divine (item level 82). A normal flask is the tier alone. A magic flask adds at most one prefix and one suffix from the pools below. Those lines last only while the sip is working. active false means the line is saved and shown, but the game does not use it yet. Kills put charges back. A sip spends useCost charges and then waits cooldown seconds. hybrid is the share of the life and mana numbers a hybrid flask restores. Mana did not exist before flasks: staves and charms spend it, and other weapons do not. Restart the server after edits.",
+  "hybrid": 0.6,
+  "manaCost": { "magic": 8, "necro": 8, "summon": 10 },
+  "manaRegen": 1.5,
+  "townManaRegen": 6,
+  "families": [
+    {
+      "id": "life",
+      "name": "Life Flask",
+      "blurb": "Restores {life} life over {duration} seconds. Holds {maxCharges} charges. A sip uses {useCost}. Each kill gives {chargesOnKill} back. Ready again after {cooldown} seconds."
+    },
+    {
+      "id": "mana",
+      "name": "Mana Flask",
+      "blurb": "Restores {mana} mana over {duration} seconds. Staves and charms spend mana. Swords, blades, and bows do not. Holds {maxCharges} charges. A sip uses {useCost}. Each kill gives {chargesOnKill} back. Ready again after {cooldown} seconds."
+    },
+    {
+      "id": "hybrid",
+      "name": "Hybrid Flask",
+      "blurb": "Restores {life} life and {mana} mana over {duration} seconds. Holds {maxCharges} charges. A sip uses {useCost}. Each kill gives {chargesOnKill} back. Ready again after {cooldown} seconds."
+    }
+  ],
+  "tiers": [
+    { "id": "small", "name": "Small", "itemLevel": 1, "life": 50, "mana": 30, "duration": 3.5, "maxCharges": 30, "useCost": 10, "chargesOnKill": 4, "cooldown": 2 },
+    { "id": "medium", "name": "Medium", "itemLevel": 12, "life": 90, "mana": 55, "duration": 4, "maxCharges": 36, "useCost": 12, "chargesOnKill": 5, "cooldown": 2.1 },
+    { "id": "large", "name": "Large", "itemLevel": 28, "life": 150, "mana": 95, "duration": 4.5, "maxCharges": 42, "useCost": 14, "chargesOnKill": 5, "cooldown": 2.2 },
+    { "id": "greater", "name": "Greater", "itemLevel": 44, "life": 230, "mana": 140, "duration": 5, "maxCharges": 48, "useCost": 15, "chargesOnKill": 6, "cooldown": 2.3 },
+    { "id": "grand", "name": "Grand", "itemLevel": 62, "life": 340, "mana": 210, "duration": 5.5, "maxCharges": 54, "useCost": 16, "chargesOnKill": 6, "cooldown": 2.4 },
+    { "id": "divine", "name": "Divine", "itemLevel": 82, "life": 480, "mana": 290, "duration": 6, "maxCharges": 60, "useCost": 18, "chargesOnKill": 7, "cooldown": 2.5 }
+  ],
+  "prefixes": [
+    {
+      "id": "flask_armour",
+      "name": "Iron",
+      "kind": "prefix",
+      "stat": "flaskArmour",
+      "active": true,
+      "label": "+{value} Armour while the flask lasts",
+      "bands": [[18, 35], [36, 60], [60, 95], [95, 140], [140, 200], [200, 280], [270, 370], [350, 480]]
+    },
+    {
+      "id": "flask_evasion",
+      "name": "Dancing",
+      "kind": "prefix",
+      "stat": "flaskEvasion",
+      "active": true,
+      "label": "+{value} Evasion while the flask lasts",
+      "bands": [[18, 35], [36, 60], [60, 95], [95, 140], [140, 200], [200, 280], [270, 370], [350, 480]]
+    },
+    {
+      "id": "flask_bulwark",
+      "name": "Warding",
+      "kind": "prefix",
+      "stat": "flaskBulwark",
+      "active": true,
+      "label": "Grants {value} Bulwark while the flask lasts",
+      "bands": [[12, 22], [22, 38], [36, 58], [55, 85], [80, 120], [115, 165], [155, 215], [200, 270]]
+    },
+    {
+      "id": "flask_instant",
+      "name": "Bubbling",
+      "kind": "prefix",
+      "stat": "flaskInstant",
+      "active": true,
+      "label": "{value}% of the recovery is instant",
+      "bands": [[20, 35], [22, 38], [24, 40], [26, 42], [28, 46], [30, 48], [32, 52], [35, 55]]
+    }
+  ],
+  "suffixes": [
+    {
+      "id": "flask_recharge",
+      "name": "of Recharge",
+      "kind": "suffix",
+      "stat": "flaskBulwarkRecharge",
+      "active": true,
+      "label": "{value}% faster Bulwark recharge while the flask lasts",
+      "bands": [[15, 30], [20, 36], [26, 44], [32, 52], [40, 60], [48, 70], [56, 80], [65, 95]]
+    },
+    {
+      "id": "flask_taken",
+      "name": "of Stone",
+      "kind": "suffix",
+      "stat": "flaskDamageTaken",
+      "active": true,
+      "label": "{value}% less damage taken while the flask lasts",
+      "bands": [[4, 7], [5, 9], [6, 11], [8, 13], [9, 15], [11, 17], [13, 20], [15, 24]]
+    },
+    {
+      "id": "flask_slow",
+      "name": "of Freedom",
+      "kind": "suffix",
+      "stat": "flaskSlowImmune",
+      "active": true,
+      "label": "Immune to slow while the flask lasts",
+      "bands": [null, null, [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1]]
+    },
+    {
+      "id": "flask_resist",
+      "name": "of the Elements",
+      "kind": "suffix",
+      "stat": "flaskResist",
+      "active": false,
+      "label": "+{value}% to all resistances while the flask lasts",
+      "bands": [[6, 10], [8, 12], [10, 15], [12, 18], [14, 20], [16, 23], [18, 26], [20, 30]]
+    },
+    {
+      "id": "flask_stun",
+      "name": "of Stability",
+      "kind": "suffix",
+      "stat": "flaskStunImmune",
+      "active": false,
+      "label": "Immune to stun while the flask lasts",
+      "bands": [[1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1]]
+    }
+  ]
+}

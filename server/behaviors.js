@@ -1209,7 +1209,8 @@ function addDot(player, kind, dps, seconds) {
   }
 }
 
-function slowPlayer(player, seconds, pct) {
+export function slowPlayer(player, seconds, pct) {
+  if (player?.flaskBuff?.slowImmune) return;
   const status = ensureStatus(player);
   status.slow = Math.max(status.slow, seconds);
   status.slowPct = Math.min(0.45, Math.max(status.slowPct, pct));
@@ -1224,6 +1225,10 @@ function cursePlayer(player, seconds, amount) {
 export function tickStatus(player, dt, api) {
   const status = player.status;
   if (!status) return;
+  if (player.flaskBuff?.slowImmune && status.slow > 0) {
+    status.slow = 0;
+    status.slowPct = 0;
+  }
   if (status.slow > 0) status.slow -= dt;
   if (status.slow <= 0) {
     status.slow = 0;
@@ -1244,6 +1249,7 @@ export function tickStatus(player, dt, api) {
 }
 
 export function statusSpeed(player) {
+  if (player?.flaskBuff?.slowImmune) return 1;
   if (!player.status || player.status.slow <= 0) return 1;
   return 1 - Math.min(0.45, player.status.slowPct || 0);
 }

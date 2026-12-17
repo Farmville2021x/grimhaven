@@ -117,10 +117,18 @@ function cloneSlot(slot) {
   if (slot.h) copy.h = slot.h;
   if (slot.hands) copy.hands = slot.hands;
   if (slot.type) copy.type = slot.type;
+  if (slot.gemId) copy.gemId = slot.gemId;
+  if (slot.gemKind) copy.gemKind = slot.gemKind;
+  if (slot.requiredLevel != null) copy.requiredLevel = Number(slot.requiredLevel) || 0;
+  if (slot.price != null && Number.isFinite(Number(slot.price))) copy.price = Number(slot.price);
   if (slot.x != null) copy.x = slot.x;
   if (slot.y != null) copy.y = slot.y;
   if (Array.isArray(slot.affixes)) copy.affixes = slot.affixes.map((affix) => ({ ...affix }));
   if (Array.isArray(slot.rolls)) copy.rolls = slot.rolls.map((roll) => ({ ...roll }));
+  if (slot.maxCharges) {
+    copy.maxCharges = slot.maxCharges | 0;
+    copy.charges = Math.max(0, slot.charges | 0);
+  }
   if (Array.isArray(slot.sockets)) {
     copy.sockets = slot.sockets.map((sock) => ({
       gem: sock?.gem ? cloneSlot(sock.gem) : null,

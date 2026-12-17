@@ -10,18 +10,6 @@
       "description": "Shop money. Mira takes this. It does not pay Bram for a respec."
     },
     {
-      "id": "life_flask",
-      "name": "Life Flask",
-      "rarity": "common",
-      "slot": "flask",
-      "itemLevel": 1,
-      "vendor": true,
-      "w": 1,
-      "h": 1,
-      "flaskLife": 50,
-      "description": "A sip of bitter red. Restores 50 life. There is no mana in Grimhaven, so there is no mana flask."
-    },
-    {
       "id": "oaken_maul",
       "name": "Oaken Maul",
       "rarity": "common",

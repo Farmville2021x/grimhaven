@@ -9,11 +9,18 @@ import { bootProgression } from "./login.js";
 import { mountVendor } from "./vendor-ui.js";
 import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
 import { buildGround, drawTitle, drawWorld, initRenderer, resizeRenderer } from "./render.js";
+import { mountFlasks } from "./flasks.js";
 
 const canvas = document.getElementById("view");
 initRenderer(canvas);
 const audio = createAudio();
 const vendorUi = mountVendor({
+  getState: () => state,
+  send(msg) {
+    if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
+  },
+});
+const flaskHud = mountFlasks({
   getState: () => state,
   send(msg) {
     if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
@@ -265,6 +272,10 @@ window.addEventListener("keydown", (ev) => {
   if (key === "i") toggleBag();
   if (key === "m") state.showMinimap = !state.showMinimap;
   if (key === "h") ui.help.classList.toggle("hidden");
+  if (!ev.repeat && key >= "1" && key <= "5") {
+    flaskHud.onKey(key);
+    ev.preventDefault();
+  }
 });
 
 window.addEventListener("keyup", (ev) => {
@@ -775,6 +786,7 @@ function updateHud() {
   }
 
   if (state.showBag) renderBag(false);
+  flaskHud.sync();
 }
 
 function rollText(rolls) {
@@ -846,7 +858,8 @@ function renderBag(force) {
       ui.bagDetail.textContent = `${item.name} (${tier}). ${item.description || ""}${base}${rollText(slot.rolls)} ${style}`;
     });
     cell.addEventListener("click", () => {
-      if (item?.equip === "weapon" && state.ws && state.ws.readyState === 1) {
+      if (!state.ws || state.ws.readyState !== 1) return;
+      if (item?.equip === "weapon" || item?.slot === "flask") {
         state.ws.send(JSON.stringify({ type: "equip", uid: slot.uid }));
       }
     });
