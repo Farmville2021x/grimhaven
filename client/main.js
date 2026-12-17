@@ -416,6 +416,7 @@ function applyState(msg) {
   if (msg.zoneId) state.zoneId = msg.zoneId;
   if (msg.zoneName) state.zoneName = msg.zoneName;
   state.you = msg.you;
+  state.checkpoint = msg.checkpoint || null;
   if (changedZone) {
     state.ghost.x = msg.you.x;
     state.ghost.y = msg.you.y;
@@ -749,7 +750,12 @@ function updateHud() {
   }
 
   ui.death.classList.toggle("hidden", !you.dead);
-  if (you.dead) ui.deathCount.textContent = `Back in town in ${Math.max(0, Math.ceil(you.respawnIn))}…`;
+  if (you.dead) {
+    const left = Math.max(0, Math.ceil(you.respawnIn));
+    ui.deathCount.textContent = you.wake && you.wake !== "Grimhaven"
+      ? `Back at the shrine in ${you.wake} in ${left}…`
+      : `Back in town in ${left}…`;
+  }
 
   const boss = nearestBoss();
   ui.bossbar.classList.toggle("hidden", !boss);
@@ -1002,6 +1008,7 @@ function frame(now) {
       shake: state.shake || 0,
       selfMoving: wasdDown(),
       zoneName: state.zoneName,
+      checkpoint: state.checkpoint,
     });
   }
   requestAnimationFrame(frame);
