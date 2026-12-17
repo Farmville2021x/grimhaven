@@ -116,6 +116,23 @@ const CASTERS = new Set([
   "bell_thrall",
 ]);
 
+// The login picture only needs the plate knight and one pillar.
+// Every other model waits until someone is actually in the world.
+export function titleModelUrls() {
+  return [PLATE_URL, PROP_URLS.pillar];
+}
+
+// One class at a time. "loading" means it still has to be fetched.
+// A missing file with a fallback (the orc, then the plate knight) asks for that next.
+export function classModelRequest(classId, stateOf = () => "loading") {
+  const row = classId && CLASS_LOOKS[classId];
+  if (!row) return [];
+  const state = stateOf(row.url);
+  if (state === "missing" && row.fallback) return [row.fallback];
+  if (state === "ready" || state === "missing") return [];
+  return [row.url];
+}
+
 export function modelUrls() {
   const urls = new Set(Object.values(PROP_URLS));
   urls.add(PLATE_URL);

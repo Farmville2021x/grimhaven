@@ -1,3 +1,5 @@
+import { assetUrl } from "./asset-url.js";
+
 // Quest tracker, the talk panel, and the gem reward chest.
 // The chest, frame, slot marks, and gem crystals are drawn here with CSS and SVG.
 // They are original. Cinzel (SIL Open Font License) is the title face.
@@ -117,7 +119,7 @@ export function mountQuests({ send }) {
   style.textContent = `
     @font-face {
       font-family: "Cinzel";
-      src: url("/fonts/Cinzel-wght.ttf") format("truetype");
+      src: url("${assetUrl("/fonts/Cinzel-wght.ttf")}") format("truetype");
       font-weight: 400 900;
       font-style: normal;
       font-display: swap;

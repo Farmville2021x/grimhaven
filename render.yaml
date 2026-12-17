@@ -1,5 +1,8 @@
 # Render Blueprint. In the Render dashboard: New → Blueprint, and point it at this repo.
 # A free web service sleeps when nobody is using it, which drops anyone still connected.
+# The process listens on PORT and answers GET /healthz. SIGTERM saves connected characters.
+# docs/ and assets-src/ are not served. They stay in git. A deploy that can omit folders
+# should leave out docs/screenshots (about 43 MB) and assets-src (about 8.5 MB).
 services:
   - type: web
     name: grimhaven
@@ -7,7 +10,7 @@ services:
     plan: free
     buildCommand: npm install
     startCommand: npm start
-    healthCheckPath: /
+    healthCheckPath: /healthz
     envVars:
       - key: NODE_VERSION
         value: "22"

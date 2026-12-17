@@ -40,6 +40,9 @@ export function bootProgression({ state, connect, ui, unlock }) {
   });
   stage.attachPreview(create.previewCanvas());
   const roster = mountRoster({
+    onSelect(character) {
+      stage.setClass(character?.classId || null);
+    },
     onPlay(characterId) {
       send({ type: "play", characterId });
     },
@@ -204,7 +207,7 @@ function mountLogin({ onSubmit }) {
   };
 }
 
-function mountRoster({ onPlay, onCreate, onDelete, onLogout }) {
+function mountRoster({ onPlay, onCreate, onDelete, onLogout, onSelect }) {
   const root = document.createElement("section");
   root.id = "grim-roster";
   root.className = "grim-hidden";
@@ -273,6 +276,8 @@ function mountRoster({ onPlay, onCreate, onDelete, onLogout }) {
     empty.classList.toggle("grim-hidden", list.length > 0);
     count.textContent = `${list.length} of ${cap}`;
     createBtn.disabled = list.length >= cap;
+    const selected = list.find((character) => character.id === selectedId) || null;
+    if (onSelect) onSelect(selected);
     for (const character of list) {
       const row = document.createElement("article");
       row.className = "grim-life";
