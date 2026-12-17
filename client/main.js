@@ -5,6 +5,7 @@ import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange } from "/shared/balance.js
 import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS } from "/shared/codex.js";
 import { isSafePosition, moveToward, tryMove } from "/shared/move.js";
 import { createAudio } from "./audio.js";
+import { attachInventory } from "./inventory.js";
 import { bootProgression } from "./login.js";
 import { mountVendor } from "./vendor-ui.js";
 import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
@@ -14,6 +15,8 @@ import { mountFlasks } from "./flasks.js";
 const canvas = document.getElementById("view");
 initRenderer(canvas);
 const audio = createAudio();
+let inventoryPanel;
+
 const vendorUi = mountVendor({
   getState: () => state,
   send(msg) {
@@ -229,6 +232,7 @@ window.addEventListener("keydown", (ev) => {
     ui.bag.classList.add("hidden");
     ui.help.classList.add("hidden");
     state.showBag = false;
+    inventoryPanel?.setOpen(false);
     ui.chatInput.blur();
     return;
   }
@@ -363,10 +367,21 @@ ui.mute.addEventListener("click", () => {
   ui.mute.textContent = muted ? "Sound off" : "Sound on";
 });
 
+inventoryPanel = attachInventory({
+  hud: ui.hud,
+  send(message) {
+    if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(message));
+  },
+  getYou: () => state.you,
+  getCatalog: () => state.itemsById,
+  onOpenChange(open) {
+    state.showBag = open;
+    ui.bag.classList.add("hidden");
+  },
+});
+
 function toggleBag() {
-  state.showBag = !state.showBag;
-  ui.bag.classList.toggle("hidden", !state.showBag);
-  if (state.showBag) renderBag(true);
+  inventoryPanel.setOpen(!state.showBag);
 }
 
 function connect(payload) {
@@ -787,6 +802,7 @@ function updateHud() {
 
   if (state.showBag) renderBag(false);
   flaskHud.sync();
+  inventoryPanel?.sync();
 }
 
 function rollText(rolls) {
