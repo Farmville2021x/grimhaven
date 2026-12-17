@@ -1,0 +1,9 @@
+# Act 1 art kit
+
+These Python files rebuild the hand-painted town and Act 1 pieces in Blender. Nothing here is loaded by the game. The copies the game uses are `client/models/env/` (the `.glb` files and `kit_atlas.jpg` side by side) and `client/textures/`.
+
+The scripts still write a fresh kit into `models/` and `textures/` next to their parent folder, the same way they did in the art drop. Copy the results into `client/models/env/` and `client/textures/` after a rebuild.
+
+Scale is 1 metre = 21 game units. Models are Y-up, with the origin at the base centre. `kit_atlas.jpg` has to stay beside the `.glb` files, because each file points at that name.
+
+The stone bridge on the North Road is the one piece built without Blender. `node tools/art/bridge_stone.mjs` writes `client/models/env/bridge_stone.glb` and paints it from the same sheet.

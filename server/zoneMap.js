@@ -8,10 +8,28 @@
 import { T, TILE_SIZE, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
 import { buildTown } from "./map.js";
+import { buildGraveyard } from "./graveyard.js";
+import { buildNorthRoad } from "./northroad.js";
 
 export function buildZoneMap(spec) {
   if (!spec) throw new Error("Missing zone.");
   if (spec.theme === "town" || spec.kind === "town") return buildTown(spec);
+  if (spec.theme === "graveyard") {
+    const built = buildGraveyard(spec);
+    const issues = auditReachability(built);
+    if (issues.length) {
+      throw new Error(`Zone "${spec.id}" has unreachable ground: ${issues.join("; ")}`);
+    }
+    return built;
+  }
+  if (spec.theme === "road") {
+    const built = buildNorthRoad(spec);
+    const issues = auditReachability(built);
+    if (issues.length) {
+      throw new Error(`Zone "${spec.id}" has unreachable ground: ${issues.join("; ")}`);
+    }
+    return built;
+  }
   const cols = spec.cols;
   const rows = spec.rows;
   if (!(cols >= 8) || !(rows >= 8)) throw new Error(`Zone "${spec.id}" needs cols and rows.`);
@@ -97,43 +115,6 @@ export function auditReachability(built) {
 }
 
 const RECIPES = {
-  graveyard: {
-    shape: "Walled cemetery with crooked rows and mausoleum alcoves",
-    fill: T.WALL,
-    floor: T.GRASS,
-    link: T.PATH,
-    linkWidth: 3,
-    room: [12, 10],
-    bends: 1,
-    graves: true,
-    mausoleums: ["B", "E", "H", "M"],
-    choke: [["G", "I", 2]],
-    start: "S",
-    end: "X",
-    nodes: [
-      room("S", 0.5, 0.1, { pack: false, w: 16, h: 12 }),
-      room("A", 0.34, 0.2),
-      room("B", 0.16, 0.16, { w: 10, h: 8 }),
-      room("C", 0.66, 0.26),
-      room("D", 0.42, 0.34),
-      room("E", 0.16, 0.36, { w: 10, h: 8 }),
-      room("F", 0.72, 0.4),
-      room("G", 0.3, 0.48),
-      room("H", 0.55, 0.5, { w: 10, h: 8 }),
-      room("I", 0.4, 0.62),
-      room("J", 0.14, 0.64, { w: 10, h: 8 }),
-      room("K", 0.74, 0.62),
-      room("L", 0.32, 0.74),
-      room("M", 0.58, 0.76, { w: 10, h: 8 }),
-      room("N", 0.2, 0.84),
-      room("O", 0.48, 0.86),
-      room("X", 0.5, 0.93, { pack: false, w: 16, h: 10 }),
-    ],
-    links: [
-      ["S", "A"], ["A", "D"], ["D", "G"], ["G", "I"], ["I", "L"], ["L", "O"], ["O", "X"],
-      ["A", "B"], ["A", "C"], ["D", "E"], ["D", "F"], ["G", "H"], ["I", "J"], ["I", "K"], ["L", "M"], ["L", "N"],
-    ],
-  },
   road: {
     shape: "Winding road along a river, with a bridge chokepoint",
     fill: T.WALL,
