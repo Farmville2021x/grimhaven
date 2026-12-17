@@ -32,6 +32,7 @@ The Knight class, and a class named Warrior if that name arrives later, asks for
 | Gallows Road noose trees, crow, bramble, milestone, and earthen bank. Same painted sheet as the other kit pieces. | `client/models/env/gallows_tree.glb`, `gallows_tree_b.glb`, `crow.glb`, `bramble.glb`, `milestone.glb`, `earthen_bank.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/art/gallows_pieces.mjs` |
 | Moonlit gothic gate behind the account screen | `client/textures/login-backdrop.jpg` | Original Grimhaven UI art | CC0 1.0 | Painted for the sign-in screen |
 | Sculpted antique-brass dragon frame around the account card | `client/textures/login-frame.png` | Original Grimhaven UI art | CC0 1.0 | Painted for the sign-in screen |
+| Dragon frame around the life and mana orbs | `client/textures/dragon-orb-frame.png` | Original Grimhaven UI art | CC0 1.0 | Painted for this game |
 | Other classes and the road bandits, in the earlier build | `client/models/knight.glb` | Patch, made with anymove (the mesh and the motion were generated with AI) | CC0 1.0 | https://patch.gg/create/toolbox/assets/anymove:knight and https://github.com/patch-gg/anymove |
 | Bram, in the earlier build | `client/models/wanderer.glb` | Scenario (AI image-to-3D, Meta SAM 3D). Title by Patch | CC BY 4.0 | https://huggingface.co/datasets/scenario-labs/3d-collection/blob/55b4c002b4c1529fc48da3dff98516c3069bfa3f/assets/scenario_asset_jER3Z8V2Thktj7ZozLV81Nex/output.glb |
 | Crypt Warden, in the earlier build | `client/models/ogre.glb` | Patch, made with anymove (the mesh and the motion were generated with AI) | CC0 1.0 | https://patch.gg/create/toolbox/assets/anymove:ogre and https://github.com/patch-gg/anymove |
@@ -56,7 +57,7 @@ Grimhaven's square, the graveyard, the north road, the Crypt of the Warden, the 
 
 The inventory frame and the statue reliefs behind the paper doll are original drawings in `client/inventory.css` and `client/inventory.js`, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-The life globe, the mana globe, the stone figures, and the bottom bar are original hand-painted drawings in `client/hud.js` and `client/hud.css`, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Flask and weapon pictures on that bar are the same game-icons.net silhouettes as the inventory.
+The life globe, the mana globe, and the bottom trays are original drawings in `client/hud.js` and `client/hud.css`, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The sculpted dragon that frames both globes is `client/textures/dragon-orb-frame.png`, original Grimhaven UI art, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Flask and weapon pictures on those trays are the same game-icons.net silhouettes as the inventory.
 
 The item pictures in the inventory (sword, armour, helm, gloves, boots, ring, amulet, shield, flask, coins, gems, and the rest) are silhouettes from [game-icons.net](https://game-icons.net), by Lorc and Delapouite, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). They are stored in `client/inventory-icons.js`. The belt is an original drawing in that same file, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), because the licensed belt shrank into an unreadable mark.
 
