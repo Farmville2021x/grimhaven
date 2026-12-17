@@ -48,7 +48,7 @@ test("the bottom HUD is two corner clusters with an open middle", () => {
   assert.match(consoleRule, /justify-content:\s*space-between/);
   assert.doesNotMatch(consoleRule, /background|grid-template-columns|1fr/);
   assert.match(block(hudCss, ".grim-cluster"), /pointer-events:\s*auto/);
-  assert.match(hudCss, /\.grim-tray-life[\s\S]*border-radius:\s*8px var\(--tray-cap\)/);
-  assert.match(hudCss, /\.grim-tray-mana[\s\S]*border-radius:\s*var\(--tray-cap\)/);
+  assert.match(hudCss, /hud-tray-frame\.png/);
+  assert.match(hudCss, /border-image:[^;]*108 fill/);
   assert.match(hudCss, /max-width:\s*1100px/);
 });

@@ -3,6 +3,7 @@
 // so the fighter in the world changes weapon. Armour waits for the Loot agent.
 // Switch client/inventory-source.js to "live" when their snapshot arrives.
 
+import { assetUrl } from "./asset-url.js";
 import { iconMarkup } from "./inventory-icons.js";
 import {
   EQUIPMENT_SLOTS,
@@ -122,6 +123,7 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
   root.className = "grim-inventory hidden";
   root.setAttribute("aria-label", "Inventory");
   root.innerHTML = `
+    <img class="grim-inv-frame" alt="" draggable="false" src="${assetUrl("/textures/inventory-frame.png")}" />
     <div class="grim-inv-shell">
       <div class="grim-corners" aria-hidden="true">
         <svg class="c tl" viewBox="0 0 64 64"><path d="M6 58V10h8v40h40v8z" fill="#8a7044"/><path d="M14 50V18h6v26h26v6z" fill="#c4a46a"/><path d="M8 22c10 2 16 8 18 18" fill="none" stroke="#e0c080" stroke-width="2"/></svg>
