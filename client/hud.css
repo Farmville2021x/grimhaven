@@ -1,4 +1,4 @@
-/* Bottom bar, life globe, and mana globe.
+/* Life cluster, mana cluster, and the open ground between them.
    Hand-painted stone and steel, warm gold trim. See CREDITS.md. */
 
 :root {
@@ -10,24 +10,35 @@
 
 #grim-console {
   position: absolute;
-  left: 4px;
-  right: 4px;
-  bottom: 4px;
-  height: var(--orb);
-  display: grid;
-  grid-template-columns: var(--orb) minmax(0, 1fr) var(--orb);
-  align-items: end;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+  padding: 0 8px 6px;
   pointer-events: none;
   z-index: 3;
   font-family: Georgia, "Palatino Linotype", Palatino, serif;
 }
 
+.grim-cluster {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  flex: 0 1 auto;
+  min-width: 0;
+  pointer-events: auto;
+}
+
 .grim-orb {
   position: relative;
+  z-index: 2;
   width: var(--orb);
   height: var(--orb);
+  flex: 0 0 auto;
   pointer-events: auto;
-  justify-self: center;
 }
 
 .grim-orb svg,
@@ -87,7 +98,7 @@
 
 .grim-readout {
   position: absolute;
-  bottom: calc(var(--dock-h) + 14px);
+  bottom: calc(var(--dock-h) + 24px);
   z-index: 4;
   pointer-events: none;
   color: #f7f1e6;
@@ -97,19 +108,23 @@
   white-space: nowrap;
 }
 
-.grim-readout.life { left: calc(var(--orb) + 12px); }
-.grim-readout.mana { right: calc(var(--orb) + 12px); }
+.grim-cluster-life .grim-readout { left: calc(var(--orb) + 4px); }
+.grim-cluster-mana .grim-readout { right: calc(var(--orb) + 4px); }
 
-.grim-dock {
+.grim-tray {
+  --tray-cap: calc(var(--dock-h) * 0.42);
   position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
   height: var(--dock-h);
-  margin: 0 2px 6px;
+  margin-bottom: 14px;
   pointer-events: auto;
   color: #f3e6c8;
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(255, 226, 170, 0.22), transparent 46%),
+    radial-gradient(ellipse at 50% 0%, rgba(255, 226, 170, 0.2), transparent 52%),
     linear-gradient(180deg, #7a6248 0%, #4e3c2e 10%, #2a221c 46%, #1c1814 100%);
-  border-radius: 7px;
   box-shadow:
     inset 0 2px 0 rgba(255, 236, 190, 0.45),
     inset 0 -4px 8px rgba(20, 12, 8, 0.55),
@@ -118,12 +133,30 @@
     0 10px 16px rgba(0, 0, 0, 0.4);
 }
 
-.grim-dock::after {
+.grim-tray-life {
+  margin-left: -20px;
+  padding: 7px 30px 8px 28px;
+  border-radius: 8px var(--tray-cap) var(--tray-cap) 8px;
+  background:
+    radial-gradient(ellipse at 92% 42%, rgba(255, 226, 170, 0.22), transparent 46%),
+    linear-gradient(180deg, #7a6248 0%, #4e3c2e 10%, #2a221c 46%, #1c1814 100%);
+}
+
+.grim-tray-mana {
+  margin-right: -20px;
+  padding: 7px 28px 8px 30px;
+  border-radius: var(--tray-cap) 8px 8px var(--tray-cap);
+  background:
+    radial-gradient(ellipse at 8% 42%, rgba(255, 226, 170, 0.22), transparent 46%),
+    linear-gradient(180deg, #7a6248 0%, #4e3c2e 10%, #2a221c 46%, #1c1814 100%);
+}
+
+.grim-tray::after {
   content: "";
   position: absolute;
   left: 18px;
   right: 18px;
-  bottom: 5px;
+  bottom: 4px;
   height: 3px;
   border-radius: 2px;
   background: linear-gradient(90deg, transparent, rgba(70, 44, 22, 0.55), transparent);
@@ -132,8 +165,8 @@
 
 .grim-xp {
   position: absolute;
-  left: 8px;
-  right: 8px;
+  left: 22px;
+  right: 20px;
   top: -7px;
   height: 5px;
   z-index: 2;
@@ -150,42 +183,18 @@
   box-shadow: 0 0 8px rgba(224, 176, 64, 0.75);
 }
 
-.grim-dock-row {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: stretch;
-  gap: 6px;
-  height: 100%;
-  padding: 7px 10px 8px;
-  box-sizing: border-box;
-}
-
 .grim-flask-row,
 .grim-skill-row,
 .grim-tools {
   display: flex;
   align-items: stretch;
   gap: 4px;
+  height: 100%;
   flex: 0 0 auto;
+  min-width: 0;
 }
 
 .grim-skill-row { position: relative; }
-
-.grim-held {
-  flex: 1 1 auto;
-  min-width: 0;
-  align-self: center;
-  text-align: center;
-  font-size: clamp(11px, 1.3vh, 14px);
-  letter-spacing: 0.06em;
-  color: #f3e6c4;
-  text-shadow: 0 1px 2px #000;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
-}
 
 .grim-key,
 .grim-tool {
@@ -416,12 +425,12 @@
 
 .grim-tool svg { width: 62%; height: 62%; display: block; }
 
-.grim-dock-corners { position: absolute; inset: 0; pointer-events: none; }
-.grim-dock-corners .c { position: absolute; width: 18px; height: 18px; }
-.grim-dock-corners .tl { top: 1px; left: 1px; }
-.grim-dock-corners .tr { top: 1px; right: 1px; }
-.grim-dock-corners .bl { bottom: 1px; left: 1px; }
-.grim-dock-corners .br { bottom: 1px; right: 1px; }
+.grim-tray-corners { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.grim-tray-corners .c { position: absolute; width: 16px; height: 16px; }
+.grim-tray-life .grim-tray-corners .tr { top: 3px; right: 5px; }
+.grim-tray-life .grim-tray-corners .br { bottom: 3px; right: 5px; }
+.grim-tray-mana .grim-tray-corners .tl { top: 3px; left: 5px; }
+.grim-tray-mana .grim-tray-corners .bl { bottom: 3px; left: 5px; }
 
 /* The old life bar, weapon box, and corner buttons fold into the console. */
 #stats {
@@ -460,7 +469,7 @@
 
 #chat {
   left: 10px;
-  bottom: calc(var(--orb) + 12px);
+  bottom: calc(var(--orb) + 20px);
   width: min(320px, 34vw);
   background: transparent;
   z-index: 2;
@@ -507,8 +516,17 @@
 #btn-mute.grim-tool { font-size: 0; }
 
 @media (max-width: 1100px) {
+  :root {
+    --orb: clamp(100px, 15vh, 140px);
+    --dock-h: clamp(52px, 7.4vh, 70px);
+  }
   #bossbar { width: min(300px, calc(100% - 380px)); }
-  .grim-held { letter-spacing: 0.02em; }
+  .grim-key { width: clamp(30px, 3.1vw, 40px); }
+  .grim-key.skill { width: clamp(44px, 4.5vw, 56px); }
+  .grim-tool { width: clamp(24px, 2.3vw, 30px); }
+  .grim-tray-life { padding: 6px 26px 6px 22px; }
+  .grim-tray-mana { padding: 6px 22px 6px 26px; }
+  #chat { width: min(280px, 38vw); bottom: calc(var(--orb) + 22px); }
 }
 
 @media (max-width: 800px) {
