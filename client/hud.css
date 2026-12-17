@@ -170,6 +170,8 @@
   flex: 0 0 auto;
 }
 
+.grim-skill-row { position: relative; }
+
 .grim-held {
   flex: 1 1 auto;
   min-width: 0;
@@ -316,6 +318,87 @@
   z-index: 1;
 }
 
+.grim-key.skill {
+  width: clamp(52px, 5.4vw, 74px);
+  cursor: pointer;
+}
+
+.grim-key.skill .art { inset: 18% 12% 34% 12%; }
+
+.grim-key.skill .skill-name {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  z-index: 2;
+  font-size: 9px;
+  line-height: 1.05;
+  text-align: center;
+  color: #f6efe2;
+  text-shadow: 0 1px 1px #000;
+  pointer-events: none;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.grim-key.skill .cost {
+  top: 1px;
+  right: 2px;
+  bottom: auto;
+}
+
+.grim-key.skill.empty { cursor: pointer; color: #c4b49a; }
+.grim-key.skill.empty:hover { border-color: #f0d090; }
+
+.grim-skill-picker {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 8;
+  width: 220px;
+  padding: 8px;
+  background: rgba(18, 14, 12, 0.96);
+  border: 1px solid #e0b45a;
+  border-radius: 6px;
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.5);
+  color: #f6efe2;
+  text-align: left;
+}
+
+.grim-skill-picker.hidden { display: none; }
+
+.grim-skill-picker-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: #f4d78a;
+}
+
+.grim-skill-picker-empty {
+  margin: 0;
+  font-size: 12px;
+  color: #c8bba6;
+}
+
+.grim-skill-choice {
+  display: block;
+  width: 100%;
+  margin: 0 0 4px;
+  padding: 5px 7px;
+  text-align: left;
+  font: 13px Georgia, "Palatino Linotype", Palatino, serif;
+  color: #f6efe2;
+  background: #2a241c;
+  border: 1px solid #6a5a40;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.grim-skill-choice:hover { border-color: #f0d090; }
+
+.grim-skill-clear { color: #c8bba6; }
+
 .grim-key.skill:not(.empty) {
   box-shadow:
     inset 0 3px 6px rgba(0, 0, 0, 0.8),
@@ -372,6 +455,7 @@
 #skill-bar,
 #gem-bar,
 #gem-skill-bar,
+#gem-skillbar,
 #skillbar { display: none !important; }
 
 #chat {

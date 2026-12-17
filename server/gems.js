@@ -541,15 +541,65 @@ export function setSkillSlot(player, slot, gemItemId) {
   const bar = normalizeSkillBar(player?.skillBar);
   if (!gemItemId) {
     bar[index] = null;
+    player.skillBar = bar;
     return { ok: true, skillBar: bar };
   }
-  const spot = findSocketed(player, gemItemId);
+  const id = String(gemItemId).slice(0, 24);
+  const spot = findSocketed(player, id);
   if (!spot) return { ok: false, error: "Socket that gem in gear you are wearing, then put it on the bar." };
   const def = defFor(spot.gem);
   if (!def || def.kind !== "skill") return { ok: false, error: "Support gems do not go on the bar. Link one to a skill gem." };
-  for (let i = 0; i < 4; i++) if (bar[i] === gemItemId) bar[i] = null;
-  bar[index] = String(gemItemId).slice(0, 24);
+  for (let i = 0; i < 4; i++) if (bar[i] === id) bar[i] = null;
+  bar[index] = id;
+  player.skillBar = bar;
   return { ok: true, skillBar: bar };
+}
+
+// Put a worn skill gem on the first empty key. Supports and pack gems stay off the bar.
+export function offerSkillKey(player, gem) {
+  const def = defFor(gem);
+  if (!gem?.uid || !def || def.kind !== "skill") return { bound: false, reason: "not-skill" };
+  const id = String(gem.uid).slice(0, 24);
+  if (!findSocketed(player, id)) return { bound: false, reason: "not-worn" };
+  const bar = normalizeSkillBar(player?.skillBar);
+  if (bar.includes(id)) return { bound: false, reason: "already", name: def.name };
+  const slot = bar.findIndex((uid) => !uid);
+  if (slot < 0) return { bound: false, reason: "full", name: def.name };
+  bar[slot] = id;
+  player.skillBar = bar;
+  return { bound: true, slot, key: SKILL_KEYS[slot], name: def.name };
+}
+
+function findGemItem(player, gemUid) {
+  if (!gemUid) return null;
+  const worn = findSocketed(player, gemUid);
+  if (worn) return worn.gem;
+  const piles = [...(player?.inventory || []), ...Object.values(player?.equipment || {})];
+  for (const item of piles) {
+    if (!item) continue;
+    if (item.uid === gemUid) return item;
+    for (const sock of item.sockets || []) {
+      if (sock?.gem?.uid === gemUid) return sock.gem;
+    }
+  }
+  return null;
+}
+
+// Drop keys whose gems are no longer socketed in gear the player is wearing.
+export function clearUnwornSkills(player) {
+  const bar = normalizeSkillBar(player?.skillBar);
+  const names = [];
+  let changed = false;
+  for (let i = 0; i < 4; i++) {
+    const uid = bar[i];
+    if (!uid || findSocketed(player, uid)) continue;
+    const def = defFor(findGemItem(player, uid));
+    if (def?.name) names.push(def.name);
+    bar[i] = null;
+    changed = true;
+  }
+  if (changed) player.skillBar = bar;
+  return names;
 }
 
 function publicGem(gem) {
@@ -578,7 +628,7 @@ function publicGem(gem) {
 export function buildGemBoard(player, weapon, clock) {
   const bar = normalizeSkillBar(player?.skillBar);
   const skills = bar.map((uid, index) => {
-    if (!uid) return { slot: index + 1, gemUid: null, name: "Empty", usable: false, reason: "Empty slot.", mana: 0, cooldown: 0, readyIn: 0, supports: [], color: "#6a6258", tags: [], description: "Press G and choose a socketed skill." };
+    if (!uid) return { slot: index + 1, gemUid: null, name: "Empty", usable: false, reason: "Empty slot.", mana: 0, cooldown: 0, readyIn: 0, supports: [], color: "#6a6258", tags: [], description: "Click the skill slot and choose a socketed skill." };
     const spot = findSocketed(player, uid);
     const view = spot ? describeSkill(player, spot.gem, weapon, clock) : null;
     const def = spot ? defFor(spot.gem) : defFor({ gemId: uid });
