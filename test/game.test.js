@@ -386,6 +386,7 @@ test("a weapon with no cooldown uses its style default or attacksPerSecond", () 
     const world = createWorld(custom);
     const player = world.addPlayer("Ada");
     standOutside(world, player);
+    world.debug.equipItem(player.id, "rusty_sword");
     return countSwings(world, player, steps, () => {
       world.handleInput(player.id, { ...quiet, attack: true });
     });

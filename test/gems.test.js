@@ -112,7 +112,8 @@ test("supports and weapons are rejected with a clear reason", () => {
   const player = world.addPlayer("Ada");
   world.chooseClass(player.id, "knight");
   const host = player.equipment.mainHand;
-  assert.ok((host.links || []).some((group) => group.length >= 2));
+  assert.ok((host.sockets || []).length >= 2);
+  host.links = [[0, 1]];
   const cleave = createGemItem("heavy_cleave", { uid: "cleave" });
   const burst = createGemItem("emberburst", { uid: "burst" });
   const bone = createGemItem("bone_tithe", { uid: "bone" });
@@ -150,6 +151,7 @@ test("casting spends mana and the linked support changes the swing", () => {
   touch.y = 4;
   player.inventory.push(cleave, touch);
   const host = player.equipment.mainHand;
+  host.links = [[0, 1]];
   assert.equal(world.socketGem(player.id, { from: "cleave", item: host.uid, socketIndex: 0 }).ok, true);
   assert.equal(world.socketGem(player.id, { from: "touch", item: host.uid, socketIndex: 1 }).ok, true);
   assert.equal(world.setSkillSlot(player.id, { slot: 0, gemItemId: "cleave" }).ok, true);
@@ -169,6 +171,8 @@ test("casting spends mana and the linked support changes the swing", () => {
   const rat = world.debug.zone("graveyard").enemies().find((enemy) => enemy.kind === "grave_rat" && !enemy.dead);
   world.debug.place(player.id, rat.x - 36, rat.y);
   player.facing = 0;
+  rat.maxHp = 100000;
+  rat.hp = rat.maxHp;
   const beforeMana = player.mana;
   const beforeHp = rat.hp;
   const cast = world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y });

@@ -16,10 +16,12 @@ import { createWorld } from "../server/world.js";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function unsafeSpot(map) {
+  const onExit = (col, row) =>
+    (map.exits || []).some((ex) => col >= ex.col && col < ex.col + ex.w && row >= ex.row && row < ex.row + ex.h);
   for (let row = 2; row < map.rows - 2; row++) {
     for (let col = 2; col < map.cols - 2; col++) {
       const tile = map.tiles[row * map.cols + col];
-      if (!isSolid(tile) && !isSafeTile(tile)) {
+      if (!isSolid(tile) && !isSafeTile(tile) && !onExit(col, row)) {
         return { x: (col + 0.5) * map.tileSize, y: (row + 0.5) * map.tileSize };
       }
     }
