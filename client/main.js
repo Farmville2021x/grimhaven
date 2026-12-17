@@ -11,7 +11,7 @@ import { bootProgression } from "./login.js";
 import { mountQuests } from "./quests.js";
 import { mountVendor } from "./vendor-ui.js";
 import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
-import { buildGround, drawTitle, drawWorld, initRenderer, resizeRenderer } from "./render.js";
+import { buildGround, drawTitle, drawWorld, initRenderer, loadWorldModels, resizeRenderer } from "./render.js";
 import { mountFlasks } from "./flasks.js";
 import { playSkill } from "./gemfx.js";
 import { ATTACK_SHOW, advanceServerMove, noteServerMove } from "./motion.js";
@@ -505,6 +505,7 @@ function onMessage(msg) {
     return;
   }
   if (msg.type === "welcome") {
+    loadWorldModels();
     state.onRoster = false;
     state.selfId = msg.id;
     state.map = msg.map;

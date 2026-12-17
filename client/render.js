@@ -13,7 +13,8 @@ import { stepActor } from "./animate.js";
 import { fitIdleBody } from "./fit-body.js";
 import { setupGear } from "./gear.js";
 import { SCALE, cameraEye, worldToScreen } from "./iso.js";
-import { ACTORS, PROP_URLS, lookForEnemy, modelUrls, resolveClassLook } from "./looks.js";
+import { assetUrl } from "./asset-url.js";
+import { ACTORS, PROP_URLS, lookForEnemy, modelUrls, resolveClassLook, titleModelUrls } from "./looks.js";
 import { measureStep } from "./motion.js";
 import {
   applyWeaponStyle,
@@ -150,7 +151,7 @@ export function initRenderer(canvas) {
   labelCtx = labelCanvas.getContext("2d");
 
   loadTextures();
-  loadModels();
+  loadTitleModels();
   if (typeof window !== "undefined") window.__setPortrait = setPortrait;
 }
 
@@ -1677,7 +1678,7 @@ function loadTextures() {
   let left = Object.keys(TEX_URLS).length;
   for (const [name, url] of Object.entries(TEX_URLS)) {
     loader.load(
-      url,
+      assetUrl(url),
       (tex) => {
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -1695,19 +1696,31 @@ function loadTextures() {
   }
 }
 
-function loadModels() {
+const modelLoading = new Set();
+
+function loadUrls(urls, after) {
+  const pending = [];
+  for (const url of urls) {
+    if (!url || templates.has(url) || modelLoading.has(url) || pending.includes(url)) continue;
+    pending.push(url);
+  }
+  if (!pending.length) {
+    if (after) after();
+    return;
+  }
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const urls = modelUrls();
-  let left = urls.length;
+  let left = pending.length;
   const done = () => {
     left -= 1;
-    if (left === 0) finishModel();
+    if (left === 0 && after) after();
   };
-  for (const url of urls) {
+  for (const url of pending) {
+    modelLoading.add(url);
     loader.load(
-      url,
+      assetUrl(url),
       (gltf) => {
+        modelLoading.delete(url);
         keepClipExtras(gltf);
         gltf.scene.animations = gltf.animations;
         templates.set(url, gltf.scene);
@@ -1715,6 +1728,7 @@ function loadModels() {
       },
       undefined,
       () => {
+        modelLoading.delete(url);
         templates.set(url, null);
         done();
       },
@@ -1722,12 +1736,23 @@ function loadModels() {
   }
 }
 
-function finishModel() {
-  if (mapRef) {
-    buildTerrain(mapRef);
-    buildProps(mapRef);
-  }
-  buildTitleBits();
+function loadTitleModels() {
+  loadUrls(titleModelUrls(), () => buildTitleBits());
+}
+
+let worldModelsStarted = false;
+
+// The town, its monsters, and the other classes. Called once play begins,
+// so the character book does not download them all up front.
+export function loadWorldModels() {
+  if (worldModelsStarted) return;
+  worldModelsStarted = true;
+  loadUrls(modelUrls(), () => {
+    if (mapRef) {
+      buildTerrain(mapRef);
+      buildProps(mapRef);
+    }
+  });
 }
 
 function buildTitleBits() {

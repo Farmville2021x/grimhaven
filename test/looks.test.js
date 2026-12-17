@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CLASS_LOOKS, ORC_URL, PLATE_URL, resolveClassLook } from "../client/looks.js";
+import { CLASS_LOOKS, ORC_URL, PLATE_URL, classModelRequest, resolveClassLook, titleModelUrls } from "../client/looks.js";
 
 test("knight and warrior both use the orc warrior, and fall back together", () => {
   assert.equal(CLASS_LOOKS.knight.url, ORC_URL);
@@ -29,6 +29,30 @@ test("when the orc file is present both class ids wear it", () => {
   assert.equal(resolveClassLook("warrior", state).url, ORC_URL);
   assert.equal(resolveClassLook("knight", state).rig, "orc");
   assert.equal(resolveClassLook("reaver", state).url, "/models/reaver.glb");
+});
+
+test("a class screen asks for the one model on screen", () => {
+  const waiting = () => "loading";
+  assert.deepEqual(classModelRequest("reaver", waiting), ["/models/reaver.glb"]);
+  assert.deepEqual(classModelRequest("ranger", waiting), ["/models/ranger.glb"]);
+  assert.deepEqual(classModelRequest("mage", waiting), ["/models/mage.glb"]);
+  assert.deepEqual(classModelRequest("necromancer", waiting), ["/models/necromancer.glb"]);
+  assert.deepEqual(classModelRequest("knight", waiting), [ORC_URL]);
+  assert.deepEqual(classModelRequest("warrior", waiting), [ORC_URL]);
+  assert.deepEqual(
+    classModelRequest("knight", (url) => (url === ORC_URL ? "missing" : "loading")),
+    [PLATE_URL],
+  );
+  assert.deepEqual(classModelRequest("knight", () => "ready"), []);
+  assert.deepEqual(classModelRequest(null, waiting), []);
+  assert.deepEqual(classModelRequest("reaver", () => "ready"), []);
+});
+
+test("the title picture is the plate knight and a pillar, not the whole cast", () => {
+  assert.deepEqual(titleModelUrls(), [PLATE_URL, "/models/pillar.glb"]);
+  assert.equal(titleModelUrls().includes("/models/mage.glb"), false);
+  assert.equal(titleModelUrls().includes("/models/crypt_warden.glb"), false);
+  assert.equal(titleModelUrls().includes(ORC_URL), false);
 });
 
 test("someone who has not chosen a class wears the KayKit knight", () => {

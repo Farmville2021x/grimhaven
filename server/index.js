@@ -11,6 +11,7 @@ import { CHARACTER_CAP, openAccounts } from "./accounts.js";
 import { loadDefs } from "./defs.js";
 import { createWorld } from "./world.js";
 import { clientCatalog, gemItemStubs } from "./gems.js";
+import { mountHttp, resolveAssetVersion } from "./http.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, "..");
@@ -23,13 +24,8 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
   const accounts = await openAccounts(databaseUrl);
   const online = new Map();
   const app = express();
-  app.use((req, res, next) => {
-    res.setHeader("Cache-Control", "no-store");
-    next();
-  });
-  app.use("/shared", express.static(path.join(root, "shared")));
-  app.use("/vendor/three", express.static(path.join(root, "node_modules/three")));
-  app.use(express.static(path.join(root, "client")));
+  // Versioned models and three.js cache for a year. The page itself does not.
+  mountHttp(app, { root, assetVersion: resolveAssetVersion({ root }) });
 
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server });
@@ -332,6 +328,12 @@ if (isMain) {
   const port = Number(process.env.PORT) || 3000;
   startServer({ port })
     .then((srv) => {
+      // A free host sleeps by sending SIGTERM. Save whoever is still connected.
+      const stop = () => {
+        srv.close().then(() => process.exit(0), () => process.exit(1));
+      };
+      process.once("SIGTERM", stop);
+      process.once("SIGINT", stop);
       console.log("");
       console.log("  Grimhaven is running.");
       console.log(`  Open this address in your browser:  http://localhost:${srv.port}`);

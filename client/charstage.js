@@ -8,7 +8,8 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { clone as cloneScene } from "three/addons/utils/SkeletonUtils.js";
 import { fitIdleBody } from "./fit-body.js";
 import { previewWeaponStyle } from "./charicons.js";
-import { PROP_URLS, resolveClassLook } from "./looks.js";
+import { assetUrl } from "./asset-url.js";
+import { classModelRequest, PROP_URLS, resolveClassLook } from "./looks.js";
 import { RIGS } from "./motion.js";
 import { applyWeaponStyle, clipFor, hasBakedWeapon, keepClipExtras } from "./orc-weapons.js";
 
@@ -93,7 +94,7 @@ export function mountCharStage() {
   warm.shadow.bias = -0.0004;
   scene.add(warm);
 
-  const dirt = loadRepeat("/textures/dirt.png", 7);
+  const dirt = loadRepeat(assetUrl("/textures/dirt.png"), 7);
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(16, 28),
     new THREE.MeshStandardMaterial({ map: dirt, roughness: 0.96, metalness: 0 }),
@@ -102,7 +103,7 @@ export function mountCharStage() {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const moss = loadRepeat("/textures/moss.png", 3);
+  const moss = loadRepeat(assetUrl("/textures/moss.png"), 3);
   const patch = new THREE.Mesh(
     new THREE.CircleGeometry(4.2, 18),
     new THREE.MeshStandardMaterial({ map: moss, roughness: 0.94, metalness: 0 }),
@@ -127,18 +128,13 @@ export function mountCharStage() {
 
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const urls = new Set();
-  for (const [name] of LAYOUT) if (PROP_URLS[name]) urls.add(PROP_URLS[name]);
-  urls.add("/models/orc_warrior.glb");
-  urls.add("/models/kaykit_knight.glb");
-  urls.add("/models/reaver.glb");
-  urls.add("/models/ranger.glb");
-  urls.add("/models/mage.glb");
-  urls.add("/models/necromancer.glb");
+  const started = new Set();
 
-  for (const url of urls) {
+  function ensureUrl(url) {
+    if (!url || started.has(url)) return;
+    started.add(url);
     loader.load(
-      url,
+      assetUrl(url),
       (gltf) => {
         keepClipExtras(gltf);
         gltf.scene.animations = gltf.animations;
@@ -150,10 +146,23 @@ export function mountCharStage() {
       undefined,
       () => {
         templates.set(url, null);
+        ensureWanted();
         mountFigure();
         if (preview) preview.sync();
       },
     );
+  }
+
+  // Props for the graveyard behind the book. Class models wait for setClass.
+  let propsStarted = false;
+  function ensureProps() {
+    if (propsStarted) return;
+    propsStarted = true;
+    for (const [name] of LAYOUT) if (PROP_URLS[name]) ensureUrl(PROP_URLS[name]);
+  }
+
+  function ensureWanted() {
+    for (const url of classModelRequest(wanted, stateOf)) ensureUrl(url);
   }
 
   function stateOf(url) {
@@ -280,12 +289,14 @@ export function mountCharStage() {
       canvas.classList.toggle("is-on", on);
       veil.classList.toggle("is-on", on);
       if (on) {
+        ensureProps();
         start();
         if (preview) preview.resize();
       } else stop();
     },
     setClass(classId) {
       wanted = classId || null;
+      ensureWanted();
       mountFigure();
     },
     attachPreview(previewCanvas) {
@@ -330,7 +341,7 @@ export function mountCharStage() {
     rim.position.set(2.4, 3.2, -2.2);
     previewScene.add(rim);
 
-    const crypt = loadRepeat("/textures/crypt.png", 1);
+    const crypt = loadRepeat(assetUrl("/textures/crypt.png"), 1);
     const stone = new THREE.MeshStandardMaterial({ map: crypt, color: 0xd2cdc4, roughness: 0.88, metalness: 0.04 });
     const plinth = new THREE.Group();
     const step = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.86, 0.16, 10), stone);
