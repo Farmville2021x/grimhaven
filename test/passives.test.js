@@ -105,7 +105,30 @@ test("passives.json is one connected tree and keystones stay a short walk from e
   for (const dist of dists) assert.equal(dist.size, passives.nodes.length);
   const costs = passives.nodes.filter((node) => node.type === "keystone").map((node) => Math.min(...dists.map((dist) => dist.get(node.id))));
   assert.ok(Math.min(...costs) >= 10, String(Math.min(...costs)));
-  assert.ok(Math.max(...costs) <= 30, String(Math.max(...costs)));
+  assert.ok(Math.max(...costs) <= 26, String(Math.max(...costs)));
+});
+
+test("branch clusters end in a notable or keystone and keep plenty of dead ends", () => {
+  const { passives } = loadDefs(root);
+  const byId = new Map(passives.nodes.map((node) => [node.id, node]));
+  const tips = passives.nodes.filter((node) => node.type === "keystone" || node.type === "notable");
+  const doubled = [];
+  for (const node of tips) {
+    const degree = node.edges.length;
+    assert.ok(degree >= 1 && degree <= 2, `${node.name} has ${degree} connections`);
+    if (degree === 2) doubled.push(node.name);
+  }
+  assert.deepEqual(doubled, [], `tips with two connections: ${doubled.join(", ")}`);
+  const small = passives.nodes.filter((node) => node.type === "small");
+  const low = small.filter((node) => node.edges.length <= 2).length;
+  assert.ok(low / small.length >= 0.3, `${low} of ${small.length} small nodes are degree 2 or less`);
+  const starts = passives.classes.map((cls) => distances(passives, cls.startNode));
+  for (const dist of starts) assert.equal(dist.size, passives.nodes.length);
+  const costs = passives.nodes
+    .filter((node) => node.type === "keystone")
+    .map((node) => Math.min(...starts.map((dist) => dist.get(node.id))));
+  assert.ok(Math.min(...costs) >= 10 && Math.max(...costs) <= 26, costs.join(","));
+  assert.equal(byId.get("start_knight").name, "Warrior start");
 });
 
 test("the server only accepts points that touch the tree and keep it connected", () => {

@@ -68,197 +68,515 @@ const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").
 const polar = (deg: number, r: number): number[] => { const a = (deg * Math.PI) / 180; return [Math.sin(a) * r, -Math.cos(a) * r]; };
 
 function buildTree() {
-  const rnd = rngOf(1337);
-  const nodes: TNode[] = [];
-  const wheels: Wheel[] = [];
-  const addNode = (o: Partial<TNode> & { type: TNode["type"]; x: number; y: number; zone: number }): number => {
+  const nodes = [];
+  const layoutShapes = {};
+  let clusterCount = 0;
+  let seq = 0;
+  const usedIds = new Set();
+
+  const addNode = (o) => {
     const idx = nodes.length;
-    nodes.push({ idx, id: o.id || "n" + idx, type: o.type, name: o.name || "", text: o.text || "", drawback: o.drawback || "", stats: o.stats || {}, weaponStyle: o.weaponStyle, zone: o.zone, x: Math.round(o.x * 10) / 10, y: Math.round(o.y * 10) / 10, adj: [], wheel: o.wheel === undefined ? -1 : o.wheel });
+    let id = o.id || "n" + idx;
+    if (usedIds.has(id)) id = id + "_" + idx;
+    usedIds.add(id);
+    nodes.push({
+      idx,
+      id,
+      type: o.type,
+      name: o.name || "",
+      text: o.text || "",
+      drawback: o.drawback || "",
+      stats: o.stats || {},
+      weaponStyle: o.weaponStyle,
+      zone: o.zone,
+      x: Math.round(o.x * 10) / 10,
+      y: Math.round(o.y * 10) / 10,
+      adj: [],
+      wheel: o.wheel === undefined ? clusterCount : o.wheel,
+      shape: o.shape || "",
+    });
     return idx;
   };
-  const link = (a: number, b: number): void => { if (a === b || nodes[a].adj.includes(b)) return; nodes[a].adj.push(b); nodes[b].adj.push(a); };
-
-  // 1. wheel centers
-  interface Spot { x: number; y: number; region: number; m: number; start?: number; hub?: boolean; }
-  const spots: Spot[] = [];
-  const startSpots: number[] = [];
-  REGIONS.forEach((R, ri) => {
-    if (!R.home) return;
-    const p = polar(R.angle, 440);
-    startSpots.push(spots.length);
-    spots.push({ x: p[0], y: p[1], region: ri, m: 0, start: startSpots.length - 1 });
-  });
-  spots.push({ x: 0, y: 0, region: -1, m: 12, hub: true });
-  for (let i = 0; i < 5; i++) { const p = polar(36 + 72 * i, 270); spots.push({ x: p[0], y: p[1], region: -1, m: 8, hub: true }); }
-  REGIONS.forEach((R, ri) => {
-    const width = R.home ? 44 : 27;
-    const r0 = R.home ? 600 : 650;
-    const r1 = 1480;
-    let placed = 0;
-    let minD = 232;
-    let tries = 0;
-    while (placed < R.wheels) {
-      tries++;
-      if (tries % 3000 === 0) minD -= 10;
-      const rr = Math.sqrt(r0 * r0 + rnd() * (r1 * r1 - r0 * r0));
-      const ang = R.angle + (rnd() - 0.5) * width;
-      const p = polar(ang, rr);
-      let ok = true;
-      for (const s of spots) { const d = Math.hypot(s.x - p[0], s.y - p[1]); if (d < (s.start !== undefined ? 240 : minD)) { ok = false; break; } }
-      if (!ok) continue;
-      spots.push({ x: p[0], y: p[1], region: ri, m: R.sizes[Math.floor(rnd() * R.sizes.length)] });
-      placed++;
-    }
-  });
-
-  // 2. Gabriel graph, MST, pruning
-  const n = spots.length;
-  const cand: number[][] = [];
-  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
-    if (spots[a].start !== undefined && spots[b].start !== undefined) continue;
-    const mx = (spots[a].x + spots[b].x) / 2, my = (spots[a].y + spots[b].y) / 2;
-    const r2 = ((spots[a].x - spots[b].x) ** 2 + (spots[a].y - spots[b].y) ** 2) / 4;
-    let ok = true;
-    for (let c = 0; c < n && ok; c++) { if (c === a || c === b) continue; if ((spots[c].x - mx) ** 2 + (spots[c].y - my) ** 2 < r2) ok = false; }
-    if (ok) cand.push([a, b, Math.sqrt(r2) * 2]);
-  }
-  cand.sort((p, q) => p[2] - q[2]);
-  const parent = spots.map((_, i) => i);
-  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
-  const keep: number[][] = [];
-  const kept = new Set<string>();
-  for (const e of cand) { const ra = find(e[0]), rb = find(e[1]); if (ra !== rb) { parent[ra] = rb; keep.push(e); kept.add(e[0] + "-" + e[1]); } }
-  for (const e of cand) {
-    if (kept.has(e[0] + "-" + e[1])) continue;
-    const startEdge = spots[e[0]].start !== undefined || spots[e[1]].start !== undefined;
-    if ((startEdge && e[2] < 420) || (e[2] < 470 && rnd() < 0.42)) { keep.push(e); kept.add(e[0] + "-" + e[1]); }
-  }
-
-  // 3. build wheels and starts as nodes
-  const spotNode: number[] = new Array(n).fill(-1);
-  const spotWheel: number[] = new Array(n).fill(-1);
-  const notableCursor: Record<string, number> = {};
-  const themeCursor: Record<string, number> = {};
-  const regionWheelCount: Record<string, number> = {};
-  spots.forEach((s, si) => {
-    if (s.start !== undefined) {
-      const home = REGIONS.filter((region) => region.home)[s.start];
-      spotNode[si] = addNode({ id: "start_" + home.id, type: "start", name: home.name + " start", text: "Class starting point. It costs nothing.", x: s.x, y: s.y, zone: s.region });
-      return;
-    }
-    const R = s.region < 0 ? HEART : REGIONS[s.region];
-    const tc = themeCursor[R.id] || 0;
-    themeCursor[R.id] = tc + 1;
-    const theme = s.hub && s.m === 12 ? R.themes[0] : R.themes[tc % R.themes.length];
-    const wi = wheels.length;
-    const rad = Math.max(55, (s.m * 58) / (2 * Math.PI));
-    const ring: number[] = [];
-    const face = Math.atan2(-s.y, -s.x);
-    for (let i = 0; i < s.m; i++) {
-      const a = face + (i * 2 * Math.PI) / s.m;
-      ring.push(addNode({ id: "w" + wi + "_" + i, type: "small", name: theme.n, text: theme.t, stats: theme.s, weaponStyle: theme.w, x: s.x + Math.cos(a) * rad, y: s.y + Math.sin(a) * rad, zone: s.region, wheel: wi }));
-    }
-    for (let i = 0; i < s.m; i++) link(ring[i], ring[(i + 1) % s.m]);
-    const rc = regionWheelCount[R.id] || 0;
-    regionWheelCount[R.id] = rc + 1;
-    const takeNotable = (): Theme | null => { const c = notableCursor[R.id] || 0; if (c >= R.notables.length) return null; notableCursor[R.id] = c + 1; return R.notables[c]; };
-    const nt = takeNotable();
-    let center = -1;
-    if (nt) {
-      center = addNode({ id: slug(nt.n), type: "notable", name: nt.n, text: nt.t, stats: nt.s, weaponStyle: nt.w, x: s.x, y: s.y, zone: s.region, wheel: wi });
-      link(center, ring[Math.floor(s.m / 4)]);
-      link(center, ring[Math.floor((3 * s.m) / 4)]);
-    }
-    const extra = R.home ? 5 : 3;
-    if (rc < extra) {
-      const nt2 = takeNotable();
-      if (nt2) {
-        const tgt = nodes[ring[Math.floor(s.m / 2)]];
-        tgt.type = "notable"; tgt.id = slug(nt2.n); tgt.name = nt2.n; tgt.text = nt2.t; tgt.stats = nt2.s; tgt.weaponStyle = nt2.w;
-      }
-    }
-    spotWheel[si] = wi;
-    wheels.push({ idx: wi, region: s.region, x: s.x, y: s.y, r: rad, m: s.m, theme, ring, center });
-  });
-
-  // 4. travel paths between kept spot pairs
-  const TRAVEL: Theme[] = [T("Travel","+6 max life",{maxLife:6}), T("Travel","+1% damage with every weapon",{damage:0.01})];
-  let tcount = 0;
-  const endpoint = (si: number, tx: number, ty: number): number => {
-    if (spotNode[si] >= 0) return spotNode[si];
-    const w = wheels[spotWheel[si]];
-    let best = w.ring[0], bd = Infinity;
-    for (const id of w.ring) { if (nodes[id].type === "notable") continue; const d = Math.hypot(nodes[id].x - tx, nodes[id].y - ty); if (d < bd) { bd = d; best = id; } }
-    return best;
+  const link = (a, b) => {
+    if (a === b || a < 0 || b < 0 || nodes[a].adj.includes(b)) return;
+    nodes[a].adj.push(b);
+    nodes[b].adj.push(a);
   };
-  const chain = (a: number, b: number, zone: number, step: number): void => {
-    const A = nodes[a], B = nodes[b];
+  const slugId = (name) => {
+    let id = slug(name);
+    if (id === "warrior_s_discipline") id = "knight_s_discipline";
+    if (usedIds.has(id)) id = id + "_key";
+    return id;
+  };
+
+  const S = 50;
+  const shapes = {
+    spiral() {
+      const pts = [[0, 0]];
+      const edges = [];
+      for (let i = 1; i <= 4; i++) {
+        const a = -0.6 + i * 0.72;
+        const rad = 42 + i * 20;
+        pts.push([Math.cos(a) * rad * 0.55 + i * 8, Math.sin(a) * rad * 0.72]);
+        edges.push([i - 1, i]);
+      }
+      return { pts, edges, root: 0, sockets: [4], leaves: [] };
+    },
+    fork(arms) {
+      const pts = [[0, 0], [S, 0], [S * 2, 0]];
+      const edges = [[0, 1], [1, 2]];
+      const sockets = [2];
+      const angs = arms >= 3 ? [-0.62, 0.62] : [0.7];
+      for (const ang of angs) {
+        let prev = 1;
+        for (let i = 1; i <= 2; i++) {
+          pts.push([S + Math.cos(ang) * S * i * 0.92, Math.sin(ang) * S * i * 0.92]);
+          const idx = pts.length - 1;
+          edges.push([prev, idx]);
+          prev = idx;
+        }
+        sockets.push(prev);
+      }
+      return { pts, edges, root: 0, sockets, leaves: [] };
+    },
+    lightning() {
+      const pts = [];
+      const edges = [];
+      for (let i = 0; i < 5; i++) {
+        const y = i === 0 ? 0 : (i % 2 === 0 ? -42 : 42);
+        pts.push([i * 46, y]);
+        if (i) edges.push([i - 1, i]);
+      }
+      return { pts, edges, root: 0, sockets: [4], leaves: [] };
+    },
+    sword() {
+      const pts = [[0, 0], [S, 0], [S * 2, 0], [S * 2, -S], [S * 2, S], [S * 3, 0], [S * 4, 0], [S * 5, 0]];
+      const edges = [[0, 1], [1, 2], [2, 3], [2, 4], [2, 5], [5, 6], [6, 7]];
+      return { pts, edges, root: 0, sockets: [7], leaves: [3, 4] };
+    },
+    bow() {
+      const pts = [];
+      const edges = [];
+      const n = 7;
+      for (let i = 0; i < n; i++) {
+        const t = -Math.PI / 2 + (i / (n - 1)) * Math.PI;
+        pts.push([Math.cos(t) * 36 + 70, Math.sin(t) * 92]);
+      }
+      for (let i = 1; i < n; i++) edges.push([i - 1, i]);
+      const string = [pts.length];
+      pts.push([pts[0][0], pts[0][1] * 0.55]);
+      edges.push([0, string[0]]);
+      pts.push([70, 0]);
+      edges.push([string[0], pts.length - 1]);
+      pts.push([pts[n - 1][0], pts[n - 1][1] * 0.55]);
+      edges.push([pts.length - 1, n - 1]);
+      edges.push([pts.length - 2, pts.length - 1]);
+      const grip = pts.length - 2;
+      pts.push([150, 0]);
+      edges.push([3, pts.length - 1]);
+      const socket = pts.length - 1;
+      return { pts, edges, root: grip, sockets: [socket], leaves: [] };
+    },
+    staff() {
+      const pts = [];
+      const edges = [];
+      for (let i = 0; i < 6; i++) {
+        pts.push([i * 46, 0]);
+        if (i) edges.push([i - 1, i]);
+      }
+      pts.push([pts[4][0], 52]);
+      edges.push([4, pts.length - 1]);
+      return { pts, edges, root: 0, sockets: [5], leaves: [pts.length - 1] };
+    },
+    scythe() {
+      const pts = [];
+      const edges = [];
+      for (let i = 0; i < 5; i++) {
+        pts.push([i * 46, 0]);
+        if (i) edges.push([i - 1, i]);
+      }
+      const curve = [[48, 36], [78, 78], [40, 118]];
+      let prev = 4;
+      for (const p of curve) {
+        pts.push([pts[4][0] + p[0], p[1]]);
+        edges.push([prev, pts.length - 1]);
+        prev = pts.length - 1;
+      }
+      return { pts, edges, root: 0, sockets: [prev], leaves: [] };
+    },
+    twins() {
+      const pts = [[0, 0]];
+      const edges = [];
+      const sockets = [];
+      const leaves = [];
+      const dirs = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
+      dirs.forEach((d, di) => {
+        const len = Math.hypot(d[0], d[1]);
+        let prev = 0;
+        for (let i = 1; i <= 2; i++) {
+          pts.push([(d[0] / len) * S * i, (d[1] / len) * S * i]);
+          edges.push([prev, pts.length - 1]);
+          prev = pts.length - 1;
+        }
+        if (di < 2) sockets.push(prev);
+        else leaves.push(prev);
+      });
+      return { pts, edges, root: 0, sockets, leaves };
+    },
+    skull() {
+      const pts = [];
+      const edges = [];
+      const c = 8;
+      const rad = 62;
+      for (let i = 0; i < c; i++) {
+        const a = -Math.PI / 2 + (i / c) * Math.PI * 2;
+        pts.push([Math.cos(a) * rad + 78, Math.sin(a) * rad]);
+      }
+      for (let i = 0; i < c; i++) edges.push([i, (i + 1) % c]);
+      const bottom = 4;
+      pts.push([pts[bottom][0] + 28, pts[bottom][1] + 10]);
+      edges.push([bottom, pts.length - 1]);
+      pts.push([pts[bottom][0] + 62, pts[bottom][1] + 28]);
+      edges.push([pts.length - 2, pts.length - 1]);
+      const socket = pts.length - 1;
+      pts.push([pts[2][0] - 16, pts[2][1]]);
+      edges.push([2, pts.length - 1]);
+      const eyeL = pts.length - 1;
+      pts.push([pts[6][0] - 16, pts[6][1]]);
+      edges.push([6, pts.length - 1]);
+      return { pts, edges, root: 0, sockets: [socket], leaves: [eyeL, pts.length - 1] };
+    },
+  };
+
+  const signature = {
+    knight: ["sword", "spiral", "lightning"],
+    duelist: ["twins", "sword", "lightning"],
+    reaver: ["twins", "scythe", "lightning"],
+    skirmisher: ["lightning", "spiral"],
+    ranger: ["bow", "lightning", "spiral"],
+    spellbow: ["bow", "spiral"],
+    mage: ["staff", "spiral", "lightning"],
+    occultist: ["skull", "scythe", "spiral"],
+    necromancer: ["skull", "scythe", "spiral"],
+    graveguard: ["scythe", "sword", "skull"],
+    heart: ["spiral", "staff", "fork"],
+  };
+  const socketCount = (shape) => (shape === "fork3" ? 3 : shape === "fork" || shape === "twins" ? 2 : 1);
+  const buildShape = (shape) => (shape === "fork" ? shapes.fork(2) : shape === "fork3" ? shapes.fork(3) : shapes[shape]());
+
+  const groupsFor = (region) => {
+    const tips = [
+      ...region.keystones.map((data) => ({ kind: "keystone", data })),
+      ...region.notables.map((data) => ({ kind: "notable", data })),
+    ];
+    const groups = [];
+    const takeShape = (shape) => {
+      const take = Math.min(socketCount(shape), tips.length);
+      if (!take) return;
+      const picked = tips.splice(0, take);
+      groups.push({ shape, tips: picked, key: picked.some((tip) => tip.kind === "keystone") });
+    };
+    for (const shape of signature[region.id] || ["spiral"]) takeShape(shape);
+    while (tips.length) takeShape(tips.length >= 3 ? "fork3" : tips.length === 2 ? "fork" : "lightning");
+    return groups;
+  };
+
+  const homes = REGIONS.filter((region) => region.home);
+  const startOf = new Map();
+  homes.forEach((region) => {
+    const [x, y] = polar(region.angle, 760);
+    const idx = addNode({
+      id: "start_" + region.id,
+      type: "start",
+      name: region.name + " start",
+      text: "Class starting point. It costs nothing.",
+      x, y, zone: REGIONS.indexOf(region),
+      shape: "start",
+    });
+    startOf.set(region.id, idx);
+  });
+
+  const heartCore = addNode({
+    id: "heart_core",
+    type: "small",
+    name: "The Heart",
+    text: "+12 max life",
+    stats: { maxLife: 12 },
+    x: 0, y: 0, zone: -1,
+    shape: "heart",
+  });
+
+  const clusters = [];
+  const placeRegion = (region, ri, inner) => {
+    const groups = groupsFor(region);
+    groups.sort((a, b) => Number(a.key) - Number(b.key));
+    const r0 = inner ? 240 : 980;
+    const r1 = inner ? 520 : 1760;
+    const cols = groups.length > 4 && !inner ? 2 : 1;
+    const rows = Math.ceil(groups.length / cols);
+    const angle = inner ? 0 : region.angle;
+    groups.forEach((group, gi) => {
+      const row = Math.floor(gi / cols);
+      const col = gi % cols;
+      const rr = r0 + ((row + 0.45) / rows) * (r1 - r0);
+      const spread = inner ? 360 / groups.length : Math.min(15, (180 / Math.PI) * (240 / rr));
+      const off = inner ? gi * spread : (col - (cols - 1) / 2) * spread;
+      const a = ((inner ? off : angle + off) * Math.PI) / 180;
+      const slot = {
+        x: Math.sin(a) * rr,
+        y: -Math.cos(a) * rr,
+        ang: a,
+      };
+      const spec = buildShape(group.shape);
+      const report = group.shape === "fork3" ? "fork" : group.shape;
+      layoutShapes[report] = (layoutShapes[report] || 0) + 1;
+      clusterCount += 1;
+      const made = spec.pts.map((p, i) => {
+        const ux = Math.sin(slot.ang);
+        const uy = -Math.cos(slot.ang);
+        const vx = Math.cos(slot.ang);
+        const vy = Math.sin(slot.ang);
+        const theme = region.themes[(seq + i) % region.themes.length];
+        seq += 1;
+        return addNode({
+          id: "c" + clusterCount + "_" + i,
+          type: "small",
+          name: theme.n,
+          text: theme.t,
+          stats: theme.s,
+          weaponStyle: theme.w,
+          x: slot.x + ux * p[0] + vx * p[1],
+          y: slot.y + uy * p[0] + vy * p[1],
+          zone: ri,
+          shape: report,
+        });
+      });
+      for (const [u, v] of spec.edges) link(made[u], made[v]);
+      const sockets = [];
+      group.tips.forEach((tip, ti) => {
+        const at = made[spec.sockets[ti]];
+        const prev = spec.sockets[ti] === 0 ? made[spec.sockets[ti]] : made[spec.edges.find((e) => e[1] === spec.sockets[ti])?.[0] ?? spec.sockets[ti]];
+        const from = nodes[prev];
+        const sock = nodes[at];
+        let dx = sock.x - from.x;
+        let dy = sock.y - from.y;
+        const len = Math.hypot(dx, dy) || 1;
+        dx /= len;
+        dy /= len;
+        const node = addNode({
+          id: slugId(tip.data.n),
+          type: tip.kind,
+          name: tip.data.n,
+          text: tip.data.t,
+          drawback: tip.data.d || "",
+          stats: tip.data.s,
+          weaponStyle: tip.data.w,
+          x: sock.x + dx * 58,
+          y: sock.y + dy * 58,
+          zone: ri,
+          shape: report,
+        });
+        link(at, node);
+        sockets.push({ at, node, dx, dy, kind: tip.kind });
+      });
+      clusters.push({
+        root: made[spec.root],
+        region: ri,
+        home: region.home ? region.id : null,
+        inner,
+        key: group.key,
+        sockets,
+        x: slot.x,
+        y: slot.y,
+        r: rr,
+      });
+    });
+  };
+
+  REGIONS.forEach((region, ri) => placeRegion(region, ri, false));
+  placeRegion(HEART, -1, true);
+
+  let travelN = 0;
+  const travelThemes = [
+    { t: "+6 max life", s: { maxLife: 6 } },
+    { t: "+1% damage with every weapon", s: { damage: 0.01 } },
+  ];
+  const chain = (a, b, zone) => {
+    const A = nodes[a];
+    const B = nodes[b];
     const gap = Math.hypot(A.x - B.x, A.y - B.y);
-    const cnt = Math.max(0, Math.round(gap / step) - 1);
+    const cnt = Math.max(0, Math.round(gap / 110) - 1);
     let prev = a;
     for (let i = 1; i <= cnt; i++) {
       const f = i / (cnt + 1);
-      const th = TRAVEL[tcount++ % 2];
-      const id = addNode({ id: "t" + tcount, type: "travel", name: "Path", text: th.t, stats: th.s, x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f, zone });
+      const theme = travelThemes[travelN % 2];
+      travelN += 1;
+      const id = addNode({
+        id: "t" + travelN,
+        type: "travel",
+        name: "Path",
+        text: theme.t,
+        stats: theme.s,
+        x: A.x + (B.x - A.x) * f,
+        y: A.y + (B.y - A.y) * f,
+        zone,
+        shape: "travel",
+      });
       link(prev, id);
       prev = id;
     }
     link(prev, b);
   };
-  for (const e of keep) {
-    const sa = spots[e[0]], sb = spots[e[1]];
-    const a = endpoint(e[0], sb.x, sb.y);
-    const b = endpoint(e[1], sa.x, sa.y);
-    const zone = sa.region === sb.region ? sa.region : sa.start !== undefined ? sa.region : sb.start !== undefined ? sb.region : (Math.hypot(sa.x, sa.y) > Math.hypot(sb.x, sb.y) ? sa.region : sb.region);
-    chain(a, b, zone, 66);
+
+  const byRegion = new Map();
+  for (const cluster of clusters) {
+    const list = byRegion.get(cluster.region) || [];
+    list.push(cluster);
+    byRegion.set(cluster.region, list);
+  }
+  const nearestHome = (regionIndex) => {
+    if (regionIndex < 0) return homes[0].id;
+    const region = REGIONS[regionIndex];
+    if (region.home) return region.id;
+    let best = homes[0];
+    let bestD = Infinity;
+    for (const home of homes) {
+      const d = Math.abs(((region.angle - home.angle + 540) % 360) - 180);
+      if (d < bestD) {
+        bestD = d;
+        best = home;
+      }
+    }
+    return best.id;
+  };
+
+  for (const [ri, list] of byRegion) {
+    if (ri < 0) {
+      for (const cluster of list) chain(heartCore, cluster.root, -1);
+      continue;
+    }
+    const anchor = startOf.get(nearestHome(ri));
+    const pending = [...list];
+    const linked = [anchor];
+    while (pending.length) {
+      let best = pending[0];
+      let bestFrom = anchor;
+      let bestD = Infinity;
+      for (const cluster of pending) {
+        const inward = linked.filter((from) => Math.hypot(nodes[from].x, nodes[from].y) <= cluster.r + 80);
+        const pool = inward.length ? inward : linked;
+        for (const from of pool) {
+          const d = Math.hypot(nodes[from].x - cluster.x, nodes[from].y - cluster.y);
+          if (d < bestD) {
+            bestD = d;
+            best = cluster;
+            bestFrom = from;
+          }
+        }
+      }
+      chain(bestFrom, best.root, ri);
+      linked.push(best.root);
+      pending.splice(pending.indexOf(best), 1);
+    }
+  }
+  for (const home of homes) chain(startOf.get(home.id), heartCore, REGIONS.indexOf(home));
+
+  const graphDist = () => {
+    const dist = new Array(nodes.length).fill(-1);
+    const queue = [];
+    for (const idx of startOf.values()) {
+      dist[idx] = 0;
+      queue.push(idx);
+    }
+    for (let head = 0; head < queue.length; head++) {
+      for (const next of nodes[queue[head]].adj) {
+        if (dist[next] >= 0) continue;
+        dist[next] = dist[queue[head]] + 1;
+        queue.push(next);
+      }
+    }
+    return dist;
+  };
+
+  for (const cluster of clusters) {
+    for (const socket of cluster.sockets) {
+      if (socket.kind !== "keystone") continue;
+      const dist = graphDist();
+      const direct = dist[socket.at] + 1;
+      let target = 20;
+      for (const ch of nodes[socket.node].name) target += ch.charCodeAt(0);
+      target = 20 + (target % 5);
+      const room = 26 - direct;
+      const fillers = direct >= 26 ? 0 : Math.min(Math.max(0, target - direct), room);
+      if (!fillers) continue;
+      let prev = socket.at;
+      for (let i = 1; i <= fillers; i++) {
+        const theme = (cluster.region < 0 ? HEART : REGIONS[cluster.region]).themes[i % (cluster.region < 0 ? HEART : REGIONS[cluster.region]).themes.length];
+        const id = addNode({
+          id: "kpad" + seq,
+          type: "small",
+          name: theme.n,
+          text: theme.t,
+          stats: theme.s,
+          weaponStyle: theme.w,
+          x: nodes[socket.at].x + socket.dx * 46 * i,
+          y: nodes[socket.at].y + socket.dy * 46 * i,
+          zone: cluster.region,
+          shape: "spur",
+        });
+        seq += 1;
+        link(prev, id);
+        prev = id;
+      }
+      const tip = socket.node;
+      const last = nodes[prev];
+      nodes[tip].x = Math.round((last.x + socket.dx * 58) * 10) / 10;
+      nodes[tip].y = Math.round((last.y + socket.dy * 58) * 10) / 10;
+      const old = nodes[socket.at].adj.indexOf(tip);
+      if (old >= 0) nodes[socket.at].adj.splice(old, 1);
+      const back = nodes[tip].adj.indexOf(socket.at);
+      if (back >= 0) nodes[tip].adj.splice(back, 1);
+      link(prev, tip);
+    }
   }
 
-  // multi-source distance from the class starts, used to put keystones at a fair travel cost
-  const sd: number[] = new Array(nodes.length).fill(-1);
-  const sq: number[] = [];
-  nodes.forEach((x) => { if (x.type === "start") { sd[x.idx] = 0; sq.push(x.idx); } });
-  for (let h = 0; h < sq.length; h++) for (const m of nodes[sq[h]].adj) if (sd[m] < 0) { sd[m] = sd[sq[h]] + 1; sq.push(m); }
-  const wd: number[] = wheels.map((w) => Math.min(...w.ring.map((id) => sd[id])));
-
-  // 5. keystones on spurs
-  const ksPoints: number[][] = [];
-  const placeKeystone = (wi: number, ks: Keystone, zone: number, spurLen: number, prefer?: number): void => {
-    const w = wheels[wi];
-    let bestDir = 0, bestScore = -Infinity;
-    for (let k = 0; k < 24; k++) {
-      const a = (k * Math.PI * 2) / 24;
-      const reach = w.r + 66 * spurLen;
-      const px = w.x + Math.cos(a) * reach, py = w.y + Math.sin(a) * reach;
-      let md = Infinity;
-      for (const s of wheels) if (s.idx !== wi) md = Math.min(md, Math.hypot(s.x - px, s.y - py) - s.r);
-      for (const s of spots) if (s.start !== undefined) md = Math.min(md, Math.hypot(s.x - px, s.y - py));
-      for (const q of ksPoints) md = Math.min(md, Math.hypot(q[0] - px, q[1] - py));
-      for (let si = 0; si < nodes.length; si += 1) if (nodes[si].type === "travel") md = Math.min(md, Math.hypot(nodes[si].x - px, nodes[si].y - py) + 40);
-      let score = md;
-      if (prefer !== undefined) score -= Math.abs(Math.atan2(Math.sin(a - prefer), Math.cos(a - prefer))) * 40;
-      if (score > bestScore) { bestScore = score; bestDir = a; }
+  for (let pass = 0; pass < 6; pass++) {
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i];
+        const b = nodes[j];
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy) || 0.01;
+        if (dist >= 34) continue;
+        const push = (34 - dist) * 0.35;
+        dx /= dist;
+        dy /= dist;
+        if (a.type !== "start") {
+          a.x -= dx * push;
+          a.y -= dy * push;
+        }
+        if (b.type !== "start") {
+          b.x += dx * push;
+          b.y += dy * push;
+        }
+      }
     }
-    let from = w.ring[0], bd = Infinity;
-    for (const id of w.ring) { if (nodes[id].type === "notable") continue; const d = -Math.cos(Math.atan2(nodes[id].y - w.y, nodes[id].x - w.x) - bestDir); if (d < bd) { bd = d; from = id; } }
-    const kx = w.x + Math.cos(bestDir) * (w.r + 66 * spurLen), ky = w.y + Math.sin(bestDir) * (w.r + 66 * spurLen);
-    let ksId = slug(ks.n);
-    if (nodes.some((n) => n.id === ksId)) ksId = `${ksId}_key`;
-    const kid = addNode({ id: ksId, type: "keystone", name: ks.n, text: ks.t, drawback: ks.d, stats: ks.s, weaponStyle: ks.w, x: kx, y: ky, zone });
-    ksPoints.push([kx, ky]);
-    chain(from, kid, zone, 66);
-  };
-  REGIONS.forEach((R, ri) => {
-    const mine = wheels.filter((w) => w.region === ri && wd[w.idx] >= 8 && wd[w.idx] <= 22).sort((p, q) => wd[q.idx] - wd[p.idx]);
-    if (mine.length < R.keystones.length) for (const w of wheels.filter((x) => x.region === ri).sort((p, q) => wd[q.idx] - wd[p.idx])) if (!mine.includes(w)) mine.push(w);
-    const chosen: Wheel[] = [];
-    for (const w of mine) { if (chosen.length >= R.keystones.length) break; if (chosen.every((c) => Math.hypot(c.x - w.x, c.y - w.y) > 420)) chosen.push(w); }
-    for (const w of mine) { if (chosen.length >= R.keystones.length) break; if (!chosen.includes(w)) chosen.push(w); }
-    chosen.forEach((w, i) => placeKeystone(w.idx, R.keystones[i], ri, 2, Math.atan2(w.y, w.x)));
-  });
-  const hubs = wheels.filter((w) => w.region === -1 && w.m === 8);
-  [0, 2, 4].forEach((h, i) => placeKeystone(hubs[h].idx, HEART.keystones[i], -1, 7, Math.atan2(hubs[h].y, hubs[h].x)));
+  }
+  for (const node of nodes) {
+    node.x = Math.round(node.x * 10) / 10;
+    node.y = Math.round(node.y * 10) / 10;
+  }
 
-  for (const node of nodes) if (node.id === "warrior_s_discipline") node.id = "knight_s_discipline";
-  const starts = REGIONS.filter((region) => region.home).map((region) => nodes.findIndex((x) => x.id === "start_" + region.id));
-  return { nodes, wheels, starts };
+  const starts = homes.map((region) => nodes.findIndex((node) => node.id === "start_" + region.id));
+  let edgeCount = 0;
+  for (const node of nodes) edgeCount += node.adj.length;
+  const layout = {
+    nodes: nodes.length,
+    edges: edgeCount / 2,
+    clusters: clusterCount,
+    shapes: layoutShapes,
+    travel: travelN,
+  };
+  return { nodes, wheels: [], starts, layout };
 }
