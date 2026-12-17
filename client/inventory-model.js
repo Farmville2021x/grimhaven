@@ -10,6 +10,7 @@
 // `from` and `item` are item uids. See docs/items-protocol.md.
 
 import { RARITY_COLORS, RARITY_LABELS } from "../shared/codex.js";
+import { normalizeVisual } from "./uniques.js";
 
 export const EQUIPMENT_SLOTS = [
   "mainHand",
@@ -161,6 +162,7 @@ export function normalizeItem(raw, catalog = {}) {
   const place = placementOf(source);
   const families = place.families;
   const isGem = !!(source.gem || source.type === "gem" || source.equip === "gem");
+  const visual = normalizeVisual(source.visual);
   return {
     uid: String(source.uid || id || "item"),
     id: String(id || ""),
@@ -176,6 +178,8 @@ export function normalizeItem(raw, catalog = {}) {
     equip: source.equip || "",
     style: source.style || "",
     icon: isGem ? (source.gemKind === "support" ? "gem-support" : "gem-skill") : iconFor(source, families),
+    iconUrl: visual?.iconUrl || "",
+    visual,
     flask: source.flask || "",
     gem: isGem,
     gemKind: isGem ? (source.gemKind === "support" ? "support" : "skill") : "",

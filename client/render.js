@@ -25,6 +25,17 @@ import {
   resolveWeaponStyle,
 } from "./orc-weapons.js";
 import { tracksForRig } from "./rig-clips.js";
+import {
+  UNIQUE_DROP_SCALE,
+  applyGlowPulse,
+  attachUniqueModel,
+  collectGlow,
+  findHandSocket,
+  glowPhase,
+  normalizeVisual,
+  restoreBuiltInWeapons,
+  suppressBuiltInWeapons,
+} from "./uniques.js";
 
 const EYE = cameraEye();
 const BACK = new THREE.Vector3(EYE.x, EYE.y, EYE.z);
@@ -71,6 +82,7 @@ let camDist = 130;
 let playerLight;
 let extraLights = [];
 const templates = new Map();
+const uniqueWaiters = new Map();
 let maps = {};
 let barkMap = null;
 let mapRef = null;
@@ -241,6 +253,7 @@ export function drawWorld(view) {
   pulseShrines(view.time, view.checkpoint);
   syncActors(view, dt);
   syncDrops(view, dt);
+  pulseUniqueGlow(view.time);
   syncShots(view);
   syncFx(view);
   syncMarks(view);
@@ -1887,6 +1900,8 @@ function syncActors(view, dt) {
       existing.userData.attackCursor = 0;
       existing.userData.attackClip = null;
     }
+    const visuals = uniqueVisuals(player, view, self);
+    const uniqueKey = `${visuals.main?.equippedUrl || ""}|${visuals.off?.equippedUrl || ""}`;
     touch(
       key,
       () => (look ? spawnFromLook(look, style) : null),
@@ -1904,6 +1919,8 @@ function syncActors(view, dt) {
         flash: player.flash || 0,
       },
     );
+    const actor = actors.get(key);
+    if (actor) ensureActorUnique(actor, visuals, uniqueKey);
   }
   for (const npc of view.map.npcs) {
     touch("n:" + npc.id, () => spawnFromLook(ACTORS.bram), npc.x, npc.y, {
@@ -2066,18 +2083,153 @@ function gradeMeshes(root) {
   return adoptMaps(root);
 }
 
-function attachWeapon(model, kind, tint) {
-  if (!kind || kind === "club") {
-    const hand = model.getObjectByName("hand_R");
-    if (kind === "club" && hand) {
-      const club = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.1, 6), toonMat(0x4a3424, tiled(maps.wood, 1), 0.15));
-      club.position.set(0, 0.45, 0);
-      hand.add(club);
+function uniqueVisuals(player, view, self) {
+  const catalog = (view && view.itemsById) || {};
+  const you = self ? view.you : null;
+  const weaponId = player.weaponId || (you && you.weaponId) || "";
+  const mainRaw = player.visual || (you && you.equipment && you.equipment.mainHand && you.equipment.mainHand.visual) || (catalog[weaponId] && catalog[weaponId].visual) || null;
+  const offItem = you && you.equipment ? you.equipment.offHand : null;
+  const offId = offItem ? offItem.baseId || offItem.itemId : "";
+  const offRaw = player.offHandVisual || (offItem && offItem.visual) || (catalog[offId] && catalog[offId].visual) || null;
+  return {
+    main: normalizeVisual(mainRaw),
+    off: normalizeVisual(offRaw),
+  };
+}
+
+function equippedParts(actor, visuals) {
+  const parts = [];
+  for (const row of [visuals.main, visuals.off]) {
+    if (!row || !row.equippedUrl) continue;
+    const hand = row.hand === "left" ? "left" : "right";
+    if (!findHandSocket(actor, hand)) continue;
+    parts.push({ ...row, hand });
+  }
+  return parts;
+}
+
+function ensureActorUnique(actor, visuals, uniqueKey) {
+  const data = actor.userData;
+  if (data.uniqueKey === uniqueKey) {
+    if (uniqueKey && data.bakedWeapons && data.uniqueStyle !== data.weaponStyle) {
+      const extra = suppressBuiltInWeapons(actor);
+      if (extra.length) data.uniqueHold = (data.uniqueHold || []).concat(extra);
+      data.uniqueStyle = data.weaponStyle;
     }
     return;
   }
-  const right = model.getObjectByName("hand_R");
-  const left = model.getObjectByName("hand_L");
+  clearActorUnique(actor);
+  data.uniqueKey = uniqueKey;
+  const parts = equippedParts(actor, visuals);
+  if (!parts.length) return;
+  data.uniqueHold = suppressBuiltInWeapons(actor);
+  data.uniqueDraw = parts.map((row) => row.draw).find(Boolean) || "";
+  data.uniqueStyle = data.weaponStyle || null;
+  data.uniqueToken = (data.uniqueToken || 0) + 1;
+  const token = data.uniqueToken;
+  data.glow = [];
+  for (const row of parts) {
+    loadUniqueTemplate(row.equippedUrl, (src) => {
+      if (data.uniqueToken !== token) return;
+      const clone = cloneUnique(src);
+      if (!attachUniqueModel(actor, clone, row.hand)) return;
+      data.glow = (data.glow || []).concat(collectGlow(clone, row.glow, glowPhase(row.equipped)));
+    });
+  }
+}
+
+function clearActorUnique(actor) {
+  const data = actor.userData;
+  const hadUnique = !!(data.uniqueKey || (data.uniqueHold && data.uniqueHold.length) || data.uniqueDraw);
+  data.uniqueToken = (data.uniqueToken || 0) + 1;
+  const attached = [];
+  actor.traverse((obj) => {
+    if (obj.userData && obj.userData.uniqueModel) attached.push(obj);
+  });
+  for (const obj of attached) {
+    if (obj.parent) obj.parent.remove(obj);
+  }
+  restoreBuiltInWeapons(data.uniqueHold);
+  data.uniqueHold = null;
+  data.glow = [];
+  data.uniqueDraw = "";
+  data.uniqueStyle = null;
+  if (hadUnique && data.bakedWeapons) applyWeaponStyle(actor, data.weaponStyle || "axe");
+}
+
+function cloneUnique(src) {
+  const clone = src.clone(true);
+  clone.traverse((obj) => {
+    if (!obj.isMesh || !obj.material) return;
+    if (Array.isArray(obj.material)) obj.material = obj.material.map((mat) => mat.clone());
+    else obj.material = obj.material.clone();
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+  });
+  clone.userData.uniqueModel = true;
+  return clone;
+}
+
+function loadUniqueTemplate(url, onReady, onFail) {
+  if (!url) return;
+  if (templates.has(url)) {
+    const src = templates.get(url);
+    if (src) onReady(src);
+    else if (onFail) onFail();
+    return;
+  }
+  let waiters = uniqueWaiters.get(url);
+  if (waiters) {
+    waiters.push({ onReady, onFail });
+    return;
+  }
+  waiters = [{ onReady, onFail }];
+  uniqueWaiters.set(url, waiters);
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  loader.load(
+    assetUrl(url),
+    (gltf) => {
+      gltf.scene.animations = gltf.animations;
+      templates.set(url, gltf.scene);
+      finishUniqueLoad(url);
+    },
+    undefined,
+    () => {
+      templates.set(url, null);
+      finishUniqueLoad(url);
+    },
+  );
+}
+
+function finishUniqueLoad(url) {
+  const waiters = uniqueWaiters.get(url) || [];
+  uniqueWaiters.delete(url);
+  const src = templates.get(url);
+  for (const waiter of waiters) {
+    if (src) waiter.onReady(src);
+    else if (waiter.onFail) waiter.onFail();
+  }
+}
+
+function pulseUniqueGlow(time) {
+  for (const obj of actors.values()) applyGlowPulse(obj.userData.glow, time);
+  for (const obj of drops.values()) applyGlowPulse(obj.userData.glow, time);
+}
+
+function attachWeapon(model, kind, tint) {
+  // hand_R_socket on the orc, handslot.r / hand.r on the KayKit rigs.
+  // hand_R is only the last resort, for the older procedural knight.
+  const right = findHandSocket(model, "right");
+  const left = findHandSocket(model, "left");
+  if (!kind || kind === "club") {
+    if (kind === "club" && right) {
+      const club = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.1, 6), toonMat(0x4a3424, tiled(maps.wood, 1), 0.15));
+      club.position.set(0, 0.45, 0);
+      right.add(club);
+    }
+    return;
+  }
   const put = (hand, obj) => {
     if (!hand) return;
     obj.position.set(0.02, 0.06, 0.04);
@@ -2144,13 +2296,18 @@ function syncDrops(view, dt) {
     seen.add(drop.id);
     let obj = drops.get(drop.id);
     if (!obj) {
-      obj = makeDrop(drop);
+      obj = makeDrop(drop, view);
       fxGroup.add(obj);
       drops.set(drop.id, obj);
     }
     obj.position.set(drop.x, 0, drop.y);
-    obj.userData.gem.rotation.y += dt * 2.2;
-    obj.userData.gem.position.y = 6 + Math.sin(view.time * 3 + drop.x) * 0.8;
+    if (obj.userData.customDrop) {
+      obj.userData.gem.rotation.y = 0;
+      obj.userData.gem.position.y = 0;
+    } else {
+      obj.userData.gem.rotation.y += dt * 2.2;
+      obj.userData.gem.position.y = 6 + Math.sin(view.time * 3 + drop.x) * 0.8;
+    }
   }
   for (const [id, obj] of drops) {
     if (seen.has(id)) continue;
@@ -2159,7 +2316,7 @@ function syncDrops(view, dt) {
   }
 }
 
-function makeDrop(drop) {
+function makeDrop(drop, view) {
   const tier = drop.veryRare ? "unique" : drop.rarity;
   const spec = BEAM[tier] || BEAM.common;
   const color = new THREE.Color(RARITY_COLORS[drop.rarity] || "#ffffff");
@@ -2169,17 +2326,43 @@ function makeDrop(drop) {
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: tier === "common" ? 0.4 : 0.78, side: THREE.DoubleSide, depthWrite: false }),
   );
   beam.position.y = spec.h / 2;
-  const gemGeo = drop.gemKind === "skill"
-    ? new THREE.SphereGeometry(3.3, 16, 12)
-    : new THREE.OctahedronGeometry(3.2, 0);
-  const gem = new THREE.Mesh(gemGeo, new THREE.MeshBasicMaterial({ color }));
-  gem.position.y = 7;
   const pool = new THREE.Mesh(new THREE.CircleGeometry(7, 14), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.4, depthWrite: false }));
   pool.rotation.x = -Math.PI / 2;
   pool.position.y = 0.4;
+  const catalog = view && view.itemsById ? view.itemsById[drop.itemId] : null;
+  const visual = normalizeVisual(drop.visual || (catalog && catalog.visual));
+  g.userData.glow = [];
+  if (visual && visual.dropUrl) {
+    const holder = new THREE.Group();
+    g.add(beam, holder, pool);
+    g.userData.gem = holder;
+    g.userData.customDrop = true;
+    loadUniqueTemplate(visual.dropUrl, (src) => {
+      if (!holder.parent) return;
+      const clone = cloneUnique(src);
+      clone.scale.setScalar(UNIQUE_DROP_SCALE);
+      holder.add(clone);
+      g.userData.glow = collectGlow(clone, visual.glow, glowPhase(drop.id || visual.drop));
+    }, () => {
+      if (!holder.parent || holder.children.length) return;
+      holder.add(makeDropGem(color, drop.gemKind));
+      g.userData.customDrop = false;
+    });
+    return g;
+  }
+  const gem = makeDropGem(color, drop.gemKind);
+  gem.position.y = 7;
   g.add(beam, gem, pool);
   g.userData.gem = gem;
+  g.userData.customDrop = false;
   return g;
+}
+
+function makeDropGem(color, gemKind) {
+  const geo = gemKind === "skill"
+    ? new THREE.SphereGeometry(3.3, 16, 12)
+    : new THREE.OctahedronGeometry(3.2, 0);
+  return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color }));
 }
 
 function syncShots(view) {
