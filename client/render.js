@@ -58,6 +58,8 @@ let actorGroup;
 let fxGroup;
 let hemi;
 let keyLight;
+let sunX = -70;
+let sunZ = -36;
 let playerLight;
 let extraLights = [];
 const templates = new Map();
@@ -74,6 +76,7 @@ const drops = new Map();
 const shots = new Map();
 const blobPool = [];
 const flames = [];
+const smokes = [];
 const ropes = [];
 const shrineGems = [];
 const warmSpots = [];
@@ -201,6 +204,9 @@ export function drawWorld(view) {
   const dt = view.frameDt > 0 ? view.frameDt : Math.min(0.05, Math.max(0, view.time - clockTime));
   clockTime = view.time;
   const focus = view.ghost && view.ghost.ready ? view.ghost : { x: view.camera.x, y: view.camera.y };
+  const kitTown = view.map && view.map.art === "kit";
+  sunX = kitTown ? -60 : -70;
+  sunZ = kitTown ? 40 : -36;
   aimCamera(focus.x, focus.y, view.shake || 0, view.time);
   tuneMood(view);
   pulseShrines(view.time, view.checkpoint);
@@ -231,7 +237,7 @@ function aimCamera(x, z, shake, time) {
   camera.lookAt(tx, portrait.lift, tz);
   camera.zoom = portrait.zoom;
   camera.updateProjectionMatrix();
-  keyLight.position.set(tx - 70, 120, tz - 36);
+  keyLight.position.set(tx + sunX, 120, tz + sunZ);
   keyLight.target.position.set(tx, 0, tz);
   keyLight.target.updateMatrixWorld();
   const shadow = keyLight.shadow.camera;
@@ -245,14 +251,15 @@ function aimCamera(x, z, shake, time) {
 function tuneMood(view) {
   const tile = tileUnder(view.map, view.camera.x, view.camera.y);
   const crypt = tile === T.CRYPT;
-  const town = tile === T.STONE;
-  const fog = crypt ? 0x1a1824 : town ? 0x1c1612 : 0x243848;
-  hemi.intensity = crypt ? 0.45 : town ? 0.62 : 0.85;
-  hemi.color.set(crypt ? 0x8a84b0 : town ? 0xb09078 : 0xa4c4ec);
-  hemi.groundColor.set(town ? 0x4a3420 : 0x241c16);
-  keyLight.intensity = crypt ? 0.5 : town ? 0.55 : 1.05;
-  keyLight.color.set(crypt ? 0xd0c4e8 : town ? 0xffd0a4 : 0xb7d4f4);
-  scene.fog.density = crypt ? 0.0024 : town ? 0.00145 : 0.00105;
+  const kit = view.map && view.map.art === "kit";
+  const town = kit || tile === T.STONE;
+  const fog = crypt ? 0x1a1824 : town ? 0x2a1f18 : 0x243848;
+  hemi.intensity = crypt ? 0.45 : town ? 0.8 : 0.85;
+  hemi.color.set(crypt ? 0x8a84b0 : town ? 0xc4a888 : 0xa4c4ec);
+  hemi.groundColor.set(town ? 0x5a4030 : crypt ? 0x2c261e : 0x3a3026);
+  keyLight.intensity = crypt ? 0.5 : town ? 0.72 : 1.05;
+  keyLight.color.set(crypt ? 0xd0c4e8 : town ? 0xffe0b8 : 0xb7d4f4);
+  scene.fog.density = crypt ? 0.0024 : town ? 0.0012 : 0.00105;
   scene.fog.color.set(fog);
   scene.background.set(fog);
   renderer.setClearColor(fog, 1);
@@ -266,14 +273,15 @@ function tuneMood(view) {
     playerLight.visible = false;
   }
   let n = 0;
-  const add = (x, y, color, intensity, distance) => {
+  const add = (x, y, color, intensity, distance, decay, height) => {
     if (n >= extraLights.length) return;
     const light = extraLights[n++];
     light.visible = true;
-    light.position.set(x, 14, y);
+    light.position.set(x, height || 14, y);
     light.color.set(color);
     light.intensity = intensity;
     light.distance = distance;
+    light.decay = decay || 2;
   };
   if (view.checkpoint && view.checkpoint.active) {
     const flick = 0.85 + Math.sin(view.time * 3) * 0.15;
@@ -292,12 +300,21 @@ function tuneMood(view) {
     }
     lights.sort((a, b) => a.d - b.d);
     for (const entry of lights.slice(0, 12)) {
-      const flick = 0.78 + Math.sin(view.time * 14 + entry.spot.x) * 0.22;
       const fire = entry.spot.fire;
       const candle = entry.spot.candle;
+      const cozy = kit && (entry.spot.lantern || entry.spot.torch || fire);
+      if (cozy) {
+        const flick = 0.9 + Math.sin(view.time * 2.2 + entry.spot.x * 0.013) * 0.1;
+        const lantern = entry.spot.lantern && !fire;
+        const intensity = (lantern ? 2800 : 3200) * flick;
+        const color = lantern ? 0xffb46a : 0xff8a3c;
+        add(entry.spot.x, entry.spot.z, color, intensity, 220, 1.35, lantern ? 50 : 64);
+        continue;
+      }
+      const flick = 0.78 + Math.sin(view.time * 14 + entry.spot.x) * 0.22;
       const intensity = (fire ? 9000 : candle ? 2800 : 7600) * flick;
       const distance = fire ? 170 : candle ? 70 : 160;
-      add(entry.spot.x, entry.spot.z, fire ? 0xff5a28 : 0xffb060, intensity, distance);
+      add(entry.spot.x, entry.spot.z, fire ? 0xff5a28 : 0xffb060, intensity, distance, 2, 14);
     }
   }
   for (const pr of view.projectiles || []) {
@@ -318,6 +335,13 @@ function flickerFlames(time) {
   for (const flame of flames) {
     const s = 0.85 + Math.sin(time * 16 + flame.position.x) * 0.18;
     flame.scale.set(s, 1.05 + Math.sin(time * 22 + flame.position.z) * 0.2, s);
+  }
+  for (const puff of smokes) {
+    const t = (time * 0.18 + puff.userData.phase) % 1;
+    puff.position.y = puff.userData.base + t * 2.4;
+    puff.position.x = 4.5 + Math.sin(time * 0.7 + puff.userData.phase * 6) * 0.18;
+    puff.scale.setScalar(1.35 + t * 1.7);
+    puff.material.opacity = (1 - t) * 0.5;
   }
   for (const rope of ropes) {
     rope.rotation.z = Math.sin(time * 1.3 + rope.position.x * 0.02) * 0.12;
@@ -467,10 +491,12 @@ function buildTerrain(map) {
     terrainGroup.add(mesh);
   }
   if (water.length) addTileLayer(water, 0x163040, null, 1.2, -1.1, false, 1);
-  if (!addWallLayer(wallTown, "wall")) addTileLayer(wallTown.map(([x, z]) => [x, z]), 0x8a8680, maps.crypt, 34, 17, true, 1);
-  if (!addWallLayer(wallCrypt, "wall")) addTileLayer(wallCrypt.map(([x, z]) => [x, z]), 0x6a6470, maps.crypt, 36, 18, true, 1);
-  if (!addWallLayer(wallWild, "wall_broken") && !addWallLayer(wallWild, "wall")) {
-    addTileLayer(wallWild.map(([x, z]) => [x, z]), 0x6a6860, maps.crypt, 28, 14, true, 1);
+  if (map.art !== "kit") {
+    if (!addWallLayer(wallTown, "wall")) addTileLayer(wallTown.map(([x, z]) => [x, z]), 0x8a8680, maps.crypt, 34, 17, true, 1);
+    if (!addWallLayer(wallCrypt, "wall")) addTileLayer(wallCrypt.map(([x, z]) => [x, z]), 0x6a6470, maps.crypt, 36, 18, true, 1);
+    if (!addWallLayer(wallWild, "wall_broken") && !addWallLayer(wallWild, "wall")) {
+      addTileLayer(wallWild.map(([x, z]) => [x, z]), 0x6a6860, maps.crypt, 28, 14, true, 1);
+    }
   }
 }
 
@@ -478,7 +504,7 @@ function cellBlend(tile, map, col, row) {
   if (tile === T.PATH) return [1, 0, 0, 0];
   if (tile === T.STONE || tile === T.WELL) return [0, 1, 0, 0];
   if (tile === T.CRYPT) return [0, 0, 1, 0];
-  if (tile === T.BRIDGE) return [0, 0, 0, 1];
+  if (tile === T.BRIDGE) return map.art === "kit" ? [1, 0, 0, 0] : [0, 0, 0, 1];
   if (tile === T.WALL) {
     const kind = wallKind(map, col, row);
     if (kind === "crypt") return [0, 0, 1, 0];
@@ -527,6 +553,10 @@ varying vec4 vBlend;
 varying vec2 vWorld;`)
       .replace("#include <color_fragment>", `#include <color_fragment>
 vec3 grass = texture2D(uGrass, vWorld / 70.0).rgb;
+vec2 macroUv = mat2(0.82, -0.57, 0.57, 0.82) * (vWorld / 600.0);
+float macro = texture2D(uGrass, macroUv).r;
+float shade = (macro - 0.5) * 0.24;
+grass *= (1.0 + shade) * mix(vec3(0.94, 0.98, 1.03), vec3(1.04, 1.0, 0.94), macro);
 vec3 dirt = texture2D(uDirt, vWorld / 52.0).rgb;
 vec3 stone = texture2D(uStone, vWorld / 42.0).rgb;
 vec3 cryptC = texture2D(uCrypt, vWorld / 46.0).rgb;
@@ -610,6 +640,7 @@ function buildProps(map) {
   if (!map) return;
   while (propGroup.children.length) propGroup.remove(propGroup.children[0]);
   flames.length = 0;
+  smokes.length = 0;
   ropes.length = 0;
   shrineGems.length = 0;
   warmSpots.length = 0;
@@ -679,6 +710,20 @@ function buildProps(map) {
   lay("mausoleum", piles.crypt);
   for (const spot of piles.candle.concat(piles.skull)) warmSpots.push({ x: spot[0], z: spot[1], candle: true });
   for (const prop of map.props) {
+    if (prop.model) {
+      const drawn = placeKit(prop);
+      if (prop.light === "lantern" || prop.light === "torch") {
+        warmSpots.push({
+          x: prop.x,
+          z: prop.y,
+          lantern: prop.light === "lantern",
+          torch: prop.light === "torch",
+        });
+      }
+      if (!drawn && prop.kind === "sign") propGroup.add(makeSign(prop.x, prop.y));
+      else if (!drawn && prop.kind === "well") propGroup.add(makeWell(prop.x, prop.y));
+      continue;
+    }
     if (prop.kind === "torch") {
       warmSpots.push({ x: prop.x, z: prop.y, fire: false });
       if (!dropProp("torch", prop.x, prop.y, 22, 0.2)) propGroup.add(makeCampfire(prop.x, prop.y));
@@ -694,13 +739,78 @@ function buildProps(map) {
     else if (prop.kind === "gibbet") propGroup.add(makeGibbet(prop.x, prop.y));
     else if (prop.kind === "shrine") propGroup.add(makeShrine(prop.x, prop.y));
   }
-  if (templates.get(PROP_URLS.pillar) && map.cols > 42 && map.rows > 36) {
+  if (map.art !== "kit" && templates.get(PROP_URLS.pillar) && map.cols > 42 && map.rows > 36) {
     const col = 40;
     const row = 34;
     const tile = map.tiles[row * map.cols + col];
     if (tile != null && tile !== T.WALL) dropProp("pillar", (col + 0.5) * ts, (row + 0.5) * ts, 46, 0.4);
   }
+  const waiting = [];
+  for (const prop of map.props || []) {
+    if (!prop.model) continue;
+    const url = envUrl(prop.model);
+    if (templates.has(url) || modelLoading.has(url) || waiting.includes(url)) continue;
+    waiting.push(url);
+  }
+  if (waiting.length) loadUrls(waiting, () => { if (mapRef === map) buildProps(map); });
   buildTitleBits();
+}
+
+const ENV_ROOT = "/models/env/";
+
+function envUrl(name) {
+  return `${ENV_ROOT}${name}.glb`;
+}
+
+function placeKit(prop) {
+  const src = templates.get(envUrl(prop.model));
+  if (!src) return false;
+  const obj = src.clone(true);
+  adoptMaps(obj);
+  const wrap = new THREE.Group();
+  wrap.add(obj);
+  wrap.scale.setScalar(21 * (prop.scale || 1));
+  wrap.rotation.y = prop.yaw || 0;
+  wrap.position.set(prop.x, 0, prop.y);
+  wrap.traverse((child) => {
+    child.frustumCulled = false;
+    if (child.isMesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+    }
+  });
+  if (prop.smoke) addChimneySmoke(wrap);
+  propGroup.add(wrap);
+  return true;
+}
+
+function chimneySmokeMaterial() {
+  if (chimneySmokeMaterial.mat) return chimneySmokeMaterial.mat;
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const g = canvas.getContext("2d");
+  const rad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  rad.addColorStop(0, "rgba(236, 228, 216, 0.6)");
+  rad.addColorStop(0.45, "rgba(186, 176, 164, 0.22)");
+  rad.addColorStop(1, "rgba(160, 150, 140, 0)");
+  g.fillStyle = rad;
+  g.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(canvas);
+  chimneySmokeMaterial.mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  return chimneySmokeMaterial.mat;
+}
+
+function addChimneySmoke(wrap) {
+  for (let i = 0; i < 4; i++) {
+    const puff = new THREE.Sprite(chimneySmokeMaterial().clone());
+    puff.position.set(4.5, 10.6, 0.6);
+    puff.userData.base = 10.6;
+    puff.userData.phase = i * 0.25;
+    puff.scale.setScalar(1.5);
+    wrap.add(puff);
+    smokes.push(puff);
+  }
 }
 
 function lay(name, places) {

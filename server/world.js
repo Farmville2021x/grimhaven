@@ -2887,6 +2887,7 @@ export function createWorld(defs) {
       props: zone.map.props,
       npcs: zone.map.npcs,
       spawn: zone.map.spawn,
+      ...(zone.map.art ? { art: zone.map.art } : {}),
       ...(zone.spec.theme === "graveyard" ? { ambient: 2.15 } : {}),
     };
   }
