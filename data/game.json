@@ -1,5 +1,5 @@
 {
-  "_help": "starterWeapon is the fallback sword id. starterWeapons is the one weapon each class begins with. New characters also receive startingGold of the gold item. Gold is shop money only. Bandit tokens, warden crests, and ancient coins stay the respec currencies. difficulty is the hook for Normal, Cruel, and Merciless.",
+  "_help": "starterWeapon is the fallback sword id. starterWeapons is the one weapon each class begins with. New characters also receive startingGold of the gold item. Gold is shop money only. Bandit tokens, warden crests, and ancient coins stay the respec currencies. difficulty is the hook for Normal, Cruel, and Merciless. attackInterval is the pause between swings, in seconds, when a weapon does not set its own cooldown or attacksPerSecond. One number per style.",
   "starterWeapon": "rusty_sword",
   "starterWeapons": {
     "knight": "rusty_sword",
@@ -10,5 +10,12 @@
   },
   "currency": "gold",
   "startingGold": 24,
-  "difficulty": "normal"
+  "difficulty": "normal",
+  "attackInterval": {
+    "sword": 0.46,
+    "dual": 0.2,
+    "bow": 0.5,
+    "magic": 1,
+    "necro": 0.4
+  }
 }

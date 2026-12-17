@@ -235,12 +235,8 @@ function whoosh() {
   audio.swing();
 }
 
-// One visible swing. A key that is held down, and the server echo of that
-// same swing, must not restart the motion.
+// The picture of a swing follows the server. Clicking faster does not play it sooner.
 function beginSwing() {
-  const now = performance.now();
-  if (now - (state.swingVisualAt || 0) < 160) return;
-  state.swingVisualAt = now;
   state.localAnim = ATTACK_SHOW;
   state.attackGen = (state.attackGen || 0) + 1;
   whoosh();
@@ -276,7 +272,6 @@ window.addEventListener("keydown", (ev) => {
   }
   if (ev.code === "Space") {
     state.attackHeld = true;
-    if (!ev.repeat && state.welcomed && state.you && !state.you.dead) beginSwing();
     ev.preventDefault();
   }
   if (key === "e") {
@@ -335,7 +330,6 @@ canvas.addEventListener("mousedown", (ev) => {
   if (ev.button === 2) {
     state.attackHeld = true;
     state.focusId = null;
-    beginSwing();
     sendInput();
     return;
   }
@@ -344,7 +338,6 @@ canvas.addEventListener("mousedown", (ev) => {
   if (enemy) {
     state.focusId = enemy.id;
     state.moveTo = null;
-    beginSwing();
     sendInput();
     return;
   }
@@ -530,7 +523,9 @@ function applyState(msg) {
     seenPlayers.add(p.id);
     const prev = state.players.get(p.id);
     const ent = prev || { rx: p.x, ry: p.y, anim: 0, swinging: false };
-    if (p.swing > 0.01 && !ent.swinging) {
+    const prevSwing = ent.swing || 0;
+    // A new swing jumps the timer up. The server is the only thing that does that.
+    if (p.swing > 0.04 && p.swing > prevSwing + 0.03) {
       if (p.id === state.selfId) beginSwing();
       else {
         ent.anim = ATTACK_SHOW;

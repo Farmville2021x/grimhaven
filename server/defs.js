@@ -130,7 +130,16 @@ function validate(defs) {
         errors.push(`Weapon "${item.id}" needs a style. Use one of: ${STYLE_ORDER.join(", ")}.`);
       }
       if (!(item.damage > 0)) errors.push(`Weapon "${item.id}" needs a damage number above 0.`);
-      if (!(item.cooldown > 0)) errors.push(`Weapon "${item.id}" needs a cooldown in seconds (for example 0.4).`);
+      if (!(item.cooldown > 0) && item.attacksPerSecond > 0) {
+        item.cooldown = Math.round((1 / item.attacksPerSecond) * 100) / 100;
+      }
+      if (!(item.cooldown > 0)) {
+        const fallback = Number(game.attackInterval?.[item.style]);
+        if (fallback > 0) item.cooldown = fallback;
+      }
+      if (!(item.cooldown > 0)) {
+        errors.push(`Weapon "${item.id}" needs a cooldown in seconds (for example 0.4), or attacksPerSecond, or a style default in data/game.json.`);
+      }
     }
     if (item.rarity === "unique" || item.veryRare) {
       if (!Array.isArray(item.affixes) || item.affixes.length === 0) {
@@ -175,6 +184,15 @@ function validate(defs) {
   }
   if (game.currency && !itemsById[game.currency]) {
     errors.push(`data/game.json currency "${game.currency}" is not an item.`);
+  }
+  if (!game.attackInterval || typeof game.attackInterval !== "object") {
+    errors.push("data/game.json needs attackInterval, one pause in seconds per weapon style.");
+  } else {
+    for (const style of STYLE_ORDER) {
+      if (!(Number(game.attackInterval[style]) > 0)) {
+        errors.push(`data/game.json attackInterval.${style} needs a time above 0 seconds.`);
+      }
+    }
   }
 
   const enemyIds = new Set();
