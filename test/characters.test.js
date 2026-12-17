@@ -5,6 +5,7 @@ import { fileURLToPath } from "url";
 import { WebSocket } from "ws";
 import { CHARACTER_CAP, openAccounts, planCharacterSchema } from "../server/accounts.js";
 import { loadDefs } from "../server/defs.js";
+import { createGemItem } from "../server/gems.js";
 import { createWorld } from "../server/world.js";
 import { startServer } from "../server/index.js";
 
@@ -128,7 +129,7 @@ test("two characters on one account keep separate progress", async () => {
     y: 500,
     inventory: {
       grid: [{ uid: "gold1", itemId: "gold", qty: 90 }],
-      equipment: { mainHand: { uid: "s1", itemId: "rusty_sword", qty: 1 } },
+      equipment: { mainHand: socketedWeapon("s1", "rusty_sword", createGemItem("heavy_cleave", { uid: "cleave2" })) },
       skillBar: [null, "cleave2", null, null],
     },
     quests: { normal: { brams_lesson: { status: "complete", kills: 2, rewardGem: "heavy_cleave" } } },
@@ -145,7 +146,7 @@ test("two characters on one account keep separate progress", async () => {
     y: 240,
     inventory: {
       grid: [{ uid: "gold2", itemId: "gold", qty: 5 }],
-      equipment: { mainHand: { uid: "b1", itemId: "hunters_bow", qty: 1 } },
+      equipment: { mainHand: socketedWeapon("b1", "hunters_bow", createGemItem("split_shot", { uid: "bolt1" })) },
       skillBar: ["bolt1", null, null, null],
     },
     quests: { normal: {} },
@@ -168,6 +169,7 @@ test("two characters on one account keep separate progress", async () => {
   assert.equal(savedAda.classId, "knight");
   assert.equal(savedAda.inventory.grid[0].qty, 90);
   assert.equal(savedAda.inventory.equipment.mainHand.itemId, "rusty_sword");
+  assert.equal(savedAda.inventory.equipment.mainHand.sockets[0].gem.gemId, "heavy_cleave");
   assert.deepEqual(savedAda.inventory.skillBar, [null, "cleave2", null, null]);
   assert.equal(savedAda.quests.normal.brams_lesson.status, "complete");
   assert.equal(savedAda.checkpoint.zoneId, "graveyard");
@@ -176,6 +178,7 @@ test("two characters on one account keep separate progress", async () => {
   assert.equal(savedCara.classId, "ranger");
   assert.equal(savedCara.inventory.grid[0].qty, 5);
   assert.equal(savedCara.inventory.equipment.mainHand.itemId, "hunters_bow");
+  assert.equal(savedCara.inventory.equipment.mainHand.sockets[0].gem.gemId, "split_shot");
   assert.deepEqual(savedCara.inventory.skillBar, ["bolt1", null, null, null]);
   assert.equal(savedCara.quests.normal.brams_lesson, undefined);
 
@@ -185,9 +188,11 @@ test("two characters on one account keep separate progress", async () => {
   assert.equal(againAda.zoneId, "graveyard");
   assert.equal(againAda.level, 8);
   assert.equal(againAda.weaponId, "rusty_sword");
+  assert.deepEqual(againAda.skillBar, [null, "cleave2", null, null]);
   assert.equal(againCara.zoneId, "crypt");
   assert.equal(againCara.level, 3);
   assert.equal(againCara.weaponId, "hunters_bow");
+  assert.deepEqual(againCara.skillBar, ["bolt1", null, null, null]);
 
   const removed = await accounts.deleteCharacter(created.accountId, savedCara.id);
   assert.equal(removed.ok, true);
@@ -305,6 +310,16 @@ test("login shows the book, and two lives stay apart after you leave and come ba
     await server.close();
   }
 });
+
+function socketedWeapon(uid, itemId, gem) {
+  return {
+    uid,
+    itemId,
+    qty: 1,
+    sockets: [{ gem }, { gem: null }],
+    links: [[0, 1]],
+  };
+}
 
 function openSocket(port) {
   return new Promise((resolve, reject) => {

@@ -158,6 +158,95 @@ test("the binding is saved and comes back after relog", async () => {
   assert.deepEqual(cleared.character.inventory.skillBar, [null, null, null, null]);
 });
 
+test("two characters on one account keep separate gem key bindings", async () => {
+  const accounts = await openAccounts("", { warn() {}, info() {} });
+  const created = await accounts.register("Bind_book", "secret12");
+  const ada = await accounts.createCharacter(created.accountId, {
+    name: "Ada",
+    classId: "knight",
+    passives: ["start_knight"],
+    inventory: null,
+  });
+  const cara = await accounts.createCharacter(created.accountId, {
+    name: "Cara",
+    classId: "ranger",
+    passives: ["start_ranger"],
+    inventory: null,
+  });
+  assert.equal(ada.ok, true);
+  assert.equal(cara.ok, true);
+
+  const defs = loadDefs(root);
+  const world = createWorld(defs);
+  const knight = world.addPlayer("Ada", {
+    ...ada.character,
+    accountId: created.accountId,
+    characterId: ada.character.id,
+  });
+  const cleave = giveGem(knight, "heavy_cleave", "cleaveAda", 0);
+  const sword = knight.equipment.mainHand;
+  assert.equal(sword.itemId, "rusty_sword");
+  assert.equal(world.socketGem(knight.id, { from: cleave.uid, item: sword.uid, socketIndex: emptySocket(sword) }).ok, true);
+  assert.equal(world.setSkillSlot(knight.id, { slot: KEYS.indexOf("R"), gemItemId: cleave.uid }).ok, true);
+
+  const ranger = world.addPlayer("Cara", {
+    ...cara.character,
+    accountId: created.accountId,
+    characterId: cara.character.id,
+  });
+  const shot = giveGem(ranger, "split_shot", "shotCara", 0);
+  const bow = ranger.equipment.mainHand;
+  assert.equal(bow.itemId, "hunters_bow");
+  assert.equal(world.socketGem(ranger.id, { from: shot.uid, item: bow.uid, socketIndex: emptySocket(bow) }).ok, true);
+  assert.equal(world.setSkillSlot(ranger.id, { slot: KEYS.indexOf("T"), gemItemId: shot.uid }).ok, true);
+
+  assert.deepEqual(knight.skillBar, [null, cleave.uid, null, null]);
+  assert.deepEqual(ranger.skillBar, [null, null, shot.uid, null]);
+
+  await accounts.save(world.exportCharacter(knight.id));
+  await accounts.save(world.exportCharacter(ranger.id));
+  world.removePlayer(knight.id);
+  const switched = await accounts.loadCharacter(created.accountId, cara.character.id);
+  assert.deepEqual(switched.inventory.skillBar, [null, null, shot.uid, null]);
+  assert.deepEqual(ranger.skillBar, [null, null, shot.uid, null]);
+  world.removePlayer(ranger.id);
+
+  const loaded = await accounts.login("Bind_book", "secret12");
+  const savedAda = loaded.characters.find((character) => character.name === "Ada");
+  const savedCara = loaded.characters.find((character) => character.name === "Cara");
+  assert.deepEqual(savedAda.inventory.skillBar, [null, cleave.uid, null, null]);
+  assert.deepEqual(savedCara.inventory.skillBar, [null, null, shot.uid, null]);
+  assert.equal(savedAda.inventory.equipment.mainHand.sockets.some((sock) => sock.gem?.uid === cleave.uid), true);
+  assert.equal(savedCara.inventory.equipment.mainHand.sockets.some((sock) => sock.gem?.uid === shot.uid), true);
+
+  const returned = createWorld(defs);
+  const againAda = returned.addPlayer("Ada", { ...savedAda, accountId: loaded.accountId, characterId: savedAda.id });
+  const againCara = returned.addPlayer("Cara", { ...savedCara, accountId: loaded.accountId, characterId: savedCara.id });
+  assert.deepEqual(againAda.skillBar, [null, cleave.uid, null, null]);
+  assert.deepEqual(againCara.skillBar, [null, null, shot.uid, null]);
+  assert.equal(buildSkillBar(againAda, { style: "sword", damage: 8 }, 0)[1].name, "Heavy Cleave");
+  assert.equal(buildSkillBar(againAda, { style: "sword", damage: 8 }, 0)[1].key, "R");
+  assert.equal(buildSkillBar(againCara, { style: "bow", damage: 8 }, 0)[2].name, "Split Shot");
+  assert.equal(buildSkillBar(againCara, { style: "bow", damage: 8 }, 0)[2].key, "T");
+
+  assert.equal(returned.setSkillSlot(againAda.id, { slot: KEYS.indexOf("G"), gemItemId: cleave.uid }).ok, true);
+  await accounts.save(returned.exportCharacter(againAda.id));
+  returned.removePlayer(againAda.id);
+  const caraAfterSwitch = await accounts.loadCharacter(loaded.accountId, savedCara.id);
+  const adaAfterSwitch = await accounts.loadCharacter(loaded.accountId, savedAda.id);
+  assert.deepEqual(againCara.skillBar, [null, null, shot.uid, null]);
+  assert.deepEqual(caraAfterSwitch.inventory.skillBar, [null, null, shot.uid, null]);
+  assert.deepEqual(adaAfterSwitch.inventory.skillBar, [null, null, null, cleave.uid]);
+
+  const after = createWorld(defs);
+  const backAda = after.addPlayer("Ada", { ...adaAfterSwitch, accountId: loaded.accountId, characterId: adaAfterSwitch.id });
+  const backCara = after.addPlayer("Cara", { ...caraAfterSwitch, accountId: loaded.accountId, characterId: caraAfterSwitch.id });
+  assert.deepEqual(backAda.skillBar, [null, null, null, cleave.uid]);
+  assert.deepEqual(backCara.skillBar, [null, null, shot.uid, null]);
+  assert.equal(buildSkillBar(backAda, { style: "sword", damage: 8 }, 0)[3].name, "Heavy Cleave");
+  assert.equal(buildSkillBar(backCara, { style: "bow", damage: 8 }, 0)[2].name, "Split Shot");
+});
+
 test("a new character can buy Heavy Cleave from Mira, bind it to Q, and spend mana", () => {
   const { world, player } = knight();
   const vendor = world.debug.map.npcs.find((npc) => npc.role === "vendor");
