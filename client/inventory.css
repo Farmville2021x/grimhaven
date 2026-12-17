@@ -13,34 +13,38 @@
   --cell: 32px;
 }
 
+.grim-inv-frame {
+  position: absolute;
+  z-index: 6;
+  left: -18px;
+  top: -22px;
+  width: calc(100% + 36px);
+  height: calc(100% + 40px);
+  pointer-events: none;
+  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.85));
+}
+
 .grim-inv-shell {
   position: relative;
+  z-index: 1;
   height: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: 16px 36px 34px;
+  padding: 54px 42px 36px;
   color: #e8dcc6;
-  background:
-    radial-gradient(ellipse at 22% 28%, rgba(120, 100, 72, 0.16), transparent 42%),
-    radial-gradient(ellipse at 78% 36%, rgba(70, 58, 44, 0.2), transparent 46%),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.015) 0 1px, transparent 1px 7px),
-    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.12) 0 1px, transparent 1px 5px),
-    linear-gradient(165deg, #3a322b 0%, #1a1511 18%, #0c0a09 52%, #16120f 100%);
-  border: 3px solid #c4a46a;
+  background-color: #0c0a09;
+  background-image:
+    radial-gradient(ellipse at 50% 40%, rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.72) 82%),
+    url("/v/__ASSET_VERSION__/textures/ui-dark-iron.png");
+  background-size: auto, 220px;
+  border: none;
   border-radius: 2px;
-  box-shadow:
-    0 0 0 1px #1a120c,
-    0 0 0 7px #2a2218,
-    0 0 0 9px #6a5434,
-    0 0 0 10px #e0c080,
-    inset 0 0 0 1px rgba(224, 192, 128, 0.35),
-    inset 0 0 40px rgba(0, 0, 0, 0.65),
-    0 18px 40px rgba(0, 0, 0, 0.55);
+  box-shadow: inset 0 0 48px rgba(0, 0, 0, 0.55);
   overflow: hidden;
 }
 
-.grim-corners { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.grim-corners { display: none; }
 .grim-corners .c { position: absolute; width: 26px; height: 26px; }
 .grim-corners .tl { top: 2px; left: 2px; }
 .grim-corners .tr { top: 2px; right: 2px; }
@@ -49,10 +53,10 @@
 
 .grim-inv-banner {
   position: relative;
-  z-index: 2;
+  z-index: 7;
   flex: 0 0 auto;
-  margin: 2px 22px 8px;
-  padding: 8px 28px 7px;
+  margin: 8px 28px 8px;
+  padding: 8px 36px 7px;
   text-align: center;
   background:
     linear-gradient(180deg, rgba(240, 208, 128, 0.45), rgba(240, 208, 128, 0) 46%),
@@ -78,8 +82,9 @@
 
 .grim-inv-close {
   position: absolute;
+  z-index: 8;
   top: 4px;
-  right: 6px;
+  right: 8px;
   width: 22px;
   height: 22px;
   padding: 0;
@@ -141,17 +146,17 @@
 
 .well {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.07), transparent 26%),
-    radial-gradient(ellipse at 50% 42%, #24201b, #070605 74%);
-  border: 1px solid #5a4c38;
-  border-top-color: #8a7860;
-  border-left-color: #6e5e48;
-  border-bottom-color: #120e0c;
-  border-right-color: #120e0c;
+    linear-gradient(180deg, rgba(255, 220, 160, 0.1), transparent 32%),
+    radial-gradient(ellipse at 50% 36%, #2c261f, #070605 78%);
+  border: 1px solid #a68448;
+  border-top-color: #e0c080;
+  border-left-color: #c4a46a;
+  border-bottom-color: #2a1c10;
+  border-right-color: #2a1c10;
   box-shadow:
-    inset 0 3px 6px rgba(0, 0, 0, 0.8),
-    inset 0 -1px 0 rgba(224, 192, 128, 0.16),
-    inset 0 0 14px rgba(0, 0, 0, 0.55);
+    inset 0 4px 8px rgba(0, 0, 0, 0.86),
+    inset 0 -1px 0 rgba(224, 192, 128, 0.28),
+    inset 0 0 0 1px #120e0a;
 }
 
 .grim-slot,
@@ -161,17 +166,17 @@
   min-width: 0;
   min-height: 0;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.07), transparent 26%),
-    radial-gradient(ellipse at 50% 42%, #24201b, #070605 74%);
-  border: 1px solid #5a4c38;
-  border-top-color: #8a7860;
-  border-left-color: #6e5e48;
-  border-bottom-color: #120e0c;
-  border-right-color: #120e0c;
+    linear-gradient(180deg, rgba(255, 220, 160, 0.1), transparent 32%),
+    radial-gradient(ellipse at 50% 36%, #2c261f, #070605 78%);
+  border: 1px solid #a68448;
+  border-top-color: #e0c080;
+  border-left-color: #c4a46a;
+  border-bottom-color: #2a1c10;
+  border-right-color: #2a1c10;
   box-shadow:
-    inset 0 3px 6px rgba(0, 0, 0, 0.8),
-    inset 0 -1px 0 rgba(224, 192, 128, 0.16),
-    inset 0 0 14px rgba(0, 0, 0, 0.55);
+    inset 0 4px 8px rgba(0, 0, 0, 0.86),
+    inset 0 -1px 0 rgba(224, 192, 128, 0.28),
+    inset 0 0 0 1px #120e0a;
 }
 
 .grim-flasks {

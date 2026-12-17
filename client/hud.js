@@ -1,7 +1,9 @@
-// The bottom of the screen: life globe, mana globe, flasks, and the weapon.
-// The globes and the bar are hand-painted stone and steel, with warm gold trim.
+// The bottom of the screen: a life cluster on the left, a mana cluster on the right.
+// Nothing joins them across the middle, so the ground stays visible and clickable.
+// The globes and trays are hand-painted stone and steel, with warm gold trim.
 // No ink outline. See CREDITS.md.
 
+import { assetUrl } from "./asset-url.js";
 import { iconMarkup } from "./inventory-icons.js";
 import { RARITY_COLORS } from "/shared/codex.js";
 
@@ -30,53 +32,42 @@ const LIQUID = {
   },
 };
 
-const FRAME = {
-  life: {
-    hi: "#b89a78",
-    mid: "#6a5340",
-    deep: "#2e241c",
-    carve: "#4a3a2c",
-    carveHi: "#c4a888",
-    eye: "#ffc2b4",
-  },
-  mana: {
-    hi: "#9aa6b6",
-    mid: "#4e5a6a",
-    deep: "#242a32",
-    carve: "#3a4452",
-    carveHi: "#d0d8e2",
-    eye: "#e4f2ff",
-  },
-};
+const DRAGON_FRAME = assetUrl("/textures/dragon-orb-frame.png");
 
 export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
   const root = document.createElement("div");
   root.id = "grim-console";
   root.innerHTML = `
-    <div class="grim-orb life" data-globe="life">
-      ${frameSvg("life")}
-      <canvas class="grim-glass" aria-hidden="true"></canvas>
-      ${lipSvg("life")}
-      <div class="grim-hovercard"></div>
-    </div>
-    <div class="grim-dock">
-      <div class="grim-xp" title="Experience"><div class="grim-xp-fill"></div></div>
-      <div class="grim-dock-row">
+    <div class="grim-cluster grim-cluster-life">
+      <div class="grim-readout life"></div>
+      <div class="grim-orb life" data-globe="life">
+        <canvas class="grim-glass" aria-hidden="true"></canvas>
+        <img class="grim-dragon" alt="" draggable="false" src="${DRAGON_FRAME}" />
+        <div class="grim-hovercard"></div>
+      </div>
+      <div class="grim-tray grim-tray-life">
+        <div class="grim-xp" title="Experience"><div class="grim-xp-fill"></div></div>
         <div class="grim-flask-row"></div>
-        <div class="grim-held" aria-hidden="true"></div>
+        ${cornerSvg(["tr", "br"])}
+        ${endcapSvg("life")}
+        <i class="stud a"></i><i class="stud b"></i><i class="stud c"></i>
+      </div>
+    </div>
+    <div class="grim-cluster grim-cluster-mana">
+      <div class="grim-readout mana"></div>
+      <div class="grim-tray grim-tray-mana">
         <div class="grim-skill-row"></div>
         <div class="grim-tools"></div>
+        ${cornerSvg(["tl", "bl"])}
+        ${endcapSvg("mana")}
+        <i class="stud a"></i><i class="stud b"></i><i class="stud c"></i>
       </div>
-      ${cornerSvg()}
+      <div class="grim-orb mana" data-globe="mana">
+        <canvas class="grim-glass" aria-hidden="true"></canvas>
+        <img class="grim-dragon" alt="" draggable="false" src="${DRAGON_FRAME}" />
+        <div class="grim-hovercard"></div>
+      </div>
     </div>
-    <div class="grim-orb mana" data-globe="mana">
-      ${frameSvg("mana")}
-      <canvas class="grim-glass" aria-hidden="true"></canvas>
-      ${lipSvg("mana")}
-      <div class="grim-hovercard"></div>
-    </div>
-    <div class="grim-readout life"></div>
-    <div class="grim-readout mana"></div>
   `;
   const hud = document.getElementById("hud");
   hud.appendChild(root);
@@ -430,7 +421,7 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
 function publishFoot() {
   const orb = document.querySelector("#grim-console .grim-orb");
   const height = orb ? orb.getBoundingClientRect().height : 120;
-  const foot = Math.ceil(height + 18);
+  const foot = Math.ceil(height / 0.45 + 16);
   document.documentElement.style.setProperty("--hud-foot", `${foot}px`);
 }
 
@@ -859,133 +850,34 @@ function speakerIcon(off) {
   return `<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M6 12h5l7-5v18l-7-5H6z"/>${cross}</svg>`;
 }
 
-function cornerSvg() {
-  const one = (cls, body) => `<svg class="c ${cls}" viewBox="0 0 64 64" aria-hidden="true">${body}</svg>`;
-  const tl = `<path d="M4 60V6h16v10H14v34h40v10z" fill="#8a6230"/><path d="M8 50V12h8v30h30v8z" fill="#f0d090"/><path d="M10 16h22v4H14v16h-4z" fill="#fff6d4"/>`;
-  const tr = `<path d="M60 60V6H44v10h6v34H10v10z" fill="#8a6230"/><path d="M56 50V12h-8v30H18v8z" fill="#f0d090"/><path d="M54 16H32v4h18v16h4z" fill="#fff6d4"/>`;
-  const bl = `<path d="M4 4v54h16V48H14V14h40V4z" fill="#8a6230"/><path d="M8 14v38h8V22h30v-8z" fill="#f0d090"/>`;
-  const br = `<path d="M60 4v54H44V48h6V14H10V4z" fill="#8a6230"/><path d="M56 14v38h-8V22H18v-8z" fill="#f0d090"/>`;
-  return `<div class="grim-dock-corners" aria-hidden="true">${one("tl", tl)}${one("tr", tr)}${one("bl", bl)}${one("br", br)}</div>`;
-}
-
-function frameSvg(kind) {
-  const tone = FRAME[kind];
-  const stone = `grim-stone-${kind}`;
-  const gold = `grim-gold-${kind}`;
-  const hole = `grim-hole-${kind}`;
-  const band = `grim-band-${kind}`;
-  return `<svg class="grim-frame" viewBox="0 0 200 200" aria-hidden="true">
+function endcapSvg(kind) {
+  const id = `grim-end-${kind}`;
+  return `<svg class="grim-endcap" viewBox="0 0 40 72" aria-hidden="true">
     <defs>
-      <radialGradient id="${stone}" cx="32%" cy="28%" r="75%">
-        <stop offset="0" stop-color="${tone.hi}"/>
-        <stop offset="0.42" stop-color="${tone.mid}"/>
-        <stop offset="1" stop-color="${tone.deep}"/>
-      </radialGradient>
-      <linearGradient id="${gold}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#fff6d2"/>
-        <stop offset="0.42" stop-color="#e0b45a"/>
-        <stop offset="1" stop-color="#7a5424"/>
-      </linearGradient>
-      <mask id="${hole}">
-        <rect width="200" height="200" fill="#fff"/>
-        <circle cx="100" cy="100" r="66" fill="#000"/>
-      </mask>
-      <mask id="${band}">
-        <circle cx="100" cy="100" r="84" fill="#fff"/>
-        <circle cx="100" cy="100" r="72" fill="#000"/>
-      </mask>
-    </defs>
-    <g mask="url(#${hole})">
-      <circle cx="100" cy="100" r="98" fill="${tone.deep}"/>
-      <circle cx="100" cy="100" r="94" fill="url(#${stone})"/>
-      ${blocks(100, 100, 86, 98, 10, tone.mid, tone.hi)}
-      <g mask="url(#${band})">
-        <circle cx="100" cy="100" r="84" fill="url(#${gold})"/>
-        <ellipse cx="78" cy="36" rx="26" ry="9" fill="rgba(255, 248, 220, 0.55)"/>
-      </g>
-      <circle cx="100" cy="100" r="71" fill="${tone.deep}"/>
-      <ellipse cx="72" cy="46" rx="34" ry="14" fill="rgba(255, 236, 200, 0.16)"/>
-    </g>
-  </svg>`;
-}
-
-function lipSvg(kind) {
-  const tone = FRAME[kind];
-  const beast = kind === "life" ? lifeBeast(tone) : manaBeast(tone);
-  const lip = `grim-lipgold-${kind}`;
-  const mask = `grim-lipmask-${kind}`;
-  return `<svg class="grim-lip" viewBox="0 0 200 200" aria-hidden="true">
-    <defs>
-      <linearGradient id="${lip}" x1="0" y1="0" x2="0" y2="1">
+      <linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">
         <stop offset="0" stop-color="#fff6d4"/>
-        <stop offset="0.5" stop-color="#e2b65c"/>
-        <stop offset="1" stop-color="#8a5c28"/>
+        <stop offset="0.45" stop-color="#e0b45a"/>
+        <stop offset="1" stop-color="#6a4420"/>
       </linearGradient>
-      <mask id="${mask}">
-        <circle cx="100" cy="100" r="73" fill="#fff"/>
-        <circle cx="100" cy="100" r="65" fill="#000"/>
-      </mask>
     </defs>
-    ${beast}
-    <g mask="url(#${mask})">
-      <circle cx="100" cy="100" r="74" fill="url(#${lip})"/>
-      <ellipse cx="74" cy="44" rx="20" ry="7" fill="rgba(255, 250, 230, 0.7)"/>
-    </g>
+    <path d="M6 8 C18 10 30 20 32 36 C30 52 18 62 6 64 C14 54 16 46 16 36 C16 26 14 18 6 8 Z" fill="url(#${id})" stroke="#3a2814" stroke-width="1"/>
+    <path d="M10 16 C18 20 22 28 22 36 C22 44 18 52 10 56" fill="none" stroke="#fff6d4" stroke-width="1.2" opacity="0.8"/>
+    <circle cx="14" cy="36" r="3.2" fill="#fff1c2" stroke="#6a4420" stroke-width="0.8"/>
+    <path d="M28 28 C34 30 36 36 34 42" fill="none" stroke="#f0d090" stroke-width="1.4" stroke-linecap="round"/>
   </svg>`;
 }
 
-function blocks(cx, cy, inner, outer, count, fill, hi) {
-  const parts = [];
-  const lights = [];
-  for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2 - Math.PI / 2;
-    const span = (Math.PI * 2) / count;
-    const a0 = a + span * 0.22;
-    const a1 = a + span * 0.78;
-    const p = (ang, r) => `${(cx + Math.cos(ang) * r).toFixed(1)} ${(cy + Math.sin(ang) * r).toFixed(1)}`;
-    parts.push(`M ${p(a0, inner)} L ${p(a0, outer)} L ${p(a1, outer)} L ${p(a1, inner)} Z`);
-    const mid = a + span * 0.5;
-    lights.push(`M ${p(mid - 0.08, inner + 1)} L ${p(mid - 0.05, outer - 1)} L ${p(mid + 0.05, outer - 1)} L ${p(mid + 0.08, inner + 1)} Z`);
-  }
-  return `<path fill="${fill}" d="${parts.join(" ")}"/><path fill="${hi}" opacity="0.55" d="${lights.join(" ")}"/>`;
+function cornerSvg(which) {
+  const paths = {
+    tl: `<path d="M6 58 C6 20 8 8 40 6" fill="none" stroke="#8a6230" stroke-width="7" stroke-linecap="round"/><path d="M8 52 C10 22 16 12 36 10" fill="none" stroke="#f0d090" stroke-width="2.4" stroke-linecap="round"/><path d="M14 28 C22 18 30 16 38 18" fill="none" stroke="#fff6d4" stroke-width="1.4" stroke-linecap="round"/><circle cx="16" cy="18" r="2.4" fill="#fff1c4"/>`,
+    tr: `<path d="M58 58 C58 20 56 8 24 6" fill="none" stroke="#8a6230" stroke-width="7" stroke-linecap="round"/><path d="M56 52 C54 22 48 12 28 10" fill="none" stroke="#f0d090" stroke-width="2.4" stroke-linecap="round"/><path d="M50 28 C42 18 34 16 26 18" fill="none" stroke="#fff6d4" stroke-width="1.4" stroke-linecap="round"/><circle cx="48" cy="18" r="2.4" fill="#fff1c4"/>`,
+    bl: `<path d="M6 6 C6 44 8 56 40 58" fill="none" stroke="#8a6230" stroke-width="7" stroke-linecap="round"/><path d="M8 12 C10 42 16 52 36 54" fill="none" stroke="#f0d090" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="46" r="2.4" fill="#fff1c4"/>`,
+    br: `<path d="M58 6 C58 44 56 56 24 58" fill="none" stroke="#8a6230" stroke-width="7" stroke-linecap="round"/><path d="M56 12 C54 42 48 52 28 54" fill="none" stroke="#f0d090" stroke-width="2.4" stroke-linecap="round"/><circle cx="48" cy="46" r="2.4" fill="#fff1c4"/>`,
+  };
+  const marks = (which || ["tl", "tr", "bl", "br"])
+    .filter((cls) => paths[cls])
+    .map((cls) => `<svg class="c ${cls}" viewBox="0 0 64 64" aria-hidden="true">${paths[cls]}</svg>`)
+    .join("");
+  return `<div class="grim-tray-corners" aria-hidden="true">${marks}</div>`;
 }
 
-function lifeBeast(tone) {
-  // Painted stone on the rim. The glass stays clear.
-  const body = `
-    <path d="M64 112 C34 104 10 80 14 52 C26 36 48 32 58 48 C44 58 40 82 56 102 C60 108 64 112 70 118 Z"/>
-    <path d="M50 70 C36 54 22 42 18 28 C34 26 48 40 56 58 Z"/>
-    <path d="M28 150 C16 166 20 190 48 196 L78 194 C70 176 62 160 50 152 Z"/>
-    <ellipse cx="38" cy="146" rx="14" ry="12"/>
-    <path d="M30 138 L14 116 L36 134 Z"/>
-    <path d="M44 134 L58 112 L52 140 Z"/>
-    <path d="M62 176 L78 168 L72 188 Z"/>
-    <path d="M76 184 L96 176 L86 196 Z"/>`;
-  return `
-    <g fill="${tone.carve}">${body}</g>
-    <g fill="${tone.carveHi}" opacity="0.42">
-      <path d="M58 96 C36 86 20 68 24 50 C34 42 46 46 52 58 C44 68 46 84 56 98 Z"/>
-      <ellipse cx="34" cy="140" rx="8" ry="6"/>
-    </g>
-    <circle cx="44" cy="144" r="2.2" fill="${tone.eye}"/>
-    <circle cx="33" cy="146" r="1.5" fill="${tone.eye}"/>
-  `;
-}
-
-function manaBeast(tone) {
-  const body = `
-    <path d="M136 112 C166 104 190 80 186 52 C174 36 152 32 142 48 C156 58 160 82 144 102 C140 108 136 112 130 118 Z"/>
-    <path d="M150 70 C164 54 178 42 182 28 C166 26 152 40 144 58 Z"/>
-    <path d="M172 150 C184 166 180 190 152 196 L122 194 C130 176 138 160 150 152 Z"/>
-    <path d="M156 148 C170 128 184 122 190 140 C180 158 166 164 154 156 Z"/>
-    <path d="M138 176 L122 168 L128 188 Z"/>
-    <path d="M124 184 L104 176 L114 196 Z"/>`;
-  return `
-    <g fill="${tone.carve}">${body}</g>
-    <g fill="${tone.carveHi}" opacity="0.45">
-      <path d="M148 98 C168 88 182 70 178 54 C168 46 156 52 150 64 C156 76 154 90 146 100 Z"/>
-      <path d="M164 140 C174 132 184 134 186 146 C180 154 168 154 160 148 Z"/>
-    </g>
-    <circle cx="166" cy="132" r="1.8" fill="${tone.eye}"/>
-  `;
-}
