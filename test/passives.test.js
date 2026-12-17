@@ -157,6 +157,75 @@ test("the disk has no crossings, keeps its spacing, and fills every sector", () 
     }
   }
   assert.ok(minD >= 40, `nodes sit ${minD} apart`);
+  const clusterOf = new Map();
+  passives._layout.clusterNodes.forEach((cluster, index) => {
+    for (const id of cluster.ids) clusterOf.set(id, index);
+  });
+  let minBetween = Infinity;
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const a = clusterOf.get(nodes[i].id);
+      const b = clusterOf.get(nodes[j].id);
+      if (a == null || b == null || a === b) continue;
+      minBetween = Math.min(minBetween, Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y));
+    }
+  }
+  assert.ok(minBetween >= 84, `different clusters sit ${minBetween} apart`);
+  const circles = passives._layout.clusterNodes.map((cluster) => {
+    const pts = cluster.ids.map((id) => byId.get(id)).filter(Boolean);
+    let cx = 0;
+    let cy = 0;
+    for (const point of pts) { cx += point.x; cy += point.y; }
+    cx /= pts.length;
+    cy /= pts.length;
+    let radius = 0;
+    for (const point of pts) radius = Math.max(radius, Math.hypot(point.x - cx, point.y - cy));
+    return { cx, cy, radius };
+  });
+  let minGap = Infinity;
+  for (let i = 0; i < circles.length; i++) {
+    for (let j = i + 1; j < circles.length; j++) {
+      const gap = Math.hypot(circles[i].cx - circles[j].cx, circles[i].cy - circles[j].cy) - circles[i].radius - circles[j].radius;
+      minGap = Math.min(minGap, gap);
+    }
+  }
+  assert.ok(minGap >= 24, `cluster circles sit ${minGap} apart`);
+  const seenEdge = new Set();
+  const edgeList = [];
+  for (const node of nodes) {
+    for (const otherId of node.edges) {
+      const key = node.id < otherId ? `${node.id}|${otherId}` : `${otherId}|${node.id}`;
+      if (seenEdge.has(key)) continue;
+      seenEdge.add(key);
+      edgeList.push([node, byId.get(otherId)]);
+    }
+  }
+  const segmentDistance = (px, py, ax, ay, bx, by) => {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy || 1;
+    let t = ((px - ax) * dx + (py - ay) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  };
+  let minClear = Infinity;
+  for (const node of nodes) {
+    const home = clusterOf.get(node.id);
+    for (const [a, b] of edgeList) {
+      if (!a || !b || a === node || b === node) continue;
+      if (home != null && (clusterOf.get(a.id) === home || clusterOf.get(b.id) === home)) continue;
+      minClear = Math.min(minClear, segmentDistance(node.x, node.y, a.x, a.y, b.x, b.y));
+    }
+  }
+  assert.ok(minClear >= 60, `a node sits ${minClear} from a line it is not on`);
+  const keystones = nodes.filter((node) => node.type === "keystone");
+  let minKey = Infinity;
+  for (let i = 0; i < keystones.length; i++) {
+    for (let j = i + 1; j < keystones.length; j++) {
+      minKey = Math.min(minKey, Math.hypot(keystones[i].x - keystones[j].x, keystones[i].y - keystones[j].y));
+    }
+  }
+  assert.ok(minKey >= 120, `keystones sit ${minKey} apart`);
 
   for (const cluster of passives._layout.clusterNodes) {
     const pts = cluster.ids.map((id) => byId.get(id));
