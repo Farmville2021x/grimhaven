@@ -44,6 +44,7 @@ const TEX_URLS = {
   crypt: "/textures/crypt.png",
   wood: "/textures/wood.png",
   moss: "/textures/moss.png",
+  graveyard: "/textures/graveyard_earth.png",
 };
 
 let renderer;
@@ -208,14 +209,17 @@ export function drawWorld(view) {
   clockTime = view.time;
   const focus = view.ghost && view.ghost.ready ? view.ghost : { x: view.camera.x, y: view.camera.y };
   const kitTown = view.map && view.map.art === "kit";
-  sunX = kitTown ? -60 : -70;
-  sunZ = kitTown ? 40 : -36;
-  if (kitTown) {
+  const yard = view.map && view.map.art === "graveyard";
+  // Front-left sun, so headstones and tomb faces read instead of sitting in shadow.
+  sunX = kitTown || yard ? -60 : -70;
+  sunZ = kitTown || yard ? 40 : -36;
+  if (kitTown || yard) {
     const halfH = (camera.top - camera.bottom) / (2 * Math.max(0.01, camera.zoom));
     const closer = halfH * 0.86;
-    // Chapel spire is the tallest roof, about 351 world units.
-    camDist = closer + 351 * BACK.y + 80;
-    camera.far = camDist + closer + 240;
+    // Town chapel spire is about 351. The tallest graveyard piece is a yew or a tomb, about 160.
+    const roof = kitTown ? 351 : 160;
+    camDist = closer + roof * BACK.y + (kitTown ? 80 : 70);
+    camera.far = camDist + closer + (kitTown ? 240 : 220);
   } else {
     camDist = 130;
     camera.far = 900;
@@ -268,22 +272,25 @@ function tuneMood(view) {
   const tile = tileUnder(view.map, view.camera.x, view.camera.y);
   const crypt = tile === T.CRYPT;
   const kit = view.map && view.map.art === "kit";
+  const yard = view.map && view.map.art === "graveyard";
   const town = kit || tile === T.STONE;
-  const fog = crypt ? 0x1a1824 : town ? 0x2a1f18 : 0x243848;
-  hemi.intensity = crypt ? 0.45 : town ? 0.8 : 0.85;
-  hemi.color.set(crypt ? 0x8a84b0 : town ? 0xc4a888 : 0xa4c4ec);
-  hemi.groundColor.set(town ? 0x5a4030 : crypt ? 0x2c261e : 0x3a3026);
-  keyLight.intensity = crypt ? 0.5 : town ? 0.72 : 1.05;
-  keyLight.color.set(crypt ? 0xd0c4e8 : town ? 0xffe0b8 : 0xb7d4f4);
-  scene.fog.density = crypt ? 0.0024 : town ? 0.0012 : 0.00105;
+  // The graveyard is the first fight, so it stays a little brighter than the later wilds.
+  const fog = yard ? 0x31485a : crypt ? 0x1a1824 : town ? 0x2a1f18 : 0x243848;
+  hemi.intensity = yard ? 1.08 : crypt ? 0.45 : town ? 0.8 : 0.85;
+  hemi.color.set(yard ? 0xb9d0e8 : crypt ? 0x8a84b0 : town ? 0xc4a888 : 0xa4c4ec);
+  hemi.groundColor.set(yard ? 0x3e3830 : town ? 0x5a4030 : crypt ? 0x2c261e : 0x3a3026);
+  keyLight.intensity = yard ? 1.35 : crypt ? 0.5 : town ? 0.72 : 1.05;
+  keyLight.color.set(yard ? 0xd7e6f8 : crypt ? 0xd0c4e8 : town ? 0xffe0b8 : 0xb7d4f4);
+  scene.fog.density = yard ? 0.00092 : crypt ? 0.0024 : town ? 0.0012 : 0.00105;
   scene.fog.color.set(fog);
   scene.background.set(fog);
   renderer.setClearColor(fog, 1);
   if (view.ghost && view.ghost.ready && !(view.you && view.you.dead)) {
     playerLight.position.set(view.ghost.x, 18, view.ghost.y);
-    playerLight.intensity = town ? 0 : crypt ? 280 : 420;
-    playerLight.distance = 80;
-    playerLight.color.set(town ? 0xffc090 : 0x9eb6dc);
+    playerLight.intensity = town ? 0 : yard ? 220 : crypt ? 280 : 420;
+    playerLight.distance = yard ? 150 : 80;
+    playerLight.decay = yard ? 1.35 : 2;
+    playerLight.color.set(town ? 0xffc090 : yard ? 0xc5d6ee : 0x9eb6dc);
     playerLight.visible = !town;
   } else {
     playerLight.visible = false;
@@ -318,7 +325,11 @@ function tuneMood(view) {
     for (const entry of lights.slice(0, 12)) {
       const fire = entry.spot.fire;
       const candle = entry.spot.candle;
-      const cozy = kit && (entry.spot.lantern || entry.spot.torch || fire);
+      if (entry.spot.shrine) {
+        add(entry.spot.x, entry.spot.z, 0x9fd4ff, 1500, 190, 1.45, 42);
+        continue;
+      }
+      const cozy = (kit || yard) && (entry.spot.lantern || entry.spot.torch || fire);
       if (cozy) {
         const flick = 0.9 + Math.sin(view.time * 2.2 + entry.spot.x * 0.013) * 0.1;
         const lantern = entry.spot.lantern && !fire;
@@ -501,13 +512,14 @@ function buildTerrain(map) {
     geo.setAttribute("aBlend", new THREE.Float32BufferAttribute(blends, 4));
     geo.setIndex(indices);
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, makeGroundMaterial(map.art === "kit" ? 17 : 42));
+    const yard = map.art === "graveyard";
+    const mesh = new THREE.Mesh(geo, makeGroundMaterial(yard ? 28 : map.art === "kit" ? 17 : 42, yard));
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     terrainGroup.add(mesh);
   }
   if (water.length) addTileLayer(water, 0x163040, null, 1.2, -1.1, false, 1);
-  if (map.art !== "kit") {
+  if (map.art !== "kit" && map.art !== "graveyard") {
     if (!addWallLayer(wallTown, "wall")) addTileLayer(wallTown.map(([x, z]) => [x, z]), 0x8a8680, maps.crypt, 34, 17, true, 1);
     if (!addWallLayer(wallCrypt, "wall")) addTileLayer(wallCrypt.map(([x, z]) => [x, z]), 0x6a6470, maps.crypt, 36, 18, true, 1);
     if (!addWallLayer(wallWild, "wall_broken") && !addWallLayer(wallWild, "wall")) {
@@ -520,7 +532,11 @@ function cellBlend(tile, map, col, row) {
   if (tile === T.PATH) return [1, 0, 0, 0];
   if (tile === T.STONE || tile === T.WELL) return [0, 1, 0, 0];
   if (tile === T.CRYPT) return [0, 0, 1, 0];
-  if (tile === T.BRIDGE) return map.art === "kit" ? [1, 0, 0, 0] : [0, 0, 0, 1];
+  if (tile === T.BRIDGE) {
+    if (map.art === "kit") return [1, 0, 0, 0];
+    if (map.art === "graveyard") return [0.2, 0.65, 0, 0];
+    return [0, 0, 0, 1];
+  }
   if (tile === T.WALL) {
     const kind = wallKind(map, col, row);
     if (kind === "crypt") return [0, 0, 1, 0];
@@ -547,7 +563,7 @@ function blendAt(map, c, r) {
   return acc;
 }
 
-function makeGroundMaterial(stoneScale) {
+function makeGroundMaterial(stoneScale, yard) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, metalness: 0 });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uGrass = { value: maps.grass || null };
@@ -555,6 +571,9 @@ function makeGroundMaterial(stoneScale) {
     shader.uniforms.uStone = { value: maps.cobble || maps.stone || null };
     shader.uniforms.uCrypt = { value: maps.crypt || null };
     shader.uniforms.uWood = { value: maps.wood || null };
+    shader.uniforms.uGrave = { value: maps.graveyard || null };
+    shader.uniforms.uMud = { value: maps.mud || null };
+    shader.uniforms.uYard = { value: yard ? 1 : 0 };
     shader.uniforms.uStoneScale = { value: stoneScale || 42 };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec4 aBlend;\nvarying vec4 vBlend;\nvarying vec2 vWorld;")
@@ -566,6 +585,9 @@ uniform sampler2D uDirt;
 uniform sampler2D uStone;
 uniform sampler2D uCrypt;
 uniform sampler2D uWood;
+uniform sampler2D uGrave;
+uniform sampler2D uMud;
+uniform float uYard;
 uniform float uStoneScale;
 varying vec4 vBlend;
 varying vec2 vWorld;`)
@@ -579,9 +601,25 @@ vec3 dirt = texture2D(uDirt, vWorld / 52.0).rgb;
 vec3 stone = texture2D(uStone, vWorld / uStoneScale).rgb;
 vec3 cryptC = texture2D(uCrypt, vWorld / 46.0).rgb;
 vec3 wood = texture2D(uWood, vWorld / 36.0).rgb;
+vec3 ground = grass;
+vec3 path = dirt;
+if (uYard > 0.5) {
+  vec3 earth = texture2D(uGrave, vWorld / 96.0).rgb;
+  vec2 yardMacroUv = mat2(0.8, -0.58, 0.58, 0.8) * (vWorld / 720.0);
+  float yardMacro = texture2D(uGrave, yardMacroUv).g;
+  float yardShade = (yardMacro - 0.5) * 0.1;
+  float yardLum = dot(earth, vec3(0.30, 0.52, 0.18));
+  earth = mix(vec3(yardLum), earth, 0.88);
+  earth *= 0.94 + yardShade;
+  vec3 mud = texture2D(uMud, vWorld / 74.0).rgb;
+  float mudLum = dot(mud, vec3(0.30, 0.52, 0.18));
+  mud = mix(vec3(mudLum), mud, 0.8) * 0.84;
+  ground = earth;
+  path = mud;
+}
 float mottle = texture2D(uGrass, vWorld / 150.0).r;
-vec3 col = mix(grass, dirt, smoothstep(0.34, 0.66, mottle) * 0.42);
-col = mix(col, dirt, smoothstep(0.15, 0.85, vBlend.x));
+vec3 col = uYard > 0.5 ? ground : mix(ground, path, smoothstep(0.34, 0.66, mottle) * 0.42);
+col = mix(col, path, smoothstep(0.15, 0.85, vBlend.x));
 col = mix(col, stone, smoothstep(0.15, 0.85, vBlend.y));
 col = mix(col, cryptC, smoothstep(0.15, 0.85, vBlend.z));
 col = mix(col, wood, smoothstep(0.15, 0.85, vBlend.w));
@@ -662,6 +700,10 @@ function buildProps(map) {
   ropes.length = 0;
   shrineGems.length = 0;
   warmSpots.length = 0;
+  if (map.art === "graveyard") {
+    buildGraveyardProps(map);
+    return;
+  }
   const ts = map.tileSize;
   const piles = {
     graveA: [],
@@ -772,6 +814,69 @@ function buildProps(map) {
   }
   if (waiting.length) loadUrls(waiting, () => { if (mapRef === map) buildProps(map); });
   buildTitleBits();
+}
+
+function buildGraveyardProps(map) {
+  const groups = new Map();
+  for (const prop of map.props || []) {
+    if (!prop.model) continue;
+    if (prop.light === "lantern" || prop.light === "torch" || prop.light === "shrine") {
+      warmSpots.push({
+        x: prop.x,
+        z: prop.y,
+        lantern: prop.light === "lantern",
+        torch: prop.light === "torch",
+        shrine: prop.light === "shrine",
+      });
+    }
+    const list = groups.get(prop.model) || [];
+    list.push(prop);
+    groups.set(prop.model, list);
+  }
+  const waiting = [];
+  for (const [model, list] of groups) {
+    const url = envUrl(model);
+    const src = templates.get(url);
+    if (src) {
+      instanceKit(src, list);
+      continue;
+    }
+    if (!templates.has(url) && !modelLoading.has(url) && !waiting.includes(url)) waiting.push(url);
+  }
+  if (waiting.length) loadUrls(waiting, () => { if (mapRef === map) buildProps(map); });
+}
+
+function instanceKit(src, list) {
+  if (!src.userData.roofsBright) {
+    brightenRoofs(src);
+    src.userData.roofsBright = true;
+  }
+  src.updateMatrixWorld(true);
+  const dummy = new THREE.Object3D();
+  const final = new THREE.Matrix4();
+  const meshes = [];
+  src.traverse((child) => {
+    if (child.isMesh) meshes.push(child);
+  });
+  for (const mesh of meshes) {
+    const prev = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    const mat = standardFrom(prev, mesh);
+    const inst = new THREE.InstancedMesh(mesh.geometry, mat, list.length);
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    inst.frustumCulled = false;
+    const local = mesh.matrixWorld.clone();
+    list.forEach((prop, i) => {
+      dummy.position.set(prop.x, 0, prop.y);
+      dummy.rotation.set(0, prop.yaw || 0, 0);
+      dummy.scale.setScalar(21 * (prop.scale || 1));
+      dummy.updateMatrix();
+      final.multiplyMatrices(dummy.matrix, local);
+      inst.setMatrixAt(i, final);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    propGroup.add(inst);
+  }
 }
 
 const ENV_ROOT = "/models/env/";
