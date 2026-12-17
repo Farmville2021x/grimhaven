@@ -13,8 +13,9 @@ import { mountVendor } from "./vendor-ui.js";
 import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
 import { buildGround, drawTitle, drawWorld, initRenderer, resizeRenderer } from "./render.js";
 import { mountFlasks } from "./flasks.js";
-import { mountSkillBar } from "./skillbar.js";
 import { playSkill } from "./gemfx.js";
+import { ATTACK_SHOW, advanceServerMove, noteServerMove } from "./motion.js";
+import { mountSkillBar } from "./skillbar.js";
 
 const canvas = document.getElementById("view");
 initRenderer(canvas);
@@ -232,7 +233,17 @@ function whoosh() {
   if (now - state.soundAt < 90) return;
   state.soundAt = now;
   audio.swing();
-  state.localAnim = 0.12;
+}
+
+// One visible swing. A key that is held down, and the server echo of that
+// same swing, must not restart the motion.
+function beginSwing() {
+  const now = performance.now();
+  if (now - (state.swingVisualAt || 0) < 160) return;
+  state.swingVisualAt = now;
+  state.localAnim = ATTACK_SHOW;
+  state.attackGen = (state.attackGen || 0) + 1;
+  whoosh();
 }
 
 window.addEventListener("keydown", (ev) => {
@@ -265,7 +276,7 @@ window.addEventListener("keydown", (ev) => {
   }
   if (ev.code === "Space") {
     state.attackHeld = true;
-    if (state.welcomed && state.you && !state.you.dead) whoosh();
+    if (!ev.repeat && state.welcomed && state.you && !state.you.dead) beginSwing();
     ev.preventDefault();
   }
   if (key === "e") {
@@ -324,7 +335,7 @@ canvas.addEventListener("mousedown", (ev) => {
   if (ev.button === 2) {
     state.attackHeld = true;
     state.focusId = null;
-    whoosh();
+    beginSwing();
     sendInput();
     return;
   }
@@ -333,7 +344,7 @@ canvas.addEventListener("mousedown", (ev) => {
   if (enemy) {
     state.focusId = enemy.id;
     state.moveTo = null;
-    whoosh();
+    beginSwing();
     sendInput();
     return;
   }
@@ -513,18 +524,18 @@ function applyState(msg) {
     state.camera.y = msg.you.y;
   }
 
+  const now = performance.now();
   const seenPlayers = new Set();
   for (const p of msg.players) {
     seenPlayers.add(p.id);
     const prev = state.players.get(p.id);
     const ent = prev || { rx: p.x, ry: p.y, anim: 0, swinging: false };
     if (p.swing > 0.01 && !ent.swinging) {
-      if (p.id === state.selfId) {
-        if (state.localAnim <= 0) {
-          state.localAnim = 0.12;
-          whoosh();
-        }
-      } else ent.anim = 0.12;
+      if (p.id === state.selfId) beginSwing();
+      else {
+        ent.anim = ATTACK_SHOW;
+        ent.attackGen = (ent.attackGen || 0) + 1;
+      }
     }
     ent.swinging = p.swing > 0.01;
     if (prev && p.hp < prev.hp) ent.flash = 0.12;
@@ -533,6 +544,7 @@ function applyState(msg) {
       ent.rx = p.x;
       ent.ry = p.y;
     }
+    ent.motion = noteServerMove(ent.motion, p.x, p.y, now, ent.rx, ent.ry);
     state.players.set(p.id, ent);
   }
   for (const id of [...state.players.keys()]) if (!seenPlayers.has(id)) state.players.delete(id);
@@ -542,12 +554,16 @@ function applyState(msg) {
     seenEnemies.add(e.id);
     const prev = state.enemies.get(e.id);
     const ent = prev || { rx: e.x, ry: e.y, flash: 0 };
+    const wasWinding = !!(prev && prev.winding);
     if (prev && e.hp < prev.hp) ent.flash = 0.12;
     Object.assign(ent, e);
+    ent.winding = (e.windup || 0) > 0.05;
+    if (ent.winding && !wasWinding) ent.attackGen = (ent.attackGen || 0) + 1;
     if (!prev) {
       ent.rx = e.x;
       ent.ry = e.y;
     }
+    ent.motion = noteServerMove(ent.motion, e.x, e.y, now, ent.rx, ent.ry);
     state.enemies.set(e.id, ent);
   }
   for (const id of [...state.enemies.keys()]) if (!seenEnemies.has(id)) state.enemies.delete(id);
@@ -563,11 +579,11 @@ function applyState(msg) {
       ent.rx = m.x;
       ent.ry = m.y;
     }
+    ent.motion = noteServerMove(ent.motion, m.x, m.y, now, ent.rx, ent.ry);
     state.minions.set(m.id, ent);
   }
   for (const id of [...state.minions.keys()]) if (!seenMinions.has(id)) state.minions.delete(id);
 
-  const now = performance.now();
   state.projectiles = msg.projectiles.map((pr) => ({ ...pr, at: now }));
   state.drops = msg.drops;
   state.hazards = msg.hazards || [];
@@ -620,6 +636,7 @@ function applyEvent(event) {
       color: event.hit ? "#fff0d0" : "#d8ccb4",
     });
     if (event.hit) spray(event.x, event.y, "#f0e2c4", 5, "spark");
+    armNearestSwing(event.x, event.y);
   }
   if (event.kind === "hit") {
     const color = event.style === "magic" ? "#d8c8ff" : event.style === "necro" ? "#b8ffc8" : event.style === "bolt" ? "#d0a0ff" : "#f4e6c8";
@@ -890,6 +907,7 @@ function predict(dt) {
   if (you.dead) {
     state.ghost.x = you.x;
     state.ghost.y = you.y;
+    state.ghost.speed = 0;
     state.focusId = null;
     state.moveTo = null;
     return;
@@ -899,6 +917,8 @@ function predict(dt) {
     state.ghost.x = you.x;
     state.ghost.y = you.y;
   }
+  const stepX = state.ghost.x;
+  const stepY = state.ghost.y;
   const speedScale = you.castingTime > 0 ? 0.55 : 1;
   const pace = PLAYER_SPEED * (you.moveSpeed || 1);
   const body = { x: state.ghost.x, y: state.ghost.y, radius: PLAYER_RADIUS };
@@ -935,6 +955,14 @@ function predict(dt) {
     state.ghost.y += (you.y - state.ghost.y) * k;
   }
   if (state.ghost.ready) state.aim = Math.atan2(state.mouse.y - state.ghost.y, state.mouse.x - state.ghost.x);
+  const dx = state.ghost.x - stepX;
+  const dy = state.ghost.y - stepY;
+  const dist = Math.hypot(dx, dy);
+  if (dist > 80 || !(dt > 0)) state.ghost.speed = 0;
+  else {
+    state.ghost.speed = Math.min(dist / dt, pace * speedScale * 1.3);
+    if (dist > 0.2) state.ghost.angle = Math.atan2(dy, dx);
+  }
 }
 
 function nudge(amount) {
@@ -943,23 +971,58 @@ function nudge(amount) {
 }
 
 function easeEntities(dt) {
-  const follow = Math.min(1, dt * 14);
   for (const ent of state.players.values()) {
-    if (ent.id === state.selfId) continue;
-    ent.rx += ((ent.x ?? ent.rx) - ent.rx) * follow;
-    ent.ry += ((ent.y ?? ent.ry) - ent.ry) * follow;
     if (ent.anim > 0) ent.anim -= dt;
     if (ent.flash > 0) ent.flash -= dt;
+    if (ent.id === state.selfId) continue;
+    glide(ent, dt);
   }
   for (const ent of state.enemies.values()) {
-    ent.rx += ((ent.x ?? ent.rx) - ent.rx) * follow;
-    ent.ry += ((ent.y ?? ent.ry) - ent.ry) * follow;
+    if (ent.anim > 0) ent.anim -= dt;
     if (ent.flash > 0) ent.flash -= dt;
+    glide(ent, dt);
   }
   for (const ent of state.minions.values()) {
-    ent.rx += ((ent.x ?? ent.rx) - ent.rx) * follow;
-    ent.ry += ((ent.y ?? ent.ry) - ent.ry) * follow;
+    if (ent.anim > 0) ent.anim -= dt;
+    glide(ent, dt);
   }
+}
+
+function glide(ent, dt) {
+  const pose = advanceServerMove(ent.motion, dt);
+  if (!ent.motion) return;
+  ent.rx = pose.x;
+  ent.ry = pose.y;
+  ent.vx = pose.vx;
+  ent.vy = pose.vy;
+  ent.speed = pose.speed;
+}
+
+function armNearestSwing(x, y) {
+  let best = null;
+  let bestD = 42;
+  let onPlayer = false;
+  for (const ent of state.players.values()) {
+    const d = Math.hypot(ent.x - x, ent.y - y);
+    if (d < bestD) {
+      best = ent;
+      bestD = d;
+      onPlayer = true;
+    }
+  }
+  for (const list of [state.enemies, state.minions]) {
+    for (const ent of list.values()) {
+      const d = Math.hypot(ent.x - x, ent.y - y);
+      if (d < bestD) {
+        best = ent;
+        bestD = d;
+        onPlayer = false;
+      }
+    }
+  }
+  if (!best || onPlayer) return;
+  best.anim = ATTACK_SHOW;
+  best.attackGen = (best.attackGen || 0) + 1;
 }
 
 function updateParticles(dt) {
@@ -1026,6 +1089,7 @@ function frame(now) {
       ground: state.ground,
       camera: state.camera,
       time: now / 1000,
+      frameDt: dt,
       selfId: state.selfId,
       ghost: state.ghost,
       players: state.players,
@@ -1044,7 +1108,9 @@ function frame(now) {
       cursor: state.mouse,
       moveTo: state.moveTo,
       shake: state.shake || 0,
-      selfMoving: wasdDown(),
+      selfIntent: wasdDown() || !!state.moveTo || !!(state.focusId && state.enemies.has(state.focusId)),
+      aim: state.aim,
+      attackGen: state.attackGen || 0,
       zoneName: state.zoneName,
       checkpoint: state.checkpoint,
     });
