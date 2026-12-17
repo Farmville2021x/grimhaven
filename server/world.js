@@ -66,10 +66,12 @@ import {
   auraOnHit,
   buildGemBoard,
   checkSocket,
+  clearUnwornSkills,
   ensureFirstLink,
   grantSocketedXp,
   guardHit,
   normalizeSkillBar,
+  offerSkillKey,
   prepareCast,
   rollSupportDrop,
   takeSwingBonus,
@@ -770,6 +772,7 @@ export function createWorld(defs) {
       if (purse > 0 && itemsById[game.currency || "gold"]) giveItem(p, game.currency || "gold", purse);
     }
     if (p.classId) ensureStarter(p);
+    clearUnwornSkills(p);
     syncHeld(p);
     refreshShop(p, home);
     rebuild(p, { fill: true });
@@ -843,6 +846,10 @@ export function createWorld(defs) {
     if (result.slot === "mainHand") p.casting = 0;
     syncHeld(p);
     rebuild(p);
+    // The piece that came off is no longer worn, so its gems leave the bar.
+    // Skill gems on the piece just put on fill the first empty keys.
+    dropLooseSkills(p);
+    bindFreshSkills(p, result.item);
     touch(p);
     return result;
   }
@@ -857,6 +864,7 @@ export function createWorld(defs) {
     }
     syncHeld(p);
     rebuild(p);
+    dropLooseSkills(p);
     touch(p);
     return result;
   }
@@ -897,7 +905,10 @@ export function createWorld(defs) {
     }
     const result = socketGemInto(p, String(msg?.from || ""), String(msg?.item || ""), msg?.socketIndex, itemsById);
     if (!result.ok) whisper(p, result.error);
-    else touch(p);
+    else {
+      bindFreshSkills(p, { sockets: [{ gem: result.gem }] });
+      touch(p);
+    }
     return result;
   }
 
@@ -906,8 +917,25 @@ export function createWorld(defs) {
     if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
     const result = unsocketGemFrom(p, String(msg?.item || ""), msg?.socketIndex, msg?.x, msg?.y);
     if (!result.ok) whisper(p, result.error);
-    else touch(p);
+    else {
+      dropLooseSkills(p);
+      touch(p);
+    }
     return result;
+  }
+
+  function bindFreshSkills(p, item) {
+    for (const sock of item?.sockets || []) {
+      const offer = offerSkillKey(p, sock?.gem);
+      if (offer.bound) whisper(p, `${offer.name} is on ${offer.key}. Click that skill slot to change it.`);
+      else if (offer.reason === "full") whisper(p, `${offer.name} is socketed. Click a skill slot to put it on a key.`);
+    }
+  }
+
+  function dropLooseSkills(p) {
+    const names = clearUnwornSkills(p);
+    if (names.length === 1) whisper(p, `${names[0]} left the skill bar.`);
+    else if (names.length > 1) whisper(p, `${names.join(" and ")} left the skill bar.`);
   }
 
   function paySkillMana(p, base, name) {

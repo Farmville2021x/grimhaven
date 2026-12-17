@@ -2,7 +2,7 @@
 
 The HUD reads `you.skillBar`. Keys **1** to **5** drink flasks. The four skill slots are **Q**, **R**, **T**, and **G**. Space (and the right mouse button) stays the weapon's basic attack.
 
-The temporary bar’s root element is `#gem-skillbar`. The HUD can hide that node and draw the slots itself. `client/skillbar.js` exports `renderSkillBar`, which is the only place this branch paints those four buttons.
+The temporary bar’s root element is `#gem-skillbar`. The globe HUD hides that node and draws the four slots itself. Click a slot to choose a socketed skill gem. That click sends `setSkillSlot`. Socketing a skill gem into gear you are wearing fills the first empty slot. Taking that gem out of worn gear clears the slot. `client/skillbar.js` exports `renderSkillBar` for the hidden bar.
 
 ## Player snapshot
 
