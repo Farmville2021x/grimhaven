@@ -22,6 +22,8 @@ The Knight class, and a class named Warrior if that name arrives later, asks for
 | Torches, banners, barrels, chests, pillars, rubble, columns, crates, tables | `client/models/torch.glb` and the other dungeon prop files beside it | Kay Lousberg (KayKit), Dungeon Remastered | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0 |
 | Gravestones, crooked fences, dead trees, the mausoleum, coffins, and candles | `client/models/grave_a.glb`, `grave_b.glb`, `gravestone.glb`, `fence.glb`, `fence_broken.glb`, `fence_pillar.glb`, `mausoleum.glb`, `tree_dead_small.glb`, `tree_dead_medium.glb`, `tree_dead_large.glb`, `coffin.glb`, `candles.glb`, `skull_candle.glb` | Kay Lousberg (KayKit), Halloween Bits | CC0 1.0 | https://kaylousberg.itch.io/halloween-bits and https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0 |
 | Cobbles, grass, dirt, crypt brick, wood, moss. Painted so a cobble is about a quarter of a person's height, and the picture repeats without a grid. | `client/textures/cobble.png`, `grass.png`, `dirt.png`, `crypt.png`, `wood.png`, `moss.png` | Original work made for Grimhaven | CC0 1.0 | `tools/paint-ground.mjs` |
+| Moonlit gothic gate behind the account screen | `client/textures/login-backdrop.jpg` | Original Grimhaven UI art | CC0 1.0 | Painted for the sign-in screen |
+| Sculpted antique-brass dragon frame around the account card | `client/textures/login-frame.png` | Original Grimhaven UI art | CC0 1.0 | Painted for the sign-in screen |
 | Other classes and the road bandits, in the earlier build | `client/models/knight.glb` | Patch, made with anymove (the mesh and the motion were generated with AI) | CC0 1.0 | https://patch.gg/create/toolbox/assets/anymove:knight and https://github.com/patch-gg/anymove |
 | Bram, in the earlier build | `client/models/wanderer.glb` | Scenario (AI image-to-3D, Meta SAM 3D). Title by Patch | CC BY 4.0 | https://huggingface.co/datasets/scenario-labs/3d-collection/blob/55b4c002b4c1529fc48da3dff98516c3069bfa3f/assets/scenario_asset_jER3Z8V2Thktj7ZozLV81Nex/output.glb |
 | Crypt Warden, in the earlier build | `client/models/ogre.glb` | Patch, made with anymove (the mesh and the motion were generated with AI) | CC0 1.0 | https://patch.gg/create/toolbox/assets/anymove:ogre and https://github.com/patch-gg/anymove |
@@ -55,6 +57,8 @@ Skill gems, support gems, and their flashes are drawn in the page (`client/skill
 The quest reward chest, its brass frame, the empty-slot mark, and the gem crystals are drawn with CSS and SVG in `client/quests.js`. That drawing is original and released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 The character book, the class cards, the class seals, and the torch glow behind them are original drawings in `client/charselect.css`, `client/charicons.js`, and `client/charstage.js`, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The graves, trees, and figures in that scene are the models already listed above.
+
+The moonlit gate behind the account screen and the sculpted dragon frame around the sign-in card are original Grimhaven UI art in `client/textures/login-backdrop.jpg` and `client/textures/login-frame.png`, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 ## Type
 
