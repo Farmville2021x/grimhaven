@@ -2,6 +2,10 @@
 // roads, and clusters linked to their neighbors. Edges meet only at shared nodes.
 
 const MIN = 42;
+const CLUSTER_SEP = MIN * 2;
+const EDGE_CLEAR = MIN * 1.5;
+const CIRCLE_GAP = 28;
+const KEY_SEP = 156;
 const MEDALLION = 320;
 const START_R = 400;
 
@@ -243,15 +247,22 @@ function buildDisk(REGIONS, HEART) {
   const shares = (bar, i, j) => bar.a === i || bar.b === i || bar.a === j || bar.b === j;
   const hitsBar = (ax, ay, bx, by, i, j) => bars.some((bar) => !shares(bar, i, j) && crosses(ax, ay, bx, by, bar.x1, bar.y1, bar.x2, bar.y2));
 
-  const tooClose = (x, y, allow) => nodes.some((node) => !allow.has(node.idx) && dist(x, y, node.x, node.y) < MIN - 0.05);
+  const tooClose = (x, y, allow) => nodes.some((node) => !allow.has(node.idx) && dist(x, y, node.x, node.y) < EDGE_CLEAR - 0.05);
+  const pointSegDist = (px, py, ax, ay, bx, by) => {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy || 1;
+    let t = ((px - ax) * dx + (py - ay) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  };
+  const nearForeignEdge = (x, y, allow) => bars.some((bar) => !allow.has(bar.a) && !allow.has(bar.b) && pointSegDist(x, y, bar.x1, bar.y1, bar.x2, bar.y2) < EDGE_CLEAR);
 
   const segmentClear = (ax, ay, bx, by, allow) => {
     if (hitsBar(ax, ay, bx, by, ...allowSize(allow))) return false;
-    const len = dist(ax, ay, bx, by);
-    const steps = Math.max(2, Math.ceil(len / 18));
-    for (let s = 1; s < steps; s++) {
-      const t = s / steps;
-      if (tooClose(ax + (bx - ax) * t, ay + (by - ay) * t, allow)) return false;
+    for (const node of nodes) {
+      if (allow.has(node.idx)) continue;
+      if (pointSegDist(node.x, node.y, ax, ay, bx, by) < EDGE_CLEAR) return false;
     }
     return true;
   };
@@ -321,9 +332,9 @@ function buildDisk(REGIONS, HEART) {
     const sign = index % 2 === 0 ? 1 : -1;
     let prev = startIdx[home.id];
     const chain = [];
-    for (let step = 1; step <= 22; step++) {
-      const r = START_R + step * 50;
-      const bend = sign * 46 * Math.sin((step / 22) * Math.PI);
+    for (let step = 1; step <= 30; step++) {
+      const r = START_R + step * 70;
+      const bend = sign * 46 * Math.sin((step / 30) * Math.PI);
       const drift = sign * step * 0.55;
       const [x, y] = xy(home.angle + bend + drift, r);
       if (tooClose(x, y, new Set([prev]))) continue;
@@ -343,7 +354,7 @@ function buildDisk(REGIONS, HEART) {
       for (let step = 1; step <= 4; step++) {
         const base = nodes[branch];
         const deg = degOf(base.x, base.y) + sign * 26;
-        const r = Math.hypot(base.x, base.y) + 58;
+        const r = Math.hypot(base.x, base.y) + 74;
         const [x, y] = xy(deg, r);
         if (tooClose(x, y, new Set([branch]))) break;
         const idx = addTravel(x, y);
@@ -380,14 +391,15 @@ function buildDisk(REGIONS, HEART) {
       const sweep = angDiff(degOf(nodes[i].x, nodes[i].y), degOf(nodes[j].x, nodes[j].y));
       if (sweep > 120 || sweep < 4) continue;
       if (hitsBar(nodes[i].x, nodes[i].y, nodes[j].x, nodes[j].y, i, j)) continue;
+      if (nodes.some((node) => node.idx !== i && node.idx !== j && pointSegDist(node.x, node.y, nodes[i].x, nodes[i].y, nodes[j].x, nodes[j].y) < EDGE_CLEAR)) continue;
       linkArc(i, j, partial.r, sweep, false);
       arcNodes.push(i, j);
     }
   }
 
   const sites = [];
-  for (let r = 520; r <= 1460; r += 102) {
-    const count = Math.max(14, Math.round((2 * Math.PI * r) / 128));
+  for (let r = 560; r <= 2480; r += 158) {
+    const count = Math.max(14, Math.round((2 * Math.PI * r) / 168));
     for (let i = 0; i < count; i++) {
       const wobbleA = ((i * 17 + Math.round(r)) % 13) - 6;
       const wobbleR = ((i * 9 + Math.round(r / 7)) % 17) - 8;
@@ -395,12 +407,12 @@ function buildDisk(REGIONS, HEART) {
       const rr = r + wobbleR * 6;
       const [x, y] = xy(deg, rr);
       if (Math.hypot(x, y) < START_R + 80) continue;
-      if (nodes.some((node) => dist(x, y, node.x, node.y) < 88)) continue;
-      if (sites.some((site) => dist(x, y, site.x, site.y) < 108)) continue;
+      if (nodes.some((node) => dist(x, y, node.x, node.y) < 100)) continue;
+      if (bars.some((bar) => pointSegDist(x, y, bar.x1, bar.y1, bar.x2, bar.y2) < EDGE_CLEAR)) continue;
+      if (sites.some((site) => dist(x, y, site.x, site.y) < 168)) continue;
       sites.push({ x, y, deg, r: rr, region: regionAt(deg) });
     }
   }
-
   const catalog = motifCatalog();
   const cursor = {};
   const nextShape = (regionId) => {
@@ -558,14 +570,20 @@ function buildDisk(REGIONS, HEART) {
     if (tip) claim(site, { ...tip, kind: "notable", region: HEART });
     else if (!site.used) claim(site, null);
   }
+  const keyPts = [];
+  const keyFar = (site) => keyPts.every((point) => dist(site.x, site.y, point.x, point.y) >= KEY_SEP);
   for (const region of REGIONS) {
     const mine = byRegion.get(region.id);
     for (const site of mine) {
       if (site.used) continue;
-      const key = take(regionKeys.get(region.id));
-      if (key && site.r > 1100) {
-        if (claim(site, { ...key, kind: "keystone", region })) continue;
-        regionKeys.get(region.id).unshift(key);
+      const keys = regionKeys.get(region.id);
+      if (keys.length && site.r > 1200 && keyFar(site)) {
+        const key = take(keys);
+        if (claim(site, { ...key, kind: "keystone", region })) {
+          keyPts.push(site);
+          continue;
+        }
+        keys.unshift(key);
       }
       const note = take(regionNotes.get(region.id));
       if (note) {
@@ -588,9 +606,14 @@ function buildDisk(REGIONS, HEART) {
   while (heartNotes.length) leftover.push({ ...take(heartNotes), kind: "notable", region: HEART });
   const open = sites.filter((site) => !site.used).sort((a, b) => b.r - a.r);
   for (const tip of leftover) {
-    const site = open.find((entry) => !entry.used);
+    const site = tip.kind === "keystone"
+      ? open.find((entry) => !entry.used && keyFar(entry)) || open.find((entry) => !entry.used)
+      : open.find((entry) => !entry.used);
     if (!site) continue;
-    if (claim(site, tip)) site.used = true;
+    if (claim(site, tip)) {
+      site.used = true;
+      if (tip.kind === "keystone") keyPts.push(site);
+    }
   }
   for (const site of open) if (!site.used) claim(site, null);
 
@@ -602,13 +625,13 @@ function buildDisk(REGIONS, HEART) {
       for (const a of groups[i].gates) {
         for (const b of groups[j].gates) {
           const len = dist(nodes[a].x, nodes[a].y, nodes[b].x, nodes[b].y);
-          if (len < 48 || len > 250) continue;
+          if (len < 48 || len > 320) continue;
           if (!best || len < best.len) best = { a, b, len, i, j };
         }
       }
       if (best) {
         const rise = Math.abs(Math.hypot(nodes[best.a].x, nodes[best.a].y) - Math.hypot(nodes[best.b].x, nodes[best.b].y));
-        if (rise >= 36 && rise <= 140) candidates.push(best);
+        if (rise >= 24 && rise <= 230) candidates.push(best);
       }
     }
   }
@@ -618,7 +641,7 @@ function buildDisk(REGIONS, HEART) {
       for (const gate of groups[i].gates) {
         const len = dist(nodes[road].x, nodes[road].y, nodes[gate].x, nodes[gate].y);
         const rise = Math.abs(Math.hypot(nodes[road].x, nodes[road].y) - Math.hypot(nodes[gate].x, nodes[gate].y));
-        if (len < 48 || len > 210 || rise < 28 || rise > 80) continue;
+        if (len < 48 || len > 280 || rise < 20 || rise > 160) continue;
         if (!best || len < best.len) best = { a: road, b: gate, len, i, j: -1 };
       }
     }
@@ -738,7 +761,11 @@ function buildDisk(REGIONS, HEART) {
       let blocked = false;
       for (let i = 0; i < pts.length; i++) {
         if (i === spec.root) continue;
-        if (tooClose(pts[i][0], pts[i][1], new Set([root])) || Math.hypot(pts[i][0], pts[i][1]) < MEDALLION + 30) blocked = true;
+        if (tooClose(pts[i][0], pts[i][1], new Set([root])) || nearForeignEdge(pts[i][0], pts[i][1], new Set([root])) || Math.hypot(pts[i][0], pts[i][1]) < MEDALLION + 30) blocked = true;
+        for (const node of nodes) {
+          if (node.idx === root || node.type === "travel" || node.type === "start") continue;
+          if (dist(pts[i][0], pts[i][1], node.x, node.y) < CLUSTER_SEP) blocked = true;
+        }
       }
       if (blocked) continue;
       const before = nodes.length;
@@ -806,7 +833,8 @@ function buildDisk(REGIONS, HEART) {
     const ang = ((site.deg + turn * 30) * Math.PI) / 180;
     const lx = site.x + Math.sin(ang) * 46;
     const ly = site.y - Math.cos(ang) * 46;
-    if (tooClose(lx, ly, new Set([root])) || hitsBar(nodes[root].x, nodes[root].y, lx, ly, root, -1)) continue;
+    if (tooClose(lx, ly, new Set([root])) || nearForeignEdge(lx, ly, new Set([root])) || hitsBar(nodes[root].x, nodes[root].y, lx, ly, root, -1)) continue;
+    if (nodes.some((node) => node.idx !== root && node.type !== "travel" && node.type !== "start" && dist(lx, ly, node.x, node.y) < CLUSTER_SEP)) continue;
       const idx = addNode({
         id: `cl_${roots.indexOf(root)}_1`,
         type: tip ? tip.kind : "small",
@@ -1022,8 +1050,28 @@ function buildDisk(REGIONS, HEART) {
     }
   }
   const donors = nodes.filter((node) => node.type === "small" && node.adj.length === 1 && (minHop.get(node.idx) ?? 0) >= 20 && (minHop.get(node.idx) ?? 99) <= 26);
-  for (const node of nodes.filter((entry) => entry.type === "keystone" && (minHop.get(entry.idx) ?? 99) > 26)) {
-    const donor = donors.pop();
+  const takeDonor = () => {
+    const placed = nodes.filter((node) => node.type === "keystone");
+    const occupied = (donor) => clusters.some((cluster) => cluster.ids.includes(donor.id) && cluster.ids.some((id) => {
+      const other = nodes.find((entry) => entry.id === id);
+      return other && other.type === "keystone";
+    }));
+    let best = null;
+    let bestD = -1;
+    for (const donor of donors) {
+      if (occupied(donor)) continue;
+      const gap = placed.reduce((min, key) => Math.min(min, dist(donor.x, donor.y, key.x, key.y)), 9999);
+      if (gap > bestD) {
+        bestD = gap;
+        best = donor;
+      }
+    }
+    if (!best || bestD < 120) return null;
+    donors.splice(donors.indexOf(best), 1);
+    return best;
+  };
+  for (const node of nodes.filter((entry) => entry.type === "keystone" && ((minHop.get(entry.idx) ?? 99) > 26 || (minHop.get(entry.idx) ?? 0) < 20))) {
+    const donor = takeDonor();
     if (!donor) break;
     const previousDonorId = donor.id;
     const keep = {
@@ -1108,8 +1156,32 @@ function buildDisk(REGIONS, HEART) {
     const donors = nodes.filter((node) => seen.has(node.idx) && node.type === "small" && node.adj.length === 1 && (minHop.get(node.idx) ?? 0) >= 20 && (minHop.get(node.idx) ?? 0) <= 26);
     for (const node of nodes) {
       if (seen.has(node.idx) || (node.type !== "keystone" && node.type !== "notable")) continue;
-      const donor = donors.pop();
+      const placed = nodes.filter((entry) => seen.has(entry.idx) && (entry.type === "keystone" || entry.type === "notable") && entry !== node);
+      let donor = null;
+      if (node.type === "keystone") {
+        let bestD = -1;
+        let fallback = null;
+        let fallbackD = -1;
+        for (const candidate of donors) {
+          const occupied = clusters.some((cluster) => cluster.ids.includes(candidate.id) && cluster.ids.some((id) => {
+            const other = nodes.find((entry) => entry.id === id);
+            return other && other.type === "keystone";
+          }));
+          if (occupied) continue;
+          const gap = placed.filter((entry) => entry.type === "keystone").reduce((min, key) => Math.min(min, dist(candidate.x, candidate.y, key.x, key.y)), 9999);
+          if (gap > fallbackD) {
+            fallbackD = gap;
+            fallback = candidate;
+          }
+          if (gap >= 120 && gap > bestD) {
+            bestD = gap;
+            donor = candidate;
+          }
+        }
+        donor = donor || fallback;
+      } else donor = donors[donors.length - 1];
       if (!donor) continue;
+      donors.splice(donors.indexOf(donor), 1);
       const previousDonorId = donor.id;
       const keep = { id: node.id, name: node.name, text: node.text, drawback: node.drawback, stats: node.stats, weaponStyle: node.weaponStyle, shape: node.shape, type: node.type };
       node.type = "small";
@@ -1152,7 +1224,7 @@ function buildDisk(REGIONS, HEART) {
 
   for (const site of sites) {
     const root = nodes.findIndex((node) => node.id === site.rootId);
-    if (nodes.length >= 1120 || root < 0) continue;
+    if (nodes.length >= 0 || root < 0) continue;
     site.root = root;
     for (let turn = 0; turn < 10; turn++) {
       const ang = ((site.deg + 35 + turn * 36) * Math.PI) / 180;
@@ -1191,11 +1263,23 @@ function buildDisk(REGIONS, HEART) {
       for (const [idx, hop] of map) if (!minHop.has(idx) || hop < minHop.get(idx)) minHop.set(idx, hop);
     }
     const donors = nodes.filter((node) => node.type === "small" && node.adj.length === 1 && (minHop.get(node.idx) ?? 0) >= 20 && (minHop.get(node.idx) ?? 99) <= 26);
+    const occupied = (donor) => clusters.some((cluster) => cluster.ids.includes(donor.id) && cluster.ids.some((id) => nodes.some((entry) => entry.id === id && entry.type === "keystone")));
     for (const node of nodes.filter((entry) => entry.type === "keystone")) {
       const hop = minHop.get(node.idx) ?? 99;
       if (hop >= 20 && hop <= 26) continue;
-      const donor = donors.pop();
+      const placed = nodes.filter((entry) => entry.type === "keystone" && entry !== node);
+      let donor = null;
+      let bestD = -1;
+      for (const candidate of donors) {
+        if (occupied(candidate)) continue;
+        const gap = placed.reduce((min, key) => Math.min(min, dist(candidate.x, candidate.y, key.x, key.y)), 9999);
+        if (gap > bestD) {
+          bestD = gap;
+          donor = candidate;
+        }
+      }
       if (!donor) break;
+      donors.splice(donors.indexOf(donor), 1);
       const previousDonorId = donor.id;
       const keep = { id: node.id, name: node.name, text: node.text, drawback: node.drawback, stats: node.stats, weaponStyle: node.weaponStyle, shape: node.shape };
       node.type = "small";
@@ -1269,7 +1353,364 @@ function buildDisk(REGIONS, HEART) {
       if (!bad) continue;
       unlink(i, j);
       const seen = reachableFrom(startIdx[homes[0].id]);
-      if (seen.size !== nodes.length) link(i, j);
+      if (seen.size !== nodes.length && !bridge(i, j)) link(i, j);
+    }
+  }
+
+  {
+    const members = clusters.map((cluster) => cluster.ids.map((id) => nodes.find((node) => node.id === id)).filter(Boolean));
+    const clusterOf = new Map();
+    members.forEach((group, index) => group.forEach((node) => clusterOf.set(node.idx, index)));
+    const pointSeg = (px, py, ax, ay, bx, by) => {
+      const dx = bx - ax;
+      const dy = by - ay;
+      const len2 = dx * dx + dy * dy || 1;
+      let t = ((px - ax) * dx + (py - ay) * dy) / len2;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+    };
+    const liveEdges = () => {
+      const list = [];
+      for (const node of nodes) {
+        for (const other of node.adj) {
+          if (other < node.idx) continue;
+          list.push([node, nodes[other]]);
+        }
+      }
+      return list;
+    };
+    const crossCount = () => {
+      const list = liveEdges();
+      const orient3 = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      let count = 0;
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i][0];
+        const b = list[i][1];
+        for (let j = i + 1; j < list.length; j++) {
+          const c = list[j][0];
+          const d = list[j][1];
+          if (a === c || a === d || b === c || b === d) continue;
+          const o1 = orient3(a.x, a.y, b.x, b.y, c.x, c.y);
+          const o2 = orient3(a.x, a.y, b.x, b.y, d.x, d.y);
+          const o3 = orient3(c.x, c.y, d.x, d.y, a.x, a.y);
+          const o4 = orient3(c.x, c.y, d.x, d.y, b.x, b.y);
+          if (o1 * o2 < 0 && o3 * o4 < 0) count += 1;
+        }
+      }
+      return count;
+    };
+    const snapshot = () => nodes.map((node) => ({ node, x: node.x, y: node.y }));
+    const restore = (shot) => { for (const item of shot) { item.node.x = item.x; item.node.y = item.y; } };
+    const edgeCrosses = (a, b, c, d) => {
+      if (a === c || a === d || b === c || b === d) return false;
+      const o = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+      return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+    };
+    const nudge = (ia, ib, dx, dy) => {
+      const shot = snapshot();
+      for (const node of members[ia]) { node.x += dx; node.y += dy; }
+      if (ib != null) for (const node of members[ib]) { node.x -= dx; node.y -= dy; }
+      const touched = new Set();
+      for (const index of [ia, ib]) if (index != null) for (const node of members[index]) touched.add(node.idx);
+      const all = liveEdges();
+      const mine = all.filter(([a, b]) => touched.has(a.idx) || touched.has(b.idx));
+      for (const [a, b] of mine) for (const [c, d] of all) if (edgeCrosses(a, b, c, d)) { restore(shot); return false; }
+      for (const node of nodes) {
+        if (!touched.has(node.idx)) continue;
+        const home = clusterOf.get(node.idx);
+        for (const [a, b] of all) {
+          if (a === node || b === node) continue;
+          if (home != null && (clusterOf.get(a.idx) === home || clusterOf.get(b.idx) === home)) continue;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const len2 = dx * dx + dy * dy || 1;
+          let t = ((node.x - a.x) * dx + (node.y - a.y) * dy) / len2;
+          t = Math.max(0, Math.min(1, t));
+          if (Math.hypot(node.x - (a.x + t * dx), node.y - (a.y + t * dy)) < EDGE_CLEAR) { restore(shot); return false; }
+        }
+      }
+      for (const node of nodes) {
+        if (!touched.has(node.idx)) continue;
+        for (const other of nodes) {
+          if (other === node) continue;
+          const gap = dist(node.x, node.y, other.x, other.y);
+        if (gap < MIN - 0.2) { restore(shot); return false; }
+        const home = clusterOf.get(node.idx);
+        const otherHome = clusterOf.get(other.idx);
+        if (home != null && otherHome != null && home !== otherHome && gap < CLUSTER_SEP - 0.4) { restore(shot); return false; }
+        const linked = node.adj.includes(other.idx);
+        if (!linked && (home == null || otherHome !== home) && gap < EDGE_CLEAR - 0.4) { restore(shot); return false; }
+        }
+      }
+      return true;
+    };
+    const radialOf = (index) => {
+      let x = 0;
+      let y = 0;
+      for (const node of members[index]) { x += node.x; y += node.y; }
+      const len = Math.hypot(x, y) || 1;
+      return [x / len, y / len];
+    };
+    const tryDirs = (a, b, nx, ny, step) => {
+      const len = Math.hypot(nx, ny) || 1;
+      const ux = nx / len;
+      const uy = ny / len;
+      const [rax, ray] = radialOf(a);
+      const [rbx, rby] = radialOf(b);
+      const dirs = [[ux, uy], [rax, ray], [-rbx, -rby], [-uy, ux], [uy, -ux]];
+      for (const [dx, dy] of dirs) {
+        if (nudge(a, b, dx * step, dy * step)) return true;
+      }
+      return false;
+    };
+    const stuck = new Set();
+    for (let iter = 0; iter < 180; iter++) {
+      let worst = null;
+      for (let a = 0; a < members.length; a++) for (let b = a + 1; b < members.length; b++) {
+        if (stuck.has(`${a}:${b}`)) continue;
+        let nearest = Infinity;
+        let nx = 0;
+        let ny = 0;
+        for (const p of members[a]) for (const q of members[b]) {
+          const d = dist(p.x, p.y, q.x, q.y);
+          if (d < nearest) { nearest = d; nx = p.x - q.x; ny = p.y - q.y; }
+        }
+        if (nearest < CLUSTER_SEP - 0.4 && (!worst || CLUSTER_SEP - nearest > worst.need)) worst = { a, b, need: CLUSTER_SEP - nearest, nx, ny };
+      }
+      if (!worst) break;
+      if (!tryDirs(worst.a, worst.b, worst.nx, worst.ny, Math.min(7, worst.need / 2))) stuck.add(`${worst.a}:${worst.b}`);
+    }
+    for (let iter = 0; iter < 50; iter++) {
+      const bounds = members.map((group) => {
+        let x = 0;
+        let y = 0;
+        for (const node of group) { x += node.x; y += node.y; }
+        x /= group.length;
+        y /= group.length;
+        let r = 0;
+        for (const node of group) r = Math.max(r, Math.hypot(node.x - x, node.y - y));
+        return { x, y, r };
+      });
+      let worst = null;
+      for (let a = 0; a < bounds.length; a++) for (let b = a + 1; b < bounds.length; b++) {
+        const gap = Math.hypot(bounds[a].x - bounds[b].x, bounds[a].y - bounds[b].y) - bounds[a].r - bounds[b].r;
+        if (gap < CIRCLE_GAP && (!worst || gap < worst.gap)) worst = { a, b, gap, nx: bounds[a].x - bounds[b].x, ny: bounds[a].y - bounds[b].y };
+      }
+      if (!worst) break;
+      if (!tryDirs(worst.a, worst.b, worst.nx, worst.ny, Math.min(7, (CIRCLE_GAP - worst.gap) / 2 + 1))) break;
+    }
+    const keyStuck = new Set();
+    for (let iter = 0; iter < 80; iter++) {
+      const keys = [];
+      members.forEach((group) => { const key = group.find((node) => node.type === "keystone"); if (key) keys.push(key); });
+      let worst = null;
+      for (let a = 0; a < keys.length; a++) for (let b = a + 1; b < keys.length; b++) {
+        const mark = `${clusterOf.get(keys[a].idx)}:${clusterOf.get(keys[b].idx)}`;
+        if (keyStuck.has(mark)) continue;
+        const d = dist(keys[a].x, keys[a].y, keys[b].x, keys[b].y);
+        if (d < KEY_SEP && (!worst || d < worst.d)) worst = { a: keys[a], b: keys[b], d, mark };
+      }
+      if (!worst) break;
+      const ca = clusterOf.get(worst.a.idx);
+      const cb = clusterOf.get(worst.b.idx);
+      if (ca == null || cb == null || ca === cb) { keyStuck.add(worst.mark); continue; }
+      const tx = -worst.a.y / (Math.hypot(worst.a.x, worst.a.y) || 1);
+      const ty = worst.a.x / (Math.hypot(worst.a.x, worst.a.y) || 1);
+      const step = Math.min(12, (KEY_SEP - worst.d) / 2);
+      if (!tryDirs(ca, cb, -tx, -ty, step) && !tryDirs(ca, cb, tx, ty, step)) keyStuck.add(worst.mark);
+    }
+    const edgeStuck = new Set();
+    for (let iter = 0; iter < 80; iter++) {
+      const edgeList = liveEdges();
+      let worst = null;
+      for (const node of nodes) {
+        const home = clusterOf.get(node.idx);
+        const mark = home == null ? `n${node.idx}` : `c${home}`;
+        if (edgeStuck.has(mark)) continue;
+        for (const [a, b] of edgeList) {
+          if (a === node || b === node) continue;
+          if (home != null && (clusterOf.get(a.idx) === home || clusterOf.get(b.idx) === home)) continue;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const len2 = dx * dx + dy * dy || 1;
+          let t = ((node.x - a.x) * dx + (node.y - a.y) * dy) / len2;
+          t = Math.max(0, Math.min(1, t));
+          const d = Math.hypot(node.x - (a.x + t * dx), node.y - (a.y + t * dy));
+          if (d < EDGE_CLEAR && (!worst || d < worst.d)) worst = { home, node, mark, d, nx: node.x - (a.x + t * dx), ny: node.y - (a.y + t * dy) };
+        }
+      }
+      if (!worst) break;
+      const len = Math.hypot(worst.nx, worst.ny) || 1;
+      const step = Math.min(8, EDGE_CLEAR - worst.d);
+      const ux = worst.nx / len;
+      const uy = worst.ny / len;
+      const dirs = [[ux, uy], [-uy, ux], [uy, -ux], [ux * 0.2 - uy, uy * 0.2 + ux]];
+      let moved = false;
+      for (const [dx, dy] of dirs) {
+        if (worst.home == null) {
+          const shot = snapshot();
+          worst.node.x += dx * step;
+          worst.node.y += dy * step;
+          let bad = false;
+          const all = liveEdges();
+          for (const [a, b] of all) {
+            if (a !== worst.node && b !== worst.node) continue;
+            for (const [c, d] of all) if (edgeCrosses(a, b, c, d)) bad = true;
+          }
+          for (const other of nodes) if (other !== worst.node && dist(worst.node.x, worst.node.y, other.x, other.y) < MIN - 0.2) bad = true;
+          for (const [a, b] of all) {
+            if (a === worst.node || b === worst.node) continue;
+            if (pointSeg(worst.node.x, worst.node.y, a.x, a.y, b.x, b.y) < EDGE_CLEAR - 0.4) bad = true;
+          }
+          if (bad) restore(shot);
+          else { moved = true; break; }
+        } else if (nudge(worst.home, null, dx * step, dy * step)) {
+          moved = true;
+          break;
+        }
+      }
+      if (!moved && worst.node.type === "small") {
+        const shot = snapshot();
+        worst.node.x += ux * step;
+        worst.node.y += uy * step;
+        let bad = false;
+        const all = liveEdges();
+        for (const other of nodes) {
+          if (other !== worst.node && dist(worst.node.x, worst.node.y, other.x, other.y) < MIN - 0.2) bad = true;
+          const home = clusterOf.get(worst.node.idx);
+          const otherHome = clusterOf.get(other.idx);
+          if (home != null && otherHome != null && home !== otherHome && dist(worst.node.x, worst.node.y, other.x, other.y) < CLUSTER_SEP - 0.4) bad = true;
+        }
+        for (const [a, b] of all) {
+          if (a === worst.node || b === worst.node) continue;
+          const home = clusterOf.get(worst.node.idx);
+          if (home != null && (clusterOf.get(a.idx) === home || clusterOf.get(b.idx) === home)) continue;
+          if (pointSeg(worst.node.x, worst.node.y, a.x, a.y, b.x, b.y) < EDGE_CLEAR - 0.4) bad = true;
+        }
+        for (const [a, b] of all) {
+          if (a !== worst.node && b !== worst.node) continue;
+          for (const [c, d] of all) if (edgeCrosses(a, b, c, d)) bad = true;
+        }
+        if (bad) restore(shot);
+        else moved = true;
+      }
+      if (!moved) edgeStuck.add(worst.mark);
+    }
+
+  }
+
+
+  {
+    const orient = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    const crosses = (a, b, c, d) => a !== c && a !== d && b !== c && b !== d && orient(a.x, a.y, b.x, b.y, c.x, c.y) * orient(a.x, a.y, b.x, b.y, d.x, d.y) < 0 && orient(c.x, c.y, d.x, d.y, a.x, a.y) * orient(c.x, c.y, d.x, d.y, b.x, b.y) < 0;
+    const clusterOf = new Map();
+    clusters.forEach((cluster, index) => cluster.ids.forEach((id) => {
+      const node = nodes.find((entry) => entry.id === id);
+      if (node) clusterOf.set(node.idx, index);
+    }));
+    const edgesOf = () => {
+      const list = [];
+      for (const node of nodes) for (const other of node.adj) if (other > node.idx) list.push([node, nodes[other]]);
+      return list;
+    };
+    for (let pass = 0; pass < 40; pass++) {
+      const edges = edgesOf();
+      let moved = false;
+      for (const node of nodes) {
+        const home = clusterOf.get(node.idx);
+        let worst = null;
+        for (const [a, b] of edges) {
+          if (a === node || b === node) continue;
+          if (home != null && (clusterOf.get(a.idx) === home || clusterOf.get(b.idx) === home)) continue;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const len2 = dx * dx + dy * dy || 1;
+          let t = ((node.x - a.x) * dx + (node.y - a.y) * dy) / len2;
+          t = Math.max(0, Math.min(1, t));
+          const d = Math.hypot(node.x - (a.x + t * dx), node.y - (a.y + t * dy));
+          if (d < EDGE_CLEAR - 0.2 && (!worst || d < worst.d)) worst = { d, x: a.x + t * dx, y: a.y + t * dy };
+        }
+        if (!worst) continue;
+        let nx = node.x - worst.x;
+        let ny = node.y - worst.y;
+        let nlen = Math.hypot(nx, ny);
+        if (nlen < 0.5) { nx = 1; ny = 0; nlen = 1; }
+        const push = Math.min(8, EDGE_CLEAR - worst.d + 0.6);
+        const dirs = [[nx / nlen, ny / nlen], [-ny / nlen, nx / nlen], [ny / nlen, -nx / nlen]];
+        const old = { x: node.x, y: node.y };
+        let placed = false;
+        for (const [dx, dy] of dirs) {
+          const x = old.x + dx * push;
+          const y = old.y + dy * push;
+          let bad = false;
+          for (const other of nodes) {
+            if (other === node) continue;
+            const gap = Math.hypot(x - other.x, y - other.y);
+            if (gap < MIN - 0.2) bad = true;
+            const otherHome = clusterOf.get(other.idx);
+            if (home != null && otherHome != null && home !== otherHome && gap < CLUSTER_SEP - 0.4) bad = true;
+          }
+          if (bad) continue;
+          node.x = x;
+          node.y = y;
+          const now = edgesOf();
+          for (const [a, b] of now) {
+            if (a !== node && b !== node) continue;
+            for (const [c, d] of now) if (crosses(a, b, c, d)) bad = true;
+          }
+          if (bad) { node.x = old.x; node.y = old.y; continue; }
+          placed = true;
+          break;
+        }
+        if (!placed) continue;
+        moved = true;
+      }
+      if (!moved) break;
+    }
+  }
+
+  {
+    const minHop = new Map();
+    for (const home of homes) {
+      const map = distancesFrom(startIdx[home.id]).distMap;
+      for (const [idx, hop] of map) if (!minHop.has(idx) || hop < minHop.get(idx)) minHop.set(idx, hop);
+    }
+    const donors = nodes.filter((node) => node.type === "small" && node.adj.length === 1 && (minHop.get(node.idx) ?? 0) >= 20 && (minHop.get(node.idx) ?? 99) <= 26);
+    const occupied = (donor) => clusters.some((cluster) => cluster.ids.includes(donor.id) && cluster.ids.some((id) => nodes.some((entry) => entry.id === id && entry.type === "keystone")));
+    for (const node of nodes.filter((entry) => entry.type === "keystone")) {
+      const hop = minHop.get(node.idx) ?? 99;
+      if (hop >= 20 && hop <= 26) continue;
+      const placed = nodes.filter((entry) => entry.type === "keystone" && entry !== node);
+      let donor = null;
+      let bestD = -1;
+      for (const candidate of donors) {
+        if (occupied(candidate)) continue;
+        const gap = placed.reduce((min, key) => Math.min(min, dist(candidate.x, candidate.y, key.x, key.y)), 9999);
+        if (gap > bestD) { bestD = gap; donor = candidate; }
+      }
+      if (!donor || bestD < 120) continue;
+      donors.splice(donors.indexOf(donor), 1);
+      const previousDonorId = donor.id;
+      const keep = { id: node.id, name: node.name, text: node.text, drawback: node.drawback, stats: node.stats, weaponStyle: node.weaponStyle, shape: node.shape };
+      node.type = "small";
+      node.id = `cl_last_${node.idx}`;
+      node.name = donor.name;
+      node.text = donor.text;
+      node.drawback = "";
+      node.stats = donor.stats;
+      node.weaponStyle = donor.weaponStyle;
+      usedIds.add(node.id);
+      donor.type = "keystone";
+      donor.id = keep.id;
+      donor.name = keep.name;
+      donor.text = keep.text;
+      donor.drawback = keep.drawback;
+      donor.stats = keep.stats;
+      donor.weaponStyle = keep.weaponStyle;
+      donor.shape = keep.shape;
+      for (const cluster of clusters) {
+        cluster.ids = cluster.ids.map((id) => (id === keep.id ? node.id : id === previousDonorId ? keep.id : id));
+      }
     }
   }
 
