@@ -106,7 +106,7 @@
 
 .grim-readout {
   position: absolute;
-  bottom: calc(var(--dock-h) + 30px);
+  bottom: calc(var(--dock-h) + 64px);
   z-index: 4;
   pointer-events: none;
   color: #f7f1e6;
@@ -120,64 +120,44 @@
 .grim-cluster-mana .grim-readout { right: calc(var(--orb) * 1.52); }
 
 .grim-tray {
-  --tray-cap: calc(var(--dock-h) * 0.42);
+  --tray-cap: 22px;
   position: relative;
   z-index: 1;
   display: flex;
   align-items: stretch;
   gap: 8px;
-  height: var(--dock-h);
-  margin-bottom: 14px;
+  box-sizing: border-box;
+  height: calc(var(--dock-h) + 44px);
+  margin-bottom: 10px;
+  padding: 4px 8px;
   pointer-events: auto;
   color: #f3e6c8;
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(255, 226, 170, 0.2), transparent 52%),
-    linear-gradient(180deg, #7a6248 0%, #4e3c2e 10%, #2a221c 46%, #1c1814 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 244, 214, 0.7),
-    inset 0 -6px 8px rgba(8, 5, 3, 0.62),
-    inset 0 0 0 1px rgba(70, 46, 24, 0.85),
-    0 0 0 1px #f0d090,
-    0 0 0 3px #8a6230,
-    0 0 0 5px #241910,
-    0 10px 16px rgba(0, 0, 0, 0.45);
+  background: transparent;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 22px 26px;
+  border-image: url("/v/__ASSET_VERSION__/textures/hud-tray-frame.png") 108 fill / 22px 26px / 0 stretch;
 }
 
 .grim-tray-life {
-  margin-left: calc(var(--orb) * -0.18);
-  padding: 7px 26px 8px calc(var(--orb) * 0.72);
-  border-radius: 8px var(--tray-cap) var(--tray-cap) 8px;
-  background:
-    radial-gradient(ellipse at 92% 42%, rgba(255, 226, 170, 0.22), transparent 46%),
-    linear-gradient(180deg, #7a6248 0%, #4e3c2e 10%, #2a221c 46%, #1c1814 100%);
+  margin-left: calc(var(--orb) * -0.16);
+  padding-left: calc(var(--orb) * 0.55);
 }
 
 .grim-tray-mana {
-  margin-right: calc(var(--orb) * -0.18);
-  padding: 7px calc(var(--orb) * 0.72) 8px 26px;
-  border-radius: var(--tray-cap) 8px 8px var(--tray-cap);
-  background:
-    radial-gradient(ellipse at 8% 42%, rgba(255, 226, 170, 0.22), transparent 46%),
-    linear-gradient(180deg, #7a6248 0%, #4e3c2e 10%, #2a221c 46%, #1c1814 100%);
+  margin-right: calc(var(--orb) * -0.16);
+  padding-right: calc(var(--orb) * 0.55);
 }
 
-.grim-tray::after {
-  content: "";
-  position: absolute;
-  left: 18px;
-  right: 18px;
-  bottom: 4px;
-  height: 3px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, transparent, rgba(70, 44, 22, 0.55), transparent);
-  pointer-events: none;
-}
+.grim-tray-corners,
+.grim-endcap,
+.grim-tray .stud { display: none; }
 
 .grim-xp {
   position: absolute;
-  left: 22px;
-  right: 20px;
-  top: -7px;
+  left: 8px;
+  right: 8px;
+  top: 1px;
   height: 5px;
   z-index: 2;
   background: #2a2018;
@@ -213,23 +193,29 @@
   padding: 0;
   color: #f0e2c4;
   background:
-    linear-gradient(180deg, rgba(255, 236, 196, 0.22), transparent 28%),
-    radial-gradient(ellipse at 50% 18%, #5c4632, #120e0c 74%);
-  border: 1px solid #d4b06a;
-  border-radius: 3px;
+    linear-gradient(180deg, rgba(255, 228, 180, 0.14), transparent 34%),
+    radial-gradient(ellipse at 50% 22%, #3a3026, #090807 76%);
+  border: 1px solid #b8924e;
+  border-top-color: #e6c98a;
+  border-left-color: #c4a46a;
+  border-bottom-color: #3a2a16;
+  border-right-color: #3a2a16;
+  border-radius: 2px;
   box-shadow:
-    inset 0 4px 7px rgba(0, 0, 0, 0.72),
-    inset 0 -2px 0 rgba(236, 206, 140, 0.28),
-    inset 0 0 0 1px #1a120c,
-    0 0 0 1px #7a5830,
-    0 1px 0 rgba(255, 228, 170, 0.22);
+    inset 0 5px 8px rgba(0, 0, 0, 0.86),
+    inset 0 -1px 0 rgba(230, 200, 140, 0.32),
+    inset 0 0 0 1px #120e0a;
   cursor: pointer;
 }
 
 .grim-key:hover,
-.grim-tool:hover { border-color: #f0d090; background:
-  linear-gradient(180deg, rgba(255, 236, 190, 0.22), transparent 36%),
-  radial-gradient(ellipse at 50% 32%, #5a4a38, #1a1612 78%); }
+.grim-tool:hover {
+  border-color: #f0d090;
+  box-shadow:
+    inset 0 4px 7px rgba(0, 0, 0, 0.78),
+    inset 0 0 0 1px rgba(240, 208, 144, 0.45),
+    0 0 8px rgba(224, 176, 64, 0.35);
+}
 
 .grim-key .key {
   position: absolute;
@@ -553,7 +539,7 @@
 #grim-inventory {
   top: var(--map-clear) !important;
   max-height: calc(100vh - var(--map-clear) - var(--hud-foot));
-  overflow: auto;
+  overflow: visible;
 }
 
 #btn-mute.grim-tool { font-size: 0; }
@@ -567,8 +553,9 @@
   .grim-key { width: clamp(30px, 3.1vw, 40px); }
   .grim-key.skill { width: clamp(44px, 4.5vw, 56px); }
   .grim-tool { width: clamp(24px, 2.3vw, 30px); }
-  .grim-tray-life { padding: 6px 20px 6px calc(var(--orb) * 0.7); }
-  .grim-tray-mana { padding: 6px calc(var(--orb) * 0.7) 6px 20px; }
+  .grim-tray { border-width: 16px 18px; border-image-width: 16px 18px; height: calc(var(--dock-h) + 28px); }
+  .grim-tray-life { padding-left: calc(var(--orb) * 0.48); }
+  .grim-tray-mana { padding-right: calc(var(--orb) * 0.48); }
   #chat { width: min(260px, 36vw); bottom: calc(var(--orb) * 2.55); }
 }
 
