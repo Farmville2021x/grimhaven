@@ -60,6 +60,7 @@ let hemi;
 let keyLight;
 let sunX = -70;
 let sunZ = -36;
+let camDist = 130;
 let playerLight;
 let extraLights = [];
 const templates = new Map();
@@ -192,6 +193,8 @@ export function drawTitle(time) {
   titleTime = time;
   if (titleFigure && titleFigure.userData.mixer) titleFigure.userData.mixer.update(dt);
   const bob = Math.sin(time * 0.6) * 10;
+  camDist = 130;
+  camera.far = 900;
   aimCamera(bob, 0, 0, time);
   renderer.render(scene, camera);
   clearLabels();
@@ -207,6 +210,16 @@ export function drawWorld(view) {
   const kitTown = view.map && view.map.art === "kit";
   sunX = kitTown ? -60 : -70;
   sunZ = kitTown ? 40 : -36;
+  if (kitTown) {
+    const halfH = (camera.top - camera.bottom) / (2 * Math.max(0.01, camera.zoom));
+    const closer = halfH * 0.86;
+    // Chapel spire is the tallest roof, about 351 world units.
+    camDist = closer + 351 * BACK.y + 80;
+    camera.far = camDist + closer + 240;
+  } else {
+    camDist = 130;
+    camera.far = 900;
+  }
   aimCamera(focus.x, focus.y, view.shake || 0, view.time);
   tuneMood(view);
   pulseShrines(view.time, view.checkpoint);
@@ -231,7 +244,10 @@ function aimCamera(x, z, shake, time) {
   const jz = shake ? Math.cos(time * 38) * 3 * Math.min(1, shake / 0.18) : 0;
   const tx = x + jx;
   const tz = z + jz;
-  const dist = 130;
+  // Town roofs are tall. The old camera sat inside them, so the near plane
+  // cut the cones and gables open and you looked into the shell. Pull back
+  // along the same view axis (orthographic, so the ground does not move).
+  const dist = camDist;
   camera.position.set(tx + BACK.x * dist, BACK.y * dist, tz + BACK.z * dist);
   camera.up.set(0, 1, 0);
   camera.lookAt(tx, portrait.lift, tz);
@@ -485,7 +501,7 @@ function buildTerrain(map) {
     geo.setAttribute("aBlend", new THREE.Float32BufferAttribute(blends, 4));
     geo.setIndex(indices);
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, makeGroundMaterial());
+    const mesh = new THREE.Mesh(geo, makeGroundMaterial(map.art === "kit" ? 17 : 42));
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     terrainGroup.add(mesh);
@@ -531,7 +547,7 @@ function blendAt(map, c, r) {
   return acc;
 }
 
-function makeGroundMaterial() {
+function makeGroundMaterial(stoneScale) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, metalness: 0 });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uGrass = { value: maps.grass || null };
@@ -539,6 +555,7 @@ function makeGroundMaterial() {
     shader.uniforms.uStone = { value: maps.cobble || maps.stone || null };
     shader.uniforms.uCrypt = { value: maps.crypt || null };
     shader.uniforms.uWood = { value: maps.wood || null };
+    shader.uniforms.uStoneScale = { value: stoneScale || 42 };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec4 aBlend;\nvarying vec4 vBlend;\nvarying vec2 vWorld;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBlend = aBlend;\nvWorld = (modelMatrix * vec4(position, 1.0)).xz;");
@@ -549,6 +566,7 @@ uniform sampler2D uDirt;
 uniform sampler2D uStone;
 uniform sampler2D uCrypt;
 uniform sampler2D uWood;
+uniform float uStoneScale;
 varying vec4 vBlend;
 varying vec2 vWorld;`)
       .replace("#include <color_fragment>", `#include <color_fragment>
@@ -558,7 +576,7 @@ float macro = texture2D(uGrass, macroUv).r;
 float shade = (macro - 0.5) * 0.24;
 grass *= (1.0 + shade) * mix(vec3(0.94, 0.98, 1.03), vec3(1.04, 1.0, 0.94), macro);
 vec3 dirt = texture2D(uDirt, vWorld / 52.0).rgb;
-vec3 stone = texture2D(uStone, vWorld / 42.0).rgb;
+vec3 stone = texture2D(uStone, vWorld / uStoneScale).rgb;
 vec3 cryptC = texture2D(uCrypt, vWorld / 46.0).rgb;
 vec3 wood = texture2D(uWood, vWorld / 36.0).rgb;
 float mottle = texture2D(uGrass, vWorld / 150.0).r;
@@ -765,6 +783,11 @@ function envUrl(name) {
 function placeKit(prop) {
   const src = templates.get(envUrl(prop.model));
   if (!src) return false;
+  // Geometry is shared by every copy, so the roof paint runs once.
+  if (!src.userData.roofsBright) {
+    brightenRoofs(src);
+    src.userData.roofsBright = true;
+  }
   const obj = src.clone(true);
   adoptMaps(obj);
   const wrap = new THREE.Group();
@@ -782,6 +805,79 @@ function placeKit(prop) {
   if (prop.smoke) addChimneySmoke(wrap);
   propGroup.add(wrap);
   return true;
+}
+
+// Slate and thatch were painted very dark, then multiplied by shadow vertex
+// colours, so cones and house roofs went flat black and read as holes.
+// Lift that paint, tip the roof normals up so they catch the sun, and keep
+// the material opaque. There is no roof-hiding: every roof stays visible.
+function roofKind(u, v) {
+  if (u < 0.27 && v > 0.22 && v < 0.53) return "slate";
+  if (u > 0.73 && v < 0.28) return "thatch";
+  // The cone lip sits on the stone cell and was left nearly black.
+  if (u >= 0.24 && u < 0.52 && v > 0.2 && v < 0.42) return "lip";
+  return "";
+}
+
+function brightenRoofs(root) {
+  const slate = new THREE.Color(0.64, 0.68, 0.74);
+  const thatch = new THREE.Color(0.66, 0.54, 0.38);
+  const rim = new THREE.Color(0.9, 0.93, 0.96);
+  root.traverse((child) => {
+    if (!child.isMesh || !child.geometry) return;
+    const geo = child.geometry;
+    const uv = geo.getAttribute("uv");
+    const col = geo.getAttribute("color");
+    const nrm = geo.getAttribute("normal");
+    const pos = geo.getAttribute("position");
+    if (!uv || !col || !nrm || !pos) return;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    const span = Math.max(0.001, maxY - minY);
+    let changed = false;
+    for (let i = 0; i < pos.count; i++) {
+      const kind = roofKind(uv.getX(i), uv.getY(i));
+      if (!kind) continue;
+      const height = (pos.getY(i) - minY) / span;
+      if (kind === "lip" && height < 0.55) continue;
+      changed = true;
+      const paint = kind === "thatch" ? "thatch" : "slate";
+      const color = new THREE.Color(col.getX(i), col.getY(i), col.getZ(i));
+      const lum = (color.r + color.g + color.b) / 3;
+      const target = paint === "slate" ? slate : thatch;
+      const floor = paint === "slate" ? 0.82 : 0.58;
+      if (lum < floor) color.multiplyScalar(floor / Math.max(0.08, lum));
+      color.lerp(target, paint === "slate" ? 0.55 : 0.22);
+      if (height > 0.62) color.lerp(rim, (height - 0.62) * (paint === "slate" ? 0.85 : 0.35));
+      col.setXYZ(i, Math.min(1, color.r), Math.min(1, color.g), Math.min(1, color.b));
+      if (paint === "slate") {
+        const nx = nrm.getX(i);
+        const ny = Math.max(nrm.getY(i), 0.62);
+        const nz = nrm.getZ(i);
+        const len = Math.hypot(nx, ny, nz) || 1;
+        nrm.setXYZ(i, nx / len, ny / len, nz / len);
+      }
+    }
+    if (changed) {
+      col.needsUpdate = true;
+      nrm.needsUpdate = true;
+    }
+    const mat = child.material;
+    if (!mat) return;
+    const list = Array.isArray(mat) ? mat : [mat];
+    for (const one of list) {
+      one.transparent = false;
+      one.opacity = 1;
+      one.alphaTest = 0;
+      one.depthWrite = true;
+      one.side = THREE.DoubleSide;
+    }
+  });
 }
 
 function chimneySmokeMaterial() {
@@ -1930,6 +2026,10 @@ function standardFrom(prev, mesh) {
     roughness: THREE.MathUtils.clamp(prev && prev.roughness != null ? prev.roughness : 0.82, 0.62, 0.94),
     metalness: Math.min(prev && prev.metalness != null ? prev.metalness : 0, 0.08),
     side: THREE.DoubleSide,
+    transparent: false,
+    opacity: 1,
+    alphaTest: 0,
+    depthWrite: true,
     emissive: prev && prev.emissive ? prev.emissive.clone() : new THREE.Color(0x000000),
     emissiveMap: prev && prev.emissiveMap ? prev.emissiveMap : null,
     emissiveIntensity: prev && prev.emissiveIntensity ? Math.min(prev.emissiveIntensity, 0.6) : 0,

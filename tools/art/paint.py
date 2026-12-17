@@ -329,7 +329,7 @@ def atlas_cells(n=256):
     c['roof'] = thatch(n, 104, [(0, hexc('4a3a24')), (0.45, hexc('86704a')), (0.8, hexc('a89064')), (1, hexc('bca878'))])
     mm = np.clip((fbm(n, n / 5, 1041) - 0.55) * 4, 0, 1)[..., None]
     c['roof'] = c['roof'] * (1 - 0.45 * mm) + np.array(hexc('5e6e3c'), float) * 0.45 * mm
-    c['slate'] = shingles(n, 105, [(0, hexc('2e3038')), (0.5, hexc('4e5260')), (1, hexc('727684'))], 6, (26, 26, 32))
+    c['slate'] = shingles(n, 105, [(0, hexc('5a6270')), (0.5, hexc('7c8694')), (1, hexc('a8b2be'))], 6, (48, 54, 64))
     lich = np.clip((fbm(n, n / 6, 1051) - 0.6) * 4, 0, 1)[..., None]
     c['slate'] = c['slate'] * (1 - 0.35 * lich) + np.array(hexc('6a7448'), float) * 0.35 * lich
     c['stone'] = stone_blocks(n, 106, 4, [(0, hexc('6a6052')), (0.5, hexc('9a8e78')), (1, hexc('c0b092'))], hexc('4a4236'), 0.12, 1.0, aspect=0.6, moss=0.08, cracks=0.0)
