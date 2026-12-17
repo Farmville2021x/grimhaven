@@ -1,0 +1,59 @@
+{
+  "_help": "One vendor for each act. The server places that vendor in the town whose act number matches. Act 1 is Grimhaven today. A later act's vendor appears on its own as soon as that act has a town zone. Stock is rolled per player and replaced when they leave town and come back. Prices are in gold. stock is an extra list on top of the gear. A gem entry is { \"type\": \"gem\", \"count\": 4 }: that many skill or support gems, when data/gems.json or data/supports.json exists. Missing gem files add nothing.",
+  "sellRate": 0.25,
+  "keep": ["gold", "bandit_token", "warden_crest", "ancient_coin"],
+  "prices": {
+    "common": { "buy": 12, "perLevel": 2 },
+    "magic": { "buy": 40, "perLevel": 8 },
+    "rare": { "buy": 200, "perLevel": 24 },
+    "unique": { "buy": 500, "perLevel": 30 }
+  },
+  "vendors": [
+    {
+      "id": "mira",
+      "name": "Mira",
+      "title": "Provisioner",
+      "act": 1,
+      "col": 9,
+      "row": 11,
+      "count": 12,
+      "itemLevelMin": 1,
+      "itemLevelMax": 10,
+      "rarities": [
+        { "id": "common", "weight": 55 },
+        { "id": "magic", "weight": 45 }
+      ],
+      "bases": ["rusty_sword", "twin_daggers", "hunters_bow", "ash_staff", "grave_charm"],
+      "stock": [
+        { "type": "gem", "count": 4 }
+      ],
+      "maxLink": 4,
+      "lines": [
+        "Mira: Common and magic gear, and life, mana, and mixed flasks. I do not stock rares yet.",
+        "I buy what you carry, except tokens, crests, and ancient coins. Those are Bram's."
+      ]
+    },
+    {
+      "id": "osric",
+      "name": "Osric",
+      "title": "Rare Goods",
+      "act": 2,
+      "col": 9,
+      "row": 11,
+      "count": 14,
+      "itemLevelMin": 1,
+      "itemLevelMax": 24,
+      "rareItemLevelMax": 20,
+      "rarities": [
+        { "id": "common", "weight": 40 },
+        { "id": "magic", "weight": 40 },
+        { "id": "rare", "weight": 20 }
+      ],
+      "bases": ["rusty_sword", "twin_daggers", "hunters_bow", "ash_staff", "grave_charm"],
+      "lines": [
+        "Osric: Low rares are on the table now. Nothing from the deep end of the road.",
+        "Gold only. Bram still keeps the tokens."
+      ]
+    }
+  ]
+}

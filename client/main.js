@@ -5,13 +5,42 @@ import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange } from "/shared/balance.js
 import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS } from "/shared/codex.js";
 import { isSafePosition, moveToward, tryMove } from "/shared/move.js";
 import { createAudio } from "./audio.js";
+import { mountHud } from "./hud.js";
+import { attachInventory } from "./inventory.js";
 import { bootProgression } from "./login.js";
+import { mountQuests } from "./quests.js";
+import { mountVendor } from "./vendor-ui.js";
 import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
 import { buildGround, drawTitle, drawWorld, initRenderer, resizeRenderer } from "./render.js";
+import { mountFlasks } from "./flasks.js";
+import { playSkill } from "./gemfx.js";
+import { ATTACK_SHOW, advanceServerMove, noteServerMove } from "./motion.js";
+import { mountSkillBar } from "./skillbar.js";
 
 const canvas = document.getElementById("view");
 initRenderer(canvas);
 const audio = createAudio();
+let inventoryPanel;
+
+const vendorUi = mountVendor({
+  getState: () => state,
+  send(msg) {
+    if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
+  },
+});
+const flaskHud = mountFlasks({
+  getState: () => state,
+  send(msg) {
+    if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
+  },
+});
+const skillHud = mountSkillBar({
+  getState: () => state,
+  getAim: () => ({ angle: state.aim || 0, x: state.mouse?.x, y: state.mouse?.y }),
+  send(msg) {
+    if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
+  },
+});
 
 const ui = {
   login: document.getElementById("login"),
@@ -33,8 +62,6 @@ const ui = {
   log: document.getElementById("log"),
   chatForm: document.getElementById("chat-form"),
   chatInput: document.getElementById("chat-input"),
-  hotbar: document.getElementById("hotbar"),
-  styleLine: document.getElementById("style-line"),
   bag: document.getElementById("bag"),
   bagGrid: document.getElementById("bag-grid"),
   bagDetail: document.getElementById("bag-detail"),
@@ -85,6 +112,12 @@ const state = {
 };
 
 ui.name.value = localStorage.getItem("grimhaven-name") || "";
+
+const quests = mountQuests({
+  send(msg) {
+    if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
+  },
+});
 
 // Accounts, class choice, and the passive tree live in their own files.
 let onNet = () => {};
@@ -200,7 +233,13 @@ function whoosh() {
   if (now - state.soundAt < 90) return;
   state.soundAt = now;
   audio.swing();
-  state.localAnim = 0.12;
+}
+
+// The picture of a swing follows the server. Clicking faster does not play it sooner.
+function beginSwing() {
+  state.localAnim = ATTACK_SHOW;
+  state.attackGen = (state.attackGen || 0) + 1;
+  whoosh();
 }
 
 window.addEventListener("keydown", (ev) => {
@@ -210,11 +249,16 @@ window.addEventListener("keydown", (ev) => {
     return;
   }
   if (ev.key === "Escape") {
+    if (quests.isOpen()) {
+      quests.close();
+      return;
+    }
     state.focusId = null;
     state.moveTo = null;
     ui.bag.classList.add("hidden");
     ui.help.classList.add("hidden");
     state.showBag = false;
+    inventoryPanel?.setOpen(false);
     ui.chatInput.blur();
     return;
   }
@@ -228,7 +272,6 @@ window.addEventListener("keydown", (ev) => {
   }
   if (ev.code === "Space") {
     state.attackHeld = true;
-    if (state.welcomed && state.you && !state.you.dead) whoosh();
     ev.preventDefault();
   }
   if (key === "e") {
@@ -258,6 +301,15 @@ window.addEventListener("keydown", (ev) => {
   if (key === "i") toggleBag();
   if (key === "m") state.showMinimap = !state.showMinimap;
   if (key === "h") ui.help.classList.toggle("hidden");
+  if (!ev.repeat && !ev.shiftKey && key >= "1" && key <= "5") {
+    flaskHud.onKey(key);
+    ev.preventDefault();
+  }
+  const skillKey = { q: 0, r: 1, t: 2, g: 3 }[key];
+  if (!ev.repeat && skillKey != null) {
+    skillHud.cast(skillKey);
+    ev.preventDefault();
+  }
 });
 
 window.addEventListener("keyup", (ev) => {
@@ -278,7 +330,6 @@ canvas.addEventListener("mousedown", (ev) => {
   if (ev.button === 2) {
     state.attackHeld = true;
     state.focusId = null;
-    whoosh();
     sendInput();
     return;
   }
@@ -287,7 +338,6 @@ canvas.addEventListener("mousedown", (ev) => {
   if (enemy) {
     state.focusId = enemy.id;
     state.moveTo = null;
-    whoosh();
     sendInput();
     return;
   }
@@ -342,14 +392,39 @@ document.getElementById("respawn-btn").addEventListener("click", () => {
 });
 ui.mute.addEventListener("click", () => {
   const muted = audio.toggle();
-  ui.mute.textContent = muted ? "Sound off" : "Sound on";
+  ui.mute.dataset.muted = muted ? "1" : "0";
+  ui.mute.title = muted ? "Sound off" : "Sound on";
+  ui.mute.setAttribute("aria-label", ui.mute.title);
+});
+
+inventoryPanel = attachInventory({
+  hud: ui.hud,
+  send(message) {
+    if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(message));
+  },
+  getYou: () => state.you,
+  getCatalog: () => state.itemsById,
+  onOpenChange(open) {
+    state.showBag = open;
+    ui.bag.classList.add("hidden");
+  },
 });
 
 function toggleBag() {
-  state.showBag = !state.showBag;
-  ui.bag.classList.toggle("hidden", !state.showBag);
-  if (state.showBag) renderBag(true);
+  inventoryPanel.setOpen(!state.showBag);
 }
+
+const grimHud = mountHud({
+  send(message) {
+    if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(message));
+  },
+  getAim: () => ({ x: state.mouse.x, y: state.mouse.y }),
+  onInventory: () => toggleBag(),
+  onMenu: () => ui.help.classList.toggle("hidden"),
+  onTree: () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "p", bubbles: true }));
+  },
+});
 
 function connect(payload) {
   const msg = typeof payload === "string" ? { type: "join", name: payload } : payload;
@@ -390,14 +465,14 @@ function onMessage(msg) {
     state.zoneName = msg.map.name;
     state.ground = buildGround(msg.map);
     state.itemsById = Object.fromEntries(msg.items.map((item) => [item.id, item]));
+    state.gems = msg.gems || { skills: [], supports: [] };
     state.enemyDefs = Object.fromEntries(msg.enemies.map((enemy) => [enemy.id, enemy]));
     state.welcomed = true;
     ui.login.classList.add("hidden");
     ui.hud.classList.remove("hidden");
     ui.name.blur();
     canvas.focus();
-    buildWeaponPlate();
-    addChat("You step onto the stone. Bram is in the square — press F beside him.", "sys");
+    addChat("You step onto the stone. Press F to talk. Mira sells gear. Bram handles the passive tree.", "sys");
     showBanner(msg.map.name);
     return;
   }
@@ -405,6 +480,7 @@ function onMessage(msg) {
   if (msg.type === "events") {
     for (const event of msg.events) applyEvent(event);
   }
+  vendorUi.onMessage(msg);
 }
 
 function applyState(msg) {
@@ -416,7 +492,9 @@ function applyState(msg) {
   if (msg.zoneId) state.zoneId = msg.zoneId;
   if (msg.zoneName) state.zoneName = msg.zoneName;
   state.you = msg.you;
+  state.checkpoint = msg.checkpoint || null;
   if (changedZone) {
+    quests.close();
     state.ghost.x = msg.you.x;
     state.ghost.y = msg.you.y;
     state.ghost.ready = true;
@@ -439,18 +517,20 @@ function applyState(msg) {
     state.camera.y = msg.you.y;
   }
 
+  const now = performance.now();
   const seenPlayers = new Set();
   for (const p of msg.players) {
     seenPlayers.add(p.id);
     const prev = state.players.get(p.id);
     const ent = prev || { rx: p.x, ry: p.y, anim: 0, swinging: false };
-    if (p.swing > 0.01 && !ent.swinging) {
-      if (p.id === state.selfId) {
-        if (state.localAnim <= 0) {
-          state.localAnim = 0.12;
-          whoosh();
-        }
-      } else ent.anim = 0.12;
+    const prevSwing = ent.swing || 0;
+    // A new swing jumps the timer up. The server is the only thing that does that.
+    if (p.swing > 0.04 && p.swing > prevSwing + 0.03) {
+      if (p.id === state.selfId) beginSwing();
+      else {
+        ent.anim = ATTACK_SHOW;
+        ent.attackGen = (ent.attackGen || 0) + 1;
+      }
     }
     ent.swinging = p.swing > 0.01;
     if (prev && p.hp < prev.hp) ent.flash = 0.12;
@@ -459,6 +539,7 @@ function applyState(msg) {
       ent.rx = p.x;
       ent.ry = p.y;
     }
+    ent.motion = noteServerMove(ent.motion, p.x, p.y, now, ent.rx, ent.ry);
     state.players.set(p.id, ent);
   }
   for (const id of [...state.players.keys()]) if (!seenPlayers.has(id)) state.players.delete(id);
@@ -468,12 +549,16 @@ function applyState(msg) {
     seenEnemies.add(e.id);
     const prev = state.enemies.get(e.id);
     const ent = prev || { rx: e.x, ry: e.y, flash: 0 };
+    const wasWinding = !!(prev && prev.winding);
     if (prev && e.hp < prev.hp) ent.flash = 0.12;
     Object.assign(ent, e);
+    ent.winding = (e.windup || 0) > 0.05;
+    if (ent.winding && !wasWinding) ent.attackGen = (ent.attackGen || 0) + 1;
     if (!prev) {
       ent.rx = e.x;
       ent.ry = e.y;
     }
+    ent.motion = noteServerMove(ent.motion, e.x, e.y, now, ent.rx, ent.ry);
     state.enemies.set(e.id, ent);
   }
   for (const id of [...state.enemies.keys()]) if (!seenEnemies.has(id)) state.enemies.delete(id);
@@ -489,11 +574,11 @@ function applyState(msg) {
       ent.rx = m.x;
       ent.ry = m.y;
     }
+    ent.motion = noteServerMove(ent.motion, m.x, m.y, now, ent.rx, ent.ry);
     state.minions.set(m.id, ent);
   }
   for (const id of [...state.minions.keys()]) if (!seenMinions.has(id)) state.minions.delete(id);
 
-  const now = performance.now();
   state.projectiles = msg.projectiles.map((pr) => ({ ...pr, at: now }));
   state.drops = msg.drops;
   state.hazards = msg.hazards || [];
@@ -503,6 +588,7 @@ function applyState(msg) {
 function applyEvent(event) {
   if (event.kind === "zone" && event.text) addChat(event.text, "sys");
   if (event.kind === "chat") addChat(event.system ? event.text : event.text, event.system ? "sys" : "say", event.name);
+  if (event.kind === "dialogue") quests.show(event);
   if (event.kind === "announce") {
     addChat(event.text, "rare");
     showBanner(event.text);
@@ -530,6 +616,10 @@ function applyEvent(event) {
       audio.hurt();
     } else if (event.kind === "dmg") audio.hit();
   }
+  if (playSkill(state, event)) {
+    /* skill flashes are drawn with the other particles */
+  }
+  if (event.kind === "vendor" && event.open) skillHud.openShop();
   if (event.kind === "slash") {
     state.particles.push({
       kind: "slash",
@@ -541,6 +631,7 @@ function applyEvent(event) {
       color: event.hit ? "#fff0d0" : "#d8ccb4",
     });
     if (event.hit) spray(event.x, event.y, "#f0e2c4", 5, "spark");
+    armNearestSwing(event.x, event.y);
   }
   if (event.kind === "hit") {
     const color = event.style === "magic" ? "#d8c8ff" : event.style === "necro" ? "#b8ffc8" : event.style === "bolt" ? "#d0a0ff" : "#f4e6c8";
@@ -676,39 +767,9 @@ function sendInput() {
 }
 setInterval(sendInput, 1000 / 30);
 
-function weaponMark(style) {
-  if (style === "sword") return "I";
-  if (style === "dual") return "II";
-  if (style === "bow") return "↑";
-  if (style === "magic") return "✶";
-  if (style === "necro") return "☠";
-  return "·";
-}
-
-function buildWeaponPlate() {
-  ui.hotbar.innerHTML = "";
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "slot held on";
-  btn.title = "The weapon in your hand. Open your pack to change it.";
-  const mark = document.createElement("span");
-  mark.className = "mark";
-  const nm = document.createElement("span");
-  nm.className = "nm";
-  const cd = document.createElement("span");
-  cd.className = "cd";
-  btn.append(mark, nm, cd);
-  btn.addEventListener("click", () => {
-    if (!state.showBag) toggleBag();
-  });
-  ui.hotbar.appendChild(btn);
-}
-
 function updateHud() {
   const you = state.you;
   if (!you) return;
-  const weapon = state.itemsById[you.weaponId];
-  const held = (you.inventory || []).find((slot) => slot.uid === you.equippedUid);
   const rank = you.className || "";
   ui.who.textContent = rank ? `${you.name}  ·  ${rank}  ·  level ${you.level}` : `${you.name}  ·  level ${you.level}`;
   const lo = state.map?.levelMin;
@@ -725,31 +786,15 @@ function updateHud() {
   ui.safeTag.classList.toggle("hidden", !safe);
   const build = document.getElementById("build-line") || document.getElementById("stats")?.appendChild(Object.assign(document.createElement("div"), { id: "build-line" }));
   if (build) build.textContent = buildCounters(you);
-  ui.styleLine.textContent = weapon
-    ? `${STYLE_LABELS[weapon.style] || weapon.style}: ${weapon.name} — ${weapon.description || ""}${rollText(held?.rolls)}`
-    : "";
-
-  const plate = ui.hotbar.firstElementChild;
-  if (plate) {
-    const mark = plate.querySelector(".mark");
-    const nm = plate.querySelector(".nm");
-    const cd = plate.querySelector(".cd");
-    plate.classList.toggle("empty", !weapon);
-    mark.textContent = weaponMark(weapon?.style);
-    mark.style.color = weapon ? RARITY_COLORS[weapon.rarity] : "#6a6258";
-    nm.textContent = weapon ? weapon.name : "No weapon";
-    plate.style.borderColor = weapon ? RARITY_COLORS[weapon.rarity] : "#4a3e30";
-    plate.setAttribute("aria-label", weapon ? `${weapon.name}. Open your pack to change weapons.` : "No weapon");
-    let ratio = 0;
-    if (weapon) {
-      if (weapon.style === "necro" && you.summonCooldown) ratio = you.summonCd / you.summonCooldown;
-      else if (you.cooldown) ratio = you.attackCd / you.cooldown;
-    }
-    cd.style.height = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
-  }
 
   ui.death.classList.toggle("hidden", !you.dead);
-  if (you.dead) ui.deathCount.textContent = `Back in town in ${Math.max(0, Math.ceil(you.respawnIn))}…`;
+  quests.sync(you);
+  if (you.dead) {
+    const left = Math.max(0, Math.ceil(you.respawnIn));
+    ui.deathCount.textContent = you.wake && you.wake !== "Grimhaven"
+      ? `Back at the shrine in ${you.wake} in ${left}…`
+      : `Back in town in ${left}…`;
+  }
 
   const boss = nearestBoss();
   ui.bossbar.classList.toggle("hidden", !boss);
@@ -761,6 +806,10 @@ function updateHud() {
   }
 
   if (state.showBag) renderBag(false);
+  flaskHud.sync();
+  inventoryPanel?.sync();
+  grimHud.sync(you, state.itemsById);
+  skillHud.sync();
 }
 
 function rollText(rolls) {
@@ -812,11 +861,12 @@ function renderBag(force) {
       continue;
     }
     const item = state.itemsById[slot.itemId];
-    cell.style.borderColor = item ? RARITY_COLORS[item.rarity] : "#3a322a";
+    const gem = slot.type === "gem";
+    cell.style.borderColor = gem ? "#7eb8ff" : item ? RARITY_COLORS[item.rarity] : "#3a322a";
     if (slot.uid === state.you.equippedUid) cell.classList.add("on");
     const qn = document.createElement("div");
     qn.className = "qn";
-    qn.textContent = item ? item.name : slot.itemId;
+    qn.textContent = gem ? slot.name || slot.gemId : item ? item.name : slot.itemId;
     cell.appendChild(qn);
     if (slot.qty > 1) {
       const qt = document.createElement("div");
@@ -825,6 +875,10 @@ function renderBag(force) {
       cell.appendChild(qt);
     }
     cell.addEventListener("mouseenter", () => {
+      if (gem) {
+        ui.bagDetail.textContent = `${slot.name || slot.gemId} (skill gem). Quality ${slot.quality || 0}%. It stays in your pack until gems can be socketed.`;
+        return;
+      }
       if (!item) return;
       const style = item.style ? `${STYLE_LABELS[item.style]}. ${STYLE_HINTS[item.style]}` : "Tucked in the pack. Anyone can trade this.";
       const base = item.baseName ? ` Base: ${item.baseName}.` : "";
@@ -832,7 +886,9 @@ function renderBag(force) {
       ui.bagDetail.textContent = `${item.name} (${tier}). ${item.description || ""}${base}${rollText(slot.rolls)} ${style}`;
     });
     cell.addEventListener("click", () => {
-      if (item?.equip === "weapon" && state.ws && state.ws.readyState === 1) {
+      if (gem) return;
+      if (!state.ws || state.ws.readyState !== 1) return;
+      if (item?.equip === "weapon" || item?.slot === "flask") {
         state.ws.send(JSON.stringify({ type: "equip", uid: slot.uid }));
       }
     });
@@ -846,6 +902,7 @@ function predict(dt) {
   if (you.dead) {
     state.ghost.x = you.x;
     state.ghost.y = you.y;
+    state.ghost.speed = 0;
     state.focusId = null;
     state.moveTo = null;
     return;
@@ -855,6 +912,8 @@ function predict(dt) {
     state.ghost.x = you.x;
     state.ghost.y = you.y;
   }
+  const stepX = state.ghost.x;
+  const stepY = state.ghost.y;
   const speedScale = you.castingTime > 0 ? 0.55 : 1;
   const pace = PLAYER_SPEED * (you.moveSpeed || 1);
   const body = { x: state.ghost.x, y: state.ghost.y, radius: PLAYER_RADIUS };
@@ -891,6 +950,14 @@ function predict(dt) {
     state.ghost.y += (you.y - state.ghost.y) * k;
   }
   if (state.ghost.ready) state.aim = Math.atan2(state.mouse.y - state.ghost.y, state.mouse.x - state.ghost.x);
+  const dx = state.ghost.x - stepX;
+  const dy = state.ghost.y - stepY;
+  const dist = Math.hypot(dx, dy);
+  if (dist > 80 || !(dt > 0)) state.ghost.speed = 0;
+  else {
+    state.ghost.speed = Math.min(dist / dt, pace * speedScale * 1.3);
+    if (dist > 0.2) state.ghost.angle = Math.atan2(dy, dx);
+  }
 }
 
 function nudge(amount) {
@@ -899,23 +966,58 @@ function nudge(amount) {
 }
 
 function easeEntities(dt) {
-  const follow = Math.min(1, dt * 14);
   for (const ent of state.players.values()) {
-    if (ent.id === state.selfId) continue;
-    ent.rx += ((ent.x ?? ent.rx) - ent.rx) * follow;
-    ent.ry += ((ent.y ?? ent.ry) - ent.ry) * follow;
     if (ent.anim > 0) ent.anim -= dt;
     if (ent.flash > 0) ent.flash -= dt;
+    if (ent.id === state.selfId) continue;
+    glide(ent, dt);
   }
   for (const ent of state.enemies.values()) {
-    ent.rx += ((ent.x ?? ent.rx) - ent.rx) * follow;
-    ent.ry += ((ent.y ?? ent.ry) - ent.ry) * follow;
+    if (ent.anim > 0) ent.anim -= dt;
     if (ent.flash > 0) ent.flash -= dt;
+    glide(ent, dt);
   }
   for (const ent of state.minions.values()) {
-    ent.rx += ((ent.x ?? ent.rx) - ent.rx) * follow;
-    ent.ry += ((ent.y ?? ent.ry) - ent.ry) * follow;
+    if (ent.anim > 0) ent.anim -= dt;
+    glide(ent, dt);
   }
+}
+
+function glide(ent, dt) {
+  const pose = advanceServerMove(ent.motion, dt);
+  if (!ent.motion) return;
+  ent.rx = pose.x;
+  ent.ry = pose.y;
+  ent.vx = pose.vx;
+  ent.vy = pose.vy;
+  ent.speed = pose.speed;
+}
+
+function armNearestSwing(x, y) {
+  let best = null;
+  let bestD = 42;
+  let onPlayer = false;
+  for (const ent of state.players.values()) {
+    const d = Math.hypot(ent.x - x, ent.y - y);
+    if (d < bestD) {
+      best = ent;
+      bestD = d;
+      onPlayer = true;
+    }
+  }
+  for (const list of [state.enemies, state.minions]) {
+    for (const ent of list.values()) {
+      const d = Math.hypot(ent.x - x, ent.y - y);
+      if (d < bestD) {
+        best = ent;
+        bestD = d;
+        onPlayer = false;
+      }
+    }
+  }
+  if (!best || onPlayer) return;
+  best.anim = ATTACK_SHOW;
+  best.attackGen = (best.attackGen || 0) + 1;
 }
 
 function updateParticles(dt) {
@@ -982,6 +1084,7 @@ function frame(now) {
       ground: state.ground,
       camera: state.camera,
       time: now / 1000,
+      frameDt: dt,
       selfId: state.selfId,
       ghost: state.ghost,
       players: state.players,
@@ -1000,8 +1103,11 @@ function frame(now) {
       cursor: state.mouse,
       moveTo: state.moveTo,
       shake: state.shake || 0,
-      selfMoving: wasdDown(),
+      selfIntent: wasdDown() || !!state.moveTo || !!(state.focusId && state.enemies.has(state.focusId)),
+      aim: state.aim,
+      attackGen: state.attackGen || 0,
       zoneName: state.zoneName,
+      checkpoint: state.checkpoint,
     });
   }
   requestAnimationFrame(frame);

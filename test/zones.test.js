@@ -5,6 +5,8 @@ import { fileURLToPath } from "url";
 import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { loadDefs } from "../server/defs.js";
 import { createWorld } from "../server/world.js";
+import { auditReachability, buildZoneMap } from "../server/zoneMap.js";
+import { openAccounts } from "../server/accounts.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -228,3 +230,189 @@ test("the Gallows Knight marks cages and pulls with a telegraphed noose", () => 
   for (let i = 0; i < 30 && knight.phase; i++) world.step(0.05);
   assert.ok(player.x < far - 20, `noose should pull the player inward (${player.x} vs ${far})`);
 });
+
+test("combat zones are irregular, distinct, and every fight is reachable", () => {
+  const defs = loadDefs(root);
+  const signatures = new Set();
+  const shapes = new Set();
+  for (const spec of defs.zones) {
+    if (spec.kind === "town" || spec.safe) continue;
+    const map = buildZoneMap(spec);
+    const again = buildZoneMap(spec);
+    assert.deepEqual(again.tiles, map.tiles, `${spec.id} should build the same map every time`);
+    assert.deepEqual(auditReachability(map), [], spec.id);
+    assert.ok(map.checkpoint, `${spec.id} shrine`);
+    assert.ok(map.shape, spec.id);
+    assert.equal(shapes.has(map.shape), false, map.shape);
+    shapes.add(map.shape);
+    const stats = shapeStats(map);
+    assert.ok(stats.walk / stats.area < 0.45, `${spec.id} is still a filled square (${stats.walk / stats.area})`);
+    assert.ok(stats.walk / stats.box < 0.7, `${spec.id} walkable box is filled (${stats.walk / stats.box})`);
+    const long = Math.max(stats.spanC / map.cols, stats.spanR / map.rows);
+    const short = Math.min(stats.spanC / map.cols, stats.spanR / map.rows);
+    assert.ok(long > 0.75 && short > 0.45, `${spec.id} is a stub, not a place you travel (${long.toFixed(2)} by ${short.toFixed(2)})`);
+    assert.equal(signatures.has(stats.sig), false, `${spec.id} looks like another zone`);
+    signatures.add(stats.sig);
+    if (spec.boss) {
+      assert.ok(map.boss, spec.id);
+      for (const spot of map.packSpots) {
+        assert.ok(Math.hypot(spot.col - map.boss.col, spot.row - map.boss.row) >= 8, `${spec.id} boss is inside a pack`);
+      }
+    }
+  }
+
+  const world = createWorld(defs);
+  for (const spec of defs.zones) {
+    if (spec.kind === "town" || spec.safe) continue;
+    const zone = world.debug.zone(spec.id);
+    const origin = Object.values(zone.entrances)[0];
+    const seen = flood(zone.map, origin.col, origin.row);
+    for (const enemy of zone.enemies()) {
+      const col = Math.floor(enemy.x / zone.map.tileSize);
+      const row = Math.floor(enemy.y / zone.map.tileSize);
+      const tile = zone.map.tiles[row * zone.map.cols + col];
+      assert.equal(isSolid(tile), false, `${spec.id} ${enemy.kind} stands in a wall`);
+      assert.equal(seen[row * zone.map.cols + col], 1, `${spec.id} ${enemy.kind} is cut off`);
+    }
+    for (const ex of zone.exits) {
+      const col = ex.col + Math.floor(ex.w / 2);
+      const row = ex.row + Math.floor(ex.h / 2);
+      assert.equal(seen[row * zone.map.cols + col], 1, `${spec.id} exit ${ex.id}`);
+    }
+    const shrine = zone.map.checkpoint;
+    assert.equal(seen[shrine.row * zone.map.cols + shrine.col], 1, `${spec.id} shrine`);
+  }
+
+  const grave = world.debug.zone("graveyard");
+  const entrance = grave.entrances.north;
+  const ranked = [...grave.plan.packs].sort(
+    (a, b) => Math.hypot(a.anchor.tileX - entrance.col, a.anchor.tileY - entrance.row)
+      - Math.hypot(b.anchor.tileX - entrance.col, b.anchor.tileY - entrance.row),
+  );
+  assert.equal(ranked[0].type, "plain");
+  assert.equal(ranked[0].members.length, 9);
+  assert.ok(ranked[0].members.every((member) => member.rarity === "common"));
+  for (const pack of ranked.slice(0, 4)) assert.equal(pack.type, "plain", "a tough pack is still by the gate");
+  const rares = ranked.filter((pack) => pack.type === "rare");
+  assert.ok(rares.length >= 1);
+  for (const rare of rares) assert.ok(ranked.indexOf(rare) >= 4);
+
+  const player = world.addPlayer("Ada");
+  assert.equal(world.mapPayload(player.id).ambient, undefined);
+  world.debug.enter(player.id, "graveyard");
+  player.sendMap = true;
+  assert.equal(world.snapshotFor(player.id).map.ambient, 2.15);
+  assert.equal(world.debug.zone("grimhaven").spec.kind, "town");
+  assert.equal(world.debug.zone("grimhaven").spec.safe, true);
+});
+
+test("touching a shrine makes death wake you there, and a saved character keeps it", async () => {
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada");
+  world.debug.enter(player.id, "graveyard");
+  const shrine = world.debug.zone("graveyard").map.checkpoint;
+  player.exitLock = 0;
+  world.debug.place(player.id, shrine.x, shrine.y);
+  world.step(0.05);
+  assert.equal(player.checkpoint.zoneId, "graveyard");
+  assert.equal(world.snapshotFor(player.id).checkpoint.active, 1);
+  assert.equal(world.snapshotFor(player.id).you.wake, "The Graveyard");
+
+  const road = world.debug.zone("north_road");
+  world.debug.enter(player.id, "north_road");
+  player.exitLock = 0;
+  world.debug.place(player.id, road.map.checkpoint.x, road.map.checkpoint.y);
+  world.step(0.05);
+  assert.equal(player.checkpoint.zoneId, "north_road");
+
+  world.debug.place(player.id, road.map.checkpoint.x + 400, road.map.checkpoint.y);
+  player.hp = 5;
+  world.debug.hurtPlayer(player.id, 80);
+  assert.equal(player.dead, true);
+  world.step(5.1);
+  assert.equal(player.dead, false);
+  assert.equal(player.zoneId, "north_road");
+  assert.ok(Math.hypot(player.x - road.map.checkpoint.x, player.y - road.map.checkpoint.y) < 8);
+  assert.equal(player.hp, player.maxHp);
+
+  const accounts = await openAccounts("", { warn() {}, info() {} });
+  const created = await accounts.register("Ada_shrine", "secret12", "Ada");
+  const savedWorld = createWorld(loadDefs(root));
+  const savedPlayer = savedWorld.addPlayer("Ignored", { ...created.character, accountId: created.accountId });
+  savedWorld.debug.enter(savedPlayer.id, "crypt");
+  savedPlayer.exitLock = 0;
+  const cryptShrine = savedWorld.debug.zone("crypt").map.checkpoint;
+  savedWorld.debug.place(savedPlayer.id, cryptShrine.x, cryptShrine.y);
+  savedWorld.step(0.05);
+  await accounts.save(savedWorld.exportCharacter(savedPlayer.id));
+  const loaded = await accounts.login("Ada_shrine", "secret12");
+  assert.equal(loaded.character.checkpoint.zoneId, "crypt");
+
+  const returned = createWorld(loadDefs(root));
+  const again = returned.addPlayer("Ignored", { ...loaded.character, accountId: loaded.accountId });
+  assert.equal(again.checkpoint.zoneId, "crypt");
+  returned.debug.enter(again.id, "barrow_downs");
+  again.hp = 4;
+  returned.debug.hurtPlayer(again.id, 80);
+  returned.step(5.1);
+  assert.equal(again.zoneId, "crypt");
+  assert.ok(Math.hypot(again.x - cryptShrine.x, again.y - cryptShrine.y) < 8);
+});
+
+function shapeStats(map) {
+  let walk = 0;
+  let minC = map.cols;
+  let maxC = 0;
+  let minR = map.rows;
+  let maxR = 0;
+  const sig = [];
+  for (let gy = 0; gy < 8; gy++) {
+    let bits = 0;
+    for (let gx = 0; gx < 8; gx++) {
+      const col = Math.min(map.cols - 1, Math.floor(((gx + 0.5) * map.cols) / 8));
+      const row = Math.min(map.rows - 1, Math.floor(((gy + 0.5) * map.rows) / 8));
+      if (!isSolid(map.tiles[row * map.cols + col])) bits |= 1 << gx;
+    }
+    sig.push(bits.toString(16));
+  }
+  for (let row = 0; row < map.rows; row++) {
+    for (let col = 0; col < map.cols; col++) {
+      if (isSolid(map.tiles[row * map.cols + col])) continue;
+      walk += 1;
+      if (col < minC) minC = col;
+      if (col > maxC) maxC = col;
+      if (row < minR) minR = row;
+      if (row > maxR) maxR = row;
+    }
+  }
+  return {
+    walk,
+    area: map.cols * map.rows,
+    box: (maxC - minC + 1) * (maxR - minR + 1),
+    spanC: maxC - minC,
+    spanR: maxR - minR,
+    sig: sig.join("-"),
+  };
+}
+
+function flood(map, col, row) {
+  const seen = new Uint8Array(map.tiles.length);
+  const start = row * map.cols + col;
+  if (isSolid(map.tiles[start])) return seen;
+  const queue = [start];
+  seen[start] = 1;
+  let head = 0;
+  while (head < queue.length) {
+    const index = queue[head++];
+    const x = index % map.cols;
+    const y = (index / map.cols) | 0;
+    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+      if (nx < 0 || ny < 0 || nx >= map.cols || ny >= map.rows) continue;
+      const next = ny * map.cols + nx;
+      if (seen[next] || isSolid(map.tiles[next])) continue;
+      seen[next] = 1;
+      queue.push(next);
+    }
+  }
+  return seen;
+}

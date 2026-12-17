@@ -1,0 +1,514 @@
+[
+  {
+    "id": "splintering_volley",
+    "name": "Splintering Volley",
+    "requiredLevel": 1,
+    "price": 8,
+    "requiresAny": [
+      "Projectile"
+    ],
+    "excludes": [],
+    "manaMultiplier": 1.12,
+    "description": "Two more projectiles, each dealing less damage.",
+    "downside": "Each shot deals 35% less damage.",
+    "color": "#e2c56a",
+    "quality": "speed",
+    "dropWeight": 4,
+    "effects": {
+      "extraProjectiles": 2,
+      "damageMore": -0.35
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "ricochet",
+    "name": "Ricochet",
+    "requiredLevel": 4,
+    "price": 14,
+    "requiresAny": [
+      "Projectile"
+    ],
+    "excludes": [],
+    "manaMultiplier": 1.18,
+    "description": "Projectiles bounce to 2 more enemies.",
+    "downside": "Each bounce hits a little lighter.",
+    "color": "#f0e090",
+    "quality": "damage",
+    "dropWeight": 2,
+    "effects": {
+      "chains": 2,
+      "damageMore": -0.12
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "barbed_head",
+    "name": "Barbed Head",
+    "requiredLevel": 4,
+    "price": 14,
+    "requiresAny": [
+      "Projectile"
+    ],
+    "excludes": [],
+    "manaMultiplier": 1.15,
+    "description": "Projectiles pierce 2 extra enemies.",
+    "downside": "Piercing shots deal 10% less damage.",
+    "color": "#d8c8a0",
+    "quality": "damage",
+    "dropWeight": 2,
+    "effects": {
+      "pierce": 2,
+      "damageMore": -0.1
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "forked_path",
+    "name": "Forked Path",
+    "requiredLevel": 12,
+    "price": 32,
+    "requiresAny": [
+      "Projectile"
+    ],
+    "excludes": [
+      "Chain"
+    ],
+    "manaMultiplier": 1.2,
+    "description": "A projectile splits in two when it hits.",
+    "downside": "The split shots deal less, and it cannot support bouncing skills.",
+    "color": "#e8d080",
+    "quality": "speed",
+    "dropWeight": 1,
+    "effects": {
+      "fork": 1,
+      "damageMore": -0.25
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "leaping_arc",
+    "name": "Leaping Arc",
+    "requiredLevel": 8,
+    "price": 22,
+    "requiresAny": [
+      "Melee",
+      "Projectile",
+      "Spell"
+    ],
+    "excludes": [
+      "Minion"
+    ],
+    "manaMultiplier": 1.18,
+    "description": "Hits jump to 2 nearby enemies.",
+    "downside": "Jumps deal less, and it does not help minions.",
+    "color": "#f4e27a",
+    "quality": "damage",
+    "dropWeight": 2,
+    "effects": {
+      "chains": 2,
+      "damageMore": -0.12
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "widening_blight",
+    "name": "Widening Blight",
+    "requiredLevel": 1,
+    "price": 8,
+    "requiresAny": [
+      "Area"
+    ],
+    "excludes": [],
+    "manaMultiplier": 1.1,
+    "description": "Bigger area, a little less damage.",
+    "downside": "The hit deals 15% less damage.",
+    "color": "#8ec8a0",
+    "quality": "area",
+    "dropWeight": 4,
+    "effects": {
+      "areaMore": 0.45,
+      "damageMore": -0.15
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "crushing_focus",
+    "name": "Crushing Focus",
+    "requiredLevel": 4,
+    "price": 14,
+    "requiresAny": [
+      "Area"
+    ],
+    "excludes": [],
+    "manaMultiplier": 1.12,
+    "description": "Much more damage, but a smaller area.",
+    "downside": "The area shrinks.",
+    "color": "#e08050",
+    "quality": "damage",
+    "dropWeight": 2,
+    "effects": {
+      "areaMore": -0.3,
+      "damageMore": 0.4
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "ember_touch",
+    "name": "Ember Touch",
+    "requiredLevel": 1,
+    "price": 8,
+    "requiresAny": [
+      "Attack",
+      "Spell"
+    ],
+    "excludes": [
+      "Minion"
+    ],
+    "manaMultiplier": 1.12,
+    "description": "Adds fire damage and a chance to burn.",
+    "downside": "Does not help minions.",
+    "color": "#ff6a28",
+    "quality": "ailment",
+    "dropWeight": 4,
+    "effects": {
+      "fireMore": 0.25,
+      "burnChance": 0.45
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "grave_chill",
+    "name": "Grave Chill",
+    "requiredLevel": 8,
+    "price": 22,
+    "requiresAny": [
+      "Attack",
+      "Spell"
+    ],
+    "excludes": [
+      "Minion"
+    ],
+    "manaMultiplier": 1.15,
+    "description": "Adds cold damage and a chance to slow.",
+    "downside": "Does not help minions.",
+    "color": "#9fd4ff",
+    "quality": "ailment",
+    "dropWeight": 2,
+    "effects": {
+      "coldMore": 0.2,
+      "slowChance": 0.5,
+      "slowAmount": 0.35
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "stormkiss",
+    "name": "Stormkiss",
+    "requiredLevel": 8,
+    "price": 22,
+    "requiresAny": [
+      "Attack",
+      "Spell"
+    ],
+    "excludes": [
+      "Minion"
+    ],
+    "manaMultiplier": 1.18,
+    "description": "Adds lightning damage and a chance to shock. Shocked foes take more damage.",
+    "downside": "Does not help minions.",
+    "color": "#f4e27a",
+    "quality": "ailment",
+    "dropWeight": 2,
+    "effects": {
+      "lightningMore": 0.2,
+      "shockChance": 0.4,
+      "shockAmount": 0.15
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "black_bile",
+    "name": "Black Bile",
+    "requiredLevel": 8,
+    "price": 22,
+    "requiresAny": [
+      "Attack",
+      "Spell"
+    ],
+    "excludes": [
+      "Minion"
+    ],
+    "manaMultiplier": 1.18,
+    "description": "Adds poison damage over time.",
+    "downside": "Does not help minions.",
+    "color": "#7dcc4a",
+    "quality": "ailment",
+    "dropWeight": 2,
+    "effects": {
+      "poisonPct": 0.45
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "ragged_edge",
+    "name": "Ragged Edge",
+    "requiredLevel": 1,
+    "price": 8,
+    "requiresAll": [
+      "Attack",
+      "Melee"
+    ],
+    "excludes": [
+      "Spell",
+      "Projectile"
+    ],
+    "manaMultiplier": 1.1,
+    "description": "Hits cause bleeding.",
+    "downside": "Melee attacks only.",
+    "color": "#c04040",
+    "quality": "ailment",
+    "dropWeight": 4,
+    "effects": {
+      "bleedPct": 0.55
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02
+  },
+  {
+    "id": "blood_price",
+    "name": "Blood Price",
+    "requiredLevel": 12,
+    "price": 32,
+    "requiresAny": [
+      "Attack",
+      "Spell"
+    ],
+    "excludes": [
+      "Minion",
+      "Guard"
+    ],
+    "manaMultiplier": 1.08,
+    "description": "30% more damage, but each use costs some of your life.",
+    "downside": "Spends 8% of your life.",
+    "color": "#a02020",
+    "quality": "damage",
+    "dropWeight": 1,
+    "effects": {
+      "damageMore": 0.3,
+      "lifeCostPct": 0.08
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "headsmans_mercy",
+    "name": "Headsman's Mercy",
+    "requiredLevel": 12,
+    "price": 32,
+    "requiresAny": [
+      "Attack",
+      "Spell"
+    ],
+    "excludes": [
+      "Guard"
+    ],
+    "manaMultiplier": 1.12,
+    "description": "Much more damage to enemies below 20% life.",
+    "downside": "Does little extra to healthy foes.",
+    "color": "#e8c8a0",
+    "quality": "damage",
+    "dropWeight": 1,
+    "effects": {
+      "executeBelow": 0.2,
+      "executeMore": 0.6
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "bone_tithe",
+    "name": "Bone Tithe",
+    "requiredLevel": 1,
+    "price": 8,
+    "requiresAny": [
+      "Minion"
+    ],
+    "excludes": [],
+    "manaMultiplier": 1.1,
+    "description": "Minions deal more damage and have more life.",
+    "downside": "Only helps minion skills.",
+    "color": "#d8e8c0",
+    "quality": "minion",
+    "dropWeight": 4,
+    "effects": {
+      "minionDamageMore": 0.3,
+      "minionLifeMore": 0.3
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "grave_pact",
+    "name": "Grave Pact",
+    "requiredLevel": 12,
+    "price": 32,
+    "requiresAny": [
+      "Minion"
+    ],
+    "excludes": [],
+    "manaMultiplier": 1.15,
+    "description": "Minions explode when they die or are sacrificed.",
+    "downside": "You give up a support that would make them stronger while they live.",
+    "color": "#9dffa8",
+    "quality": "area",
+    "dropWeight": 1,
+    "effects": {
+      "minionExplode": 0.45
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "swarming_dead",
+    "name": "Swarming Dead",
+    "requiredLevel": 12,
+    "price": 32,
+    "requiresAny": [
+      "Summon"
+    ],
+    "excludes": [],
+    "manaMultiplier": 1.2,
+    "description": "Summon 1 extra minion, but each minion is weaker.",
+    "downside": "Each minion has less life and damage.",
+    "color": "#c8d8b0",
+    "quality": "minion",
+    "dropWeight": 1,
+    "effects": {
+      "extraMinions": 1,
+      "minionLess": 0.25
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "fleet_footing",
+    "name": "Fleet Footing",
+    "requiredLevel": 4,
+    "price": 14,
+    "requiresAny": [
+      "Attack",
+      "Spell"
+    ],
+    "excludes": [
+      "Minion"
+    ],
+    "manaMultiplier": 1.1,
+    "description": "Attacks or casts are faster.",
+    "downside": "Each hit deals a little less.",
+    "color": "#c8e0ff",
+    "quality": "cooldown",
+    "dropWeight": 2,
+    "effects": {
+      "cooldownMore": -0.22,
+      "damageMore": -0.1
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "iron_hide",
+    "name": "Iron Hide",
+    "requiredLevel": 4,
+    "price": 14,
+    "requiresAny": [
+      "Guard",
+      "Buff"
+    ],
+    "excludes": [],
+    "manaMultiplier": 1.08,
+    "description": "Guards and buffs are stronger and last longer.",
+    "downside": "It does nothing for a plain attack.",
+    "color": "#d8d0c0",
+    "quality": "duration",
+    "dropWeight": 2,
+    "effects": {
+      "buffMore": 0.25,
+      "durationMore": 0.4
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  },
+  {
+    "id": "echoing_curse",
+    "name": "Echoing Curse",
+    "requiredLevel": 16,
+    "price": 44,
+    "requiresAny": [
+      "Curse",
+      "Mark"
+    ],
+    "excludes": [],
+    "manaMultiplier": 1.12,
+    "description": "Curses spread to nearby enemies when the cursed one dies.",
+    "downside": "Only helps curses and marks.",
+    "color": "#88aa60",
+    "quality": "area",
+    "dropWeight": 1,
+    "effects": {
+      "curseSpread": 1,
+      "areaMore": 0.2
+    },
+    "w": 1,
+    "h": 1,
+    "perLevel": 0.02,
+    "requiresAll": []
+  }
+]
