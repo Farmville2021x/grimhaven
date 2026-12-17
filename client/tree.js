@@ -187,8 +187,11 @@ export function mountTree({ send }) {
       }
     }
     ctx.stroke();
-    const buckets = { small: [], notable: [], keystone: [], start: [] };
-    for (const node of visible) (buckets[node.type] || buckets.small).push(node);
+    const buckets = { small: [], leaf: [], notable: [], keystone: [], start: [] };
+    for (const node of visible) {
+      if (node.type === "small" && node.edges.length <= 1) buckets.leaf.push(node);
+      else (buckets[node.type] || buckets.small).push(node);
+    }
     const paint = (list, radius, fillOwned) => {
       if (!list.length) return;
       ctx.beginPath();
@@ -202,9 +205,11 @@ export function mountTree({ send }) {
     };
     ctx.fillStyle = "#161210";
     paint(buckets.small, 4.2, false);
+    paint(buckets.leaf, 3.3, false);
     paint(buckets.notable, 8, false);
     ctx.fillStyle = "#c8c2b4";
     paint(buckets.small, 4.2, true);
+    paint(buckets.leaf, 3.3, true);
     ctx.fillStyle = "#4aa3ff";
     paint(buckets.notable, 8, true);
     ctx.strokeStyle = "#c8c2b4";
@@ -213,6 +218,14 @@ export function mountTree({ send }) {
     for (const node of buckets.small) if (!owned.has(node.id)) {
       ctx.moveTo(node.x + 4.2, node.y);
       ctx.arc(node.x, node.y, 4.2, 0, Math.PI * 2);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = "#e6d7c3";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (const node of buckets.leaf) if (!owned.has(node.id)) {
+      ctx.moveTo(node.x + 3.3, node.y);
+      ctx.arc(node.x, node.y, 3.3, 0, Math.PI * 2);
     }
     ctx.stroke();
     ctx.strokeStyle = "#4aa3ff";
