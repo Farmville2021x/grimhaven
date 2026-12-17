@@ -9,6 +9,8 @@
 
 #grim-login,
 #grim-class,
+#grim-roster,
+#grim-create,
 #grim-tree {
   --stone: #0d0b0a;
   --stone-2: #1a1512;
@@ -29,7 +31,9 @@
 }
 
 #grim-login,
-#grim-class {
+#grim-class,
+#grim-roster,
+#grim-create {
   z-index: 60;
   display: flex;
   align-items: center;
@@ -40,7 +44,8 @@
     rgba(8, 6, 5, 0.82);
 }
 
-#grim-class { z-index: 70; }
+#grim-class,
+#grim-create { z-index: 70; }
 
 .grim-panel {
   width: min(460px, 100%);
@@ -290,7 +295,101 @@
   width: min(860px, calc(100% - 24px));
 }
 
+.grim-panel.book {
+  width: min(760px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+
+.grim-lives {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+
+.grim-life {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  background: rgba(13, 11, 10, 0.72);
+  border: 1px solid var(--bronze-dim);
+}
+
+.grim-life h3 {
+  font-size: 18px;
+  letter-spacing: 0.08em;
+}
+
+.grim-life .meta,
+.grim-choice .meta,
+.grim-count {
+  margin: 4px 0 0;
+  color: var(--bronze);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+
+.grim-life .confirm {
+  margin: 8px 0 0;
+  color: #e7c2b4;
+  line-height: 1.35;
+}
+
+.grim-life .actions,
+.grim-choice {
+  font: inherit;
+}
+
+.grim-life .actions {
+  display: flex;
+  gap: 8px;
+}
+
+.grim-life .actions button { min-width: 84px; }
+
+.grim-danger {
+  border-color: #8e2f2f;
+  color: #f0d0c8;
+}
+
+.grim-empty { color: var(--muted); text-align: center; }
+.grim-count { text-align: center; }
+
+.grim-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.grim-choice {
+  text-align: left;
+  background: rgba(13, 11, 10, 0.72);
+  border: 1px solid var(--bronze-dim);
+  color: var(--parchment);
+  padding: 12px 14px;
+  cursor: pointer;
+  box-shadow: inset 0 0 18px rgba(176, 141, 87, 0.06);
+}
+
+.grim-choice h3 {
+  font-size: 16px;
+  letter-spacing: 0.1em;
+}
+
+.grim-choice p { margin: 6px 0 0; color: var(--muted); line-height: 1.4; }
+.grim-choice .play { color: var(--parchment); }
+.grim-choice.selected,
+.grim-choice:hover {
+  border-color: var(--bronze);
+  box-shadow: inset 0 0 22px rgba(176, 141, 87, 0.18);
+}
+
 @media (max-width: 900px) {
   .grim-cards { grid-template-columns: 1fr; }
   #grim-login h1 { letter-spacing: 0.12em; font-size: 28px; }
+  .grim-life { grid-template-columns: 1fr; }
 }

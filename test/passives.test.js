@@ -548,7 +548,7 @@ test("the knight class is shown to players as Warrior", () => {
   const discipline = passives.nodes.find((node) => node.id === "knight_s_discipline");
   assert.equal(discipline.name, "Warrior's Discipline");
   const facing = [
-    ...passives.classes.flatMap((cls) => [cls.name, cls.blurb, cls.gift, cls.weapon]),
+    ...passives.classes.flatMap((cls) => [cls.name, cls.blurb, cls.gift, cls.weapon, cls.description, cls.playStyle]),
     ...passives.nodes
       .filter((node) => node.type === "start" || node.type === "notable" || node.type === "keystone")
       .flatMap((node) => [node.name, node.text, node.drawback]),

@@ -1,0 +1,30 @@
+{
+  "_help": "The words on the character create screen. One entry for each class id in data/passives.json. description is one to three sentences. playStyle is how that class fights. The starting weapon itself is starterWeapons in data/game.json. Edit the sentences here, then restart the server.",
+  "classes": [
+    {
+      "id": "knight",
+      "description": "You learned to hold a street before you learned to ask who it belonged to. The sword stays low, the feet stay planted, and the line does not move until the noise stops. What is left of you is stubborn life and the habit of standing.",
+      "playStyle": "Stand in the fight. Extra life, and the sword cuts harder. You begin with a sword. Any weapon still works."
+    },
+    {
+      "id": "reaver",
+      "description": "The knives were never clean, and neither were the hands that kept them. You take the gap between a heartbeat and a wound, because waiting is how the poor fill a grave. Armor is a comfort for people who expect to be hit.",
+      "playStyle": "Fast blades, close enough to smell iron. You heal by hitting, and a long fight is how you die. You begin with two knives."
+    },
+    {
+      "id": "ranger",
+      "description": "The road is a throat, and you are the arrow already in it. Distance is a mercy you do not give them, and the dark is simply where you choose to stand. The yards are full of people who wanted to see a face first.",
+      "playStyle": "Keep them far. The bow hits harder and reaches farther, and you do not wait for them to arrive."
+    },
+    {
+      "id": "mage",
+      "description": "You speak until the air tears, and fire does not ask the dead for permission. Anything standing in the burst stops standing. Step inside a sword's reach and you are only a person with a stick.",
+      "playStyle": "Slow, heavy bursts that splash through a pack. You break if something reaches you. You begin with a staff."
+    },
+    {
+      "id": "necromancer",
+      "description": "The ground in this country is already full, so you knock and something answers. Skeletons take the blows that were meant for your ribs. Bone bolts fill the quiet while the grave learns your name.",
+      "playStyle": "The dead hold the front. You stay behind them and throw bone bolts until the street is still. You begin with a grave charm."
+    }
+  ]
+}

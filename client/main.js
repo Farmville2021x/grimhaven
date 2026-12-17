@@ -383,6 +383,11 @@ ui.chatForm.addEventListener("submit", (ev) => {
   ui.chatInput.blur();
 });
 
+document.getElementById("btn-chars").addEventListener("click", () => {
+  if (state.ws && state.ws.readyState === 1 && state.hasAccount) {
+    state.ws.send(JSON.stringify({ type: "characters" }));
+  }
+});
 document.getElementById("btn-bag").addEventListener("click", toggleBag);
 document.getElementById("bag-close").addEventListener("click", toggleBag);
 document.getElementById("btn-help").addEventListener("click", () => ui.help.classList.toggle("hidden"));
@@ -428,37 +433,79 @@ const grimHud = mountHud({
 
 function connect(payload) {
   const msg = typeof payload === "string" ? { type: "join", name: payload } : payload;
+  state.hasAccount = msg.type === "login" || msg.type === "register";
+  state.leaving = false;
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}`);
   state.ws = ws;
   const early = [];
+  let seenWelcome = false;
+  const immediate = new Set(["welcome", "full", "auth", "treeResult", "roster"]);
   ws.addEventListener("open", () => {
     ws.send(JSON.stringify(msg));
   });
   ws.addEventListener("message", (ev) => {
     const incoming = JSON.parse(ev.data);
-    if (!state.welcomed && incoming.type !== "welcome" && incoming.type !== "full" && incoming.type !== "auth" && incoming.type !== "treeResult") {
+    if (!seenWelcome && !immediate.has(incoming.type)) {
       early.push(incoming);
       return;
     }
     onMessage(incoming);
     if (incoming.type === "welcome") {
+      seenWelcome = true;
       for (const queued of early) onMessage(queued);
       early.length = 0;
     }
   });
   ws.addEventListener("close", () => {
+    if (state.leaving) {
+      state.leaving = false;
+      return;
+    }
     if (state.welcomed) ui.disconnect.classList.remove("hidden");
+    else if (state.onRoster && typeof onNet.showLogin === "function") {
+      state.onRoster = false;
+      state.welcomed = false;
+      onNet.showLogin();
+      onNet({ type: "auth", ok: false, error: "The link broke. Log in again." });
+    }
   });
 }
 
+function leaveWorldView() {
+  state.welcomed = false;
+  state.onRoster = true;
+  state.you = null;
+  state.selfId = null;
+  state.players.clear();
+  state.enemies.clear();
+  state.minions.clear();
+  state.projectiles = [];
+  state.drops = [];
+  state.particles = [];
+  state.hazards = [];
+  state.focusId = null;
+  state.moveTo = null;
+  state.attackHeld = false;
+  state.keys = {};
+  ui.hud.classList.add("hidden");
+  ui.death.classList.add("hidden");
+  ui.bag.classList.add("hidden");
+  ui.help.classList.add("hidden");
+  ui.disconnect.classList.add("hidden");
+  state.showBag = false;
+  if (inventoryPanel) inventoryPanel.setOpen(false);
+}
+
 function onMessage(msg) {
+  if (msg.type === "roster") leaveWorldView();
   onNet(msg);
   if (msg.type === "full") {
     addChat("The town is full (20 adventurers). Try again in a little while.", "sys");
     return;
   }
   if (msg.type === "welcome") {
+    state.onRoster = false;
     state.selfId = msg.id;
     state.map = msg.map;
     state.zoneId = msg.map.id;
@@ -467,7 +514,20 @@ function onMessage(msg) {
     state.itemsById = Object.fromEntries(msg.items.map((item) => [item.id, item]));
     state.gems = msg.gems || { skills: [], supports: [] };
     state.enemyDefs = Object.fromEntries(msg.enemies.map((enemy) => [enemy.id, enemy]));
+    state.players.clear();
+    state.enemies.clear();
+    state.minions.clear();
+    state.projectiles = [];
+    state.drops = [];
+    state.particles = [];
+    state.hazards = [];
+    state.you = null;
+    state.focusId = null;
+    state.moveTo = null;
+    state.attackHeld = false;
     state.welcomed = true;
+    if (msg.account) state.hasAccount = true;
+    document.getElementById("btn-chars").classList.toggle("hidden", !state.hasAccount);
     ui.login.classList.add("hidden");
     ui.hud.classList.remove("hidden");
     ui.name.blur();

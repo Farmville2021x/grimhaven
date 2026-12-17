@@ -7,7 +7,7 @@ import { fileURLToPath } from "url";
 import express from "express";
 import { WebSocketServer } from "ws";
 import { TICK_HZ } from "../shared/balance.js";
-import { openAccounts } from "./accounts.js";
+import { CHARACTER_CAP, openAccounts } from "./accounts.js";
 import { loadDefs } from "./defs.js";
 import { createWorld } from "./world.js";
 import { clientCatalog, gemItemStubs } from "./gems.js";
@@ -34,10 +34,65 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server });
 
+  function classChoices() {
+    return (defs.passives.classes || []).map((cls) => {
+      const weaponId = defs.game.starterWeapons?.[cls.id] || "";
+      const item = defs.itemsById[weaponId];
+      return {
+        id: cls.id,
+        name: cls.name,
+        description: cls.description || "",
+        playStyle: cls.playStyle || "",
+        weapon: cls.weapon || "",
+        starterWeapon: weaponId,
+        starterWeaponName: item?.name || "",
+      };
+    });
+  }
+
+  function characterSummary(character) {
+    const cls = (defs.passives.classes || []).find((entry) => entry.id === character.classId);
+    const zoneId = character.zoneId || "grimhaven";
+    const zone = (defs.zones || []).find((entry) => entry.id === zoneId);
+    return {
+      id: character.id,
+      name: character.name,
+      classId: character.classId || null,
+      className: cls?.name || "Unchosen",
+      level: character.level || 1,
+      zoneId,
+      zoneName: zone?.name || "Grimhaven",
+    };
+  }
+
+  function freshCharacter(classId) {
+    const cls = (defs.passives.classes || []).find((entry) => entry.id === classId);
+    if (!cls?.startNode) return null;
+    const weaponId = defs.game.starterWeapons?.[cls.id];
+    if (!weaponId || !defs.itemsById[weaponId]) return null;
+    return {
+      classId: cls.id,
+      passives: [cls.startNode],
+      inventory: null,
+      zoneId: "grimhaven",
+    };
+  }
+
+  async function sendRoster(ws) {
+    const characters = await accounts.listCharacters(ws.accountId);
+    ws.send(JSON.stringify({
+      type: "roster",
+      cap: CHARACTER_CAP,
+      characters: characters.map(characterSummary),
+      classes: classChoices(),
+    }));
+  }
+
   function welcomePayload(player) {
     return {
       type: "welcome",
       id: player.id,
+      account: !!player.accountId,
       classId: player.classId || null,
       map: world.mapPayload(player.id),
       items: [...defs.items, ...gemItemStubs()],
@@ -91,7 +146,7 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
       }
       if (!msg || typeof msg !== "object") return;
 
-      if (!ws.playerId && (msg.type === "join" || msg.type === "login" || msg.type === "register")) {
+      if (!ws.playerId && !ws.accountId && (msg.type === "join" || msg.type === "login" || msg.type === "register")) {
         if (msg.type === "join") {
           enter(ws, msg.name);
           return;
@@ -108,7 +163,45 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
             ws.send(JSON.stringify({ type: "auth", ok: false, error: "That account is already in the town. Close the other window first." }));
             return;
           }
-          enter(ws, result.character.name, { ...result.character, accountId: result.accountId });
+          ws.accountId = result.accountId;
+          online.set(result.accountId, ws);
+          await sendRoster(ws);
+        } catch (err) {
+          ws.send(JSON.stringify({ type: "auth", ok: false, error: "The account book could not be opened. Try again." }));
+          console.error("Grimhaven account error.", err.message);
+        }
+        return;
+      }
+
+      if (ws.accountId && !ws.playerId) {
+        try {
+          if (msg.type === "play") {
+            const character = await accounts.loadCharacter(ws.accountId, msg.characterId);
+            if (!character) {
+              ws.send(JSON.stringify({ type: "auth", ok: false, error: "That character is not in this book." }));
+              return;
+            }
+            enter(ws, character.name, { ...character, accountId: ws.accountId, characterId: character.id });
+          } else if (msg.type === "create") {
+            const draft = freshCharacter(msg.classId);
+            if (!draft) {
+              ws.send(JSON.stringify({ type: "auth", ok: false, error: "That is not one of the five classes." }));
+              return;
+            }
+            const result = await accounts.createCharacter(ws.accountId, { ...draft, name: msg.name });
+            if (!result.ok) {
+              ws.send(JSON.stringify({ type: "auth", ok: false, error: result.error }));
+              return;
+            }
+            await sendRoster(ws);
+          } else if (msg.type === "delete") {
+            const result = await accounts.deleteCharacter(ws.accountId, msg.characterId);
+            if (!result.ok) {
+              ws.send(JSON.stringify({ type: "auth", ok: false, error: result.error }));
+              return;
+            }
+            await sendRoster(ws);
+          }
         } catch (err) {
           ws.send(JSON.stringify({ type: "auth", ok: false, error: "The account book could not be opened. Try again." }));
           console.error("Grimhaven account error.", err.message);
@@ -117,6 +210,19 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
       }
 
       if (!ws.playerId) return;
+      if (msg.type === "characters") {
+        try {
+          await saveAccount(ws);
+          if (ws.playerId) {
+            world.removePlayer(ws.playerId);
+            ws.playerId = null;
+          }
+          await sendRoster(ws);
+        } catch (err) {
+          console.error("Grimhaven could not return to the character book.", err.message);
+        }
+        return;
+      }
       if (msg.type === "input") world.handleInput(ws.playerId, msg);
       else if (msg.type === "equip") {
         if (msg.slot) world.equipToSlot(ws.playerId, msg);

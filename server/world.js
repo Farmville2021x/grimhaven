@@ -66,10 +66,12 @@ import {
   auraOnHit,
   buildGemBoard,
   checkSocket,
+  clearUnwornSkills,
   ensureFirstLink,
   grantSocketedXp,
   guardHit,
   normalizeSkillBar,
+  offerSkillKey,
   prepareCast,
   rollSupportDrop,
   takeSwingBonus,
@@ -668,16 +670,27 @@ export function createWorld(defs) {
     if (players.size >= 20) return null;
     const town = zones.get("grimhaven") || zones.values().next().value;
     if (!town) return null;
-    bindZone(town);
+    const record = saved && typeof saved === "object" ? saved : null;
+    const savedZone = record?.zoneId && zones.has(record.zoneId) ? zones.get(record.zoneId) : null;
+    const home = savedZone || town;
+    bindZone(home);
     const id = uid();
     const slot = players.size;
-    const record = saved && typeof saved === "object" ? saved : null;
+    const resume = !!(
+      savedZone
+      && record.x != null
+      && record.y != null
+      && Number.isFinite(+record.x)
+      && Number.isFinite(+record.y)
+    );
+    const spawnX = home.map.spawn.x + (!resume && home.id === town.id ? (slot % 4) * 20 - 30 : 0);
+    const spawnY = home.map.spawn.y + (!resume && home.id === town.id ? Math.floor(slot / 4) * 18 : 0);
     const p = {
       id,
       name: cleanName(record?.name || name),
-      zoneId: town.id,
-      x: map.spawn.x + (slot % 4) * 20 - 30,
-      y: map.spawn.y + Math.floor(slot / 4) * 18,
+      zoneId: home.id,
+      x: resume ? +record.x : spawnX,
+      y: resume ? +record.y : spawnY,
       radius: PLAYER_RADIUS,
       level: 1,
       xp: 0,
@@ -699,6 +712,7 @@ export function createWorld(defs) {
       bonusPoints: 0,
       quests: normalizeQuestLog(record?.quests),
       accountId: record?.accountId || null,
+      characterId: record?.characterId || record?.id || null,
       dirty: false,
       mods: {},
       counterReady: false,
@@ -758,10 +772,11 @@ export function createWorld(defs) {
       if (purse > 0 && itemsById[game.currency || "gold"]) giveItem(p, game.currency || "gold", purse);
     }
     if (p.classId) ensureStarter(p);
+    clearUnwornSkills(p);
     syncHeld(p);
-    refreshShop(p, town);
+    refreshShop(p, home);
     rebuild(p, { fill: true });
-    pushEvent({ kind: "chat", system: true, global: true, text: `${p.name} arrived in Grimhaven.` });
+    pushEvent({ kind: "chat", system: true, global: true, text: `${p.name} arrived in ${home.spec.name}.` });
     if (p.treeRefunded === "keystones") {
       whisper(p, "Some old keystones were removed. Any points you had spent on them were refunded.");
     } else if (p.treeRefunded) {
@@ -831,6 +846,10 @@ export function createWorld(defs) {
     if (result.slot === "mainHand") p.casting = 0;
     syncHeld(p);
     rebuild(p);
+    // The piece that came off is no longer worn, so its gems leave the bar.
+    // Skill gems on the piece just put on fill the first empty keys.
+    dropLooseSkills(p);
+    bindFreshSkills(p, result.item);
     touch(p);
     return result;
   }
@@ -845,6 +864,7 @@ export function createWorld(defs) {
     }
     syncHeld(p);
     rebuild(p);
+    dropLooseSkills(p);
     touch(p);
     return result;
   }
@@ -885,7 +905,10 @@ export function createWorld(defs) {
     }
     const result = socketGemInto(p, String(msg?.from || ""), String(msg?.item || ""), msg?.socketIndex, itemsById);
     if (!result.ok) whisper(p, result.error);
-    else touch(p);
+    else {
+      bindFreshSkills(p, { sockets: [{ gem: result.gem }] });
+      touch(p);
+    }
     return result;
   }
 
@@ -894,8 +917,25 @@ export function createWorld(defs) {
     if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
     const result = unsocketGemFrom(p, String(msg?.item || ""), msg?.socketIndex, msg?.x, msg?.y);
     if (!result.ok) whisper(p, result.error);
-    else touch(p);
+    else {
+      dropLooseSkills(p);
+      touch(p);
+    }
     return result;
+  }
+
+  function bindFreshSkills(p, item) {
+    for (const sock of item?.sockets || []) {
+      const offer = offerSkillKey(p, sock?.gem);
+      if (offer.bound) whisper(p, `${offer.name} is on ${offer.key}. Click that skill slot to change it.`);
+      else if (offer.reason === "full") whisper(p, `${offer.name} is socketed. Click a skill slot to put it on a key.`);
+    }
+  }
+
+  function dropLooseSkills(p) {
+    const names = clearUnwornSkills(p);
+    if (names.length === 1) whisper(p, `${names[0]} left the skill bar.`);
+    else if (names.length > 1) whisper(p, `${names.join(" and ")} left the skill bar.`);
   }
 
   function paySkillMana(p, base, name) {
@@ -1157,6 +1197,7 @@ export function createWorld(defs) {
     p.autoPickup = null;
     p.exitLock = 0.75;
     p.sendMap = true;
+    touch(p);
     refreshShop(p, zone);
     pushEvent({
       kind: "zone",
@@ -1407,6 +1448,7 @@ export function createWorld(defs) {
     p.input.focusId = null;
     p.exitLock = 0.8;
     p.sendMap = true;
+    touch(p);
     refreshShop(p, dest);
     const text = dest.spec.enter || dest.spec.name;
     pushEvent({ kind: "zone", to: p.id, global: true, name: dest.spec.name, zoneId: dest.id, text });
@@ -2959,10 +3001,14 @@ export function createWorld(defs) {
     p.dirty = false;
     return {
       accountId: p.accountId,
+      characterId: p.characterId || null,
       name: p.name,
       level: p.level,
       xp: p.xp,
       classId: p.classId,
+      zoneId: p.zoneId,
+      x: Math.round(p.x),
+      y: Math.round(p.y),
       passives: [...(p.passives || [])],
       inventory: {
         grid: (p.inventory || []).map((item) => savedItem(item)),

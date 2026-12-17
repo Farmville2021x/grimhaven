@@ -7,6 +7,7 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23110e0c' width='16' height='16'/%3E%3Cpath fill='%23e0b040' d='M8 1l1.4 4.2H14l-3.6 2.6 1.4 4.2L8 9.6 4.2 12l1.4-4.2L2 5.2h4.6z'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/tree.css" />
+    <link rel="stylesheet" href="/charselect.css" />
     <link rel="stylesheet" href="/inventory.css" />
     <link rel="stylesheet" href="/hud.css" />
     <script type="importmap">
@@ -63,6 +64,7 @@
       <div id="banner"></div>
 
       <div id="corners">
+        <button type="button" id="btn-chars" class="hidden">Characters</button>
         <button type="button" id="btn-bag">Bag <kbd>I</kbd></button>
         <button type="button" id="btn-help">Help</button>
         <button type="button" id="btn-mute">Sound on</button>
@@ -96,13 +98,14 @@
           <li>Left-click an enemy to chase and attack it.</li>
           <li>Hold <b>right click</b> or <b>Space</b> for the basic attack. <b>Q</b>, <b>R</b>, <b>T</b>, and <b>G</b> cast the four skills. <b>1</b> through <b>5</b> drink flasks.</li>
           <li>You start with one weapon for your class. <b>Mira</b> sells more for gold. <b>Bram</b> handles the passive tree.</li>
-          <li>The red globe is your life. The blue globe is mana. It stays full until a mana pool is on your character. Keys 1 to 5 drink flasks. Q, R, T, and G cast gems once a skill bar is on your character. The thin gold line on the bottom bar is experience.</li>
+          <li>The red globe is your life. The blue globe is mana. Keys 1 to 5 drink flasks. Socket a skill gem, then click its slot on the bar to bind it. Q, R, T, and G cast the four skills. The thin gold line on the bottom bar is experience.</li>
           <li>Flasks sit on the left of that bar. Keys <b>1</b> to <b>5</b> drink them. The weapon on the right swings with <b>right click</b> or <b>Space</b>.</li>
           <li>Press <b>I</b> to open your inventory. Drag gear between the slots and the grid, or click it. Hold <b>Alt</b> to see sockets. A weapon you carry is the one in your hand.</li>
           <li>Light on the ground is loot. Taller beams are better. White, blue, yellow, then orange. <b>E</b> picks up the nearest. An orange beam is unique.</li>
           <li>A <b>golden arch</b> is a gate. Walk through it to the next place. The name of the place shows under your level.</li>
           <li>A pale shrine remembers you. If you die, you wake there. With no shrine yet, you wake in Grimhaven. Your pack stays with you.</li>
-          <li><b>M</b> hides the map. Nothing is saved when the server stops.</li>
+          <li><b>Characters</b>, at the top, returns you to the book without leaving the page. Each life keeps its own level, pack, and place.</li>
+          <li><b>M</b> hides the map. An account keeps each character. Without a database, a restart forgets them.</li>
         </ul>
       </aside>
 
@@ -118,7 +121,7 @@
       <div id="disconnect" class="hidden">
         <div class="panel narrow">
           <h2>The link broke.</h2>
-          <p>Refresh the page to enter again. This prototype does not save characters — when you leave, that life is gone.</p>
+          <p>Refresh the page to enter again. An account keeps each character when the server has a database.</p>
         </div>
       </div>
     </div>

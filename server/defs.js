@@ -29,6 +29,7 @@ export function loadDefs(root) {
   const spawnsFile = read("spawns.json");
   const dialogue = read("dialogue.json");
   const passives = read("passives.json");
+  const classFile = read("classes.json");
   const affixFile = read("affixes.json");
   const packFile = read("packs.json");
   const basesFile = read("bases.json");
@@ -51,7 +52,8 @@ export function loadDefs(root) {
 
   const itemsById = Object.fromEntries(items.map((item) => [item.id, item]));
   const enemiesById = Object.fromEntries(enemies.map((enemy) => [enemy.id, enemy]));
-  const errors = validate({ game, items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, passives, lootRarity, zones, gearAffixes, vendors, potions });
+  const errors = applyClassFlavor(passives, classFile);
+  errors.push(...validate({ game, items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, passives, lootRarity, zones, gearAffixes, vendors, potions }));
   errors.push(...validateActQuests(quests, { itemsById, enemiesById, zones }));
   errors.push(...validateAffixes(affixFile));
   errors.push(...validatePotions(potions));
@@ -104,6 +106,45 @@ function readZones(dir) {
     zones.push(...list);
   }
   return zones;
+}
+
+function applyClassFlavor(passives, classFile) {
+  const errors = [];
+  const list = classFile && Array.isArray(classFile.classes) ? classFile.classes : null;
+  if (!list) {
+    errors.push("data/classes.json needs a classes list.");
+    return errors;
+  }
+  const byId = new Map();
+  for (const entry of list) {
+    if (!entry || !entry.id) {
+      errors.push("An entry in data/classes.json is missing an id.");
+      continue;
+    }
+    if (byId.has(entry.id)) errors.push(`data/classes.json lists "${entry.id}" twice.`);
+    byId.set(entry.id, entry);
+  }
+  const classIds = new Set((passives.classes || []).map((cls) => cls && cls.id).filter(Boolean));
+  for (const id of classIds) {
+    if (!byId.has(id)) errors.push(`data/classes.json is missing the ${id} class.`);
+  }
+  for (const id of byId.keys()) {
+    if (!classIds.has(id)) errors.push(`data/classes.json has "${id}", which is not a class in data/passives.json.`);
+  }
+  for (const cls of passives.classes || []) {
+    const extra = byId.get(cls.id);
+    if (!extra) continue;
+    const description = typeof extra.description === "string" ? extra.description.trim() : "";
+    const playStyle = typeof extra.playStyle === "string" ? extra.playStyle.trim() : "";
+    const sentences = description.split(/[.!?]+/).map((part) => part.trim()).filter(Boolean);
+    if (!description || sentences.length < 1 || sentences.length > 3) {
+      errors.push(`Class "${cls.id}" in data/classes.json needs a description of one to three sentences.`);
+    }
+    if (!playStyle) errors.push(`Class "${cls.id}" in data/classes.json needs a playStyle.`);
+    cls.description = description;
+    cls.playStyle = playStyle;
+  }
+  return errors;
 }
 
 function validate(defs) {

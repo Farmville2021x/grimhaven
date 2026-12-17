@@ -9,7 +9,7 @@ const FLASK_SLOTS = ["flask1", "flask2", "flask3", "flask4", "flask5"];
 const SKILL_SLOTS = 5;
 const SKILL_LABELS = ["Q", "R", "T", "G"];
 const SKILL_KEY = { q: 0, r: 1, t: 2, g: 3 };
-const FOREIGN_BARS = ["flask-bar", "mana-readout", "skill-bar", "gem-bar", "gem-skill-bar", "skillbar"];
+const FOREIGN_BARS = ["flask-bar", "mana-readout", "skill-bar", "gem-bar", "gem-skill-bar", "gem-skillbar", "skillbar"];
 
 const LIQUID = {
   life: {
@@ -120,10 +120,14 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
     btn.type = "button";
     btn.className = "grim-key skill empty";
     btn.tabIndex = -1;
-    btn.innerHTML = `<span class="key"></span><span class="art"></span><span class="cost"></span><i class="cd"></i>`;
-    btn.addEventListener("click", () => {
-      if (btn.dataset.skillSlot != null && btn.dataset.skillSlot !== "") castSlot(Number(btn.dataset.skillSlot));
-      else if (btn.dataset.pack === "1") onInventory?.();
+    btn.innerHTML = `<span class="key"></span><span class="art"></span><span class="skill-name"></span><span class="cost"></span><i class="cd"></i>`;
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (btn.dataset.skillSlot != null && btn.dataset.skillSlot !== "") {
+        togglePicker(Number(btn.dataset.skillSlot));
+        return;
+      }
+      if (btn.dataset.pack === "1") onInventory?.();
     });
     btn.addEventListener("contextmenu", (ev) => {
       if (btn.dataset.skillSlot == null || btn.dataset.skillSlot === "" || btn.dataset.gem !== "1") return;
@@ -140,6 +144,91 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
     toolButton("tree", "Passive tree (P)", treeIcon(), () => onTree?.()),
   );
   mountSound(tools);
+
+  const picker = document.createElement("div");
+  picker.className = "grim-skill-picker hidden";
+  picker.setAttribute("role", "dialog");
+  picker.setAttribute("aria-label", "Choose a skill gem");
+  picker.innerHTML = `<p class="grim-skill-picker-title"></p><div class="grim-skill-picker-list"></div>`;
+  picker.addEventListener("click", (ev) => ev.stopPropagation());
+  skillRow.appendChild(picker);
+  let pickerSlot = null;
+  let pickerSig = "";
+  let lastYou = null;
+
+  function closePicker() {
+    pickerSlot = null;
+    pickerSig = "";
+    picker.classList.add("hidden");
+  }
+
+  function togglePicker(slotIndex) {
+    if (pickerSlot === slotIndex && !picker.classList.contains("hidden")) {
+      closePicker();
+      return;
+    }
+    pickerSlot = slotIndex;
+    paintPicker();
+  }
+
+  function paintPicker() {
+    if (pickerSlot == null) return;
+    const key = SKILL_LABELS[pickerSlot] || "";
+    const gems = socketedSkills(lastYou);
+    const bound = new Map();
+    for (const row of lastYou?.gemBoard?.skills || []) {
+      if (row?.gemUid) bound.set(row.gemUid, SKILL_LABELS[(Number(row.slot) || 1) - 1] || "");
+    }
+    const current = lastYou?.skillBar?.[pickerSlot];
+    const sig = `${pickerSlot}|${gems.map((gem) => `${gem.uid}:${bound.get(gem.uid) || ""}`).join(",")}|${current?.gemId || ""}`;
+    if (sig === pickerSig) {
+      picker.classList.remove("hidden");
+      return;
+    }
+    pickerSig = sig;
+    const title = picker.querySelector(".grim-skill-picker-title");
+    const list = picker.querySelector(".grim-skill-picker-list");
+    title.textContent = `Choose a skill for ${key}`;
+    list.replaceChildren();
+    if (!gems.length) {
+      const empty = document.createElement("p");
+      empty.className = "grim-skill-picker-empty";
+      empty.textContent = "Socket a skill gem in gear you are wearing.";
+      list.appendChild(empty);
+    }
+    for (const gem of gems) {
+      const choice = document.createElement("button");
+      choice.type = "button";
+      choice.className = "grim-skill-choice";
+      const where = bound.get(gem.uid);
+      choice.textContent = where ? `${gem.name} · ${where}` : gem.name;
+      if (gem.color) choice.style.color = gem.color;
+      choice.addEventListener("click", () => {
+        send?.({ type: "setSkillSlot", slot: pickerSlot, gemItemId: gem.uid });
+        closePicker();
+      });
+      list.appendChild(choice);
+    }
+    if (current?.gemId) {
+      const clear = document.createElement("button");
+      clear.type = "button";
+      clear.className = "grim-skill-choice grim-skill-clear";
+      clear.textContent = "Take off this key";
+      clear.addEventListener("click", () => {
+        send?.({ type: "setSkillSlot", slot: pickerSlot, gemItemId: null });
+        closePicker();
+      });
+      list.appendChild(clear);
+    }
+    picker.classList.remove("hidden");
+  }
+
+  document.addEventListener("click", () => {
+    if (pickerSlot != null) closePicker();
+  });
+  window.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && pickerSlot != null) closePicker();
+  });
 
   let flaskSig = "";
   let skillSig = "";
@@ -240,21 +329,25 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
         const art = btn.querySelector(".art");
         const key = btn.querySelector(".key");
         const cost = btn.querySelector(".cost");
-        btn.classList.toggle("empty", !skill);
-        btn.classList.toggle("unusable", !!(skill && skill.usable === false));
+        const openSlot = skill?.skillSlot != null;
+        btn.classList.toggle("empty", !skill || (openSlot && !skill.gemId));
+        btn.classList.toggle("unusable", !!(skill && skill.gemId && skill.usable === false));
         btn.dataset.pack = skill?.opensPack ? "1" : "0";
         btn.dataset.gem = skill?.gemId ? "1" : "0";
-        if (skill?.skillSlot != null) btn.dataset.skillSlot = String(skill.skillSlot);
+        if (openSlot) btn.dataset.skillSlot = String(skill.skillSlot);
         else delete btn.dataset.skillSlot;
+        const label = btn.querySelector(".skill-name");
         if (!skill) {
           art.innerHTML = "";
           key.textContent = "";
+          if (label) label.textContent = "";
           cost.textContent = "";
           btn.title = "Empty. No skill is bound here yet.";
           btn.setAttribute("aria-label", btn.title);
           return;
         }
         key.textContent = skill.key || "";
+        if (label) label.textContent = skill.gemId ? skill.name : "";
         cost.textContent = skill.manaCost > 0 ? String(skill.manaCost) : "";
         paintSkillArt(art, skill);
         btn.title = skill.title;
@@ -302,9 +395,11 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
 
   function sync(you, catalog) {
     if (!you) return;
+    lastYou = you;
     paintReadouts(you, catalog || {});
     paintFlasks(you, catalog || {});
     paintSkills(you, catalog || {});
+    if (pickerSlot != null) paintPicker();
     publishFoot();
   }
 
@@ -522,7 +617,7 @@ function normalizeGem(raw, index) {
   const gemId = raw?.gemId || null;
   const bits = [];
   if (name) bits.push(name);
-  else bits.push(`${key}. Empty.`);
+  else bits.push(`${key}. Empty. Click to bind a socketed skill gem.`);
   if (raw?.gemLevel) bits.push(`Level ${raw.gemLevel}`);
   if (tags.length) bits.push(tags.join(", "));
   if (supports.length) bits.push(`Supports: ${supports.map((row) => row?.name || row?.gemId).filter(Boolean).join(", ")}`);
@@ -605,6 +700,19 @@ function hideForeignBars() {
   hide();
   const watch = new MutationObserver(hide);
   watch.observe(document.body, { childList: true, subtree: true });
+}
+
+function socketedSkills(you) {
+  const listed = you?.gemBoard?.socketed;
+  if (Array.isArray(listed)) return listed.filter((gem) => gem && gem.kind === "skill" && gem.uid);
+  const out = [];
+  for (const slot of ["mainHand", "offHand", "helmet", "body", "gloves", "boots"]) {
+    for (const sock of you?.equipment?.[slot]?.sockets || []) {
+      const gem = sock?.gem;
+      if (gem?.uid && gem.gemKind === "skill") out.push(gem);
+    }
+  }
+  return out;
 }
 
 function isTyping() {
