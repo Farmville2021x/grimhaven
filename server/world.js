@@ -668,16 +668,27 @@ export function createWorld(defs) {
     if (players.size >= 20) return null;
     const town = zones.get("grimhaven") || zones.values().next().value;
     if (!town) return null;
-    bindZone(town);
+    const record = saved && typeof saved === "object" ? saved : null;
+    const savedZone = record?.zoneId && zones.has(record.zoneId) ? zones.get(record.zoneId) : null;
+    const home = savedZone || town;
+    bindZone(home);
     const id = uid();
     const slot = players.size;
-    const record = saved && typeof saved === "object" ? saved : null;
+    const resume = !!(
+      savedZone
+      && record.x != null
+      && record.y != null
+      && Number.isFinite(+record.x)
+      && Number.isFinite(+record.y)
+    );
+    const spawnX = home.map.spawn.x + (!resume && home.id === town.id ? (slot % 4) * 20 - 30 : 0);
+    const spawnY = home.map.spawn.y + (!resume && home.id === town.id ? Math.floor(slot / 4) * 18 : 0);
     const p = {
       id,
       name: cleanName(record?.name || name),
-      zoneId: town.id,
-      x: map.spawn.x + (slot % 4) * 20 - 30,
-      y: map.spawn.y + Math.floor(slot / 4) * 18,
+      zoneId: home.id,
+      x: resume ? +record.x : spawnX,
+      y: resume ? +record.y : spawnY,
       radius: PLAYER_RADIUS,
       level: 1,
       xp: 0,
@@ -699,6 +710,7 @@ export function createWorld(defs) {
       bonusPoints: 0,
       quests: normalizeQuestLog(record?.quests),
       accountId: record?.accountId || null,
+      characterId: record?.characterId || record?.id || null,
       dirty: false,
       mods: {},
       counterReady: false,
@@ -759,9 +771,9 @@ export function createWorld(defs) {
     }
     if (p.classId) ensureStarter(p);
     syncHeld(p);
-    refreshShop(p, town);
+    refreshShop(p, home);
     rebuild(p, { fill: true });
-    pushEvent({ kind: "chat", system: true, global: true, text: `${p.name} arrived in Grimhaven.` });
+    pushEvent({ kind: "chat", system: true, global: true, text: `${p.name} arrived in ${home.spec.name}.` });
     if (p.treeRefunded === "keystones") {
       whisper(p, "Some old keystones were removed. Any points you had spent on them were refunded.");
     } else if (p.treeRefunded) {
@@ -1157,6 +1169,7 @@ export function createWorld(defs) {
     p.autoPickup = null;
     p.exitLock = 0.75;
     p.sendMap = true;
+    touch(p);
     refreshShop(p, zone);
     pushEvent({
       kind: "zone",
@@ -1407,6 +1420,7 @@ export function createWorld(defs) {
     p.input.focusId = null;
     p.exitLock = 0.8;
     p.sendMap = true;
+    touch(p);
     refreshShop(p, dest);
     const text = dest.spec.enter || dest.spec.name;
     pushEvent({ kind: "zone", to: p.id, global: true, name: dest.spec.name, zoneId: dest.id, text });
@@ -2959,10 +2973,14 @@ export function createWorld(defs) {
     p.dirty = false;
     return {
       accountId: p.accountId,
+      characterId: p.characterId || null,
       name: p.name,
       level: p.level,
       xp: p.xp,
       classId: p.classId,
+      zoneId: p.zoneId,
+      x: Math.round(p.x),
+      y: Math.round(p.y),
       passives: [...(p.passives || [])],
       inventory: {
         grid: (p.inventory || []).map((item) => savedItem(item)),

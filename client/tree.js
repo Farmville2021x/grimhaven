@@ -516,6 +516,12 @@ export function mountTree({ send }) {
       ev.stopImmediatePropagation();
       return;
     }
+    if (document.body.dataset.grimMenu === "1") {
+      const field = document.activeElement;
+      const typing = !!(field && (field.tagName === "INPUT" || field.tagName === "TEXTAREA"));
+      if (!typing) ev.stopImmediatePropagation();
+      return;
+    }
     const key = ev.key.toLowerCase();
     const field = document.activeElement;
     const typing = !!(field && (field.tagName === "INPUT" || field.tagName === "TEXTAREA"));
@@ -553,5 +559,8 @@ export function mountTree({ send }) {
       if (open) statusEl.textContent = status;
     },
     isOpen: () => open,
+    dismiss() {
+      if (open) close();
+    },
   };
 }

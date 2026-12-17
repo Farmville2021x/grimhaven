@@ -72,9 +72,13 @@ The five kinds of weapon:
 - **Magic** — a slow spell that bursts and hits anyone next to the target.
 - **Necromancy** — calls a skeleton that fights for you. While it is on cooldown you throw bone bolts. Use the charm again to call another, up to the charm's limit.
 
-If you die, you wake at the last shrine you touched. If you have not found one, you wake in town. Your pack stays with you. An account keeps your level, class, tree, pack, and last shrine. Without a database, that memory lasts only until the server stops.
+If you die, you wake at the last shrine you touched. If you have not found one, you wake in town. Your pack stays with you. An account can hold six characters. Each one keeps its own level, class, tree, pack, shrine, and the place it was standing. Without a database, that memory lasts only until the server stops.
 
-When you enter, you pick a class: Warrior, Reaver, Ranger, Mage, or Necromancer. A class is only where you start on the passive tree. Any weapon still works. The Warrior is stored as `knight`, so older characters still load.
+After you log in, the book lists your characters. Create one, pick a class, and press Play. **Characters**, at the top of the screen, brings you back to that book without reloading the page. A class is where you start on the passive tree, and which weapon is in your hand when you arrive: Warrior, Reaver, Ranger, Mage, or Necromancer. The sentences for each class are in `data/classes.json`. Any weapon still works. The Warrior is stored as `knight`, so older characters still load.
+
+![The character book, after two lives have been written](docs/screenshots/character-select.png)
+
+![Choosing a class. The sentences and the starting weapon come from the data files](docs/screenshots/character-create.png)
 
 ![Ada and Ben in the town square with Bram](docs/screenshots/town.png)
 
@@ -177,7 +181,7 @@ That starts a tiny world, fights a rat, checks all five styles, and connects two
 
 ## Saving a character
 
-On the title screen, create an account with a name and a password. The server stores the password as a scrambled hash. It never keeps the password itself.
+On the title screen, create an account with a name and a password. The server stores the password as a scrambled hash. It never keeps the password itself. Logging in opens the character book. An older account that had one character keeps that character as the first name in the book.
 
 To keep characters after a restart, the server needs a `DATABASE_URL`. Grimhaven uses a free [Neon](https://neon.tech) Postgres database for that. Do not use Render's free Postgres: it expires after 30 days and would delete every character.
 

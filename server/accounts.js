@@ -10,6 +10,50 @@ const scrypt = promisify(scryptCb);
 const MEMORY_WARNING =
   "Grimhaven: DATABASE_URL is not set. Accounts stay in memory and are forgotten when the server stops. The game still runs. To keep characters, create a free Neon Postgres database and paste its connection string into DATABASE_URL.";
 
+export const CHARACTER_CAP = 6;
+
+// What to do when the characters table is missing, or still has the old
+// shape where account_id was the primary key and an account had one life.
+export function planCharacterSchema(columnNames) {
+  const cols = new Set(columnNames || []);
+  if (cols.size === 0) return ["create", "unique-name-per-account"];
+  const steps = [];
+  if (!cols.has("id")) steps.push("add-id", "drop-account-primary-key");
+  if (!cols.has("zone_id")) steps.push("add-zone_id");
+  if (!cols.has("pos_x")) steps.push("add-pos_x");
+  if (!cols.has("pos_y")) steps.push("add-pos_y");
+  steps.push("unique-name-per-account");
+  return steps;
+}
+
+// An old account stored one object on .character. It becomes the first life
+// in .characters. Nothing on that object is dropped.
+export function migrateLegacyRecord(record) {
+  if (!record || Array.isArray(record.characters)) return record;
+  const legacy = record.character && typeof record.character === "object" ? record.character : null;
+  record.characters = [];
+  if (legacy) record.characters.push(legacy);
+  delete record.character;
+  return record;
+}
+
+function validCharacterName(name) {
+  const raw = String(name || "").trim();
+  if (!/^[A-Za-z0-9]{3,16}$/.test(raw)) return null;
+  return raw;
+}
+
+function finiteCoord(value) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function cleanZone(zoneId) {
+  const raw = typeof zoneId === "string" ? zoneId : "";
+  return /^[a-z0-9_]{1,40}$/.test(raw) ? raw : null;
+}
+
 function cleanUser(username) {
   const raw = String(username || "").trim();
   if (!/^[A-Za-z0-9_]{3,16}$/.test(raw)) return null;
@@ -64,7 +108,28 @@ async function verifyPassword(password, stored) {
 
 function memoryAccounts() {
   const users = new Map();
-  let nextId = 1;
+  let nextAccountId = 1;
+  let nextCharacterId = 1;
+
+  function findAccount(accountId) {
+    for (const record of users.values()) if (record.id === accountId) return record;
+    return null;
+  }
+
+  function ensureRoster(record) {
+    migrateLegacyRecord(record);
+    if (!Array.isArray(record.characters)) record.characters = [];
+    for (const character of record.characters) {
+      if (!character.id) character.id = nextCharacterId++;
+    }
+  }
+
+  function rosterResult(record) {
+    ensureRoster(record);
+    const characters = record.characters.map((character) => cloneCharacter(character));
+    return { ok: true, accountId: record.id, character: characters[0] || null, characters };
+  }
+
   return {
     kind: "memory",
     async register(username, password, characterName) {
@@ -74,13 +139,19 @@ function memoryAccounts() {
       if (bad) return { ok: false, error: bad };
       if (users.has(user)) return { ok: false, error: "That account name is already taken." };
       const record = {
-        id: nextId++,
+        id: nextAccountId++,
         username: user,
         passwordHash: await hashPassword(password),
-        character: blankCharacter(cleanCharacter(characterName)),
+        characters: [],
       };
+      const raw = characterName == null ? "" : String(characterName).trim();
+      if (raw) {
+        const character = blankCharacter(cleanCharacter(raw));
+        character.id = nextCharacterId++;
+        record.characters.push(character);
+      }
       users.set(user, record);
-      return { ok: true, accountId: record.id, character: { ...record.character, passives: [] } };
+      return rosterResult(record);
     },
     async login(username, password) {
       const user = cleanUser(username);
@@ -90,15 +161,86 @@ function memoryAccounts() {
       if (!(await verifyPassword(password, record.passwordHash))) {
         return { ok: false, error: "That password does not match." };
       }
-      return { ok: true, accountId: record.id, character: cloneCharacter(record.character) };
+      return rosterResult(record);
+    },
+    async listCharacters(accountId) {
+      const record = findAccount(accountId);
+      if (!record) return [];
+      ensureRoster(record);
+      return record.characters.map((character) => cloneCharacter(character));
+    },
+    async loadCharacter(accountId, characterId) {
+      const record = findAccount(accountId);
+      if (!record) return null;
+      ensureRoster(record);
+      const found = record.characters.find((character) => character.id === Number(characterId));
+      return found ? cloneCharacter(found) : null;
+    },
+    async createCharacter(accountId, draft) {
+      const record = findAccount(accountId);
+      if (!record) return { ok: false, error: "That account is not in the book." };
+      ensureRoster(record);
+      const name = validCharacterName(draft?.name);
+      if (!name) return { ok: false, error: "Use a name of 3 to 16 letters or numbers." };
+      if (record.characters.length >= CHARACTER_CAP) {
+        return { ok: false, error: "An account can hold six characters." };
+      }
+      if (record.characters.some((character) => character.name.toLowerCase() === name.toLowerCase())) {
+        return { ok: false, error: "You already have a character with that name." };
+      }
+      const character = cloneCharacter({ ...blankCharacter(name), ...draft, name, level: 1, xp: 0, bonusPoints: 0, gotKit: false });
+      character.level = 1;
+      character.xp = 0;
+      character.bonusPoints = 0;
+      character.gotKit = false;
+      character.inventory = draft && Object.prototype.hasOwnProperty.call(draft, "inventory") ? cloneInventory(draft.inventory) : null;
+      character.id = nextCharacterId++;
+      character.zoneId = cleanZone(draft?.zoneId) || "grimhaven";
+      character.x = null;
+      character.y = null;
+      record.characters.push(character);
+      return { ok: true, character: cloneCharacter(character), characters: record.characters.map((entry) => cloneCharacter(entry)) };
+    },
+    async deleteCharacter(accountId, characterId) {
+      const record = findAccount(accountId);
+      if (!record) return { ok: false, error: "That account is not in the book." };
+      ensureRoster(record);
+      const index = record.characters.findIndex((character) => character.id === Number(characterId));
+      if (index < 0) return { ok: false, error: "That character is not in this book." };
+      record.characters.splice(index, 1);
+      return { ok: true, characters: record.characters.map((entry) => cloneCharacter(entry)) };
     },
     async save(blob) {
       if (!blob?.accountId) return;
-      for (const record of users.values()) {
-        if (record.id !== blob.accountId) continue;
-        record.character = cloneCharacter(blob);
-        return;
+      const record = findAccount(blob.accountId);
+      if (!record) return;
+      ensureRoster(record);
+      const wanted = Number(blob.characterId || blob.id);
+      let index = Number.isInteger(wanted) && wanted > 0
+        ? record.characters.findIndex((character) => character.id === wanted)
+        : -1;
+      if (index < 0 && record.characters.length === 1) index = 0;
+      if (index < 0) {
+        index = record.characters.findIndex((character) => character.name === blob.name);
       }
+      if (index < 0) return;
+      const keptId = record.characters[index].id;
+      record.characters[index] = cloneCharacter({ ...blob, id: keptId, characterId: keptId });
+    },
+    async importLegacy(username, password, character) {
+      const user = cleanUser(username);
+      if (!user) return { ok: false, error: "Pick an account name of 3 to 16 letters, numbers, or underscores." };
+      const bad = checkPassword(password);
+      if (bad) return { ok: false, error: bad };
+      if (users.has(user)) return { ok: false, error: "That account name is already taken." };
+      const record = {
+        id: nextAccountId++,
+        username: user,
+        passwordHash: await hashPassword(password),
+        character: { ...character },
+      };
+      users.set(user, record);
+      return { ok: true, accountId: record.id };
     },
   };
 }
@@ -198,7 +340,9 @@ function copyQuests(quests) {
 }
 
 function cloneCharacter(character) {
+  const id = Number(character.characterId || character.id);
   return {
+    id: Number.isInteger(id) && id > 0 ? id : null,
     name: character.name,
     level: character.level | 0,
     xp: character.xp | 0,
@@ -211,6 +355,9 @@ function cloneCharacter(character) {
     bonusPoints: Math.max(0, character.bonusPoints | 0),
     checkpoint: savedCheckpoint(character),
     quests: copyQuests(character.quests),
+    zoneId: cleanZone(character.zoneId),
+    x: finiteCoord(character.x),
+    y: finiteCoord(character.y),
   };
 }
 
@@ -233,7 +380,7 @@ function pgAccounts(pool) {
       if (!user) return { ok: false, error: "Pick an account name of 3 to 16 letters, numbers, or underscores." };
       const bad = checkPassword(password);
       if (bad) return { ok: false, error: bad };
-      const character = blankCharacter(cleanCharacter(characterName));
+      const raw = characterName == null ? "" : String(characterName).trim();
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
@@ -242,9 +389,11 @@ function pgAccounts(pool) {
           [user, await hashPassword(password)],
         );
         const accountId = created.rows[0].id;
-        await writeCharacter(client, accountId, character);
+        let character = null;
+        if (raw) character = await insertCharacter(client, accountId, blankCharacter(cleanCharacter(raw)));
         await client.query("COMMIT");
-        return { ok: true, accountId, character };
+        const characters = character ? [character] : [];
+        return { ok: true, accountId, character, characters };
       } catch (err) {
         try {
           await client.query("ROLLBACK");
@@ -261,11 +410,7 @@ function pgAccounts(pool) {
       const user = cleanUser(username);
       if (!user) return { ok: false, error: "No account uses that name." };
       const found = await pool.query(
-        `SELECT a.id, a.password_hash, c.name, c.level, c.xp, c.class_id, c.passives, c.inventory,
-                c.weapon_id, c.equipped_uid, c.got_kit, c.bonus_points, c.checkpoint, c.quests
-           FROM accounts a
-           JOIN characters c ON c.account_id = a.id
-          WHERE a.username = $1`,
+        "SELECT id, password_hash FROM accounts WHERE username = $1",
         [user],
       );
       const row = found.rows[0];
@@ -273,17 +418,99 @@ function pgAccounts(pool) {
       if (!(await verifyPassword(password, row.password_hash))) {
         return { ok: false, error: "That password does not match." };
       }
-      return { ok: true, accountId: row.id, character: characterFromRow(row) };
+      const characters = await readCharacters(pool, row.id);
+      return { ok: true, accountId: row.id, character: characters[0] || null, characters };
+    },
+    async listCharacters(accountId) {
+      return readCharacters(pool, accountId);
+    },
+    async loadCharacter(accountId, characterId) {
+      const found = await pool.query(
+        `${CHARACTER_COLUMNS} WHERE account_id = $1 AND id = $2`,
+        [accountId, Number(characterId)],
+      );
+      return found.rows[0] ? characterFromRow(found.rows[0]) : null;
+    },
+    async createCharacter(accountId, draft) {
+      const name = validCharacterName(draft?.name);
+      if (!name) return { ok: false, error: "Use a name of 3 to 16 letters or numbers." };
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const count = await client.query("SELECT COUNT(*)::int AS n FROM characters WHERE account_id = $1", [accountId]);
+        if ((count.rows[0]?.n || 0) >= CHARACTER_CAP) {
+          await client.query("ROLLBACK");
+          return { ok: false, error: "An account can hold six characters." };
+        }
+        const taken = await client.query(
+          "SELECT 1 FROM characters WHERE account_id = $1 AND lower(name) = lower($2)",
+          [accountId, name],
+        );
+        if (taken.rows[0]) {
+          await client.query("ROLLBACK");
+          return { ok: false, error: "You already have a character with that name." };
+        }
+        const character = await insertCharacter(client, accountId, {
+          ...blankCharacter(name),
+          ...draft,
+          name,
+          level: 1,
+          xp: 0,
+          bonusPoints: 0,
+          gotKit: false,
+          inventory: draft && Object.prototype.hasOwnProperty.call(draft, "inventory") ? draft.inventory : null,
+          zoneId: cleanZone(draft?.zoneId) || "grimhaven",
+          x: null,
+          y: null,
+        });
+        await client.query("COMMIT");
+        const characters = await readCharacters(pool, accountId);
+        return { ok: true, character, characters };
+      } catch (err) {
+        try {
+          await client.query("ROLLBACK");
+        } catch {
+          /* already closed */
+        }
+        if (err && err.code === "23505") return { ok: false, error: "You already have a character with that name." };
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+    async deleteCharacter(accountId, characterId) {
+      const removed = await pool.query(
+        "DELETE FROM characters WHERE account_id = $1 AND id = $2",
+        [accountId, Number(characterId)],
+      );
+      if (!removed.rowCount) return { ok: false, error: "That character is not in this book." };
+      return { ok: true, characters: await readCharacters(pool, accountId) };
     },
     async save(blob) {
       if (!blob?.accountId) return;
-      await writeCharacter(pool, blob.accountId, blob);
+      const list = await readCharacters(pool, blob.accountId);
+      const wanted = Number(blob.characterId || blob.id);
+      let target = Number.isInteger(wanted) && wanted > 0 ? list.find((character) => character.id === wanted) : null;
+      if (!target && list.length === 1) target = list[0];
+      if (!target) target = list.find((character) => character.name === blob.name) || null;
+      if (!target) return;
+      await updateCharacter(pool, blob.accountId, { ...blob, id: target.id, characterId: target.id });
     },
   };
 }
 
+const CHARACTER_COLUMNS =
+  `SELECT id, name, level, xp, class_id, passives, inventory, weapon_id, equipped_uid, got_kit, bonus_points, checkpoint, quests, zone_id, pos_x, pos_y
+     FROM characters`;
+
+async function readCharacters(db, accountId) {
+  const found = await db.query(`${CHARACTER_COLUMNS} WHERE account_id = $1 ORDER BY id`, [accountId]);
+  return found.rows.map(characterFromRow);
+}
+
 function characterFromRow(row) {
-  return {
+  return cloneCharacter({
+    id: row.id,
     name: row.name,
     level: row.level | 0,
     xp: row.xp | 0,
@@ -294,31 +521,19 @@ function characterFromRow(row) {
     equippedUid: row.equipped_uid || null,
     gotKit: !!row.got_kit,
     bonusPoints: Math.max(0, row.bonus_points | 0),
-    checkpoint: savedCheckpoint({ checkpoint: row.checkpoint }),
-    quests: copyQuests(row.quests),
-  };
+    checkpoint: row.checkpoint,
+    quests: row.quests,
+    zoneId: row.zone_id || null,
+    x: row.pos_x,
+    y: row.pos_y,
+  });
 }
 
-async function writeCharacter(db, accountId, character) {
+function characterValues(accountId, character) {
   const saved = cloneCharacter(character);
-  await db.query(
-    `INSERT INTO characters (account_id, name, level, xp, class_id, passives, inventory, weapon_id, equipped_uid, got_kit, bonus_points, checkpoint, quests, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10, $11, $12::jsonb, $13::jsonb, NOW())
-     ON CONFLICT (account_id) DO UPDATE SET
-       name = EXCLUDED.name,
-       level = EXCLUDED.level,
-       xp = EXCLUDED.xp,
-       class_id = EXCLUDED.class_id,
-       passives = EXCLUDED.passives,
-       inventory = EXCLUDED.inventory,
-       weapon_id = EXCLUDED.weapon_id,
-       equipped_uid = EXCLUDED.equipped_uid,
-       got_kit = EXCLUDED.got_kit,
-       bonus_points = EXCLUDED.bonus_points,
-       checkpoint = EXCLUDED.checkpoint,
-       quests = EXCLUDED.quests,
-       updated_at = NOW()`,
-    [
+  return {
+    saved,
+    params: [
       accountId,
       saved.name,
       saved.level || 1,
@@ -332,7 +547,112 @@ async function writeCharacter(db, accountId, character) {
       saved.bonusPoints || 0,
       JSON.stringify(saved.checkpoint),
       JSON.stringify(saved.quests || { normal: {}, cruel: {}, merciless: {} }),
+      saved.zoneId,
+      saved.x,
+      saved.y,
     ],
+  };
+}
+
+async function insertCharacter(db, accountId, character) {
+  const { saved, params } = characterValues(accountId, character);
+  const inserted = await db.query(
+    `INSERT INTO characters (
+       account_id, name, level, xp, class_id, passives, inventory, weapon_id, equipped_uid, got_kit, bonus_points, checkpoint, quests, zone_id, pos_x, pos_y, updated_at
+     ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10, $11, $12::jsonb, $13::jsonb, $14, $15, $16, NOW())
+     RETURNING id`,
+    params,
+  );
+  saved.id = inserted.rows[0].id;
+  return saved;
+}
+
+async function updateCharacter(db, accountId, character) {
+  const { saved, params } = characterValues(accountId, character);
+  await db.query(
+    `UPDATE characters SET
+       name = $2,
+       level = $3,
+       xp = $4,
+       class_id = $5,
+       passives = $6::jsonb,
+       inventory = $7::jsonb,
+       weapon_id = $8,
+       equipped_uid = $9,
+       got_kit = $10,
+       bonus_points = $11,
+       checkpoint = $12::jsonb,
+       quests = $13::jsonb,
+       zone_id = $14,
+       pos_x = $15,
+       pos_y = $16,
+       updated_at = NOW()
+     WHERE account_id = $1 AND id = $17`,
+    [...params, saved.id],
+  );
+  return saved;
+}
+
+async function ensureCharacterTable(pool) {
+  const cols = await pool.query(
+    `SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'characters'`,
+  );
+  const plan = planCharacterSchema(cols.rows.map((row) => row.column_name));
+  if (plan.includes("create")) {
+    await pool.query(
+      `CREATE TABLE characters (
+         id SERIAL PRIMARY KEY,
+         account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+         name TEXT NOT NULL,
+         level INTEGER NOT NULL,
+         xp INTEGER NOT NULL,
+         class_id TEXT,
+         passives JSONB NOT NULL DEFAULT '[]',
+         inventory JSONB,
+         weapon_id TEXT,
+         equipped_uid TEXT,
+         got_kit BOOLEAN NOT NULL DEFAULT FALSE,
+         bonus_points INTEGER NOT NULL DEFAULT 0,
+         checkpoint JSONB,
+         quests JSONB NOT NULL DEFAULT '{}',
+         zone_id TEXT,
+         pos_x DOUBLE PRECISION,
+         pos_y DOUBLE PRECISION,
+         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+       )`,
+    );
+  } else if (plan.includes("add-id")) {
+    // The old table used account_id as its only key. Keep every row, then
+    // let an account hold more than one life.
+    await pool.query(`
+      DO $$
+      DECLARE pkname text;
+      BEGIN
+        ALTER TABLE characters ADD COLUMN id INTEGER;
+        CREATE SEQUENCE IF NOT EXISTS characters_id_seq;
+        UPDATE characters SET id = nextval('characters_id_seq') WHERE id IS NULL;
+        ALTER TABLE characters ALTER COLUMN id SET DEFAULT nextval('characters_id_seq');
+        ALTER TABLE characters ALTER COLUMN id SET NOT NULL;
+        ALTER SEQUENCE characters_id_seq OWNED BY characters.id;
+        SELECT conname INTO pkname FROM pg_constraint
+          WHERE conrelid = 'characters'::regclass AND contype = 'p';
+        IF pkname IS NOT NULL THEN
+          EXECUTE 'ALTER TABLE characters DROP CONSTRAINT ' || quote_ident(pkname);
+        END IF;
+        ALTER TABLE characters ADD PRIMARY KEY (id);
+      END $$;
+    `);
+  }
+  await pool.query("ALTER TABLE characters ADD COLUMN IF NOT EXISTS bonus_points INTEGER NOT NULL DEFAULT 0");
+  await pool.query("ALTER TABLE characters ADD COLUMN IF NOT EXISTS checkpoint JSONB");
+  await pool.query("ALTER TABLE characters ADD COLUMN IF NOT EXISTS quests JSONB NOT NULL DEFAULT '{}'");
+  await pool.query("ALTER TABLE characters ADD COLUMN IF NOT EXISTS zone_id TEXT");
+  await pool.query("ALTER TABLE characters ADD COLUMN IF NOT EXISTS pos_x DOUBLE PRECISION");
+  await pool.query("ALTER TABLE characters ADD COLUMN IF NOT EXISTS pos_y DOUBLE PRECISION");
+  await pool.query(
+    `CREATE UNIQUE INDEX IF NOT EXISTS characters_account_name_lower
+       ON characters (account_id, lower(name))`,
   );
 }
 
@@ -360,31 +680,7 @@ export async function openAccounts(databaseUrl, log = console) {
          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
        )`,
     );
-    await pool.query(
-      `CREATE TABLE IF NOT EXISTS characters (
-         account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
-         name TEXT NOT NULL,
-         level INTEGER NOT NULL,
-         xp INTEGER NOT NULL,
-         class_id TEXT,
-         passives JSONB NOT NULL DEFAULT '[]',
-         inventory JSONB,
-         weapon_id TEXT,
-         equipped_uid TEXT,
-         got_kit BOOLEAN NOT NULL DEFAULT FALSE,
-         bonus_points INTEGER NOT NULL DEFAULT 0,
-         checkpoint JSONB,
-         quests JSONB NOT NULL DEFAULT '{}',
-         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-       )`,
-    );
-    await pool.query(
-      "ALTER TABLE characters ADD COLUMN IF NOT EXISTS bonus_points INTEGER NOT NULL DEFAULT 0",
-    );
-    await pool.query("ALTER TABLE characters ADD COLUMN IF NOT EXISTS checkpoint JSONB");
-    await pool.query(
-      "ALTER TABLE characters ADD COLUMN IF NOT EXISTS quests JSONB NOT NULL DEFAULT '{}'",
-    );
+    await ensureCharacterTable(pool);
     if (typeof log.info === "function") log.info("Grimhaven: connected to Postgres. Accounts will be saved.");
     return pgAccounts(pool);
   } catch (err) {

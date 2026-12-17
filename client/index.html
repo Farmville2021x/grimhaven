@@ -63,6 +63,7 @@
       <div id="banner"></div>
 
       <div id="corners">
+        <button type="button" id="btn-chars" class="hidden">Characters</button>
         <button type="button" id="btn-bag">Bag <kbd>I</kbd></button>
         <button type="button" id="btn-help">Help</button>
         <button type="button" id="btn-mute">Sound on</button>
@@ -102,7 +103,8 @@
           <li>Light on the ground is loot. Taller beams are better. White, blue, yellow, then orange. <b>E</b> picks up the nearest. An orange beam is unique.</li>
           <li>A <b>golden arch</b> is a gate. Walk through it to the next place. The name of the place shows under your level.</li>
           <li>A pale shrine remembers you. If you die, you wake there. With no shrine yet, you wake in Grimhaven. Your pack stays with you.</li>
-          <li><b>M</b> hides the map. Nothing is saved when the server stops.</li>
+          <li><b>Characters</b>, at the top, returns you to the book without leaving the page. Each life keeps its own level, pack, and place.</li>
+          <li><b>M</b> hides the map. An account keeps each character. Without a database, a restart forgets them.</li>
         </ul>
       </aside>
 
@@ -118,7 +120,7 @@
       <div id="disconnect" class="hidden">
         <div class="panel narrow">
           <h2>The link broke.</h2>
-          <p>Refresh the page to enter again. This prototype does not save characters — when you leave, that life is gone.</p>
+          <p>Refresh the page to enter again. An account keeps each character when the server has a database.</p>
         </div>
       </div>
     </div>
