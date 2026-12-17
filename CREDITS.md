@@ -32,6 +32,16 @@ Skill gems, support gems, and their flashes are drawn in the page (`client/skill
 
 Poly Haven's library is CC0: https://polyhaven.com/license
 
+The quest reward chest, its brass frame, the empty-slot mark, and the gem crystals are drawn with CSS and SVG in `client/quests.js`. That drawing is original and released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+## Type
+
+| What you see | File | Author | License | Source |
+| --- | --- | --- | --- | --- |
+| Reward window titles | `client/fonts/Cinzel-wght.ttf` | Natanael Gama and the Cinzel Project Authors | SIL Open Font License 1.1 | https://github.com/NDISCOVER/Cinzel |
+
+The license text is in `client/fonts/OFL.txt`.
+
 ## Libraries
 
 | Library | License | Source |

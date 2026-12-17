@@ -36,6 +36,7 @@ function blankCharacter(name) {
     equippedUid: null,
     gotKit: false,
     bonusPoints: 0,
+    quests: { normal: {}, cruel: {}, merciless: {} },
   };
 }
 
@@ -163,6 +164,39 @@ function cloneInventory(inventory) {
   return inventory ?? null;
 }
 
+function copyQuests(quests) {
+  const out = { normal: {}, cruel: {}, merciless: {} };
+  if (!quests || typeof quests !== "object") return out;
+  for (const diff of ["normal", "cruel", "merciless"]) {
+    const bucket = quests[diff];
+    if (!bucket || typeof bucket !== "object") continue;
+    for (const [id, state] of Object.entries(bucket)) {
+      if (!state || typeof state !== "object") continue;
+      const packKills = {};
+      if (state.packKills && typeof state.packKills === "object") {
+        for (const [packId, count] of Object.entries(state.packKills)) {
+          packKills[String(packId).slice(0, 24)] = Math.max(0, count | 0);
+        }
+      }
+      const packsNeeded = [];
+      if (Array.isArray(state.packsNeeded)) {
+        for (const pack of state.packsNeeded) {
+          if (!pack?.id) continue;
+          packsNeeded.push({ id: String(pack.id).slice(0, 24), count: Math.max(0, pack.count | 0) });
+        }
+      }
+      out[diff][String(id).slice(0, 48)] = {
+        status: state.status === "complete" ? "complete" : "active",
+        kills: Math.max(0, state.kills | 0),
+        rewardGem: state.rewardGem ? String(state.rewardGem).slice(0, 64) : null,
+        packKills,
+        packsNeeded,
+      };
+    }
+  }
+  return out;
+}
+
 function cloneCharacter(character) {
   return {
     name: character.name,
@@ -176,6 +210,7 @@ function cloneCharacter(character) {
     gotKit: !!character.gotKit,
     bonusPoints: Math.max(0, character.bonusPoints | 0),
     checkpoint: savedCheckpoint(character),
+    quests: copyQuests(character.quests),
   };
 }
 
@@ -227,7 +262,7 @@ function pgAccounts(pool) {
       if (!user) return { ok: false, error: "No account uses that name." };
       const found = await pool.query(
         `SELECT a.id, a.password_hash, c.name, c.level, c.xp, c.class_id, c.passives, c.inventory,
-                c.weapon_id, c.equipped_uid, c.got_kit, c.bonus_points, c.checkpoint
+                c.weapon_id, c.equipped_uid, c.got_kit, c.bonus_points, c.checkpoint, c.quests
            FROM accounts a
            JOIN characters c ON c.account_id = a.id
           WHERE a.username = $1`,
@@ -260,14 +295,15 @@ function characterFromRow(row) {
     gotKit: !!row.got_kit,
     bonusPoints: Math.max(0, row.bonus_points | 0),
     checkpoint: savedCheckpoint({ checkpoint: row.checkpoint }),
+    quests: copyQuests(row.quests),
   };
 }
 
 async function writeCharacter(db, accountId, character) {
   const saved = cloneCharacter(character);
   await db.query(
-    `INSERT INTO characters (account_id, name, level, xp, class_id, passives, inventory, weapon_id, equipped_uid, got_kit, bonus_points, checkpoint, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10, $11, $12::jsonb, NOW())
+    `INSERT INTO characters (account_id, name, level, xp, class_id, passives, inventory, weapon_id, equipped_uid, got_kit, bonus_points, checkpoint, quests, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10, $11, $12::jsonb, $13::jsonb, NOW())
      ON CONFLICT (account_id) DO UPDATE SET
        name = EXCLUDED.name,
        level = EXCLUDED.level,
@@ -280,6 +316,7 @@ async function writeCharacter(db, accountId, character) {
        got_kit = EXCLUDED.got_kit,
        bonus_points = EXCLUDED.bonus_points,
        checkpoint = EXCLUDED.checkpoint,
+       quests = EXCLUDED.quests,
        updated_at = NOW()`,
     [
       accountId,
@@ -294,6 +331,7 @@ async function writeCharacter(db, accountId, character) {
       saved.gotKit,
       saved.bonusPoints || 0,
       JSON.stringify(saved.checkpoint),
+      JSON.stringify(saved.quests || { normal: {}, cruel: {}, merciless: {} }),
     ],
   );
 }
@@ -336,6 +374,7 @@ export async function openAccounts(databaseUrl, log = console) {
          got_kit BOOLEAN NOT NULL DEFAULT FALSE,
          bonus_points INTEGER NOT NULL DEFAULT 0,
          checkpoint JSONB,
+         quests JSONB NOT NULL DEFAULT '{}',
          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
        )`,
     );
@@ -343,6 +382,9 @@ export async function openAccounts(databaseUrl, log = console) {
       "ALTER TABLE characters ADD COLUMN IF NOT EXISTS bonus_points INTEGER NOT NULL DEFAULT 0",
     );
     await pool.query("ALTER TABLE characters ADD COLUMN IF NOT EXISTS checkpoint JSONB");
+    await pool.query(
+      "ALTER TABLE characters ADD COLUMN IF NOT EXISTS quests JSONB NOT NULL DEFAULT '{}'",
+    );
     if (typeof log.info === "function") log.info("Grimhaven: connected to Postgres. Accounts will be saved.");
     return pgAccounts(pool);
   } catch (err) {

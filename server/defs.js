@@ -9,6 +9,7 @@ import { ROLL_EFFECTS } from "./loot.js";
 import { unknownEffects } from "./behaviors.js";
 import { validatePacks } from "./packs.js";
 import { expandPotionBases, FLASK_ROLLS, validatePotions } from "./potions.js";
+import { loadActQuests, useQuestCatalog, validateActQuests } from "./quests.js";
 
 export function loadDefs(root) {
   const dir = path.join(root, "data");
@@ -35,6 +36,8 @@ export function loadDefs(root) {
   const vendors = read("vendors.json");
   const potions = read("potions.json");
   const zones = readZones(dir);
+  const quests = loadActQuests(dir);
+  useQuestCatalog(quests);
 
   const items = [...(itemsFile.items || []), ...(basesFile.bases || []), ...expandPotionBases(potions)];
   const enemies = enemiesFile.enemies || [];
@@ -49,6 +52,7 @@ export function loadDefs(root) {
   const itemsById = Object.fromEntries(items.map((item) => [item.id, item]));
   const enemiesById = Object.fromEntries(enemies.map((enemy) => [enemy.id, enemy]));
   const errors = validate({ game, items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, passives, lootRarity, zones, gearAffixes, vendors, potions });
+  errors.push(...validateActQuests(quests, { itemsById, enemiesById, zones }));
   errors.push(...validateAffixes(affixFile));
   errors.push(...validatePotions(potions));
   errors.push(...validatePacks(packFile, enemiesById));
@@ -76,6 +80,7 @@ export function loadDefs(root) {
     vendors,
     potions,
     zones,
+    quests,
   };
 }
 

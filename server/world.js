@@ -76,6 +76,16 @@ import {
   validateGems,
 } from "./gems.js";
 import { noteDotOnKill, performSkill, tickGemEffects } from "./skillcast.js";
+import {
+  applyChoice,
+  buildTalk,
+  markersFor,
+  normalizeQuestLog,
+  placeQuestNpcs,
+  registerKill,
+  trackerFor,
+  useQuestCatalog,
+} from "./quests.js";
 
 const RARITY_RANK = { common: 0, magic: 1, rare: 2, unique: 3 };
 
@@ -105,6 +115,9 @@ export function createWorld(defs) {
   let clock = 0;
   const uid = () => (seq++).toString(36);
   const affixById = Object.fromEntries((affixes?.affixes || []).map((affix) => [affix.id, affix]));
+  const questData = defs.quests || null;
+  let difficultyId = ["normal", "cruel", "merciless"].includes(game.difficulty) ? game.difficulty : "normal";
+  if (questData) useQuestCatalog(questData);
 
   function bindZone(zone) {
     activeZone = zone;
@@ -242,6 +255,7 @@ export function createWorld(defs) {
   }
 
   bootZones();
+  if (questData) placeQuestNpcs(zones, questData);
 
   function pushEvent(event) {
     if (activeZone && event.zoneId == null && !event.global) event.zoneId = activeZone.id;
@@ -683,6 +697,7 @@ export function createWorld(defs) {
       classId: null,
       passives: [],
       bonusPoints: 0,
+      quests: normalizeQuestLog(record?.quests),
       accountId: record?.accountId || null,
       dirty: false,
       mods: {},
@@ -1301,9 +1316,7 @@ export function createWorld(defs) {
     if (p.autoTalk) {
       if (p.autoTalkT <= 0) p.autoTalk = false;
       else if (nearestNpc(p, TALK_RANGE)) {
-        const npc = nearestNpc(p, TALK_RANGE);
-        if (npc?.role === "vendor") talkToVendor(p, npc);
-        else talkToBram(p);
+        talkToNearest(p);
         p.autoTalk = false;
       }
     }
@@ -2169,6 +2182,21 @@ export function createWorld(defs) {
       if (mods.predatorTime) killer.predatorUntil = clock + mods.predatorTime;
       if (grantFlaskCharges(killer, itemsById, potions)) touch(killer);
       addXp(killer, e.xp);
+      if (questData) {
+        const noted = registerKill(questData, killer, difficultyId, {
+          kind: e.kind,
+          zoneId: e.zoneId,
+          packId: e.packId,
+          summoned: !!e.summoned,
+        });
+        if (noted.changed) {
+          touch(killer);
+          for (const questId of noted.ready) {
+            const quest = questData.quests.find((entry) => entry.id === questId);
+            if (quest) whisper(killer, `${quest.name} is ready to turn in.`);
+          }
+        }
+      }
       if (!e.noBloom && mods.explodeOnKill && e.lastHitStyle === "magic" && e.lastHitFrom !== "minion") {
         const boom = Math.max(1, Math.round((e.maxHp || 0) * mods.explodeOnKill));
         for (const other of enemies) {
@@ -2592,6 +2620,66 @@ export function createWorld(defs) {
     pushEvent({ kind: "chat", system: true, to: p.id, text });
   }
 
+  function talkToNearest(p) {
+    const npc = nearestNpc(p, TALK_RANGE);
+    if (!npc) return null;
+    if (npc.role === "vendor") talkToVendor(p, npc);
+    if (npc.id === "bram") talkToBram(p);
+    if (!questData) return null;
+    const isGiver = (questData.quests || []).some((entry) => entry.giverNpc === npc.id);
+    if (!isGiver) return null;
+    const dialogue = buildTalk(questData, p, npc, difficultyId);
+    if (dialogue) pushEvent({ kind: "dialogue", to: p.id, ...dialogue });
+    return dialogue;
+  }
+
+  function packsIn(zoneId) {
+    const zone = zones.get(zoneId);
+    return (zone?.plan?.packs || [])
+      .filter((pack) => pack?.id && pack.members?.length)
+      .map((pack) => ({ id: pack.id, count: pack.members.length }));
+  }
+
+  function questTalk(id) {
+    const p = players.get(id);
+    if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
+    const zone = zones.get(p.zoneId);
+    if (zone) bindZone(zone);
+    const dialogue = talkToNearest(p);
+    if (!dialogue && !nearestNpc(p, TALK_RANGE)) return { ok: false, error: "Nobody is close enough to talk to." };
+    return { ok: true, dialogue };
+  }
+
+  function questAction(id, msg) {
+    const p = players.get(id);
+    if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
+    const zone = zones.get(p.zoneId);
+    if (zone) bindZone(zone);
+    const npc = nearestNpc(p, TALK_RANGE);
+    if (!npc) {
+      whisper(p, "Step closer.");
+      return { ok: false, error: "Step closer." };
+    }
+    if (!questData) return { ok: false, error: "There are no quests." };
+    const result = applyChoice(questData, p, npc, difficultyId, msg, packsIn);
+    if (result.error && !result.dialogue) whisper(p, result.error);
+    if (result.dialogue) pushEvent({ kind: "dialogue", to: p.id, ...result.dialogue });
+    if (result.ok) touch(p);
+    return result;
+  }
+
+  function publicSlot(slot) {
+    const out = { uid: slot.uid, itemId: slot.itemId, qty: slot.qty };
+    if (slot.rolls?.length) out.rolls = slot.rolls;
+    if (slot.type === "gem") {
+      out.type = "gem";
+      out.gemId = slot.gemId;
+      out.quality = slot.quality | 0;
+      if (slot.name) out.name = slot.name;
+    }
+    return out;
+  }
+
   function nearestNpc(p, range) {
     let best = null;
     let bestD = range;
@@ -2862,6 +2950,7 @@ export function createWorld(defs) {
       checkpoint: p.checkpoint
         ? { zoneId: p.checkpoint.zoneId, x: p.checkpoint.x, y: p.checkpoint.y }
         : null,
+      quests: normalizeQuestLog(p.quests),
     };
   }
 
@@ -2924,6 +3013,9 @@ export function createWorld(defs) {
         gemBoard: buildGemBoard(p, baseWeapon, clock),
         flasks: flaskView(p, clock),
         vendor: vendorView(p),
+        difficulty: difficultyId,
+        questTracker: questData ? trackerFor(questData, p, difficultyId) : [],
+        questMarkers: questData ? markersFor(questData, p, difficultyId) : {},
         classId: p.classId,
         className: classById(passives, p.classId)?.name || "",
         passives: p.passives || [],
@@ -3183,6 +3275,10 @@ export function createWorld(defs) {
       if (zone) bindZone(zone);
       damagePlayer(p, amount);
     },
+    setDifficulty: (id) => {
+      if (id === "normal" || id === "cruel" || id === "merciless") difficultyId = id;
+    },
+    difficulty: () => difficultyId,
     setLevel: (id, level) => {
       const p = players.get(id);
       if (!p) return;
@@ -3436,6 +3532,8 @@ export function createWorld(defs) {
     chooseClass,
     allocate,
     respec,
+    questTalk,
+    questAction,
     exportCharacter,
     consumeDirty,
     snapshotFor,
