@@ -13,12 +13,13 @@ function glbJson(file) {
   return JSON.parse(data.subarray(20, 20 + jsonLength).toString("utf8"));
 }
 
-test("the orc warrior model is packed and keeps gear and clip markers", () => {
+test("the orc warrior model is packed and keeps gear, weapons, and clip markers", () => {
   const doc = glbJson(path.join(root, "client/models/orc_warrior.glb"));
+  assert.equal(doc.asset.generator, "gltfpack 1.3");
   assert.ok(doc.extensionsRequired.includes("EXT_meshopt_compression"));
   assert.ok(doc.extensionsRequired.includes("EXT_texture_webp"));
 
-  const nodes = new Map(doc.nodes.map((node) => [node.name, node]));
+  const nodes = new Map(doc.nodes.map((node, index) => [node.name, { ...node, index }]));
   for (const name of ["pelvis", "spine1", "spine2", "chest", "neck", "head", "root", "hand_R_socket", "hand_L_socket"]) {
     assert.ok(nodes.has(name), name);
   }
@@ -37,20 +38,41 @@ test("the orc warrior model is packed and keeps gear and clip markers", () => {
     assert.equal(nodes.get(patch).extras.bodyPart, slot);
   }
   assert.equal(nodes.get("Weapon_Axe").extras.slot, "weapon");
+  assert.equal(nodes.get("Weapon_Sword").extras.weaponStyle, "sword");
+  assert.equal(nodes.get("Weapon_DaggerR").extras.weaponStyle, "dual");
+  assert.equal(nodes.get("Weapon_DaggerL").extras.weaponStyle, "dual");
+  assert.equal(nodes.get("Weapon_Bow").extras.weaponStyle, "bow");
+  assert.equal(nodes.get("Weapon_Staff").extras.weaponStyle, "magic");
+  assert.equal(nodes.get("Weapon_Wand").extras.weaponStyle, "necro");
   assert.equal(nodes.get("Orc_Body").extras.slot, "base");
 
-  const clips = Object.fromEntries(doc.animations.map((clip) => [clip.name, clip.extras || null]));
-  for (const name of ["Idle", "Walk", "Run", "Attack", "Hit", "Death"]) assert.ok(name in clips, name);
-  assert.equal(clips.Attack.impact, 0.58);
-  assert.equal(clips.Attack_heavy.impact, 0.5);
-  assert.equal(clips.Attack_sweep.impact, 0.5);
-  assert.equal(clips.Attack_slam.impact, 0.45);
-  assert.equal(clips.Attack_spin.impact, 0.5);
-  assert.equal(clips.Attack_leap.impact, 0.62);
-  assert.equal(clips.Death, null);
+  const bow = nodes.get("Weapon_Bow");
+  const bowChild = doc.nodes[bow.children[0]];
+  assert.equal(bowChild.name, "BowString");
+  const bowMesh = doc.meshes[bowChild.mesh];
+  assert.deepEqual(bowMesh.extras.targetNames, ["Draw"]);
+  assert.ok(bowMesh.primitives[0].targets);
 
-  const anim = JSON.parse(fs.readFileSync(path.join(root, "assets-src/orc_warrior/orc_warrior.anim.json"), "utf8"));
+  const clips = Object.fromEntries(doc.animations.map((clip) => [clip.name, clip.extras || null]));
+  const anim = JSON.parse(fs.readFileSync(path.join(root, "assets-src/orc_warrior/orc_warrior_weapons.anim.json"), "utf8"));
+  assert.equal(Object.keys(clips).length, 38);
+  for (const name of Object.keys(anim.clips)) assert.ok(name in clips, name);
+  for (const [name, meta] of Object.entries(anim.clips)) {
+    if (meta.impact == null) continue;
+    assert.equal(clips[name].impact, meta.impact, name);
+  }
+  assert.equal(clips.Death, null);
+  assert.deepEqual(clips.Attack_spin.hitWindow, undefined);
+  assert.deepEqual(anim.clips.Attack_spin.hitWindow, [0.44, 0.78]);
   assert.deepEqual(anim.attackTimeScaleRange, [0.6, 2.0]);
-  assert.equal(anim.clips.Attack.impact, 0.58);
-  assert.ok(anim.clips.Attack_spin.hitWindow);
+
+  for (const set of Object.values(anim.sets)) {
+    for (const name of [set.idle, set.walk, set.run, set.hit, set.death, ...set.attacks, ...set.casts]) {
+      assert.ok(clips[name] !== undefined, name);
+    }
+  }
+
+  const weightClips = doc.animations.filter((clip) => clip.channels.some((channel) => channel.target.path === "weights"));
+  const weightNames = weightClips.map((clip) => clip.name).sort();
+  assert.deepEqual(weightNames, ["Attack_bow", "Attack_bow_multishot", "Idle_bow", "Run_bow", "Walk_bow"]);
 });

@@ -10,9 +10,18 @@ import { clone as cloneScene } from "three/addons/utils/SkeletonUtils.js";
 import { T } from "/shared/tiles.js";
 import { RARITY_COLORS } from "/shared/codex.js";
 import { stepActor } from "./animate.js";
+import { fitIdleBody } from "./fit-body.js";
+import { setupGear } from "./gear.js";
 import { SCALE, cameraEye, worldToScreen } from "./iso.js";
 import { ACTORS, PROP_URLS, lookForEnemy, modelUrls, resolveClassLook } from "./looks.js";
 import { measureStep } from "./motion.js";
+import {
+  applyWeaponStyle,
+  clipFor,
+  hasBakedWeapon,
+  keepClipExtras,
+  resolveWeaponStyle,
+} from "./orc-weapons.js";
 
 const EYE = cameraEye();
 const BACK = new THREE.Vector3(EYE.x, EYE.y, EYE.z);
@@ -1097,9 +1106,23 @@ function syncActors(view, dt) {
     const attackLeft = self ? view.localAnim : player.anim || 0;
     const classId = self ? (view.you && view.you.classId) || player.classId || null : player.classId || null;
     const look = resolveClassLook(classId, modelState);
+    const style = player.style || (self && view.you && view.you.style) || "sword";
+    const key = "p:" + player.id;
+    let existing = actors.get(key);
+    if (existing && look && existing.userData.lookKey !== look.key) {
+      actorGroup.remove(existing);
+      actors.delete(key);
+      existing = null;
+    }
+    if (existing && existing.userData.bakedWeapons && existing.userData.weaponStyle !== resolveWeaponStyle(style)) {
+      applyWeaponStyle(existing, style);
+      existing.userData.weaponStyle = resolveWeaponStyle(style);
+      existing.userData.attackCursor = 0;
+      existing.userData.attackClip = null;
+    }
     touch(
-      "p:" + player.id,
-      () => (look ? spawnFromLook(look) : null),
+      key,
+      () => (look ? spawnFromLook(look, style) : null),
       pos.x,
       pos.y,
       {
@@ -1114,11 +1137,6 @@ function syncActors(view, dt) {
         flash: player.flash || 0,
       },
     );
-    const obj = actors.get("p:" + player.id);
-    if (obj && look && obj.userData.lookKey !== look.key) {
-      actorGroup.remove(obj);
-      actors.delete("p:" + player.id);
-    }
   }
   for (const npc of view.map.npcs) {
     touch("n:" + npc.id, () => spawnFromLook(ACTORS.bram), npc.x, npc.y, {
@@ -1186,7 +1204,7 @@ function spawnEnemy(look) {
   return spawnFromLook(look);
 }
 
-function spawnFromLook(look) {
+function spawnFromLook(look, style) {
   if (!look || !look.url) return null;
   const state = modelState(look.url);
   if (state === "loading") return null;
@@ -1202,18 +1220,37 @@ function spawnFromLook(look) {
   const wrap = new THREE.Group();
   wrap.add(model);
   const mats = adoptMaps(model);
+  const setSlot = setupGear(model);
+  const baked = hasBakedWeapon(model);
+  // The orc's height in looks.js is already the fighter height times
+  // MODEL_SIZE.orc (0.9). Weapons stick out past that body, so they are
+  // left out of the fit. A second procedural weapon is not added on top.
   if (look.fit === "max") fitMax(model, look.height || 20);
+  else if (baked) fitIdleBody(model, look.height || 42, clipFor(style, "idle"));
   else fitHeight(model, look.height || 42);
+  if (baked) applyWeaponStyle(wrap, style);
   wrap.userData.mixer = model.userData.mixer || null;
   wrap.userData.actions = model.userData.actions || null;
+  wrap.userData.action = model.userData.action || null;
+  wrap.userData.clip = model.userData.clip || null;
   wrap.userData.rig = look.rig || null;
   wrap.userData.modelScale = model.scale.x;
+  wrap.userData.setGearSlot = setSlot;
+  wrap.userData.bakedWeapons = baked;
+  wrap.userData.weaponStyle = baked ? resolveWeaponStyle(style) : null;
+  wrap.userData.attackCursor = 0;
   wrap.userData.lookKey = look.key || look.url;
   wrap.userData.mats = mats;
   wrap.userData.bob = model;
   wrap.userData.modelYaw = look.yaw || 0;
   wrap.userData.kind = look.kind || null;
   return wrap;
+}
+
+export function setGearSlot(actor, slot, equipped) {
+  const fn = actor && actor.userData && actor.userData.setGearSlot;
+  if (!fn) return false;
+  return fn(slot, equipped);
 }
 
 function hideNodes(model, names) {
@@ -1228,7 +1265,11 @@ function hideNodes(model, names) {
 // drift. A drifting pelvis makes a turn swing the body off its feet.
 function holdPelvisOverFeet(track, clipName) {
   if (track.name !== "pelvis.position") return track;
-  if (clipName !== "Idle" && clipName !== "Walk" && clipName !== "Run") return track;
+  // The axe clips are named Idle, Walk, and Run. Each other weapon style
+  // uses Idle_sword, Walk_bow, and the rest. KayKit names such as Walking_A
+  // are a different rig and keep their own travel.
+  const planted = clipName === "Idle" || clipName === "Walk" || clipName === "Run" || /^(Idle|Walk|Run)_/.test(clipName);
+  if (!planted) return track;
   const values = track.values.slice();
   const x0 = values[0];
   const z0 = values[2];
@@ -1246,7 +1287,9 @@ function stripAndBind(model, src) {
       if (name.startsWith("Pivot") || name.startsWith("rig.")) return false;
       return true;
     }).map((track) => holdPelvisOverFeet(track, clip.name));
-    return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+    const next = new THREE.AnimationClip(clip.name, clip.duration, tracks);
+    if (clip.userData) next.userData = { ...clip.userData };
+    return next;
   });
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
@@ -1665,6 +1708,7 @@ function loadModels() {
     loader.load(
       url,
       (gltf) => {
+        keepClipExtras(gltf);
         gltf.scene.animations = gltf.animations;
         templates.set(url, gltf.scene);
         done();

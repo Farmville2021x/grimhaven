@@ -12,6 +12,12 @@ import {
   pickGait,
   playRate,
 } from "./motion.js";
+import {
+  clipFor,
+  combatClipNames,
+  resetBowDraw,
+  shouldResetBowDraw,
+} from "./orc-weapons.js";
 
 const TURN = 8.4;
 const TURN_ATTACK = 12;
@@ -60,14 +66,17 @@ export function stepActor(obj, spec, dt) {
     return;
   }
 
+  const style = obj.userData.weaponStyle;
+
   if (spec.dead) {
-    drive(obj, rig.idle, dt, { rate: 0.6, fade: 0.2 });
+    drive(obj, styleClip(obj, style, "idle") || rig.idle, dt, { rate: 0.6, fade: 0.2 });
+    settleBow(obj);
     obj.userData.gait = "idle";
     return;
   }
 
   if (attacking) {
-    const swing = spec.slam && rig.slam ? rig.slam : rig.attack;
+    const swing = style ? styleSwing(obj, style, spec.attackRestart, rig.attack) : spec.slam && rig.slam ? rig.slam : rig.attack;
     const span = Math.max(0.2, (swing.to - swing.from) || 0.8);
     const show = spec.slam ? Math.max(0.35, spec.windupMax || 0.62) : ATTACK_SHOW;
     drive(obj, swing.clip, dt, {
@@ -79,6 +88,7 @@ export function stepActor(obj, spec, dt) {
       loopTo: swing.to,
     });
     plantLowerFoot(obj);
+    settleBow(obj);
     obj.userData.gait = "attack";
     return;
   }
@@ -87,11 +97,78 @@ export function stepActor(obj, spec, dt) {
   const walkN = naturalSpeed(rig.walk, scale);
   const runN = naturalSpeed(rig.run, scale);
   const gait = pickGait(speed, obj.userData.gait, walkN, runN);
-  const clip = gait === "run" ? rig.runClip : gait === "walk" ? rig.walkClip : rig.idle;
+  const fallback = gait === "run" ? rig.runClip : gait === "walk" ? rig.walkClip : rig.idle;
+  const clip = styleClip(obj, style, gait) || fallback;
   const rate = gait === "idle" ? 1 : playRate(speed, gait === "run" ? runN : walkN);
   drive(obj, clip, dt, { rate, fade: gait === "idle" ? 0.2 : 0.16 });
   plantLowerFoot(obj);
+  settleBow(obj);
   obj.userData.gait = gait;
+}
+
+function styleClip(obj, style, kind) {
+  if (!style) return null;
+  const name = clipFor(style, kind);
+  return actionNamed(obj.userData.actions, name) ? name : null;
+}
+
+// The server swing lasts ATTACK_SHOW. The axe slice in the orc rig is the
+// timing every other weapon style follows: the same lead and trail around
+// that clip's impact, played across the server's swing.
+function styleSwing(obj, style, restart, fallback) {
+  const names = combatClipNames(style);
+  let clipName = obj.userData.attackClip;
+  if (restart || !names.includes(clipName) || !actionNamed(obj.userData.actions, clipName)) {
+    const index = obj.userData.attackCursor || 0;
+    clipName = names[index % names.length];
+    if (!actionNamed(obj.userData.actions, clipName)) clipName = fallback.clip;
+    obj.userData.attackClip = clipName;
+    if (restart) obj.userData.attackCursor = index + 1;
+  }
+  if (clipName === fallback.clip && fallback.from != null && fallback.to != null) {
+    return { clip: clipName, from: fallback.from, to: fallback.to };
+  }
+  const window = impactWindow(obj, clipName, fallback);
+  return { clip: clipName, from: window.from, to: window.to };
+}
+
+function impactWindow(obj, clipName, fallback) {
+  const span = Math.max(0.2, (fallback.to ?? 0) - (fallback.from ?? 0) || 0.55);
+  const action = actionNamed(obj.userData.actions, clipName);
+  const clip = action && action.getClip();
+  const impactFrac = clip && clip.userData ? Number(clip.userData.impact) : NaN;
+  const fallbackAction = actionNamed(obj.userData.actions, fallback.clip);
+  const fallbackClip = fallbackAction && fallbackAction.getClip();
+  const fallbackImpact = fallbackClip && fallbackClip.userData ? Number(fallbackClip.userData.impact) : NaN;
+  let lead = span * 0.68;
+  let trail = span - lead;
+  if (fallbackClip && Number.isFinite(fallbackImpact) && fallback.from != null && fallback.to != null) {
+    const at = fallbackImpact * fallbackClip.duration;
+    lead = Math.max(0.05, at - fallback.from);
+    trail = Math.max(0.05, fallback.to - at);
+  }
+  if (!clip || !Number.isFinite(impactFrac) || !(clip.duration > 0)) {
+    return { from: 0, to: Math.min(clip ? clip.duration : span, lead + trail) };
+  }
+  const impact = impactFrac * clip.duration;
+  let from = impact - lead;
+  let to = impact + trail;
+  if (from < 0) {
+    to -= from;
+    from = 0;
+  }
+  if (to > clip.duration) {
+    const shift = to - clip.duration;
+    from = Math.max(0, from - shift);
+    to = clip.duration;
+  }
+  if (to - from < 0.2) from = Math.max(0, to - 0.2);
+  return { from, to };
+}
+
+function settleBow(obj) {
+  if (!obj.userData.weaponStyle) return;
+  if (shouldResetBowDraw(obj.userData.clip)) resetBowDraw(obj);
 }
 
 function drive(obj, clipName, dt, opts) {

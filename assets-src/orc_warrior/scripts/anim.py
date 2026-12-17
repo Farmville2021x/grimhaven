@@ -251,6 +251,12 @@ def apply_frame(P,f,E,C,prevq):
         for s_ in 'LR':
             w=P['lw'] if s_=='L' else P['rw']; C['ik'+s_].influence=w; C['cr'+s_].influence=w
         S=solve_clear(S,gl,E,P)
+    elif P.get('HS') is not None:
+        CH=pb['chest'].matrix@RESTM['chest'].inverted()
+        E['pR'].location=CH@V(-1.3,0.9,0.8); E['pL'].location=CH@V(1.3,0.9,0.8)
+        for s_ in 'LR':
+            w=P['lw'] if s_=='L' else P['rw']; C['ik'+s_].influence=w; C['cr'+s_].influence=w
+        solve_hands(P['HS'],E,P,ROOT)
     for k in ('hR','hL','pR','pL'): key_obj(E[k],f)
     if P['feet']:
         for s in 'LR':
@@ -266,6 +272,8 @@ def apply_frame(P,f,E,C,prevq):
         lw_=1.0 if P['feet'] else 0.0
         C['lk'+s].influence=lw_; C['fr'+s].influence=lw_
         C['lk'+s].keyframe_insert('influence',frame=f); C['fr'+s].keyframe_insert('influence',frame=f)
+    if P.get('draw') is not None and BOWKEY is not None:
+        BOWKEY.key_blocks['Draw'].value=P['draw']; BOWKEY.key_blocks['Draw'].keyframe_insert('value',frame=f)
 
 def make_clip(name,nframes,pose_at,loop,sock_fn=None):
     reset_pose(); CLEAR_LOG.clear()
@@ -552,10 +560,14 @@ def ground_fix(act,n,meshes,lo=0.0,settle_from=None):
                 for k in fc.keyframe_points:
                     if int(round(k.co.x))==f: k.co.y+=d[i]; k.handle_left.y+=d[i]; k.handle_right.y+=d[i]
 
+exec(open('/workspace/grimhaven-blender/orc-warrior/scripts/wanim.py').read())
 CLIPS=[('Idle',72,idle_at,True,None,None),('Walk',32,gait,True,None,None),('Run',20,lambda t:gait(t,True),True,None,None),
        ('Attack',40,attack,False,None,0.58),('Attack_heavy',42,heavy,False,None,0.50),('Attack_sweep',42,sweep,False,None,0.50),
        ('Attack_slam',45,slam,False,None,0.45),('Attack_spin',48,spin,False,None,0.50),('Attack_leap',48,leap,False,None,0.62),
        ('Hit',18,hit,False,None,None),('Death',60,death,False,death_sock,None)]
+CLIP_STYLE={c[0]:'axe' for c in CLIPS}
+for c in WCLIPS: CLIPS.append((c[0],c[1],c[2],c[3],None,c[4])); CLIP_STYLE[c[0]]=c[6]
+CLIP_STYLE['Hit']='shared'; CLIP_STYLE['Death']='shared'
 if ONLY: CLIPS=[c for c in CLIPS if c[0] in ONLY]
 for c in CLIPS:
     a=bpy.data.actions.get(c[0])
@@ -563,9 +575,20 @@ for c in CLIPS:
 if not ONLY:
     for a in list(bpy.data.actions): bpy.data.actions.remove(a)
 acts={}
-body_meshes=[o for o in sc.objects if o.type=='MESH' and o.name!='Weapon_Axe' and not o.name.startswith('X_')]
+body_meshes=[o for o in sc.objects if o.type=='MESH' and not o.name.startswith('Weapon_') and not o.name.startswith('X_')]
+if BOWKEY is not None:
+    BOWKEY.animation_data_create()
+    for a in list(bpy.data.actions):
+        if a.name.startswith('SK_') and (not ONLY or a.name[3:] in ONLY): bpy.data.actions.remove(a)
 for name,n,fn,loop,sockfn,imp in CLIPS:
+    st=STYLE_WPN.get(CLIP_STYLE.get(name),{})
+    WP={'R':WPTS.get(st.get('R'),[]),'L':WPTS.get(st.get('L'),[])}
+    if BOWKEY is not None:
+        if CLIP_STYLE.get(name)=='bow':
+            ka=bpy.data.actions.new('SK_'+name); ka.use_fake_user=True; BOWKEY.animation_data.action=ka
+        else: BOWKEY.animation_data.action=None
     acts[name]=make_clip(name,n,fn,loop,sockfn)
+    if BOWKEY is not None: BOWKEY.animation_data.action=None
     if name=='Death': ground_fix(acts[name],n,body_meshes,lo=0.0,settle_from=int(n*0.72))
     ge=grip_error(acts[name],n)
     print('CLIP %-13s %3d frames %.2f s  left-hand off haft max %.3f m  clearance push max %.3f m'%(name,n,n/30,ge,max(CLEAR_LOG) if CLEAR_LOG else 0))
@@ -575,9 +598,15 @@ reset_pose()
 ad=rig.animation_data
 for t in list(ad.nla_tracks): ad.nla_tracks.remove(t)
 for a in sorted(bpy.data.actions,key=lambda a:a.name):
-    if a.name.startswith('C_') : continue
+    if a.name.startswith('C_') or a.name.startswith('SK_'): continue
     tr=ad.nla_tracks.new(); tr.name=a.name; tr.strips.new(a.name,0,a); tr.mute=True
 ad.action=None
+if BOWKEY is not None:
+    kad=BOWKEY.animation_data_create(); kad.action=None
+    for t in list(kad.nla_tracks): kad.nla_tracks.remove(t)
+    for a in sorted(bpy.data.actions,key=lambda a:a.name):
+        if a.name.startswith('SK_'):
+            tr=kad.nla_tracks.new(); tr.name=a.name[3:]; tr.strips.new(a.name,0,a); tr.mute=True
 SKILLSRC={'heavy':'data/enemies.json L6/L8/L28 (windup 0.62-0.7 s); server/behaviors.js L630',
           'sweep':'data/enemies.json L25/L31/L99 (windup 0.6-0.8 s, arc 1.8-2.4); server/behaviors.js L645',
           'slam':'data/enemies.json L16 (windup 0.6 s, radius 70); server/behaviors.js L641',
@@ -586,6 +615,8 @@ SKILLSRC={'heavy':'data/enemies.json L6/L8/L28 (windup 0.62-0.7 s); server/behav
 info={'fps':30,'note':'Durations are base speed (timeScale 1). Scale playback with action.timeScale = baseDuration / wantedDuration; impact time scales with it. Attacks are authored to read at timeScale 0.6-2.0.','attackTimeScaleRange':[0.6,2.0],'clips':{}}
 allc=[('Idle',72,True,None),('Walk',32,True,None),('Run',20,True,None),('Attack',40,False,0.58),('Attack_heavy',42,False,0.50),('Attack_sweep',42,False,0.50),
       ('Attack_slam',45,False,0.45),('Attack_spin',48,False,0.50),('Attack_leap',48,False,0.62),('Hit',18,False,None),('Death',60,False,None)]
+WIMP={c[0]:c[5] for c in WCLIPS}
+for c in WCLIPS: allc.append((c[0],c[1],c[3],c[4]))
 for name,n,loop,imp in allc:
     d={'duration':round(n/30,3),'loop':loop}
     if imp is not None: d['impact']=imp; d['impactTime']=round(imp*n/30,3)
@@ -593,14 +624,30 @@ for name,n,loop,imp in allc:
     if name=='Walk': d['groundSpeed_mps']=round(0.46/(0.62*n/30),2)
     if name=='Run': d['groundSpeed_mps']=round(0.62/(0.42*n/30),2)
     if name=='Death': d['holdLastFrame']=True
-    if name.startswith('Attack_'): d['skillEffect']=name[7:]; d['source']=SKILLSRC.get(name[7:])
+    if name.startswith('Attack_') and CLIP_STYLE.get(name,'axe')=='axe': d['skillEffect']=name[7:]; d['source']=SKILLSRC.get(name[7:])
     info['clips'][name]=d
     a=bpy.data.actions.get(name)
     if a and imp is not None: a['impact']=imp
-json.dump(info,open(OUT+'/orc_warrior.anim.json','w'),indent=2)
+    if name in WIMP and WIMP[name]:
+        d['impacts']=WIMP[name]
+        if a: a['impacts']=WIMP[name]
+    if name.startswith('Cast_') or name.startswith('Summon_') or name.startswith('Attack_bow'): d['releaseIsImpact']=True
+    if name.startswith('Channel_'): d['channel']=True
+    d['style']=CLIP_STYLE.get(name,'axe')
+def _set(style,idle,walk,run,attacks,casts=None,sockets=None):
+    return {'idle':idle,'walk':walk,'run':run,'attacks':attacks,'casts':casts or [],'hit':'Hit','death':'Death','weaponMeshes':sockets}
+info['sets']={
+ 'axe':_set('axe','Idle','Walk','Run',['Attack','Attack_heavy','Attack_sweep','Attack_slam','Attack_spin','Attack_leap'],sockets={'Weapon_Axe':'hand_R_socket'}),
+ 'sword':_set('sword','Idle_sword','Walk_sword','Run_sword',['Attack_sword','Attack_sword_slash','Attack_sword_thrust'],sockets={'Weapon_Sword':'hand_R_socket'}),
+ 'dual':_set('dual','Idle_dual','Walk_dual','Run_dual',['Attack_dual','Attack_dual_flurry'],sockets={'Weapon_DaggerR':'hand_R_socket','Weapon_DaggerL':'hand_L_socket'}),
+ 'bow':_set('bow','Idle_bow','Walk_bow','Run_bow',['Attack_bow','Attack_bow_multishot'],sockets={'Weapon_Bow':'hand_L_socket'}),
+ 'magic':_set('magic','Idle_magic','Walk_magic','Run_magic',['Attack_magic_bash'],casts=['Cast_magic','Channel_magic'],sockets={'Weapon_Staff':'hand_R_socket'}),
+ 'necro':_set('necro','Idle_necro','Walk_necro','Run_necro',[],casts=['Cast_necro','Summon_necro'],sockets={'Weapon_Wand':'hand_R_socket'})}
+info['weaponMeshNote']='The GLB contains every Weapon_* mesh; show only the equipped style\'s meshes (all others visible=false). The bow string bends via the Weapon_Bow morph target "Draw", animated inside Attack_bow / Attack_bow_multishot.'
+json.dump(info,open(OUT+'/orc_warrior_weapons.anim.json','w'),indent=2)
 bpy.ops.wm.save_as_mainfile(filepath=OUT+'/orc_warrior.blend')
 if EXPORT:
-    bpy.ops.export_scene.gltf(filepath=OUT+'/orc_warrior.glb',export_format='GLB',use_selection=False,export_apply=False,export_yup=True,
+    bpy.ops.export_scene.gltf(filepath=OUT+'/orc_warrior_weapons.glb',export_format='GLB',use_selection=False,export_apply=False,export_yup=True,
         export_animations=True,export_animation_mode='ACTIONS',export_force_sampling=True,export_frame_step=1,export_optimize_animation_size=True,
         export_anim_single_armature=True,export_reset_pose_bones=True,export_image_format='WEBP',export_extras=True)
     print('EXPORTED')

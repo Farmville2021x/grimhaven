@@ -2,11 +2,11 @@
 
 People, monsters, and places use free models and textures painted for this game. Character files from KayKit were cut down to the idle, walk, run, and attack clips, then packed with meshopt so the download stays smaller. Ground pictures were painted for Grimhaven and saved as small PNGs.
 
-The Knight class, and a class named Warrior if that name arrives later, asks for `client/models/orc_warrior.glb`. That file is added by the orc warrior work. Until the file is here, both of those classes wear the painted plate knight instead.
+The Knight class, and a class named Warrior if that name arrives later, asks for `client/models/orc_warrior.glb`. That file is added by the orc warrior work. Until the file is here, both of those classes wear the painted plate knight instead. The orc's sword, dual-dagger, bow, staff, and wand motion was retargeted from KayKit Character Animations. The orc, the armor, and the axe set were made for Grimhaven.
 
 | What you see | File | Author | License | Source |
 | --- | --- | --- | --- | --- |
-| Knight and Warrior | `client/models/orc_warrior.glb` | Original work made for Grimhaven in Blender | CC0 1.0 | `assets-src/orc_warrior/` |
+| Knight and Warrior, whichever weapon they hold | `client/models/orc_warrior.glb` | Orc, armor, and axe made for Grimhaven in Blender. Sword, dual-dagger, bow, staff, and wand motion retargeted from KayKit Character Animations by Kay Lousberg | CC0 1.0 | `assets-src/orc_warrior/CREDITS.md` and https://kaylousberg.itch.io/kaykit-character-animations |
 | Knight and Warrior, when the orc file is not here yet. The cape was recolored blue for this game. | `client/models/kaykit_knight.glb` | Kay Lousberg (KayKit), Knight from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
 | Bram, the quartermaster | `client/models/bram.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
 | Grave rats | `client/models/grave_rat.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
@@ -22,10 +22,27 @@ The Knight class, and a class named Warrior if that name arrives later, asks for
 | Torches, banners, barrels, chests, pillars, rubble, columns, crates, tables | `client/models/torch.glb` and the other dungeon prop files beside it | Kay Lousberg (KayKit), Dungeon Remastered | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0 |
 | Gravestones, crooked fences, dead trees, the mausoleum, coffins, and candles | `client/models/grave_a.glb`, `grave_b.glb`, `gravestone.glb`, `fence.glb`, `fence_broken.glb`, `fence_pillar.glb`, `mausoleum.glb`, `tree_dead_small.glb`, `tree_dead_medium.glb`, `tree_dead_large.glb`, `coffin.glb`, `candles.glb`, `skull_candle.glb` | Kay Lousberg (KayKit), Halloween Bits | CC0 1.0 | https://kaylousberg.itch.io/halloween-bits and https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0 |
 | Cobbles, grass, dirt, crypt brick, wood, moss. Painted so a cobble is about a quarter of a person's height, and the picture repeats without a grid. | `client/textures/cobble.png`, `grass.png`, `dirt.png`, `crypt.png`, `wood.png`, `moss.png` | Original work made for Grimhaven | CC0 1.0 | `tools/paint-ground.mjs` |
+| Other classes and the road bandits, in the earlier build | `client/models/knight.glb` | Patch, made with anymove (the mesh and the motion were generated with AI) | CC0 1.0 | https://patch.gg/create/toolbox/assets/anymove:knight and https://github.com/patch-gg/anymove |
+| Bram, in the earlier build | `client/models/wanderer.glb` | Scenario (AI image-to-3D, Meta SAM 3D). Title by Patch | CC BY 4.0 | https://huggingface.co/datasets/scenario-labs/3d-collection/blob/55b4c002b4c1529fc48da3dff98516c3069bfa3f/assets/scenario_asset_jER3Z8V2Thktj7ZozLV81Nex/output.glb |
+| Crypt Warden, in the earlier build | `client/models/ogre.glb` | Patch, made with anymove (the mesh and the motion were generated with AI) | CC0 1.0 | https://patch.gg/create/toolbox/assets/anymove:ogre and https://github.com/patch-gg/anymove |
+| Grave rats, in the earlier build | `client/models/rat.glb` | Sean Buckley, Poly Haven | CC0 1.0 | https://polyhaven.com/a/street_rat |
+| Crypt statue | `client/models/statue.glb` | Benny Weimer, Poly Haven | CC0 1.0 | https://polyhaven.com/a/gothic_statue |
+| Torches, in the earlier build | `client/models/lantern.glb` | James Ray Cock, Poly Haven | CC0 1.0 | https://polyhaven.com/a/wooden_lantern_01 |
+| Fallen logs, and the bark on standing trees | `client/models/log.glb` | Jenelle van Heerden and Rico Cilliers, Poly Haven | CC0 1.0 | https://polyhaven.com/a/dead_tree_trunk_02 |
+| Grass, in the earlier build | `client/textures/forest_ground_04.jpg` | Rob Tuytel and Rico Cilliers, Poly Haven | CC0 1.0 | https://polyhaven.com/a/forest_ground_04 |
+| Mud, in the earlier build | `client/textures/brown_mud_03.jpg` | Rob Tuytel, Poly Haven | CC0 1.0 | https://polyhaven.com/a/brown_mud_03 |
+| Dirt paths, in the earlier build | `client/textures/stony_dirt_path.jpg` | eye-candy.xyz, Poly Haven | CC0 1.0 | https://polyhaven.com/a/stony_dirt_path |
+| Town cobbles, in the earlier build | `client/textures/cobblestone_floor_03.jpg` | Rob Tuytel, Poly Haven | CC0 1.0 | https://polyhaven.com/a/cobblestone_floor_03 |
+| Stone walls, in the earlier build | `client/textures/stone_wall.jpg` | Charlotte Baglioni and Dario Barresi, Poly Haven | CC0 1.0 | https://polyhaven.com/a/stone_wall |
+| Crypt brick, in the earlier build | `client/textures/castle_brick_07.jpg` | Rob Tuytel, Poly Haven | CC0 1.0 | https://polyhaven.com/a/castle_brick_07 |
+| Wood, in the earlier build | `client/textures/wood_planks.jpg` | Amal Kumar, Poly Haven | CC0 1.0 | https://polyhaven.com/a/wood_planks |
+| Moss, in the earlier build | `client/textures/mossy_brick.jpg` | Amal Kumar, Poly Haven | CC0 1.0 | https://polyhaven.com/a/mossy_brick |
 
 KayKit's library is CC0: https://kaylousberg.itch.io/kaykit-adventurers
 
-The standing trees, gravestones, well, stall, sign, campfire, golden arches, and the birds are shapes made in `client/render.js`, with the painted pictures above on the surfaces that need them. That original geometry is released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Poly Haven's library is CC0: https://polyhaven.com/license
+
+The standing trees, gravestones, well, stall, banner, sign, campfire, golden arches, the birds, swords, and summoned skeletons are shapes made in `client/render.js`, with the painted pictures above on the surfaces that need them. That original geometry is released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 The inventory frame and the statue reliefs behind the paper doll are original drawings in `client/inventory.css` and `client/inventory.js`, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 

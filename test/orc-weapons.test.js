@@ -1,0 +1,165 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "path";
+import { test } from "node:test";
+import { fileURLToPath } from "url";
+import { setupGear } from "../client/gear.js";
+import {
+  ORC_WEAPON_SETS,
+  applyWeaponStyle,
+  clipFor,
+  combatClipNames,
+  hasBakedWeapon,
+  isChannelClip,
+  isWeaponObject,
+  locomotionKind,
+  resolveWeaponStyle,
+  shouldResetBowDraw,
+} from "../client/orc-weapons.js";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const anim = JSON.parse(fs.readFileSync(path.join(root, "assets-src/orc_warrior/orc_warrior_weapons.anim.json"), "utf8"));
+
+function node(name, extra = {}, children = []) {
+  const self = {
+    name,
+    visible: true,
+    children,
+    parent: null,
+    userData: extra.userData || {},
+    isMesh: !!extra.isMesh,
+    morphTargetDictionary: extra.morphTargetDictionary,
+    morphTargetInfluences: extra.morphTargetInfluences,
+    traverse(fn) {
+      fn(self);
+      for (const child of self.children) child.traverse(fn);
+    },
+  };
+  for (const child of children) child.parent = self;
+  return self;
+}
+
+function orc() {
+  const bow = node("Weapon_Bow", { userData: { slot: "weapon_bow" } }, [
+    node("BowString", {
+      isMesh: true,
+      morphTargetDictionary: { Draw: 0 },
+      morphTargetInfluences: [1],
+    }),
+  ]);
+  const weapons = ["Weapon_Axe", "Weapon_Sword", "Weapon_DaggerR", "Weapon_DaggerL", "Weapon_Staff", "Weapon_Wand"].map((name) => node(name));
+  return node("root", {}, [bow, ...weapons, node("Armor_Chest", { userData: { slot: "chest", hidesBody: "Body_Under_Chest" } }), node("Body_Under_Chest", { userData: { bodyPart: "chest" } })]);
+}
+
+test("weapon sets match the animation file", () => {
+  assert.deepEqual(ORC_WEAPON_SETS, anim.sets);
+  const channels = Object.entries(anim.clips).filter(([, clip]) => clip.channel).map(([name]) => name);
+  assert.deepEqual(channels.filter((name) => isChannelClip(name)), channels);
+  assert.equal(isChannelClip("Cast_magic"), false);
+});
+
+test("equipped style shows only its baked weapon meshes", () => {
+  const model = orc();
+  assert.equal(hasBakedWeapon(model), true);
+  assert.equal(applyWeaponStyle(model, "sword"), "sword");
+  const visible = [];
+  model.traverse((obj) => {
+    if (obj.name && obj.name.startsWith("Weapon_") && obj.visible) visible.push(obj.name);
+  });
+  assert.deepEqual(visible, ["Weapon_Sword"]);
+
+  applyWeaponStyle(model, "dual");
+  const dual = [];
+  model.traverse((obj) => {
+    if (obj.name && obj.name.startsWith("Weapon_") && obj.visible) dual.push(obj.name);
+  });
+  assert.deepEqual(dual.sort(), ["Weapon_DaggerL", "Weapon_DaggerR"]);
+
+  applyWeaponStyle(model, "bow");
+  assert.equal(model.children.find((child) => child.name === "Weapon_Bow").visible, true);
+  assert.equal(model.children.find((child) => child.name === "Weapon_Sword").visible, false);
+
+  applyWeaponStyle(model, "magic");
+  assert.equal(model.children.find((child) => child.name === "Weapon_Staff").visible, true);
+  assert.equal(model.children.find((child) => child.name === "Weapon_Bow").visible, false);
+
+  applyWeaponStyle(model, "necro");
+  assert.equal(model.children.find((child) => child.name === "Weapon_Wand").visible, true);
+
+  applyWeaponStyle(model, "club");
+  const axe = [];
+  model.traverse((obj) => {
+    if (obj.name && obj.name.startsWith("Weapon_") && obj.visible) axe.push(obj.name);
+  });
+  assert.deepEqual(axe, ["Weapon_Axe"]);
+  assert.equal(resolveWeaponStyle("club"), "axe");
+  assert.equal(hasBakedWeapon(node("knight")), false);
+});
+
+test("clips follow the equipped style, and hit and death stay shared", () => {
+  assert.equal(clipFor("sword", "idle"), "Idle_sword");
+  assert.equal(clipFor("sword", "walk"), "Walk_sword");
+  assert.equal(clipFor("sword", "run"), "Run_sword");
+  assert.deepEqual(combatClipNames("sword"), ["Attack_sword", "Attack_sword_slash", "Attack_sword_thrust"]);
+  assert.deepEqual(combatClipNames("dual"), ["Attack_dual", "Attack_dual_flurry"]);
+  assert.deepEqual(combatClipNames("bow"), ["Attack_bow", "Attack_bow_multishot"]);
+  assert.deepEqual(combatClipNames("magic"), ["Cast_magic"]);
+  assert.deepEqual(combatClipNames("necro"), ["Cast_necro", "Summon_necro"]);
+  assert.equal(combatClipNames("magic").includes("Channel_magic"), false);
+  assert.equal(combatClipNames("magic").includes("Attack_magic_bash"), false);
+  assert.equal(clipFor("necro", "hit"), "Hit");
+  assert.equal(clipFor("bow", "death"), "Death");
+  assert.equal(clipFor(null, "idle"), "Idle");
+  assert.equal(clipFor("sword", "hit"), ORC_WEAPON_SETS.axe.hit);
+  for (const style of Object.keys(ORC_WEAPON_SETS)) {
+    assert.equal(clipFor(style, "hit"), "Hit");
+    assert.equal(clipFor(style, "death"), "Death");
+  }
+});
+
+test("the bow string resets off bow clips and when the style changes", () => {
+  const model = orc();
+  const string = model.children[0].children[0];
+  assert.equal(string.morphTargetInfluences[0], 1);
+  applyWeaponStyle(model, "bow");
+  assert.equal(string.morphTargetInfluences[0], 0);
+
+  string.morphTargetInfluences[0] = 1;
+  applyWeaponStyle(model, "sword");
+  assert.equal(string.morphTargetInfluences[0], 0);
+  assert.equal(shouldResetBowDraw("Attack_bow"), false);
+  assert.equal(shouldResetBowDraw("Attack_bow_multishot"), false);
+  assert.equal(shouldResetBowDraw("Idle_bow"), false);
+  assert.equal(shouldResetBowDraw("Walk_bow"), false);
+  assert.equal(shouldResetBowDraw("Run_bow"), false);
+  assert.equal(shouldResetBowDraw("Idle_sword"), true);
+  assert.equal(shouldResetBowDraw("Hit"), true);
+  assert.equal(shouldResetBowDraw("Death"), true);
+  assert.equal(shouldResetBowDraw("Attack"), true);
+});
+
+test("weapon meshes stay out of the fit, and armor slots still toggle", () => {
+  const model = orc();
+  const bow = model.children[0];
+  const string = bow.children[0];
+  assert.equal(isWeaponObject(bow), true);
+  assert.equal(isWeaponObject(string), true);
+  assert.equal(isWeaponObject(model.children.find((child) => child.name === "Armor_Chest")), false);
+  assert.equal(locomotionKind(false, 0, true), "idle");
+  assert.equal(locomotionKind(true, 172, true), "run");
+  assert.equal(locomotionKind(true, 40, true), "walk");
+  assert.equal(locomotionKind(true, 0, false), "run");
+
+  const setSlot = setupGear(model);
+  const chest = model.children.find((child) => child.name === "Armor_Chest");
+  const patch = model.children.find((child) => child.name === "Body_Under_Chest");
+  assert.equal(chest.visible, true);
+  assert.equal(patch.visible, false);
+  assert.equal(setSlot("chest", false), true);
+  assert.equal(chest.visible, false);
+  assert.equal(patch.visible, true);
+  assert.equal(setSlot("helm", true), false);
+  assert.equal(setSlot("chest", true), true);
+  assert.equal(chest.visible, true);
+  assert.equal(patch.visible, false);
+});
