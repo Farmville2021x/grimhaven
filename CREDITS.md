@@ -30,6 +30,8 @@ The Knight class, and a class named Warrior if that name arrives later, asks for
 | Drowned Mill wall faces, corners, the solid cap behind them, rotting posts, broken gears, sacks, beams, and the collapsed wheel. | `client/models/env/mill_face.glb`, `mill_face_b.glb`, `mill_face_moss.glb`, `mill_corner.glb`, `mill_cap.glb`, `mill_cap_b.glb`, `mill_cap_c.glb`, `mill_post.glb`, `mill_gear.glb`, `mill_sack.glb`, `mill_beam.glb`, `mill_wheel_broken.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/art/mill_pieces.mjs` |
 | Dried riverbed and mill floor. Painted so the picture repeats without a grid or dot pattern. | `client/textures/mill_flood.png` | Original work made for Grimhaven | CC0 1.0 | `tools/art/mill_flood.mjs` |
 | Gallows Road noose trees, crow, bramble, milestone, and earthen bank. Same painted sheet as the other kit pieces. | `client/models/env/gallows_tree.glb`, `gallows_tree_b.glb`, `crow.glb`, `bramble.glb`, `milestone.glb`, `earthen_bank.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/art/gallows_pieces.mjs` |
+| Moonlit gothic gate behind the account screen | `client/textures/login-backdrop.jpg` | Original Grimhaven UI art | CC0 1.0 | Painted for the sign-in screen |
+| Sculpted antique-brass dragon frame around the account card | `client/textures/login-frame.png` | Original Grimhaven UI art | CC0 1.0 | Painted for the sign-in screen |
 | Other classes and the road bandits, in the earlier build | `client/models/knight.glb` | Patch, made with anymove (the mesh and the motion were generated with AI) | CC0 1.0 | https://patch.gg/create/toolbox/assets/anymove:knight and https://github.com/patch-gg/anymove |
 | Bram, in the earlier build | `client/models/wanderer.glb` | Scenario (AI image-to-3D, Meta SAM 3D). Title by Patch | CC BY 4.0 | https://huggingface.co/datasets/scenario-labs/3d-collection/blob/55b4c002b4c1529fc48da3dff98516c3069bfa3f/assets/scenario_asset_jER3Z8V2Thktj7ZozLV81Nex/output.glb |
 | Crypt Warden, in the earlier build | `client/models/ogre.glb` | Patch, made with anymove (the mesh and the motion were generated with AI) | CC0 1.0 | https://patch.gg/create/toolbox/assets/anymove:ogre and https://github.com/patch-gg/anymove |
@@ -63,6 +65,8 @@ Skill gems, support gems, and their flashes are drawn in the page (`client/skill
 The quest reward chest, its brass frame, the empty-slot mark, and the gem crystals are drawn with CSS and SVG in `client/quests.js`. That drawing is original and released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 The character book, the class cards, the class seals, and the torch glow behind them are original drawings in `client/charselect.css`, `client/charicons.js`, and `client/charstage.js`, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The graves, trees, and figures in that scene are the models already listed above.
+
+The moonlit gate behind the account screen and the sculpted dragon frame around the sign-in card are original Grimhaven UI art in `client/textures/login-backdrop.jpg` and `client/textures/login-frame.png`, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 ## Type
 
