@@ -9,7 +9,9 @@
       "uniqueMultiplier": 1,
       "affixGearBonus": 0.01,
       "affixUniqueBonus": 0.04,
-      "ancientCoin": 0.001
+      "ancientCoin": 0.001,
+      "potionChance": 0.12,
+      "potionMagic": 0.22
     },
     "magic": {
       "gearChance": 0.35,
@@ -18,7 +20,9 @@
       "uniqueMultiplier": 5,
       "affixGearBonus": 0.01,
       "affixUniqueBonus": 0.04,
-      "ancientCoin": 0.01
+      "ancientCoin": 0.01,
+      "potionChance": 0.28,
+      "potionMagic": 0.4
     },
     "rare": {
       "gearChance": 1,
@@ -27,7 +31,9 @@
       "uniqueMultiplier": 20,
       "affixGearBonus": 0.01,
       "affixUniqueBonus": 0.04,
-      "ancientCoin": 0.08
+      "ancientCoin": 0.08,
+      "potionChance": 0.55,
+      "potionMagic": 0.5
     }
   },
   "grave_rat": {
@@ -46,7 +52,11 @@
       { "itemId": "duskwhisper", "oneIn": 55000 },
       { "itemId": "crowfeather_bow", "oneIn": 60000 },
       { "itemId": "rimeheart_staff", "oneIn": 65000 },
-      { "itemId": "gravetenders_scepter", "oneIn": 70000 }
+      { "itemId": "gravetenders_scepter", "oneIn": 70000 },
+      { "itemId": "bloodgroove_tonic", "oneIn": 53000 },
+      { "itemId": "twinflash_draught", "oneIn": 59000 },
+      { "itemId": "fletchers_philter", "oneIn": 64000 },
+      { "itemId": "cinder_measure", "oneIn": 69000 }
     ]
   },
   "crypt_warden": {
@@ -58,7 +68,9 @@
       "tiers": { "common": 0, "magic": 30, "rare": 70 },
       "uniqueMultiplier": 1,
       "affixGearBonus": 0.01,
-      "affixUniqueBonus": 0.04
+      "affixUniqueBonus": 0.04,
+      "potionChance": 0.7,
+      "potionMagic": 0.55
     },
     "always": [{ "itemId": "warden_crest", "min": 1, "max": 1 }],
     "currency": [{ "itemId": "warden_crest", "chance": 0.2 }],
@@ -72,7 +84,11 @@
       { "itemId": "pallbearers_tithe", "oneIn": 3200 },
       { "itemId": "wrathbrand", "oneIn": 6000 },
       { "itemId": "mourning_star", "oneIn": 7500 },
-      { "itemId": "wardens_lantern", "oneIn": 10000 }
+      { "itemId": "wardens_lantern", "oneIn": 10000 },
+      { "itemId": "grave_milk", "oneIn": 1900 },
+      { "itemId": "wardens_reserve", "oneIn": 2400 },
+      { "itemId": "ashen_ward", "oneIn": 3000 },
+      { "itemId": "kingsblood", "oneIn": 8000 }
     ]
   },
   "undead": {
@@ -118,7 +134,9 @@
       "tiers": { "common": 10, "magic": 55, "rare": 35 },
       "uniqueMultiplier": 1,
       "affixGearBonus": 0.01,
-      "affixUniqueBonus": 0.04
+      "affixUniqueBonus": 0.04,
+      "potionChance": 0.6,
+      "potionMagic": 0.45
     },
     "always": [{ "itemId": "bandit_token", "min": 1, "max": 2 }],
     "currency": [{ "itemId": "warden_crest", "chance": 0.25 }]
@@ -131,7 +149,9 @@
       "tiers": { "common": 0, "magic": 25, "rare": 75 },
       "uniqueMultiplier": 1,
       "affixGearBonus": 0.01,
-      "affixUniqueBonus": 0.04
+      "affixUniqueBonus": 0.04,
+      "potionChance": 0.75,
+      "potionMagic": 0.55
     },
     "always": [{ "itemId": "warden_crest", "min": 1, "max": 1 }],
     "currency": [

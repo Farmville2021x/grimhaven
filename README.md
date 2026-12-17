@@ -52,7 +52,7 @@ Both of you have to be on the same network. This copy of the project does not pu
 | Left click the ground | Walk there |
 | Left click an enemy | Chase it and attack |
 | Hold right click, or hold Space | Attack toward the mouse |
-| F | Talk to Bram, the quartermaster |
+| F | Talk to Bram, or to Mira the vendor if you are next to her |
 | E | Pick up the nearest loot (you will walk to it) |
 | I | Open or close your pack. Click a weapon to hold it. You use one weapon at a time |
 | Enter | Talk in chat. Enter again to send |
@@ -60,7 +60,7 @@ Both of you have to be on the same network. This copy of the project does not pu
 | P | Open the passive tree |
 | H | How to play |
 
-Talk to Bram before you leave. He can hand you other weapons. Open your pack and click one to hold it. Only that weapon is in your hand.
+You start with one weapon for the class you picked. Bram does not hand out the others. Mira, in the square, sells common and magic gear for gold, and she buys what you do not need. Open your pack and click a weapon to hold it. Only that weapon is in your hand.
 
 **Stone streets are safe.** Nobody can hurt you there, and you cannot start a fight there. One step south of the gate, the ground is not safe.
 
@@ -72,7 +72,9 @@ The five kinds of weapon:
 - **Magic** — a slow spell that bursts and hits anyone next to the target.
 - **Necromancy** — calls a skeleton that fights for you. While it is on cooldown you throw bone bolts. Use the charm again to call another, up to the charm's limit.
 
-If you die, you wake up in town. Your pack stays with you. An account keeps your level, class, tree, and pack. Without a database, that memory lasts only until the server stops.
+If you die, you wake at the last shrine you touched. If you have not found one, you wake in town. Your pack stays with you. An account keeps your level, class, tree, pack, and last shrine. Without a database, that memory lasts only until the server stops.
+
+When you enter, you pick a class: Warrior, Reaver, Ranger, Mage, or Necromancer. A class is only where you start on the passive tree. Any weapon still works. The Warrior is stored as `knight`, so older characters still load.
 
 ![Ada and Ben in the town square with Bram](docs/screenshots/town.png)
 
@@ -189,8 +191,8 @@ Until that variable is set, the game still runs. Accounts work, but a restart fo
 ## What is not in this version
 
 - Accounts are saved when `DATABASE_URL` points at a Postgres database. Without that, a restart forgets them. The server log says so when it starts.
-- There is no shop yet. Bone chips are still only proof something died. Tokens, crests, and ancient coins pay for respecs at Bram.
+- Mira's shop uses gold. Bandit tokens, warden crests, and ancient coins still pay Bram for respecs. Gold does not.
 - Act 1 is ten places, each its own map, joined by golden arches. Later acts are not built yet. Waystones (a teleport between towns you have visited) are not in yet.
-- People, monsters, graves, trees, and torches are free 3D models with thick ink outlines and hard bands of light. Names, licenses, and links are in `CREDITS.md`. The server uses [Express](https://github.com/expressjs/express), [ws](https://github.com/websockets/ws), and [pg](https://node-postgres.com/), and the picture uses [Three.js](https://github.com/mrdoob/three.js). All of those are under the MIT license.
+- People, monsters, graves, trees, and torches are free 3D models with painted colors and soft light. No black outlines. Names, licenses, and links are in `CREDITS.md`. The server uses [Express](https://github.com/expressjs/express), [ws](https://github.com/websockets/ws), and [pg](https://node-postgres.com/), and the picture uses [Three.js](https://github.com/mrdoob/three.js). All of those are under the MIT license.
 
-Sensible next steps, when you want them: a shop that spends bone chips, another map past the crypt, and real drawings dropped in beside the squares.
+Sensible next steps, when you want them: another map past the crypt, and real drawings dropped in beside the squares.

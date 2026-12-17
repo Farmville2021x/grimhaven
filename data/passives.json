@@ -14,7 +14,7 @@
   "classes": [
     {
       "id": "knight",
-      "name": "Knight",
+      "name": "Warrior",
       "weapon": "Sword",
       "bonusStyle": "sword",
       "blurb": "Hold the line. Extra life, and the sword hits harder. Any weapon still works.",
@@ -133,7 +133,7 @@
     {
       "id": "start_knight",
       "type": "start",
-      "name": "Knight start",
+      "name": "Warrior start",
       "text": "Class starting point. It costs nothing.",
       "stats": {},
       "zone": 0,
@@ -1773,7 +1773,7 @@
     {
       "id": "knight_s_discipline",
       "type": "notable",
-      "name": "Knight's Discipline",
+      "name": "Warrior's Discipline",
       "text": "Sword swings are 8% faster. +20 max life.",
       "stats": {
         "attackSpeed": 0.08,

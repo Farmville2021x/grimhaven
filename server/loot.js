@@ -1,3 +1,5 @@
+import { potionItemId, potionTitle, rollPotionAffixes, tierForLevel } from "./potions.js";
+
 // Turns a loot table into a list of item drops.
 // rng is a function that returns a number from 0 up to (but not including) 1.
 //
@@ -53,6 +55,7 @@ export function rollLoot(table, itemsById, rng, options = {}) {
   }
 
   out.push(...rollGear(table, itemsById, rng, rates));
+  out.push(...rollPotions(table, itemsById, rng, rates, options));
   out.push(...rollUniques(table, itemsById, rng, rates));
 
   if (options.pity) {
@@ -77,6 +80,8 @@ export function resolveRates(table, rarityBonus, affixCount = 0) {
     affixGearBonus: Number(base.affixGearBonus) || 0,
     affixUniqueBonus: Number(base.affixUniqueBonus) || 0,
     ancientCoin: base.ancientCoin == null ? 0 : Number(base.ancientCoin) || 0,
+    potionChance: Number(base.potionChance) || 0,
+    potionMagic: base.potionMagic == null ? 0 : Number(base.potionMagic) || 0,
     affixCount: Math.max(0, Number(affixCount) || 0),
   };
 }
@@ -101,6 +106,7 @@ export function rollUniqueAffixes(item, rng) {
       active,
       applies: active ? affix.applies || null : null,
       text: active ? text : `Not active yet: ${text}`,
+      ...(affix.style ? { style: affix.style } : {}),
     };
   });
 }
@@ -133,6 +139,31 @@ export function applyRolls(item, rolls) {
   if (weapon.maxMinions != null) weapon.maxMinions = Math.round(weapon.maxMinions);
   if (weapon.summonCooldown) weapon.summonCooldown = round(weapon.summonCooldown, 100);
   return weapon;
+}
+
+function rollPotions(table, itemsById, rng, rates, options) {
+  const chance = Number(rates?.potionChance) || 0;
+  if (!(chance > 0) || rng() >= chance) return [];
+  const potions = options?.potions;
+  const tiers = potions?.tiers || [];
+  const families = potions?.families || [];
+  if (!tiers.length || !families.length) return [];
+  const level = Math.max(1, Math.min(100, Number(options?.monsterLevel) || 1));
+  const tier = tierForLevel(potions, level);
+  const family = families[Math.floor(rng() * families.length) % families.length];
+  const itemId = potionItemId(tier, family);
+  const base = itemsById?.[itemId];
+  if (!base || base.slot !== "flask" || base.rarity === "unique") return [];
+  const magic = rng() < (Number(rates?.potionMagic) || 0);
+  const affixes = magic ? rollPotionAffixes(level, potions, rng) : [];
+  return [{
+    itemId,
+    qty: 1,
+    rarity: magic ? "magic" : "common",
+    itemLevel: level,
+    affixes,
+    name: magic ? potionTitle(base, affixes) : base.name,
+  }];
 }
 
 function rollGear(table, itemsById, rng, rates) {

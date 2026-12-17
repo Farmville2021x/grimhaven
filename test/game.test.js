@@ -208,6 +208,206 @@ test("town is safe and the five styles do different things", () => {
   assert.ok(world.debug.minions().length >= 1);
 });
 
+// How many swings a held button produces when each step is dt and the weapon
+// cannot swing again until interval seconds have passed.
+function swingsAtRate(steps, dt, interval) {
+  let count = 0;
+  let last = -1e9;
+  let clock = 0;
+  for (let i = 0; i < steps; i++) {
+    clock += dt;
+    if (clock - last + 1e-4 >= interval) {
+      count += 1;
+      last = clock;
+    }
+  }
+  return count;
+}
+
+function standOutside(world, player) {
+  for (const enemy of world.debug.enemies()) {
+    enemy.dead = true;
+    enemy.respawnIn = 9999;
+  }
+  world.debug.enter(player.id, "graveyard");
+  const spot = findClearing(world.debug.map);
+  world.debug.place(player.id, spot.x, spot.y);
+}
+
+function countSwings(world, player, steps, drive, dt = 0.05) {
+  world.debug.resetCombat(player.id);
+  world.handleInput(player.id, { attack: false, aim: 0, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
+  const before = player.swings;
+  for (let i = 0; i < steps; i++) {
+    drive(i);
+    world.step(dt);
+  }
+  return player.swings - before;
+}
+
+test("spamming attack never beats the weapon, and attack speed stats swing faster", () => {
+  const defs = loadDefs(root);
+  const world = createWorld(defs);
+  const player = world.addPlayer("Ada");
+  standOutside(world, player);
+  world.debug.equipItem(player.id, "rusty_sword");
+  const dt = 0.05;
+  const steps = 40;
+  const swordInterval = defs.itemsById.rusty_sword.cooldown;
+  const cap = swingsAtRate(steps, dt, swordInterval);
+  const quiet = { aim: 0, focusId: null, moveTo: null, up: false, down: false, left: false, right: false };
+
+  const held = countSwings(world, player, steps, () => {
+    world.handleInput(player.id, { ...quiet, attack: true });
+  });
+  const spam = countSwings(world, player, steps, () => {
+    for (let n = 0; n < 12; n++) world.handleInput(player.id, { ...quiet, attack: n % 2 === 0 });
+  });
+  assert.equal(held, cap, `holding should match the sword interval, got ${held}, expected ${cap}`);
+  assert.equal(spam, held, `mashing the button swung ${spam} times; holding swung ${held}`);
+
+  world.debug.resetCombat(player.id);
+  world.handleInput(player.id, { ...quiet, attack: true });
+  world.step(dt);
+  const first = player.swings;
+  for (let i = 0; i < 3; i++) {
+    world.handleInput(player.id, { ...quiet, attack: true });
+    world.handleInput(player.id, { ...quiet, attack: false });
+    world.step(dt);
+  }
+  assert.equal(player.swings, first, "clicks during the pause must not add swings");
+  world.handleInput(player.id, { ...quiet, attack: false });
+  for (let i = 0; i < 20; i++) world.step(dt);
+  assert.equal(player.swings, first + 1, "one click during the pause should come out once the weapon is ready");
+
+  const rat = world.debug.zone("graveyard").enemies().find((enemy) => enemy.kind === "grave_rat");
+  rat.dead = false;
+  rat.maxHp = 100000;
+  rat.hp = rat.maxHp;
+  rat.speed = 0;
+  rat.attackCd = 999;
+  rat.respawnIn = 0;
+  function pinRat() {
+    rat.dead = false;
+    rat.hp = rat.maxHp;
+    rat.speed = 0;
+    rat.attackCd = 999;
+    rat.x = player.x + 22;
+    rat.y = player.y;
+  }
+  const focusHeld = countSwings(world, player, steps, () => {
+    pinRat();
+    world.handleInput(player.id, { ...quiet, attack: false, focusId: rat.id });
+  });
+  const focusSpam = countSwings(world, player, steps, () => {
+    pinRat();
+    for (let n = 0; n < 8; n++) world.handleInput(player.id, { ...quiet, attack: n % 2 === 0, focusId: rat.id });
+  });
+  assert.equal(focusHeld, cap, `chasing a target should still use the sword interval, got ${focusHeld}`);
+  assert.ok(focusSpam <= focusHeld, `spamming the target swung ${focusSpam}, steady aim swung ${focusHeld}`);
+
+  world.debug.equipItem(player.id, "ash_staff");
+  const magicCap = swingsAtRate(steps, dt, defs.itemsById.ash_staff.cooldown);
+  const magicSpam = countSwings(world, player, steps, () => {
+    for (let n = 0; n < 8; n++) world.handleInput(player.id, { ...quiet, attack: true });
+    world.handleInput(player.id, { ...quiet, attack: false });
+  });
+  const magicHeld = countSwings(world, player, steps, () => {
+    world.handleInput(player.id, { ...quiet, attack: true });
+  });
+  assert.equal(magicHeld, magicCap);
+  assert.equal(magicSpam, magicHeld);
+
+  const plain = createWorld(defs);
+  const bea = plain.addPlayer("Bea");
+  standOutside(plain, bea);
+  plain.debug.equipItem(bea.id, "paired_sabers");
+  const reaverWorld = createWorld(defs);
+  const rex = reaverWorld.addPlayer("Rex");
+  standOutside(reaverWorld, rex);
+  assert.equal(reaverWorld.chooseClass(rex.id, "reaver").ok, true);
+  reaverWorld.debug.equipItem(rex.id, "paired_sabers");
+  assert.equal(rex.mods.attackSpeed, 0.1);
+  const tick = 1 / 30;
+  const bladeSteps = 180;
+  const plainBlades = countSwings(plain, bea, bladeSteps, () => {
+    plain.handleInput(bea.id, { ...quiet, attack: true });
+  }, tick);
+  const fastBlades = countSwings(reaverWorld, rex, bladeSteps, () => {
+    reaverWorld.handleInput(rex.id, { ...quiet, attack: true });
+  }, tick);
+  const saberInterval = defs.itemsById.paired_sabers.cooldown;
+  assert.equal(plainBlades, swingsAtRate(bladeSteps, tick, saberInterval));
+  assert.equal(fastBlades, swingsAtRate(bladeSteps, tick, saberInterval * 0.9));
+  assert.ok(fastBlades > plainBlades, `reaver blades ${fastBlades} should outpace plain blades ${plainBlades}`);
+
+  const geared = createWorld(defs);
+  const cara = geared.addPlayer("Cara");
+  standOutside(geared, cara);
+  cara.inventory.push({
+    uid: "fast",
+    itemId: "duskwhisper",
+    qty: 1,
+    rolls: [{ id: "attack_speed", value: 100, active: true, applies: "moreAttackSpeed", text: "+100% attack speed." }],
+  });
+  geared.equip(cara.id, "fast");
+  const stock = createWorld(defs);
+  const dan = stock.addPlayer("Dan");
+  standOutside(stock, dan);
+  stock.debug.equipItem(dan.id, "duskwhisper");
+  const stockSwings = countSwings(stock, dan, steps, () => {
+    stock.handleInput(dan.id, { ...quiet, attack: true });
+  });
+  const gearedSwings = countSwings(geared, cara, steps, () => {
+    for (let n = 0; n < 10; n++) geared.handleInput(cara.id, { ...quiet, attack: true });
+  });
+  const stockInterval = defs.itemsById.duskwhisper.cooldown;
+  const gearedInterval = applyRolls(defs.itemsById.duskwhisper, [{ active: true, applies: "moreAttackSpeed", value: 100 }]).cooldown;
+  assert.ok(gearedInterval < stockInterval);
+  assert.equal(stockSwings, swingsAtRate(steps, dt, stockInterval));
+  assert.equal(gearedSwings, swingsAtRate(steps, dt, gearedInterval));
+  assert.ok(gearedSwings > stockSwings, `rolled attack speed ${gearedSwings} should beat the base knives ${stockSwings}`);
+});
+
+test("a weapon with no cooldown uses its style default or attacksPerSecond", () => {
+  const defs = loadDefs(root);
+  for (const style of ["sword", "dual", "bow", "magic", "necro"]) {
+    assert.ok(defs.game.attackInterval[style] > 0, style);
+  }
+  assert.ok(defs.game.attackInterval.dual < defs.game.attackInterval.sword);
+  assert.ok(defs.game.attackInterval.magic > defs.game.attackInterval.bow);
+
+  const steps = 30;
+  const dt = 0.05;
+  const quiet = { aim: 0, focusId: null, moveTo: null, up: false, down: false, left: false, right: false };
+  function swingsOf(setup) {
+    const custom = loadDefs(root);
+    setup(custom);
+    const world = createWorld(custom);
+    const player = world.addPlayer("Ada");
+    standOutside(world, player);
+    world.debug.equipItem(player.id, "rusty_sword");
+    return countSwings(world, player, steps, () => {
+      world.handleInput(player.id, { ...quiet, attack: true });
+    });
+  }
+
+  const normal = swingsOf(() => {});
+  const slowDefault = swingsOf((custom) => {
+    delete custom.itemsById.rusty_sword.cooldown;
+    custom.game.attackInterval = { ...custom.game.attackInterval, sword: 0.9 };
+  });
+  const fromRate = swingsOf((custom) => {
+    delete custom.itemsById.rusty_sword.cooldown;
+    custom.itemsById.rusty_sword.attacksPerSecond = 5;
+  });
+  assert.equal(normal, swingsAtRate(steps, dt, defs.itemsById.rusty_sword.cooldown));
+  assert.equal(slowDefault, swingsAtRate(steps, dt, 0.9));
+  assert.equal(fromRate, swingsAtRate(steps, dt, 0.2));
+  assert.ok(slowDefault < normal);
+  assert.ok(fromRate > normal);
+});
+
 test("rarity changes how much gear drops, and grave rats never drop uniques", () => {
   const defs = loadDefs(root);
   assert.equal(defs.lootTables.grave_rat.noUniques, true);
@@ -423,9 +623,7 @@ test("one weapon stays equipped until you equip another item", () => {
   const world = createWorld(loadDefs(root));
   const player = world.addPlayer("Ada");
   world.consumeEvents();
-  assert.equal(player.weaponId, "rusty_sword");
-  const swordUid = player.equippedUid;
-  assert.equal(typeof swordUid, "string");
+  assert.equal(player.weaponId, null);
 
   const before = world.snapshotFor(player.id).players.find((row) => row.id === player.id);
   assert.equal(before.classId, null);
@@ -433,7 +631,9 @@ test("one weapon stays equipped until you equip another item", () => {
 
   assert.equal(world.chooseClass(player.id, "knight").ok, true);
   assert.equal(player.weaponId, "rusty_sword");
-  assert.equal(player.equippedUid, swordUid);
+  const swordUid = player.equippedUid;
+  assert.equal(typeof swordUid, "string");
+  assert.equal(player.equipment.mainHand.uid, swordUid);
   const asKnight = world.snapshotFor(player.id).players.find((row) => row.id === player.id);
   assert.equal(asKnight.classId, "knight");
   assert.equal(asKnight.style, "sword");
@@ -464,7 +664,9 @@ test("one weapon stays equipped until you equip another item", () => {
   world.equip(player.id, bow.uid);
   assert.equal(player.weaponId, "hunters_bow");
   assert.equal(player.equippedUid, bow.uid);
-  assert.equal(player.inventory.filter((slot) => slot.uid === player.equippedUid).length, 1);
+  assert.equal(player.equipment.mainHand.itemId, "hunters_bow");
+  assert.equal(player.inventory.some((slot) => slot.uid === bow.uid), false);
+  assert.ok(player.inventory.some((slot) => slot.itemId === "rusty_sword"));
   const withBow = world.snapshotFor(player.id).players.find((row) => row.id === player.id);
   assert.equal(withBow.classId, "knight");
   assert.equal(withBow.style, "bow");
@@ -479,10 +681,10 @@ test("Bram does not tell you to swap weapons with number keys", () => {
   world.handleInput(player.id, { interact: true, attack: false, up: false, down: false, left: false, right: false });
   world.step(0.05);
   const text = world.consumeEvents().filter((event) => event.kind === "chat").map((event) => event.text).join("\n");
-  assert.match(text, /one weapon/i);
+  assert.match(text, /pick a path/i);
   assert.doesNotMatch(text, /keys 1|1 to 5|1, 2, 3/i);
-  assert.ok(player.inventory.some((slot) => slot.itemId === "hunters_bow"));
-  assert.equal(player.weaponId, "rusty_sword");
+  assert.equal(player.inventory.some((slot) => slot.itemId === "hunters_bow"), false);
+  assert.equal(player.weaponId, null);
 });
 
 test("a raw style message does not change the equipped weapon", { timeout: 10000 }, async () => {
@@ -491,7 +693,9 @@ test("a raw style message does not change the equipped weapon", { timeout: 10000
   try {
     const ada = await join(server.port, "Ada");
     sockets.push(ada.ws);
-    await waitFor(() => ada.states.length && ada.states.at(-1).you?.weaponId);
+    await waitFor(() => ada.states.length);
+    ada.ws.send(JSON.stringify({ type: "chooseClass", classId: "knight" }));
+    await waitFor(() => ada.states.at(-1).you?.weaponId === "rusty_sword");
     assert.equal(ada.states.at(-1).you.weaponId, "rusty_sword");
     const swordUid = ada.states.at(-1).you.equippedUid;
     const seen = ada.states.length;

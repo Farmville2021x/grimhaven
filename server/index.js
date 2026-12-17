@@ -10,6 +10,7 @@ import { TICK_HZ } from "../shared/balance.js";
 import { openAccounts } from "./accounts.js";
 import { loadDefs } from "./defs.js";
 import { createWorld } from "./world.js";
+import { clientCatalog, gemItemStubs } from "./gems.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, "..");
@@ -39,7 +40,8 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
       id: player.id,
       classId: player.classId || null,
       map: world.mapPayload(player.id),
-      items: defs.items,
+      items: [...defs.items, ...gemItemStubs()],
+      gems: clientCatalog(),
       passives: defs.passives,
       enemies: defs.enemies.map((enemy) => ({
         id: enemy.id,
@@ -116,10 +118,24 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
 
       if (!ws.playerId) return;
       if (msg.type === "input") world.handleInput(ws.playerId, msg);
-      else if (msg.type === "equip") world.equip(ws.playerId, msg.uid);
+      else if (msg.type === "equip") {
+        if (msg.slot) world.equipToSlot(ws.playerId, msg);
+        else world.equip(ws.playerId, msg.from || msg.uid);
+      } else if (msg.type === "unequip") world.unequipItem(ws.playerId, msg);
+      else if (msg.type === "moveItem") world.moveItem(ws.playerId, msg);
+      else if (msg.type === "vendorBuy") world.vendorBuy(ws.playerId, msg.offerId);
+      else if (msg.type === "vendorSell") world.vendorSell(ws.playerId, msg.uid || msg.from);
+      else if (msg.type === "socketGem") world.socketGem(ws.playerId, msg);
+      else if (msg.type === "unsocketGem") world.unsocketGem(ws.playerId, msg);
+      else if (msg.type === "useFlask") world.useFlask(ws.playerId, msg.slot);
+      else if (msg.type === "castSkill") world.castSkill(ws.playerId, msg);
+      else if (msg.type === "setSkillSlot") world.setSkillSlot(ws.playerId, msg);
       else if (msg.type === "chat") world.playerChat(ws.playerId, msg.text);
       else if (msg.type === "respawn") world.respawnNow(ws.playerId);
-      else if (msg.type === "chooseClass" || msg.type === "allocate" || msg.type === "respec") {
+      else if (msg.type === "quest") {
+        world.questAction(ws.playerId, msg);
+        saveAccount(ws);
+      } else if (msg.type === "chooseClass" || msg.type === "allocate" || msg.type === "respec") {
         const result = msg.type === "chooseClass"
           ? world.chooseClass(ws.playerId, msg.classId)
           : msg.type === "allocate"

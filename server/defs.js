@@ -8,6 +8,8 @@ import { validateAffixes } from "./affixes.js";
 import { ROLL_EFFECTS } from "./loot.js";
 import { unknownEffects } from "./behaviors.js";
 import { validatePacks } from "./packs.js";
+import { expandPotionBases, FLASK_ROLLS, validatePotions } from "./potions.js";
+import { loadActQuests, useQuestCatalog, validateActQuests } from "./quests.js";
 
 export function loadDefs(root) {
   const dir = path.join(root, "data");
@@ -29,9 +31,15 @@ export function loadDefs(root) {
   const passives = read("passives.json");
   const affixFile = read("affixes.json");
   const packFile = read("packs.json");
+  const basesFile = read("bases.json");
+  const gearAffixes = read("gear-affixes.json");
+  const vendors = read("vendors.json");
+  const potions = read("potions.json");
   const zones = readZones(dir);
+  const quests = loadActQuests(dir);
+  useQuestCatalog(quests);
 
-  const items = itemsFile.items || [];
+  const items = [...(itemsFile.items || []), ...(basesFile.bases || []), ...expandPotionBases(potions)];
   const enemies = enemiesFile.enemies || [];
   const spawns = spawnsFile.groups || [];
   const lootRarity = lootFile._rarity || {};
@@ -43,8 +51,10 @@ export function loadDefs(root) {
 
   const itemsById = Object.fromEntries(items.map((item) => [item.id, item]));
   const enemiesById = Object.fromEntries(enemies.map((enemy) => [enemy.id, enemy]));
-  const errors = validate({ game, items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, passives, lootRarity, zones });
+  const errors = validate({ game, items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, passives, lootRarity, zones, gearAffixes, vendors, potions });
+  errors.push(...validateActQuests(quests, { itemsById, enemiesById, zones }));
   errors.push(...validateAffixes(affixFile));
+  errors.push(...validatePotions(potions));
   errors.push(...validatePacks(packFile, enemiesById));
   errors.push(...unknownEffects(enemies, affixFile.affixes || []));
   if (errors.length) {
@@ -66,7 +76,11 @@ export function loadDefs(root) {
     passives,
     affixes: affixFile,
     packs: packFile,
+    gearAffixes,
+    vendors,
+    potions,
     zones,
+    quests,
   };
 }
 
@@ -94,7 +108,7 @@ function readZones(dir) {
 
 function validate(defs) {
   const errors = [];
-  const { items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, game, passives, zones } = defs;
+  const { items, enemies, lootTables, spawns, dialogue, itemsById, enemiesById, game, passives, zones, gearAffixes, vendors } = defs;
 
   const seen = new Set();
   for (const item of items) {
@@ -116,7 +130,16 @@ function validate(defs) {
         errors.push(`Weapon "${item.id}" needs a style. Use one of: ${STYLE_ORDER.join(", ")}.`);
       }
       if (!(item.damage > 0)) errors.push(`Weapon "${item.id}" needs a damage number above 0.`);
-      if (!(item.cooldown > 0)) errors.push(`Weapon "${item.id}" needs a cooldown in seconds (for example 0.4).`);
+      if (!(item.cooldown > 0) && item.attacksPerSecond > 0) {
+        item.cooldown = Math.round((1 / item.attacksPerSecond) * 100) / 100;
+      }
+      if (!(item.cooldown > 0)) {
+        const fallback = Number(game.attackInterval?.[item.style]);
+        if (fallback > 0) item.cooldown = fallback;
+      }
+      if (!(item.cooldown > 0)) {
+        errors.push(`Weapon "${item.id}" needs a cooldown in seconds (for example 0.4), or attacksPerSecond, or a style default in data/game.json.`);
+      }
     }
     if (item.rarity === "unique" || item.veryRare) {
       if (!Array.isArray(item.affixes) || item.affixes.length === 0) {
@@ -135,9 +158,10 @@ function validate(defs) {
           }
           if (!affix.text) errors.push(`Unique "${item.id}" affix "${affix.id}" needs text. Use {value} where the rolled number goes.`);
           if (affix.active === true) {
-            if (!ROLL_EFFECTS.includes(affix.applies)) {
+            const allowed = item.slot === "flask" ? FLASK_ROLLS : ROLL_EFFECTS;
+            if (!allowed.includes(affix.applies)) {
               errors.push(
-                `Unique "${item.id}" affix "${affix.id}" is active but applies "${affix.applies}". Use one of: ${ROLL_EFFECTS.join(", ")}.`,
+                `Unique "${item.id}" affix "${affix.id}" is active but applies "${affix.applies}". Use one of: ${allowed.join(", ")}.`,
               );
             }
           } else if (affix.active !== false) {
@@ -150,6 +174,25 @@ function validate(defs) {
 
   if (!itemsById[game.starterWeapon] || itemsById[game.starterWeapon].equip !== "weapon") {
     errors.push(`data/game.json starterWeapon "${game.starterWeapon}" must be a weapon id from data/items.json.`);
+  }
+  const starters = game.starterWeapons || {};
+  for (const classId of ["knight", "reaver", "ranger", "mage", "necromancer"]) {
+    const weaponId = starters[classId];
+    if (!itemsById[weaponId] || itemsById[weaponId].equip !== "weapon") {
+      errors.push(`data/game.json starterWeapons.${classId} must be a weapon id. It is "${weaponId || ""}".`);
+    }
+  }
+  if (game.currency && !itemsById[game.currency]) {
+    errors.push(`data/game.json currency "${game.currency}" is not an item.`);
+  }
+  if (!game.attackInterval || typeof game.attackInterval !== "object") {
+    errors.push("data/game.json needs attackInterval, one pause in seconds per weapon style.");
+  } else {
+    for (const style of STYLE_ORDER) {
+      if (!(Number(game.attackInterval[style]) > 0)) {
+        errors.push(`data/game.json attackInterval.${style} needs a time above 0 seconds.`);
+      }
+    }
   }
 
   const enemyIds = new Set();
@@ -222,7 +265,15 @@ function validate(defs) {
         errors.push(`Bram's kit lists "${id}", which is not a weapon in data/items.json.`);
       }
     }
+    for (const [classId, weaponId] of Object.entries(bram.byClass || {})) {
+      if (!itemsById[weaponId] || itemsById[weaponId].equip !== "weapon") {
+        errors.push(`Bram's weapon for "${classId}" is "${weaponId || ""}", which is not a weapon.`);
+      }
+    }
   }
+
+  errors.push(...validateGear(gearAffixes));
+  errors.push(...validateVendors(vendors, itemsById));
 
   validatePassives(passives, itemsById, errors);
 
@@ -416,4 +467,72 @@ function validatePassives(passives, itemsById, errors) {
       errors.push(`The passive tree has ${byId.size - seen.size} nodes that cannot be reached from the first class.`);
     }
   }
+}
+
+const GEAR_SLOTS = ["mainHand", "offHand", "helmet", "body", "gloves", "boots", "belt", "amulet", "ring", "flask"];
+
+function validateGear(pools) {
+  const errors = [];
+  if (!pools || !Array.isArray(pools.prefixes) || !Array.isArray(pools.suffixes)) {
+    errors.push("data/gear-affixes.json needs a prefixes list and a suffixes list.");
+    return errors;
+  }
+  const seen = new Set();
+  for (const affix of [...pools.prefixes, ...pools.suffixes]) {
+    if (!affix?.id) {
+      errors.push("An affix in data/gear-affixes.json is missing an id.");
+      continue;
+    }
+    if (seen.has(affix.id)) errors.push(`Two gear affixes share the id "${affix.id}".`);
+    seen.add(affix.id);
+    if (!Array.isArray(affix.bands) || affix.bands.length !== 8) {
+      errors.push(`Gear affix "${affix.id}" needs 8 level bands.`);
+    }
+    if (!Array.isArray(affix.slots) || affix.slots.length === 0) {
+      errors.push(`Gear affix "${affix.id}" needs a slots list.`);
+    }
+    for (const slot of affix.slots || []) {
+      if (!GEAR_SLOTS.includes(slot)) errors.push(`Gear affix "${affix.id}" uses unknown slot "${slot}".`);
+    }
+    if (!affix.stat) errors.push(`Gear affix "${affix.id}" needs a stat.`);
+    if (affix.active !== true && affix.active !== false) {
+      errors.push(`Gear affix "${affix.id}" needs "active": true or false.`);
+    }
+  }
+  return errors;
+}
+
+function validateVendors(vendors, itemsById) {
+  const errors = [];
+  if (!vendors || !Array.isArray(vendors.vendors)) {
+    errors.push("data/vendors.json needs a vendors list.");
+    return errors;
+  }
+  const acts = new Set();
+  for (const vendor of vendors.vendors) {
+    if (!vendor?.id) {
+      errors.push("A vendor in data/vendors.json is missing an id.");
+      continue;
+    }
+    if (!(vendor.act >= 1)) errors.push(`Vendor "${vendor.id}" needs an act number.`);
+    if (acts.has(vendor.act)) errors.push(`Two vendors share act ${vendor.act}.`);
+    acts.add(vendor.act);
+    for (const row of vendor.rarities || []) {
+      if (!["common", "magic", "rare"].includes(row.id)) {
+        errors.push(`Vendor "${vendor.id}" has rarity "${row.id}". Use common, magic, or rare.`);
+      }
+    }
+    for (const id of vendor.bases || []) {
+      if (!itemsById[id]) errors.push(`Vendor "${vendor.id}" lists base "${id}", which is not an item.`);
+    }
+    for (const entry of vendor.stock || []) {
+      if (!entry || entry.type !== "gem") {
+        errors.push(`Vendor "${vendor.id}" has a stock entry that is not { "type": "gem", "count": number }.`);
+        continue;
+      }
+      if (!(entry.count >= 1)) errors.push(`Vendor "${vendor.id}" gem stock needs a count of at least 1.`);
+    }
+  }
+  if (!acts.has(1)) errors.push("data/vendors.json needs an act 1 vendor.");
+  return errors;
 }

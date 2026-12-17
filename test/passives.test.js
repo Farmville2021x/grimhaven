@@ -536,6 +536,37 @@ test("Mark of Doom, Soul Harvest, Death's Echo, and Pain Conduit", () => {
   assert.ok(charged > plain, `stored hit ${charged} should beat the next hit ${plain}`);
 });
 
+test("the knight class is shown to players as Warrior", () => {
+  const defs = loadDefs(root);
+  const passives = defs.passives;
+  const knight = passives.classes.find((cls) => cls.id === "knight");
+  assert.equal(knight.id, "knight");
+  assert.equal(knight.name, "Warrior");
+  assert.equal(knight.startNode, "start_knight");
+  const start = passives.nodes.find((node) => node.id === "start_knight");
+  assert.equal(start.name, "Warrior start");
+  const discipline = passives.nodes.find((node) => node.id === "knight_s_discipline");
+  assert.equal(discipline.name, "Warrior's Discipline");
+  const facing = [
+    ...passives.classes.flatMap((cls) => [cls.name, cls.blurb, cls.gift, cls.weapon]),
+    ...passives.nodes
+      .filter((node) => node.type === "start" || node.type === "notable" || node.type === "keystone")
+      .flatMap((node) => [node.name, node.text, node.drawback]),
+  ];
+  for (const line of facing) {
+    assert.equal(/\bKnight\b/.test(line || ""), false, line);
+  }
+  const world = createWorld(defs);
+  const player = world.addPlayer("Ada");
+  assert.equal(world.chooseClass(player.id, "knight").ok, true);
+  const you = world.snapshotFor(player.id).you;
+  assert.equal(you.classId, "knight");
+  assert.equal(you.className, "Warrior");
+  const said = world.consumeEvents().map((event) => event.text || "").join(" ");
+  assert.match(said, /path of the Warrior/);
+  assert.equal(/\bKnight\b/.test(said), false);
+});
+
 test("notable and keystone names are unique, and small wheel nodes may share a name", () => {
   const { passives } = loadDefs(root);
   const named = new Map();

@@ -13,9 +13,9 @@ const K = (n: string, t: string, d: string, s: Stats, fresh: boolean, w?: WStyle
 const MELEE = [SW, DU], PROJ = [BO, MA], SPELL = [MA, NE];
 
 const REGIONS: Region[] = [
- { id: "knight", name: "Knight", cls: "Knight", home: true, angle: 0, wheels: 12, sizes: [6, 7, 8, 8],
+ { id: "knight", name: "Warrior", cls: "Warrior", home: true, angle: 0, wheels: 12, sizes: [6, 7, 8, 8],
    themes: [T("Sword Damage","+5% sword damage",{damage:0.05},SW), T("Sword Speed","+3% faster sword swings",{attackSpeed:0.03},SW), T("Toughness","+2% less damage taken",{damageTaken:-0.02}), T("Max Life","+12 max life",{maxLife:12}), T("Sword Reach","+4 sword reach",{range:4},SW), T("Recovery","+0.5 life regeneration per second outside town",{lifeRegen:0.5})],
-   notables: [T("Shield Wall","Take 8% less damage. +20 max life.",{damageTaken:-0.08,maxLife:20}), T("Sweeping Arc","Sword swings are 27% wider.",{arc:0.27},SW), T("Second Wind","After a hit, life regeneration restarts after 2 seconds instead of 4.",{regenDelay:2}), T("Heavy Hand","+20% sword damage.",{damage:0.2},SW), T("Oathkeeper","+60 max life.",{maxLife:60}), T("Counterstrike","After you take a hit, your next sword swing deals 50% more damage.",{counterstrike:0.5},SW), T("Iron Skin","Take 4% less damage. +2 life regeneration outside town.",{damageTaken:-0.04,lifeRegen:2}), T("Knight's Discipline","Sword swings are 8% faster. +20 max life.",{attackSpeed:0.08,maxLife:20},SW), T("Cleave","+10 units of sword reach and swings are 13% wider.",{range:10,arc:0.13},SW), T("Bulwark","Take 12% less damage while below 50% life.",{lowLifeDR:0.12}), T("Steadfast","+80 max life, but you move 3% slower.",{maxLife:80,moveSpeed:-0.03}), T("Warden's Vigil","+3 life regeneration per second outside town.",{lifeRegen:3}), T("Crushing Blows","+25% sword damage against enemies at full life.",{fullLifeDamage:0.25},SW), T("Rallying Cry","Each kill heals 6 life.",{lifeOnKill:6}), T("Blademaster","+15% sword damage and swings are 5% faster.",{damage:0.15,attackSpeed:0.05},SW), T("Unflinching","After a hit, life regeneration restarts after 0 seconds.",{regenDelay:0}), T("Stone Heart","Take 5% less damage. +30 max life.",{damageTaken:-0.05,maxLife:30})],
+   notables: [T("Shield Wall","Take 8% less damage. +20 max life.",{damageTaken:-0.08,maxLife:20}), T("Sweeping Arc","Sword swings are 27% wider.",{arc:0.27},SW), T("Second Wind","After a hit, life regeneration restarts after 2 seconds instead of 4.",{regenDelay:2}), T("Heavy Hand","+20% sword damage.",{damage:0.2},SW), T("Oathkeeper","+60 max life.",{maxLife:60}), T("Counterstrike","After you take a hit, your next sword swing deals 50% more damage.",{counterstrike:0.5},SW), T("Iron Skin","Take 4% less damage. +2 life regeneration outside town.",{damageTaken:-0.04,lifeRegen:2}), T("Warrior's Discipline","Sword swings are 8% faster. +20 max life.",{attackSpeed:0.08,maxLife:20},SW), T("Cleave","+10 units of sword reach and swings are 13% wider.",{range:10,arc:0.13},SW), T("Bulwark","Take 12% less damage while below 50% life.",{lowLifeDR:0.12}), T("Steadfast","+80 max life, but you move 3% slower.",{maxLife:80,moveSpeed:-0.03}), T("Warden's Vigil","+3 life regeneration per second outside town.",{lifeRegen:3}), T("Crushing Blows","+25% sword damage against enemies at full life.",{fullLifeDamage:0.25},SW), T("Rallying Cry","Each kill heals 6 life.",{lifeOnKill:6}), T("Blademaster","+15% sword damage and swings are 5% faster.",{damage:0.15,attackSpeed:0.05},SW), T("Unflinching","After a hit, life regeneration restarts after 0 seconds.",{regenDelay:0}), T("Stone Heart","Take 5% less damage. +30 max life.",{damageTaken:-0.05,maxLife:30})],
    keystones: [K("Immovable Oath","Take 35% less damage.","You move 15% slower and swing 10% slower.",{damageTaken:-0.35,moveSpeed:-0.15,attackSpeed:-0.1},false), K("Colossus","Your maximum life is doubled (+100% maximum life).","Move speed bonuses do nothing, and you move 10% slower.",{maxLifeMore:1.0,noMoveBonus:true,moveSpeed:-0.1},true), K("Vengeance Oath","Every enemy that hits you takes 200% of that damage back.","You take 10% more damage.",{thorns:2.0,damageTaken:0.1},true), K("Last Stand","Below 35% life you deal 100% more damage and take 30% less damage.","Outside town your life never regenerates above 50%.",{lowLifeDamage:1.0,lowLifeDR:0.3,regenCap:0.5},true)] },
  { id: "duelist", name: "Duelist", home: false, angle: 36, wheels: 6, sizes: [6, 7],
    themes: [T("Melee Damage","+4% sword and blade damage",{damage:0.04},MELEE), T("Melee Speed","+3% faster sword and blade attacks",{attackSpeed:0.03},MELEE), T("Max Life","+10 max life",{maxLife:10}), T("Melee Crit","+2% critical chance with swords and blades",{critChance:0.02},MELEE)],
@@ -58,7 +58,7 @@ const HEART: Region = { id: "heart", name: "Heart", home: false, angle: 0, wheel
   themes: [T("Max Life","+12 max life",{maxLife:12}), T("Recovery","+0.6 life regeneration per second outside town",{lifeRegen:0.6}), T("Swiftness","+2% move speed",{moveSpeed:0.02}), T("Toughness","+2% less damage taken",{damageTaken:-0.02})],
   notables: [T("Vital Spark","+40 max life.",{maxLife:40}), T("Traveler's Boots","+5% move speed.",{moveSpeed:0.05}), T("Scavenger","+10% experience from kills.",{xpBonus:0.1}), T("Cold Iron Skin","Take 5% less damage.",{damageTaken:-0.05}), T("Hearth Fire","+2 life regeneration per second outside town.",{lifeRegen:2}), T("Survivor's Grit","+30 max life and +1 life regeneration outside town.",{maxLife:30,lifeRegen:1}), T("Wanderer's Stride","+4% move speed and +20 max life.",{moveSpeed:0.04,maxLife:20}), T("Keen Mind","+5% experience and +3% damage with every weapon.",{xpBonus:0.05,damage:0.03}), T("Old Scars","+60 max life, but you move 2% slower.",{maxLife:60,moveSpeed:-0.02})],
   keystones: [K("Unyielding","Once every 60 seconds, a hit that would kill you leaves you at 1 life.","Maximum life is 20% lower.",{cheatDeath:60,maxLifeMore:-0.2},false), K("Fortune's Fool","+25% experience from kills.","You take 20% more damage.",{xpBonus:0.25,damageTaken:0.2},false), K("Momentum","Each second you keep hitting, your damage rises by 5%, up to +75%.","It resets after 2 seconds without a hit. While the bonus is above +50%, you take 10% more damage.",{momentum:0.05,momentumCap:0.75,momentumGap:2,momentumRisk:0.1,momentumRiskAt:0.5},true)] };
-const CLASS_NAMES = ["Knight", "Reaver", "Ranger", "Mage", "Necromancer"];
+const CLASS_NAMES = ["Warrior", "Reaver", "Ranger", "Mage", "Necromancer"];
 
 function rngOf(seed: number): () => number {
   let a = seed >>> 0;
@@ -142,8 +142,8 @@ function buildTree() {
   const regionWheelCount: Record<string, number> = {};
   spots.forEach((s, si) => {
     if (s.start !== undefined) {
-      const cn = CLASS_NAMES[s.start];
-      spotNode[si] = addNode({ id: "start_" + slug(cn), type: "start", name: cn + " start", text: "Class starting point. It costs nothing.", x: s.x, y: s.y, zone: s.region });
+      const home = REGIONS.filter((region) => region.home)[s.start];
+      spotNode[si] = addNode({ id: "start_" + home.id, type: "start", name: home.name + " start", text: "Class starting point. It costs nothing.", x: s.x, y: s.y, zone: s.region });
       return;
     }
     const R = s.region < 0 ? HEART : REGIONS[s.region];
@@ -258,6 +258,7 @@ function buildTree() {
   const hubs = wheels.filter((w) => w.region === -1 && w.m === 8);
   [0, 2, 4].forEach((h, i) => placeKeystone(hubs[h].idx, HEART.keystones[i], -1, 7, Math.atan2(hubs[h].y, hubs[h].x)));
 
-  const starts = CLASS_NAMES.map((c) => nodes.findIndex((x) => x.id === "start_" + slug(c)));
+  for (const node of nodes) if (node.id === "warrior_s_discipline") node.id = "knight_s_discipline";
+  const starts = REGIONS.filter((region) => region.home).map((region) => nodes.findIndex((x) => x.id === "start_" + region.id));
   return { nodes, wheels, starts };
 }

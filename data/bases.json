@@ -1,0 +1,76 @@
+{
+  "_help": "Gear bases. The vendor rolls Common, Magic, or Rare on top of these. slot is where it equips. offhand says which off-hand family. pairsWith is the weapon style that turns on the style bonus (projectile speed or minion life). The defence numbers always count. hands 2 means the weapon needs both hands, so the off-hand must be empty. w and h are the grid size. Restart the server after edits.",
+  "bases": [
+    {
+      "id": "gold",
+      "name": "Gold",
+      "rarity": "common",
+      "stackable": true,
+      "currency": true,
+      "description": "Shop money. Mira takes this. It does not pay Bram for a respec."
+    },
+    {
+      "id": "oaken_maul",
+      "name": "Oaken Maul",
+      "rarity": "common",
+      "vendor": true,
+      "equip": "weapon",
+      "slot": "mainHand",
+      "style": "sword",
+      "hands": 2,
+      "itemLevel": 1,
+      "w": 2,
+      "h": 3,
+      "damage": 16,
+      "cooldown": 0.7,
+      "range": 54,
+      "arc": 1.5,
+      "description": "A two-handed club. You cannot hold anything in the off-hand while you swing it."
+    },
+
+    { "id": "rusted_helm", "name": "Rusted Helm", "rarity": "common", "vendor": true, "slot": "helmet", "itemLevel": 1, "w": 2, "h": 2, "armour": 12, "description": "A dented iron cap." },
+    { "id": "rusted_cuirass", "name": "Rusted Cuirass", "rarity": "common", "vendor": true, "slot": "body", "itemLevel": 1, "w": 2, "h": 3, "armour": 20, "description": "Heavy chest. It trims the hits you take." },
+    { "id": "rusted_gauntlets", "name": "Rusted Gauntlets", "rarity": "common", "vendor": true, "slot": "gloves", "itemLevel": 1, "armour": 9, "description": "Stiff gloves." },
+    { "id": "rusted_greaves", "name": "Rusted Greaves", "rarity": "common", "vendor": true, "slot": "boots", "itemLevel": 1, "armour": 9, "description": "Iron boots." },
+    { "id": "iron_helm", "name": "Iron Helm", "rarity": "common", "vendor": true, "slot": "helmet", "itemLevel": 15, "w": 2, "h": 2, "armour": 41, "description": "A proper helm." },
+    { "id": "iron_cuirass", "name": "Iron Cuirass", "rarity": "common", "vendor": true, "slot": "body", "itemLevel": 15, "w": 2, "h": 3, "armour": 68, "description": "Solid chest armour." },
+    { "id": "iron_gauntlets", "name": "Iron Gauntlets", "rarity": "common", "vendor": true, "slot": "gloves", "itemLevel": 15, "armour": 31, "description": "Iron gloves." },
+    { "id": "iron_greaves", "name": "Iron Greaves", "rarity": "common", "vendor": true, "slot": "boots", "itemLevel": 15, "armour": 31, "description": "Iron boots with a real sole." },
+
+    { "id": "ragged_hood", "name": "Ragged Hood", "rarity": "common", "vendor": true, "slot": "helmet", "itemLevel": 1, "w": 2, "h": 2, "evasion": 12, "description": "A soft hood. Easier to miss you." },
+    { "id": "ragged_jerkin", "name": "Ragged Jerkin", "rarity": "common", "vendor": true, "slot": "body", "itemLevel": 1, "w": 2, "h": 3, "evasion": 20, "description": "Light chest. You are harder to hit." },
+    { "id": "ragged_gloves", "name": "Ragged Gloves", "rarity": "common", "vendor": true, "slot": "gloves", "itemLevel": 1, "evasion": 9, "description": "Thin gloves." },
+    { "id": "ragged_boots", "name": "Ragged Boots", "rarity": "common", "vendor": true, "slot": "boots", "itemLevel": 1, "evasion": 9, "description": "Soft boots." },
+    { "id": "hide_hood", "name": "Hide Hood", "rarity": "common", "vendor": true, "slot": "helmet", "itemLevel": 15, "w": 2, "h": 2, "evasion": 41, "description": "Boiled hide." },
+    { "id": "hide_jerkin", "name": "Hide Jerkin", "rarity": "common", "vendor": true, "slot": "body", "itemLevel": 15, "w": 2, "h": 3, "evasion": 68, "description": "A hunter's coat." },
+    { "id": "hide_gloves", "name": "Hide Gloves", "rarity": "common", "vendor": true, "slot": "gloves", "itemLevel": 15, "evasion": 31, "description": "Hide gloves." },
+    { "id": "hide_boots", "name": "Hide Boots", "rarity": "common", "vendor": true, "slot": "boots", "itemLevel": 15, "evasion": 31, "description": "Quiet boots." },
+
+    { "id": "threadbare_cowl", "name": "Threadbare Cowl", "rarity": "common", "vendor": true, "slot": "helmet", "itemLevel": 1, "w": 2, "h": 2, "bulwark": 7, "description": "Thin cloth. A small shield of force sits over your life." },
+    { "id": "threadbare_robe", "name": "Threadbare Robe", "rarity": "common", "vendor": true, "slot": "body", "itemLevel": 1, "w": 2, "h": 3, "bulwark": 12, "description": "A robe. Bulwark takes the hit before your life does." },
+    { "id": "threadbare_mitts", "name": "Threadbare Mitts", "rarity": "common", "vendor": true, "slot": "gloves", "itemLevel": 1, "bulwark": 5, "description": "Cloth mitts." },
+    { "id": "threadbare_slippers", "name": "Threadbare Slippers", "rarity": "common", "vendor": true, "slot": "boots", "itemLevel": 1, "bulwark": 5, "description": "Cloth slippers." },
+    { "id": "wool_cowl", "name": "Wool Cowl", "rarity": "common", "vendor": true, "slot": "helmet", "itemLevel": 15, "w": 2, "h": 2, "bulwark": 24, "description": "A thicker cowl." },
+    { "id": "wool_robe", "name": "Wool Robe", "rarity": "common", "vendor": true, "slot": "body", "itemLevel": 15, "w": 2, "h": 3, "bulwark": 40, "description": "A wool robe with a stronger Bulwark." },
+    { "id": "wool_mitts", "name": "Wool Mitts", "rarity": "common", "vendor": true, "slot": "gloves", "itemLevel": 15, "bulwark": 18, "description": "Wool mitts." },
+    { "id": "wool_slippers", "name": "Wool Slippers", "rarity": "common", "vendor": true, "slot": "boots", "itemLevel": 15, "bulwark": 18, "description": "Wool slippers." },
+
+    { "id": "wooden_targe", "name": "Wooden Targe", "rarity": "common", "vendor": true, "slot": "offHand", "offhand": "shield", "pairsWith": ["sword"], "itemLevel": 1, "armour": 14, "description": "A round wooden shield. Extra armour. Pairs with a sword." },
+    { "id": "iron_heater", "name": "Iron Heater", "rarity": "common", "vendor": true, "slot": "offHand", "offhand": "shield", "pairsWith": ["sword"], "itemLevel": 15, "armour": 48, "description": "An iron shield." },
+    { "id": "hide_buckler", "name": "Hide Buckler", "rarity": "common", "vendor": true, "slot": "offHand", "offhand": "buckler", "pairsWith": ["dual"], "itemLevel": 1, "evasion": 14, "description": "A small buckler. Extra evasion. Pairs with dual blades." },
+    { "id": "iron_buckler", "name": "Iron Buckler", "rarity": "common", "vendor": true, "slot": "offHand", "offhand": "buckler", "pairsWith": ["dual"], "itemLevel": 15, "evasion": 48, "description": "An iron buckler." },
+    { "id": "hide_quiver", "name": "Hide Quiver", "rarity": "common", "vendor": true, "slot": "offHand", "offhand": "quiver", "pairsWith": ["bow"], "itemLevel": 1, "projectileSpeedPct": 5, "description": "A hide quiver. Arrows fly faster while you hold a bow." },
+    { "id": "oak_quiver", "name": "Oak Quiver", "rarity": "common", "vendor": true, "slot": "offHand", "offhand": "quiver", "pairsWith": ["bow"], "itemLevel": 15, "projectileSpeedPct": 10, "description": "An oak quiver." },
+    { "id": "torn_primer", "name": "Torn Primer", "rarity": "common", "vendor": true, "slot": "offHand", "offhand": "tome", "pairsWith": ["magic"], "itemLevel": 1, "bulwark": 10, "description": "A torn spellbook. Grants Bulwark. Pairs with a staff." },
+    { "id": "scorched_tome", "name": "Scorched Tome", "rarity": "common", "vendor": true, "slot": "offHand", "offhand": "tome", "pairsWith": ["magic"], "itemLevel": 15, "bulwark": 36, "description": "A scorched tome." },
+    { "id": "bone_phylactery", "name": "Bone Phylactery", "rarity": "common", "vendor": true, "slot": "offHand", "offhand": "phylactery", "pairsWith": ["necro"], "itemLevel": 1, "bulwark": 8, "minionLifePct": 3, "description": "A bone case. Bulwark, and tougher skeletons while you hold a charm." },
+    { "id": "ossuary_phylactery", "name": "Ossuary Phylactery", "rarity": "common", "vendor": true, "slot": "offHand", "offhand": "phylactery", "pairsWith": ["necro"], "itemLevel": 15, "bulwark": 30, "minionLifePct": 6, "description": "A larger phylactery." },
+
+    { "id": "tin_charm", "name": "Tin Charm", "rarity": "common", "vendor": true, "slot": "amulet", "itemLevel": 1, "maxLife": 12, "description": "A tin charm. A little more life." },
+    { "id": "bone_pendant", "name": "Bone Pendant", "rarity": "common", "vendor": true, "slot": "amulet", "itemLevel": 15, "maxLife": 40, "description": "A bone pendant." },
+    { "id": "copper_ring", "name": "Copper Ring", "rarity": "common", "vendor": true, "slot": "ring", "itemLevel": 1, "addedDamage": 2, "description": "A copper ring. A little extra damage." },
+    { "id": "iron_band", "name": "Iron Band", "rarity": "common", "vendor": true, "slot": "ring", "itemLevel": 15, "addedDamage": 8, "description": "An iron band." },
+    { "id": "rope_belt", "name": "Rope Belt", "rarity": "common", "vendor": true, "slot": "belt", "itemLevel": 1, "maxLife": 8, "description": "A knotted rope. A little more life." },
+    { "id": "leather_belt", "name": "Leather Belt", "rarity": "common", "vendor": true, "slot": "belt", "itemLevel": 15, "maxLife": 24, "description": "A leather belt." }
+  ]
+}

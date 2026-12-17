@@ -186,6 +186,18 @@ export function applyWeaponStyle(root, style) {
   return resolved;
 }
 
+// GLTFLoader drops animation extras. The orc clips keep their impact
+// fraction there, and the swing window is built from it.
+export function keepClipExtras(gltf) {
+  const defs = (gltf && gltf.parser && gltf.parser.json && gltf.parser.json.animations) || [];
+  const clips = (gltf && gltf.animations) || [];
+  for (const clip of clips) {
+    const def = defs.find((row) => row && row.name === clip.name);
+    if (!def || !def.extras || typeof def.extras !== "object") continue;
+    clip.userData = { ...def.extras };
+  }
+}
+
 export function resetBowDraw(root) {
   if (!root || typeof root.traverse !== "function") return;
   root.traverse((obj) => {

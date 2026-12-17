@@ -1,0 +1,211 @@
+{
+  "_help": "Act 1 quests. Each quest can be done again on Cruel (levels 40–45) and Merciless (levels 60–64), and each time the giver lets you pick again. tradePrice is what that giver charges, after the free reward, for another gem from the same list. bone_chips spends Bone Chips. gold spends Ancient Coins, the coin already in the game. The Drowned Mill does not give a new gem. It adds 5% quality to one gem you already carry, and you choose which one. Clearing the mill means wiping every pack in that dungeon once. The game counts packs, so they do not all have to be dead at the same time, and monsters a boss digs up do not count. Restart the server after edits.",
+  "gemNames": {
+    "heavy_cleave": "Heavy Cleave",
+    "shadow_step": "Shadow Step",
+    "split_shot": "Split Shot",
+    "emberburst": "Emberburst",
+    "bone_volley": "Bone Volley",
+    "whirling_reap": "Whirling Reap",
+    "fan_of_knives": "Fan of Knives",
+    "skewer_shot": "Skewer Shot",
+    "rime_ring": "Rime Ring",
+    "charnel_detonation": "Charnel Detonation",
+    "ram_charge": "Ram Charge",
+    "serrated_dance": "Serrated Dance",
+    "arrow_rain": "Arrow Rain",
+    "storm_chain": "Storm Chain",
+    "raise_archer": "Raise Archer",
+    "splintering_volley": "Splintering Volley",
+    "widening_blight": "Widening Blight",
+    "ember_touch": "Ember Touch",
+    "bone_tithe": "Bone Tithe",
+    "ragged_edge": "Ragged Edge"
+  },
+  "npcs": [
+    {
+      "id": "bram",
+      "name": "Bram",
+      "title": "Quartermaster",
+      "zone": "grimhaven",
+      "anchor": { "kind": "existing" }
+    },
+    {
+      "id": "sister_maud",
+      "name": "Sister Maud",
+      "title": "Chapel Sister",
+      "zone": "grimhaven",
+      "anchor": { "kind": "landmark", "name": "chapel" }
+    },
+    {
+      "id": "reeve_hollin",
+      "name": "Reeve Hollin",
+      "title": "Magistrate",
+      "zone": "grimhaven",
+      "anchor": { "kind": "landmark", "name": "well" }
+    },
+    {
+      "id": "brother_aldric",
+      "name": "Brother Aldric",
+      "title": "Shrine Keeper",
+      "zone": "pilgrims_rest",
+      "anchor": { "kind": "landmark", "name": "shrine" }
+    },
+    {
+      "id": "widow_hesk",
+      "name": "Widow Hesk",
+      "title": "Miller's Widow",
+      "zone": "north_road",
+      "anchor": { "kind": "entrance" }
+    }
+  ],
+  "quests": [
+    {
+      "id": "brams_lesson",
+      "name": "Bram's Lesson",
+      "giverNpc": "bram",
+      "zone": "grimhaven",
+      "levelBand": {
+        "normal": { "min": 1, "max": 1 },
+        "cruel": { "min": 40, "max": 40 },
+        "merciless": { "min": 60, "max": 60 }
+      },
+      "objective": { "type": "kill_count", "target": "grave_rat", "count": 8, "zone": "graveyard" },
+      "reward": {
+        "type": "gem_choice",
+        "pool": ["heavy_cleave", "shadow_step", "split_shot", "emberburst", "bone_volley"]
+      },
+      "tradePrice": {
+        "bone_chips": { "itemId": "bone_chip", "qty": 20 },
+        "gold": { "itemId": "ancient_coin", "qty": 1 }
+      },
+      "repeatPerDifficulty": true,
+      "speech": {
+        "offer": [
+          "Trainer Bram: The graveyard rats are bold again. Kill 8 of them, then come back to me.",
+          "I will let you choose one skill gem."
+        ],
+        "accepted": ["Eight grave rats. The graveyard is through the south gate. I'll be here."],
+        "ready": ["You did as I asked. Choose one gem. It goes in your pack."],
+        "done": ["You already took your free gem. Mira in town sells the others."]
+      }
+    },
+    {
+      "id": "silence_the_warden",
+      "name": "Silence the Warden",
+      "giverNpc": "sister_maud",
+      "zone": "grimhaven",
+      "levelBand": {
+        "normal": { "min": 3, "max": 5 },
+        "cruel": { "min": 41, "max": 42 },
+        "merciless": { "min": 61, "max": 62 }
+      },
+      "objective": { "type": "kill_boss", "target": "crypt_warden" },
+      "reward": {
+        "type": "gem_choice",
+        "pool": ["whirling_reap", "fan_of_knives", "skewer_shot", "rime_ring", "charnel_detonation"]
+      },
+      "tradePrice": {
+        "bone_chips": { "itemId": "bone_chip", "qty": 40 },
+        "gold": { "itemId": "ancient_coin", "qty": 2 }
+      },
+      "repeatPerDifficulty": true,
+      "speech": {
+        "offer": [
+          "Sister Maud: The Crypt Warden still walks his tomb. Kill him.",
+          "Then choose a stronger gem."
+        ],
+        "accepted": ["The crypt is past the north road. Dodge the red circle."],
+        "ready": ["The crypt is quieter. Choose one gem."],
+        "done": ["Your free gem is chosen. Mira in town sells the others."]
+      }
+    },
+    {
+      "id": "the_drowned_mill",
+      "name": "The Drowned Mill",
+      "giverNpc": "widow_hesk",
+      "zone": "north_road",
+      "levelBand": {
+        "normal": { "min": 5, "max": 6 },
+        "cruel": { "min": 42, "max": 43 },
+        "merciless": { "min": 62, "max": 62 }
+      },
+      "objective": { "type": "clear_zone", "zone": "drowned_mill" },
+      "reward": { "type": "gem_quality", "amount": 5 },
+      "tradePrice": {
+        "bone_chips": { "itemId": "bone_chip", "qty": 20 },
+        "gold": { "itemId": "ancient_coin", "qty": 1 }
+      },
+      "repeatPerDifficulty": true,
+      "speech": {
+        "offer": [
+          "Widow Hesk: The drowned took the mill. Clear every pack in there.",
+          "I do not give a new gem. I add 5% quality to one gem you already carry, and you choose which."
+        ],
+        "accepted": ["Every pack in the mill. They do not all have to stay dead at once. Come back when each pack has fallen."],
+        "ready": ["The mill is quiet enough. Which gem should I improve?"],
+        "done": ["That gem will bite a little harder now."]
+      }
+    },
+    {
+      "id": "the_gravediggers_debt",
+      "name": "The Gravedigger's Debt",
+      "giverNpc": "brother_aldric",
+      "zone": "pilgrims_rest",
+      "levelBand": {
+        "normal": { "min": 7, "max": 9 },
+        "cruel": { "min": 43, "max": 44 },
+        "merciless": { "min": 63, "max": 63 }
+      },
+      "objective": { "type": "kill_boss", "target": "old_tom" },
+      "reward": {
+        "type": "gem_choice",
+        "pool": ["ram_charge", "serrated_dance", "arrow_rain", "storm_chain", "raise_archer"]
+      },
+      "tradePrice": {
+        "bone_chips": { "itemId": "bone_chip", "qty": 80 },
+        "gold": { "itemId": "ancient_coin", "qty": 4 }
+      },
+      "repeatPerDifficulty": true,
+      "speech": {
+        "offer": [
+          "Brother Aldric: Old Tom the Gravedigger is pulling up the waystation dead. Kill him.",
+          "Then choose a gem."
+        ],
+        "accepted": ["He swings a shovel in a wide arc. Kill the dead he digs up, and step out of the shovel."],
+        "ready": ["Old Tom is down. Choose one gem."],
+        "done": ["You have your gem. Mira in town sells the others."]
+      }
+    },
+    {
+      "id": "the_gallows_knight",
+      "name": "The Gallows Knight",
+      "giverNpc": "reeve_hollin",
+      "zone": "grimhaven",
+      "levelBand": {
+        "normal": { "min": 10, "max": 10 },
+        "cruel": { "min": 45, "max": 45 },
+        "merciless": { "min": 64, "max": 64 }
+      },
+      "objective": { "type": "kill_boss", "target": "gallows_knight" },
+      "reward": {
+        "type": "gem_choice",
+        "pool": ["splintering_volley", "widening_blight", "ember_touch", "bone_tithe", "ragged_edge"]
+      },
+      "tradePrice": {
+        "bone_chips": { "itemId": "bone_chip", "qty": 60 },
+        "gold": { "itemId": "ancient_coin", "qty": 3 }
+      },
+      "repeatPerDifficulty": true,
+      "speech": {
+        "offer": [
+          "Reeve Hollin: The Gallows Knight rules the Hanged Chapel. He is the end of this road. Kill him.",
+          "Then choose a support gem."
+        ],
+        "accepted": ["Leave the marked circles. A line on the floor is the noose. Step off it."],
+        "ready": ["The knight is dead. Choose one support gem."],
+        "done": ["You have your support gem. Mira in town sells the others."]
+      }
+    }
+  ]
+}
