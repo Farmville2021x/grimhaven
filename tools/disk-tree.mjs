@@ -1,13 +1,9 @@
-// Planar disk layout for the passive tree. Rings are circular arcs, spokes are
-// straight radii, and every cluster sits inside one annular cell so edges meet
-// only at shared nodes.
+// Planar disk layout. One ring around the Heart, a few short arcs, five bending
+// roads, and clusters linked to their neighbors. Edges meet only at shared nodes.
 
 const MIN = 42;
 const MEDALLION = 320;
 const START_R = 400;
-const SPOKE_0 = 470;
-const SPOKE_STEP = 50;
-const SPOKE_N = 22;
 
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 
@@ -145,6 +141,7 @@ function buildDisk(REGIONS, HEART) {
   const arcs = [];
   const clusters = [];
   const shapes = {};
+  const bars = [];
   const usedIds = new Set();
   let seq = 0;
 
@@ -174,8 +171,6 @@ function buildDisk(REGIONS, HEART) {
       adj: [],
       wheel: -1,
       shape: data.shape || "",
-      angle: data.angle,
-      radius: data.radius,
     };
     usedIds.add(node.id);
     nodes.push(node);
@@ -186,14 +181,24 @@ function buildDisk(REGIONS, HEART) {
     if (i === j || i == null || j == null) return;
     if (!nodes[i].adj.includes(j)) nodes[i].adj.push(j);
     if (!nodes[j].adj.includes(i)) nodes[j].adj.push(i);
+    bars.push({ a: i, b: j, x1: nodes[i].x, y1: nodes[i].y, x2: nodes[j].x, y2: nodes[j].y });
   };
 
-  const linkArc = (i, j, r) => {
-    link(i, j);
-    arcs.push({ a: nodes[i].id, b: nodes[j].id, cx: 0, cy: 0, r });
+  const unlink = (i, j) => {
+    nodes[i].adj = nodes[i].adj.filter((n) => n !== j);
+    nodes[j].adj = nodes[j].adj.filter((n) => n !== i);
+    for (let k = bars.length - 1; k >= 0; k--) {
+      const bar = bars[k];
+      if ((bar.a === i && bar.b === j) || (bar.a === j && bar.b === i)) bars.splice(k, 1);
+    }
   };
 
-  const homes = REGIONS.filter((region) => region.home);
+  const degOf = (x, y) => {
+    let d = (Math.atan2(x, -y) * 180) / Math.PI;
+    if (d < 0) d += 360;
+    return d;
+  };
+
   const regionAt = (deg) => {
     let best = REGIONS[0];
     let bestD = 999;
@@ -207,6 +212,77 @@ function buildDisk(REGIONS, HEART) {
     return best;
   };
 
+  const zoneOf = (region) => Math.max(0, REGIONS.indexOf(region));
+
+  const addTravel = (x, y) => {
+    const region = regionAt(degOf(x, y));
+    const theme = region.themes[seq % region.themes.length];
+    seq += 1;
+    return addNode({
+      id: `path_${nodes.length}`,
+      type: "travel",
+      name: theme.n,
+      text: theme.t,
+      stats: theme.s,
+      weaponStyle: theme.w,
+      x,
+      y,
+      zone: zoneOf(region),
+      shape: "path",
+    });
+  };
+
+  const orient = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+  const crosses = (ax, ay, bx, by, cx, cy, dx, dy) => {
+    const o1 = orient(ax, ay, bx, by, cx, cy);
+    const o2 = orient(ax, ay, bx, by, dx, dy);
+    const o3 = orient(cx, cy, dx, dy, ax, ay);
+    const o4 = orient(cx, cy, dx, dy, bx, by);
+    return o1 * o2 < 0 && o3 * o4 < 0;
+  };
+  const shares = (bar, i, j) => bar.a === i || bar.b === i || bar.a === j || bar.b === j;
+  const hitsBar = (ax, ay, bx, by, i, j) => bars.some((bar) => !shares(bar, i, j) && crosses(ax, ay, bx, by, bar.x1, bar.y1, bar.x2, bar.y2));
+
+  const tooClose = (x, y, allow) => nodes.some((node) => !allow.has(node.idx) && dist(x, y, node.x, node.y) < MIN - 0.05);
+
+  const segmentClear = (ax, ay, bx, by, allow) => {
+    if (hitsBar(ax, ay, bx, by, ...allowSize(allow))) return false;
+    const len = dist(ax, ay, bx, by);
+    const steps = Math.max(2, Math.ceil(len / 18));
+    for (let s = 1; s < steps; s++) {
+      const t = s / steps;
+      if (tooClose(ax + (bx - ax) * t, ay + (by - ay) * t, allow)) return false;
+    }
+    return true;
+  };
+
+  const allowSize = (allow) => {
+    const ids = [...allow];
+    return [ids[0] ?? -1, ids[1] ?? -1];
+  };
+
+  const linkArc = (i, j, r, sweep, heart) => {
+    if (!nodes[i].adj.includes(j)) nodes[i].adj.push(j);
+    if (!nodes[j].adj.includes(i)) nodes[j].adj.push(i);
+    arcs.push({ a: nodes[i].id, b: nodes[j].id, cx: 0, cy: 0, r, sweep, heart: !!heart });
+    const a0 = Math.atan2(nodes[i].y, nodes[i].x);
+    let d = Math.atan2(nodes[j].y, nodes[j].x) - a0;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    const steps = 8;
+    let px = nodes[i].x;
+    let py = nodes[i].y;
+    for (let s = 1; s <= steps; s++) {
+      const t = a0 + d * (s / steps);
+      const x = Math.cos(t) * r;
+      const y = Math.sin(t) * r;
+      bars.push({ a: i, b: j, x1: px, y1: py, x2: x, y2: y });
+      px = x;
+      py = y;
+    }
+  };
+
+  const homes = REGIONS.filter((region) => region.home).slice().sort((a, b) => a.angle - b.angle);
   const startIdx = {};
   for (const region of homes) {
     const [x, y] = xy(region.angle, START_R);
@@ -217,189 +293,144 @@ function buildDisk(REGIONS, HEART) {
       text: `Start for the ${region.cls || region.name}.`,
       x,
       y,
-      zone: REGIONS.indexOf(region),
+      zone: zoneOf(region),
       shape: "start",
-      angle: region.angle,
-      radius: START_R,
     });
   }
-  const startOrder = homes.slice().sort((a, b) => a.angle - b.angle);
-  for (let i = 0; i < startOrder.length; i++) {
-    linkArc(startIdx[startOrder[i].id], startIdx[startOrder[(i + 1) % startOrder.length].id], START_R);
-  }
-
-  const radii = Array.from({ length: SPOKE_N }, (_, i) => SPOKE_0 + i * SPOKE_STEP);
-  const ringSlots = [0, 3, 6, 9, 12, 15, 18, 21];
-  const ringCounts = [20, 20, 20, 30, 30, 40, 40, 40];
-  const spokeAngles = Array.from({ length: 10 }, (_, i) => i * 36);
-  const at = new Map();
-
-  const ensureNode = (deg, r, shape) => {
-    const k = `${norm(deg).toFixed(4)}@${r}`;
-    if (at.has(k)) return at.get(k);
-    const region = regionAt(deg);
-    const theme = region.themes[seq % region.themes.length];
-    seq += 1;
-    const [x, y] = xy(deg, r);
-    const idx = addNode({
-      id: `sk_${Math.round(norm(deg))}_${r}`,
-      type: "small",
-      name: theme.n,
-      text: theme.t,
-      stats: theme.s,
-      weaponStyle: theme.w,
-      x,
-      y,
-      zone: Math.max(0, REGIONS.indexOf(region)),
-      shape,
-      angle: norm(deg),
-      radius: r,
-    });
-    at.set(k, idx);
-    return idx;
-  };
-
-  for (const deg of spokeAngles) {
-    let prev = null;
-    const home = homes.find((entry) => angDiff(entry.angle, deg) < 0.01);
-    if (home) prev = startIdx[home.id];
-    for (const r of radii) {
-      const idx = ensureNode(deg, r, "spoke");
-      if (prev !== null) link(prev, idx);
+  for (let i = 0; i < homes.length; i++) {
+    const a = startIdx[homes[i].id];
+    const b = startIdx[homes[(i + 1) % homes.length].id];
+    const span = angDiff(nodes[a].x && 0, 0);
+    const left = homes[i].angle;
+    const right = homes[(i + 1) % homes.length].angle;
+    const sweep = (norm(right - left) || 360) / 3;
+    let prev = a;
+    for (let step = 1; step <= 2; step++) {
+      const deg = left + sweep * step;
+      const [x, y] = xy(deg, START_R);
+      const idx = addTravel(x, y);
+      linkArc(prev, idx, START_R, sweep, true);
       prev = idx;
     }
+    linkArc(prev, b, START_R, sweep, true);
+    void span;
   }
 
-  const rings = [];
-  ringSlots.forEach((slot, i) => {
-    const r = radii[slot];
-    const n = ringCounts[i];
-    const list = [];
-    for (let k = 0; k < n; k++) list.push(ensureNode((k * 360) / n, r, "ring"));
-    for (let k = 0; k < n; k++) linkArc(list[k], list[(k + 1) % n], r);
-    rings.push({ r, list, n });
+  const roadNodes = [];
+  homes.forEach((home, index) => {
+    const sign = index % 2 === 0 ? 1 : -1;
+    let prev = startIdx[home.id];
+    const chain = [];
+    for (let step = 1; step <= 22; step++) {
+      const r = START_R + step * 50;
+      const bend = sign * 46 * Math.sin((step / 22) * Math.PI);
+      const drift = sign * step * 0.55;
+      const [x, y] = xy(home.angle + bend + drift, r);
+      if (tooClose(x, y, new Set([prev]))) continue;
+      const idx = addTravel(x, y);
+      if (!segmentClear(nodes[prev].x, nodes[prev].y, nodes[idx].x, nodes[idx].y, new Set([prev, idx]))) {
+        usedIds.delete(nodes[idx].id);
+        nodes.pop();
+        continue;
+      }
+      link(prev, idx);
+      prev = idx;
+      chain.push(idx);
+      roadNodes.push(idx);
+    }
+    if (chain.length > 8) {
+      let branch = chain[7];
+      for (let step = 1; step <= 4; step++) {
+        const base = nodes[branch];
+        const deg = degOf(base.x, base.y) + sign * 26;
+        const r = Math.hypot(base.x, base.y) + 58;
+        const [x, y] = xy(deg, r);
+        if (tooClose(x, y, new Set([branch]))) break;
+        const idx = addTravel(x, y);
+        if (!segmentClear(base.x, base.y, nodes[idx].x, nodes[idx].y, new Set([branch, idx]))) {
+          usedIds.delete(nodes[idx].id);
+          nodes.pop();
+          break;
+        }
+        link(branch, idx);
+        branch = idx;
+        roadNodes.push(idx);
+      }
+    }
   });
 
-  const cells = [];
-  for (let b = 0; b < rings.length - 1; b++) {
-    const inner = rings[b];
-    const outer = rings[b + 1];
-    const n = Math.max(inner.n, outer.n);
-    const step = 360 / n;
-    for (let k = 0; k < n; k++) {
-      const a0 = k * step;
-      const a1 = (k + 1) * step;
-      const mid = norm(a0 + step / 2);
-      let anchor = inner.list[0];
-      let best = 999;
-      for (const idx of inner.list) {
-        const d = angDiff(nodes[idx].angle, mid);
-        if (d < best) {
-          best = d;
-          anchor = idx;
-        }
-      }
-      cells.push({
-        id: cells.length,
-        a0,
-        a1,
-        mid,
-        r0: inner.r,
-        r1: outer.r,
-        band: b,
-        innermost: b === 0,
-        outermost: b === rings.length - 2,
-        anchor,
-        region: regionAt(mid),
-      });
+  const arcNodes = [];
+  const partials = [
+    { r: 860, a0: 28, sweep: 62 },
+    { r: 1140, a0: 168, sweep: 74 },
+    { r: 1360, a0: 286, sweep: 58 },
+  ];
+  for (const partial of partials) {
+    const steps = Math.max(3, Math.round(partial.sweep / 18));
+    const placed = [];
+    for (let step = 0; step <= steps; step++) {
+      const deg = partial.a0 + (partial.sweep * step) / steps;
+      const [x, y] = xy(deg, partial.r);
+      if (tooClose(x, y, new Set())) continue;
+      placed.push(addTravel(x, y));
+    }
+    for (let step = 1; step < placed.length; step++) {
+      const i = placed[step - 1];
+      const j = placed[step];
+      const sweep = angDiff(degOf(nodes[i].x, nodes[i].y), degOf(nodes[j].x, nodes[j].y));
+      if (sweep > 120 || sweep < 4) continue;
+      if (hitsBar(nodes[i].x, nodes[i].y, nodes[j].x, nodes[j].y, i, j)) continue;
+      linkArc(i, j, partial.r, sweep, false);
+      arcNodes.push(i, j);
     }
   }
 
-  const pool = (list) => list.map((data) => ({ data }));
-  const heartNotes = pool(HEART.notables);
-  const heartKeys = pool(HEART.keystones);
-  const regionNotes = new Map(REGIONS.map((region) => [region.id, pool(region.notables)]));
-  const regionKeys = new Map(REGIONS.map((region) => [region.id, pool(region.keystones)]));
-
-  const take = (list) => (list.length ? list.shift() : null);
+  const sites = [];
+  for (let r = 520; r <= 1460; r += 102) {
+    const count = Math.max(14, Math.round((2 * Math.PI * r) / 128));
+    for (let i = 0; i < count; i++) {
+      const wobbleA = ((i * 17 + Math.round(r)) % 13) - 6;
+      const wobbleR = ((i * 9 + Math.round(r / 7)) % 17) - 8;
+      const deg = norm((i + 0.5) * (360 / count) + wobbleA * 1.4);
+      const rr = r + wobbleR * 6;
+      const [x, y] = xy(deg, rr);
+      if (Math.hypot(x, y) < START_R + 80) continue;
+      if (nodes.some((node) => dist(x, y, node.x, node.y) < 88)) continue;
+      if (sites.some((site) => dist(x, y, site.x, site.y) < 108)) continue;
+      sites.push({ x, y, deg, r: rr, region: regionAt(deg) });
+    }
+  }
 
   const catalog = motifCatalog();
   const cursor = {};
-  const nextShape = (regionId, preferShort) => {
-    const pal = MIX[regionId] || MIX.heart;
-    if (preferShort) return "line";
+  const nextShape = (regionId) => {
+    const palette = MIX[regionId] || MIX.heart;
     const i = cursor[regionId] || 0;
     cursor[regionId] = i + 1;
-    return pal[i % pal.length];
+    return palette[i % palette.length];
   };
 
-  const worldOf = (rootX, rootY, deg, lx, ly) => {
+  const worldOf = (rx, ry, deg, lx, ly) => {
     const a = (deg * Math.PI) / 180;
     const ux = Math.sin(a);
     const uy = -Math.cos(a);
     const vx = Math.cos(a);
     const vy = Math.sin(a);
-    return [rootX + ux * lx + vx * ly, rootY + uy * lx + vy * ly];
+    return [rx + ux * lx + vx * ly, ry + uy * lx + vy * ly];
   };
 
-  const polarOf = (x, y) => {
-    const r = Math.hypot(x, y);
-    let deg = (Math.atan2(x, -y) * 180) / Math.PI;
-    if (deg < 0) deg += 360;
-    return { r, deg };
-  };
-
-  const inside = (x, y, cell) => {
-    const p = polarOf(x, y);
-    const pad = 14;
-    if (p.r < cell.r0 + pad || p.r > cell.r1 - pad) return false;
-    const span = cell.a1 - cell.a0;
-    let rel = norm(p.deg - cell.a0);
-    if (rel > 180) rel -= 360;
-    const angPad = (pad / Math.max(cell.r0, 1)) * (180 / Math.PI);
-    return rel > angPad && rel < span - angPad;
-  };
-
-  const clearOf = (x, y, extra = []) => {
-    if (Math.hypot(x, y) < MEDALLION + MIN) return false;
-    for (const node of nodes) if (dist(x, y, node.x, node.y) < MIN - 0.05) return false;
-    for (const [px, py] of extra) if (dist(x, y, px, py) < MIN - 0.05) return false;
-    return true;
-  };
-
-  const placeCluster = (cell, tip, shapeName) => {
-    const region = tip ? (cell.forceRegion || cell.region) : cell.region;
+  const placeCluster = (site, tip, shapeName) => {
+    const region = site.force || site.region;
     const shape = catalog[shapeName] ? shapeName : "line";
     const spec = catalog[shape];
-    let rootR = cell.r0 + 42;
     const origin = spec.pts[spec.root];
-    let placed = null;
-    for (let grow = 0; grow < 4 && !placed; grow++) {
-      const [rx, ry] = xy(cell.mid, rootR);
-      const pts = spec.pts.map(([lx, ly]) => worldOf(rx, ry, cell.mid, lx - origin[0], ly - origin[1]));
-      const ok = pts.every(([x, y], i) => (i === spec.root || inside(x, y, cell)) && clearOf(x, y, pts.filter((_, j) => j < i)));
-      if (ok) placed = pts;
-      else rootR += 8;
-    }
-    if (!placed) {
-      const fallback = catalog.line;
-      const origin = fallback.pts[fallback.root];
-      const [rx, ry] = xy(cell.mid, cell.r0 + 42);
-      const pts = fallback.pts.map(([lx, ly]) => worldOf(rx, ry, cell.mid, lx - origin[0], ly - origin[1]));
-      if (!pts.every(([x, y], i) => clearOf(x, y, pts.filter((_, j) => j < i)) && (i === 0 || inside(x, y, cell)))) return false;
-      return commit(cell, tip, "line", fallback, pts, region);
-    }
-    return commit(cell, tip, shape, spec, placed, region);
-  };
-
-  const commit = (cell, tip, shape, spec, pts, region) => {
-    const themeOf = (i) => region.themes[(seq + i) % region.themes.length];
-    const ids = [];
-    pts.forEach(([x, y], i) => {
-      const theme = themeOf(i);
+    const pts = spec.pts.map(([lx, ly]) => worldOf(site.x, site.y, site.deg, lx - origin[0], ly - origin[1]));
+    if (pts.some(([x, y], index) => tooClose(x, y, new Set()) || (index > 0 && Math.hypot(x, y) < MEDALLION + 36))) return false;
+    const ids = pts.map(([x, y], index) => {
+      const theme = region.themes[(seq + index) % region.themes.length];
       seq += 1;
-      ids.push(addNode({
-        id: `cl_${cell.id}_${i}`,
+      return addNode({
+        id: `cl_${clusters.length}_${index}`,
         type: "small",
         name: theme.n,
         text: theme.t,
@@ -407,12 +438,11 @@ function buildDisk(REGIONS, HEART) {
         weaponStyle: theme.w,
         x,
         y,
-        zone: Math.max(0, REGIONS.indexOf(region)),
+        zone: zoneOf(region),
         shape,
-      }));
+      });
     });
     for (const [u, v] of spec.edges) link(ids[u], ids[v]);
-    link(cell.anchor, ids[spec.root]);
     if (tip) {
       const sock = ids[spec.socket];
       if (nodes[sock].adj.length !== 1) return false;
@@ -427,94 +457,839 @@ function buildDisk(REGIONS, HEART) {
       nodes[sock].stats = tip.data.s || {};
       nodes[sock].weaponStyle = tip.data.w;
     }
-    clusters.push({ shape, ids: ids.map((idx) => nodes[idx].id), cell: cell.id });
+    clusters.push({ shape, ids: ids.map((idx) => nodes[idx].id), root: ids[spec.root] });
     shapes[shape] = (shapes[shape] || 0) + 1;
-    return true;
+    return ids[spec.root];
   };
 
-  const assign = (cell, tip, preferShort) => {
-    const regionId = (tip && cell.forceRegion) ? cell.forceRegion.id : cell.region.id;
-    const order = [nextShape(regionId, preferShort), "line", "stub", "triangle"];
+  const rollback = (ids) => {
+    const doomed = new Set(ids);
+    for (const idx of ids) {
+      unlinkAll(idx);
+      usedIds.delete(nodes[idx].id);
+    }
+    for (let i = nodes.length - 1; i >= 0; i--) if (doomed.has(nodes[i].idx)) nodes.splice(i, 1);
+    nodes.forEach((node, index) => {
+      node.idx = index;
+    });
+    remapAdj();
+  };
+
+  const unlinkAll = (idx) => {
+    for (const other of [...nodes[idx].adj]) unlink(idx, other);
+  };
+
+  const remapAdj = () => {
+    const map = new Map(nodes.map((node, index) => [node.id, index]));
+    for (const node of nodes) node.adj = node.adj.map((old) => map.get(nodes.find((n) => n.idx === old)?.id)).filter((n) => n != null);
+    for (const bar of bars) {
+      bar.a = map.get(nodes.find((n) => n.idx === bar.a)?.id);
+      bar.b = map.get(nodes.find((n) => n.idx === bar.b)?.id);
+    }
+  };
+
+  // Rollback that renumbers is too risky with idx stored in bars. Place only when the shape fits,
+  // and on socket failure remove by pop since new nodes are at the end.
+  const tryPlace = (site, tip) => {
+    const region = site.force || site.region;
+    const order = [nextShape(region.id), "line", "stub"];
     for (const shape of order) {
       const before = nodes.length;
-      const clusterCount = clusters.length;
-      if (placeCluster(cell, tip, shape)) return true;
+      const barsBefore = bars.length;
+      const root = placeCluster(site, tip, shape);
+      if (root !== false && root != null) return root;
       while (nodes.length > before) {
         const gone = nodes.pop();
         usedIds.delete(gone.id);
         for (const node of nodes) node.adj = node.adj.filter((idx) => idx !== gone.idx);
       }
-      clusters.length = clusterCount;
+      bars.length = barsBefore;
+      if (clusters.length && clusters[clusters.length - 1].ids.includes(goneId(before))) clusters.pop();
+    }
+    return null;
+  };
+
+  const goneId = () => "";
+
+  const pool = (list) => list.map((data) => ({ data }));
+  const heartNotes = pool(HEART.notables);
+  const heartKeys = pool(HEART.keystones);
+  const regionNotes = new Map(REGIONS.map((region) => [region.id, pool(region.notables)]));
+  const regionKeys = new Map(REGIONS.map((region) => [region.id, pool(region.keystones)]));
+  const take = (list) => (list.length ? list.shift() : null);
+
+  const byRegion = new Map(REGIONS.map((region) => [region.id, []]));
+  const heartSites = [];
+  for (const site of sites) {
+    if (site.r < 720 && heartSites.length < heartNotes.length + 4) heartSites.push(site);
+    else byRegion.get(site.region.id).push(site);
+  }
+  for (const list of byRegion.values()) list.sort((a, b) => b.r - a.r);
+  heartSites.sort((a, b) => a.r - b.r);
+
+  const roots = [];
+  const claim = (site, tip) => {
+    const region = tip ? tip.region : site.region;
+    const theme = region.themes[seq % region.themes.length];
+    seq += 1;
+    const idx = addNode({
+      id: `cl_${roots.length}_0`,
+      type: "small",
+      name: theme.n,
+      text: theme.t,
+      stats: theme.s,
+      weaponStyle: theme.w,
+      x: site.x,
+      y: site.y,
+      zone: zoneOf(region),
+      shape: "seed",
+    });
+    site.root = idx;
+    site.rootId = nodes[idx].id;
+    site.tip = tip || null;
+    site.picked = region;
+    roots.push(idx);
+    site.used = true;
+    return true;
+  };
+
+  for (const site of heartSites) {
+    const tip = take(heartNotes);
+    if (tip) claim(site, { ...tip, kind: "notable", region: HEART });
+    else if (!site.used) claim(site, null);
+  }
+  for (const region of REGIONS) {
+    const mine = byRegion.get(region.id);
+    for (const site of mine) {
+      if (site.used) continue;
+      const key = take(regionKeys.get(region.id));
+      if (key && site.r > 1100) {
+        if (claim(site, { ...key, kind: "keystone", region })) continue;
+        regionKeys.get(region.id).unshift(key);
+      }
+      const note = take(regionNotes.get(region.id));
+      if (note) {
+        if (!claim(site, { ...note, kind: "notable", region })) regionNotes.get(region.id).unshift(note);
+        continue;
+      }
+      const lateKey = take(regionKeys.get(region.id));
+      if (lateKey) {
+        if (!claim(site, { ...lateKey, kind: "keystone", region })) regionKeys.get(region.id).unshift(lateKey);
+        continue;
+      }
+    }
+  }
+  const leftover = [];
+  for (const region of REGIONS) {
+    while (regionKeys.get(region.id).length) leftover.push({ ...take(regionKeys.get(region.id)), kind: "keystone", region });
+    while (regionNotes.get(region.id).length) leftover.push({ ...take(regionNotes.get(region.id)), kind: "notable", region });
+  }
+  while (heartKeys.length) leftover.push({ ...take(heartKeys), kind: "keystone", region: HEART });
+  while (heartNotes.length) leftover.push({ ...take(heartNotes), kind: "notable", region: HEART });
+  const open = sites.filter((site) => !site.used).sort((a, b) => b.r - a.r);
+  for (const tip of leftover) {
+    const site = open.find((entry) => !entry.used);
+    if (!site) continue;
+    if (claim(site, tip)) site.used = true;
+  }
+  for (const site of open) if (!site.used) claim(site, null);
+
+  const groups = roots.map((idx) => ({ gates: [idx], links: 0 }));
+  const candidates = [];
+  for (let i = 0; i < groups.length; i++) {
+    for (let j = i + 1; j < groups.length; j++) {
+      let best = null;
+      for (const a of groups[i].gates) {
+        for (const b of groups[j].gates) {
+          const len = dist(nodes[a].x, nodes[a].y, nodes[b].x, nodes[b].y);
+          if (len < 48 || len > 250) continue;
+          if (!best || len < best.len) best = { a, b, len, i, j };
+        }
+      }
+      if (best) {
+        const rise = Math.abs(Math.hypot(nodes[best.a].x, nodes[best.a].y) - Math.hypot(nodes[best.b].x, nodes[best.b].y));
+        if (rise >= 36 && rise <= 140) candidates.push(best);
+      }
+    }
+  }
+  for (const road of roadNodes) {
+    let best = null;
+    for (let i = 0; i < groups.length; i++) {
+      for (const gate of groups[i].gates) {
+        const len = dist(nodes[road].x, nodes[road].y, nodes[gate].x, nodes[gate].y);
+        const rise = Math.abs(Math.hypot(nodes[road].x, nodes[road].y) - Math.hypot(nodes[gate].x, nodes[gate].y));
+        if (len < 48 || len > 210 || rise < 28 || rise > 80) continue;
+        if (!best || len < best.len) best = { a: road, b: gate, len, i, j: -1 };
+      }
+    }
+    if (best) candidates.push(best);
+  }
+  candidates.sort((a, b) => a.len - b.len);
+
+  const join = (i, j) => {
+    if (i === j || nodes[i].adj.includes(j)) return false;
+    if (nodes[i].type !== "small" && nodes[i].type !== "travel" && nodes[i].type !== "start") return false;
+    if (nodes[j].type !== "small" && nodes[j].type !== "travel" && nodes[j].type !== "start") return false;
+    if (!segmentClear(nodes[i].x, nodes[i].y, nodes[j].x, nodes[j].y, new Set([i, j]))) return false;
+    link(i, j);
+    return true;
+  };
+
+  for (const edge of candidates) {
+    const left = groups[edge.i];
+    const right = edge.j >= 0 ? groups[edge.j] : null;
+    if (left.links >= 3) continue;
+    if (right && right.links >= 3) continue;
+    if (left.links >= 2 && right && right.links >= 2) continue;
+    if (join(edge.a, edge.b)) {
+      left.links += 1;
+      if (right) right.links += 1;
+    }
+  }
+  for (const edge of candidates) {
+    const left = groups[edge.i];
+    const right = edge.j >= 0 ? groups[edge.j] : null;
+    if (left.links >= 2 && (!right || right.links >= 2)) continue;
+    if (left.links >= 3 || (right && right.links >= 3)) continue;
+    if (join(edge.a, edge.b)) {
+      left.links += 1;
+      if (right) right.links += 1;
+    }
+  }
+
+  const componentOf = () => {
+    const seen = new Set();
+    const comps = [];
+    for (let i = 0; i < nodes.length; i++) {
+      if (seen.has(i)) continue;
+      const comp = [];
+      const queue = [i];
+      seen.add(i);
+      for (let head = 0; head < queue.length; head++) {
+        comp.push(queue[head]);
+        for (const next of nodes[queue[head]].adj) if (!seen.has(next)) {
+          seen.add(next);
+          queue.push(next);
+        }
+      }
+      comps.push(comp);
+    }
+    return comps;
+  };
+  for (let guard = 0; guard < 60; guard++) {
+    const comps = componentOf();
+    if (comps.length === 1) break;
+    comps.sort((a, b) => b.length - a.length);
+    const options = [];
+    const other = comps.slice(1).sort((a, b) => a.length - b.length)[0];
+    for (const a of comps[0]) {
+      if (nodes[a].type === "keystone" || nodes[a].type === "notable") continue;
+      for (const b of other) {
+        if (nodes[b].type === "keystone" || nodes[b].type === "notable") continue;
+        const len = dist(nodes[a].x, nodes[a].y, nodes[b].x, nodes[b].y);
+        if (len > 460) continue;
+        options.push({ a, b, len });
+      }
+    }
+    options.sort((a, b) => a.len - b.len);
+    let bridged = false;
+    const around = (i, j) => {
+      if (join(i, j)) return true;
+      const mx = (nodes[i].x + nodes[j].x) / 2;
+      const my = (nodes[i].y + nodes[j].y) / 2;
+      const dx = nodes[j].x - nodes[i].x;
+      const dy = nodes[j].y - nodes[i].y;
+      const len = Math.hypot(dx, dy) || 1;
+      for (const side of [1, -1]) {
+        for (const off of [46, 72, 98]) {
+          const wx = mx + (-dy / len) * off * side;
+          const wy = my + (dx / len) * off * side;
+          if (Math.hypot(wx, wy) < MEDALLION + 48) continue;
+          if (tooClose(wx, wy, new Set([i, j]))) continue;
+          if (!segmentClear(nodes[i].x, nodes[i].y, wx, wy, new Set([i, j]))) continue;
+          if (!segmentClear(wx, wy, nodes[j].x, nodes[j].y, new Set([i, j]))) continue;
+          const mid = addTravel(wx, wy);
+          link(i, mid);
+          link(mid, j);
+          return true;
+        }
+      }
+      return false;
+    };
+    for (const opt of options.slice(0, 12)) {
+      if (around(opt.a, opt.b)) {
+        bridged = true;
+        break;
+      }
+    }
+    if (!bridged) break;
+  }
+
+  const decorate = (site) => {
+    const region = site.picked;
+    const tip = site.tip;
+    const root = site.root;
+    const order = [nextShape(region.id), "line", "stub"];
+    for (const shapeName of order) {
+      const spec = catalog[shapeName];
+      if (!spec) continue;
+      const origin = spec.pts[spec.root];
+      const pts = spec.pts.map(([lx, ly]) => worldOf(site.x, site.y, site.deg, lx - origin[0], ly - origin[1]));
+      let blocked = false;
+      for (let i = 0; i < pts.length; i++) {
+        if (i === spec.root) continue;
+        if (tooClose(pts[i][0], pts[i][1], new Set([root])) || Math.hypot(pts[i][0], pts[i][1]) < MEDALLION + 30) blocked = true;
+      }
+      if (blocked) continue;
+      const before = nodes.length;
+      const barsBefore = bars.length;
+      const ids = spec.pts.map((_, i) => (i === spec.root ? root : null));
+      for (let i = 0; i < pts.length; i++) {
+        if (i === spec.root) continue;
+        const theme = region.themes[seq % region.themes.length];
+        seq += 1;
+        ids[i] = addNode({
+          id: `cl_${roots.indexOf(root)}_n${i}`,
+          type: "small",
+          name: theme.n,
+          text: theme.t,
+          stats: theme.s,
+          weaponStyle: theme.w,
+          x: pts[i][0],
+          y: pts[i][1],
+          zone: zoneOf(region),
+          shape: shapeName,
+        });
+      }
+      let crossed = false;
+      for (const [u, v] of spec.edges) {
+        if (hitsBar(nodes[ids[u]].x, nodes[ids[u]].y, nodes[ids[v]].x, nodes[ids[v]].y, ids[u], ids[v])) crossed = true;
+      }
+      if (crossed || (tip && ids[spec.socket] === root)) {
+        while (nodes.length > before) {
+          const gone = nodes.pop();
+          usedIds.delete(gone.id);
+          for (const node of nodes) node.adj = node.adj.filter((idx) => idx < before);
+        }
+        bars.length = barsBefore;
+        continue;
+      }
+      for (const [u, v] of spec.edges) link(ids[u], ids[v]);
+      if (tip) {
+        const sock = ids[spec.socket];
+        if (nodes[sock].adj.length !== 1) {
+          while (nodes.length > before) {
+            const gone = nodes.pop();
+            usedIds.delete(gone.id);
+            for (const node of nodes) node.adj = node.adj.filter((idx) => idx < before);
+          }
+          bars.length = barsBefore;
+          continue;
+        }
+        const id = slugId(tip.data.n);
+        usedIds.delete(nodes[sock].id);
+        nodes[sock].id = id;
+        usedIds.add(id);
+        nodes[sock].type = tip.kind;
+        nodes[sock].name = tip.data.n;
+        nodes[sock].text = tip.data.t;
+        nodes[sock].drawback = tip.data.d || "";
+        nodes[sock].stats = tip.data.s || {};
+        nodes[sock].weaponStyle = tip.data.w;
+      }
+      nodes[root].shape = shapeName;
+      clusters.push({ shape: shapeName, ids: ids.map((idx) => nodes[idx].id) });
+      shapes[shapeName] = (shapes[shapeName] || 0) + 1;
+      return;
+    }
+    for (let turn = 0; turn < 12; turn++) {
+    const ang = ((site.deg + turn * 30) * Math.PI) / 180;
+    const lx = site.x + Math.sin(ang) * 46;
+    const ly = site.y - Math.cos(ang) * 46;
+    if (tooClose(lx, ly, new Set([root])) || hitsBar(nodes[root].x, nodes[root].y, lx, ly, root, -1)) continue;
+      const idx = addNode({
+        id: `cl_${roots.indexOf(root)}_1`,
+        type: tip ? tip.kind : "small",
+        name: tip ? tip.data.n : region.themes[0].n,
+        text: tip ? tip.data.t : region.themes[0].t,
+        drawback: tip ? tip.data.d || "" : "",
+        stats: tip ? tip.data.s || {} : region.themes[0].s,
+        weaponStyle: tip ? tip.data.w : region.themes[0].w,
+        x: lx,
+        y: ly,
+        zone: zoneOf(region),
+        shape: "stub",
+      });
+      if (tip) {
+        const id = slugId(tip.data.n);
+        usedIds.delete(nodes[idx].id);
+        nodes[idx].id = id;
+        usedIds.add(id);
+      }
+      link(root, idx);
+      clusters.push({ shape: "stub", ids: [nodes[root].id, nodes[idx].id] });
+      shapes.stub = (shapes.stub || 0) + 1;
+      return;
+    }
+  };
+  for (const site of sites) if (site.root != null) decorate(site);
+
+  const distancesFrom = (origin) => {
+    const distMap = new Map([[origin, 0]]);
+    const prev = new Map();
+    const queue = [origin];
+    for (let head = 0; head < queue.length; head++) {
+      const cur = queue[head];
+      for (const next of nodes[cur].adj) {
+        if (distMap.has(next)) continue;
+        distMap.set(next, distMap.get(cur) + 1);
+        prev.set(next, cur);
+        queue.push(next);
+      }
+    }
+    return { distMap, prev };
+  };
+
+  const keystoneIdx = () => nodes.filter((node) => node.type === "keystone").map((node) => node.idx);
+  const stretch = () => {
+    const starts = homes.map((home) => startIdx[home.id]);
+    const guard = nodes.filter((node) => node.type === "travel").length;
+    for (let round = 0; round < 80; round++) {
+      let worst = null;
+      let worstCost = 99;
+      for (const key of keystoneIdx()) {
+        let best = 99;
+        let from = null;
+        for (const start of starts) {
+          const { distMap } = distancesFrom(start);
+          const cost = distMap.get(key);
+          if (cost != null && cost < best) {
+            best = cost;
+            from = start;
+          }
+        }
+        if (best < worstCost) {
+          worstCost = best;
+          worst = { key, from };
+        }
+      }
+      if (worstCost >= 20 || !worst) break;
+      if (nodes.filter((node) => node.type === "travel").length / nodes.length > 0.23) break;
+      const { prev } = distancesFrom(worst.from);
+      let cur = worst.key;
+      let longest = null;
+      let longestLen = 0;
+      while (prev.has(cur)) {
+        const parent = prev.get(cur);
+        const arcEdge = arcs.some((arc) => (arc.a === nodes[cur].id && arc.b === nodes[parent].id) || (arc.a === nodes[parent].id && arc.b === nodes[cur].id));
+        const len = dist(nodes[cur].x, nodes[cur].y, nodes[parent].x, nodes[parent].y);
+        if (!arcEdge && len > longestLen) {
+          longestLen = len;
+          longest = [parent, cur];
+        }
+        cur = parent;
+      }
+      if (!longest || longestLen < 84) break;
+      const [p, c] = longest;
+      const mx = (nodes[p].x + nodes[c].x) / 2;
+      const my = (nodes[p].y + nodes[c].y) / 2;
+      if (tooClose(mx, my, new Set([p, c]))) break;
+      const mid = addTravel(mx, my);
+      unlink(p, c);
+      link(p, mid);
+      link(mid, c);
+      if (guard && round > 70) break;
+    }
+  };
+  stretch();
+
+  const nearestCosts = () => {
+    const starts = homes.map((home) => startIdx[home.id]);
+    const maps = starts.map((start) => distancesFrom(start).distMap);
+    const costs = new Map();
+    for (const node of nodes) {
+      if (node.type !== "keystone") continue;
+      let best = 999;
+      for (const map of maps) best = Math.min(best, map.get(node.idx) ?? 999);
+      costs.set(node.idx, best);
+    }
+    return costs;
+  };
+  const bridge = (i, j) => {
+    if (join(i, j)) return true;
+    const ax = nodes[i].x;
+    const ay = nodes[i].y;
+    const bx = nodes[j].x;
+    const by = nodes[j].y;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const offsets = [0, 48, -48, 96, -96, 150, -150, 210, -210];
+    for (const off of offsets) {
+      const mx = (ax + bx) / 2 + nx * off;
+      const my = (ay + by) / 2 + ny * off;
+      const chain = off === 0
+        ? [1, 2, 3].map((s) => [ax + dx * (s / 4), ay + dy * (s / 4)])
+        : [[mx, my]];
+      if (chain.some(([x, y]) => Math.hypot(x, y) < MEDALLION + 40 || tooClose(x, y, new Set([i, j])))) continue;
+      const allow = new Set([i, j]);
+      let prev = { x: ax, y: ay, idx: i };
+      const created = [];
+      let failed = false;
+      for (const [x, y] of chain) {
+        if (!segmentClear(prev.x, prev.y, x, y, allow)) {
+          failed = true;
+          break;
+        }
+        const mid = addTravel(x, y);
+        created.push(mid);
+        allow.add(mid);
+        link(prev.idx, mid);
+        prev = { x: nodes[mid].x, y: nodes[mid].y, idx: mid };
+      }
+      if (!failed && segmentClear(prev.x, prev.y, bx, by, allow)) {
+        link(prev.idx, j);
+        return true;
+      }
+      for (const mid of created.reverse()) {
+        for (const other of [...nodes[mid].adj]) unlink(mid, other);
+        usedIds.delete(nodes[mid].id);
+        nodes.pop();
+      }
     }
     return false;
   };
-
-  const innerCells = cells.filter((cell) => cell.innermost).sort((a, b) => a.mid - b.mid);
-  const outerCells = cells.filter((cell) => cell.outermost).sort((a, b) => a.mid - b.mid);
-  const midCells = cells.filter((cell) => !cell.innermost && !cell.outermost);
-
-  for (const cell of innerCells) {
-    const tip = take(heartNotes);
-    if (tip) {
-      cell.forceRegion = HEART;
-      if (!assign(cell, { ...tip, kind: "notable" }, false)) heartNotes.unshift(tip);
-    } else assign(cell, null, false);
+  for (let guard = 0; guard < 30; guard++) {
+    const comps = componentOf();
+    if (comps.length === 1) break;
+    comps.sort((a, b) => b.length - a.length);
+    const other = comps.slice(1).sort((a, b) => a.length - b.length)[0];
+    const options = [];
+    for (const a of comps[0]) {
+      if (nodes[a].type === "keystone" || nodes[a].type === "notable") continue;
+      for (const b of other) {
+        if (nodes[b].type === "keystone" || nodes[b].type === "notable") continue;
+        const len = dist(nodes[a].x, nodes[a].y, nodes[b].x, nodes[b].y);
+        if (len < 40 || len > 520) continue;
+        options.push({ a, b, len });
+      }
+    }
+    options.sort((a, b) => a.len - b.len);
+    let bridged = false;
+    for (const opt of options.slice(0, 8)) {
+      if (bridge(opt.a, opt.b)) {
+        bridged = true;
+        break;
+      }
+    }
+    if (!bridged) break;
+  }
+  for (let round = 0; round < 33; round++) {
+    const costs = nearestCosts();
+    const far = [...costs.entries()].filter((entry) => entry[1] > 26).sort((a, b) => b[1] - a[1]);
+    if (!far.length) break;
+    const maps = homes.map((home) => distancesFrom(startIdx[home.id]).distMap);
+    let progressed = false;
+    for (const [key] of far) {
+      const parent = nodes[key].adj[0];
+      let gate = null;
+      for (let i = 0; i < nodes.length; i++) {
+        if (i === parent || i === key) continue;
+        if (nodes[i].type === "keystone" || nodes[i].type === "notable") continue;
+        const hop = Math.min(...maps.map((map) => map.get(i) ?? 999));
+        const len = dist(nodes[parent].x, nodes[parent].y, nodes[i].x, nodes[i].y);
+        if (len < 80 || len > 880) continue;
+        const steps = Math.max(1, Math.min(4, Math.round(len / 70)));
+        const arrive = hop + steps + 1;
+        if (arrive < 20 || arrive > 26) continue;
+        if (!gate || len < gate.len) gate = { i, len };
+      }
+      if (gate && bridge(parent, gate.i)) {
+        progressed = true;
+        break;
+      }
+    }
+    if (!progressed) break;
   }
 
-  for (const cell of outerCells) {
-    const keys = regionKeys.get(cell.region.id);
-    const tip = take(keys);
-    if (tip) {
-      if (!assign(cell, { ...tip, kind: "keystone" }, true)) keys.unshift(tip);
-    } else {
-      const heart = take(heartKeys);
-      if (heart) {
-        cell.forceRegion = HEART;
-        if (!assign(cell, { ...heart, kind: "keystone" }, true)) heartKeys.unshift(heart);
-      } else assign(cell, null, false);
+  const minHop = new Map();
+  for (const home of homes) {
+    const map = distancesFrom(startIdx[home.id]).distMap;
+    for (const [idx, hop] of map) {
+      if (!minHop.has(idx) || hop < minHop.get(idx)) minHop.set(idx, hop);
+    }
+  }
+  const donors = nodes.filter((node) => node.type === "small" && node.adj.length === 1 && (minHop.get(node.idx) ?? 0) >= 20 && (minHop.get(node.idx) ?? 99) <= 26);
+  for (const node of nodes.filter((entry) => entry.type === "keystone" && (minHop.get(entry.idx) ?? 99) > 26)) {
+    const donor = donors.pop();
+    if (!donor) break;
+    const previousDonorId = donor.id;
+    const keep = {
+      id: node.id, name: node.name, text: node.text, drawback: node.drawback,
+      stats: node.stats, weaponStyle: node.weaponStyle, shape: node.shape,
+    };
+    node.type = "small";
+    node.id = `cl_swap_${node.idx}`;
+    node.name = donor.name;
+    node.text = donor.text;
+    node.drawback = "";
+    node.stats = donor.stats;
+    node.weaponStyle = donor.weaponStyle;
+    usedIds.add(node.id);
+    donor.type = "keystone";
+    donor.id = keep.id;
+    donor.name = keep.name;
+    donor.text = keep.text;
+    donor.drawback = keep.drawback;
+    donor.stats = keep.stats;
+    donor.weaponStyle = keep.weaponStyle;
+    donor.shape = keep.shape;
+    for (const cluster of clusters) {
+      cluster.ids = cluster.ids.map((id) => {
+        if (id === keep.id) return node.id;
+        if (id === previousDonorId) return keep.id;
+        return id;
+      });
     }
   }
 
-  const leftover = [];
-  for (const region of REGIONS) while (regionKeys.get(region.id).length) leftover.push({ ...take(regionKeys.get(region.id)), kind: "keystone", region });
-  while (heartKeys.length) leftover.push({ ...take(heartKeys), kind: "keystone", region: HEART });
-  for (const region of REGIONS) while (regionNotes.get(region.id).length) leftover.push({ ...take(regionNotes.get(region.id)), kind: "notable", region });
-  while (heartNotes.length) leftover.push({ ...take(heartNotes), kind: "notable", region: HEART });
-
-  const openMid = midCells.slice().sort((a, b) => a.mid - b.mid);
-  const missed = [];
-  for (const tip of leftover) {
-    let cell = openMid.find((entry) => entry.region.id === tip.region.id && !entry.used);
-    if (!cell) cell = openMid.find((entry) => !entry.used);
-    if (!cell) {
-      missed.push(tip.data.n);
-      continue;
+  const reachableFrom = (origin) => {
+    const seen = new Set([origin]);
+    const queue = [origin];
+    for (let head = 0; head < queue.length; head++) {
+      for (const next of nodes[queue[head]].adj) if (!seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
+      }
     }
-    cell.forceRegion = tip.region;
-    if (assign(cell, tip, tip.kind === "keystone")) cell.used = true;
-    else {
-      cell.used = true;
-      missed.push(tip.data.n);
+    return seen;
+  };
+  for (let guard = 0; guard < 20; guard++) {
+    const seen = reachableFrom(startIdx[homes[0].id]);
+    if (seen.size === nodes.length) break;
+    const outside = nodes.filter((node) => !seen.has(node.idx) && node.type !== "keystone" && node.type !== "notable");
+    const inside = nodes.filter((node) => seen.has(node.idx) && node.type !== "keystone" && node.type !== "notable");
+    let bridged = false;
+    let best = null;
+    for (const out of outside) {
+      for (const inn of inside) {
+        const len = dist(out.x, out.y, inn.x, inn.y);
+        if (len > 600) continue;
+        if (!best || len < best.len) best = { out: out.idx, inn: inn.idx, len };
+      }
+    }
+    if (!best) break;
+    const options = [];
+    for (const out of outside) {
+      for (const inn of inside) {
+        const len = dist(out.x, out.y, inn.x, inn.y);
+        if (len > Math.min(600, best.len + 180)) continue;
+        options.push({ a: inn.idx, b: out.idx, len });
+      }
+    }
+    options.sort((a, b) => a.len - b.len);
+    for (const opt of options.slice(0, 6)) {
+      if (bridge(opt.a, opt.b)) {
+        bridged = true;
+        break;
+      }
+    }
+    if (!bridged) break;
+  }
+  {
+    const seen = reachableFrom(startIdx[homes[0].id]);
+    const minHop = new Map();
+    for (const home of homes) {
+      const map = distancesFrom(startIdx[home.id]).distMap;
+      for (const [idx, hop] of map) if (!minHop.has(idx) || hop < minHop.get(idx)) minHop.set(idx, hop);
+    }
+    const donors = nodes.filter((node) => seen.has(node.idx) && node.type === "small" && node.adj.length === 1 && (minHop.get(node.idx) ?? 0) >= 20 && (minHop.get(node.idx) ?? 0) <= 26);
+    for (const node of nodes) {
+      if (seen.has(node.idx) || (node.type !== "keystone" && node.type !== "notable")) continue;
+      const donor = donors.pop();
+      if (!donor) continue;
+      const previousDonorId = donor.id;
+      const keep = { id: node.id, name: node.name, text: node.text, drawback: node.drawback, stats: node.stats, weaponStyle: node.weaponStyle, shape: node.shape, type: node.type };
+      node.type = "small";
+      node.id = `cl_lost_${node.idx}`;
+      node.name = donor.name;
+      node.text = donor.text;
+      node.drawback = "";
+      node.stats = donor.stats;
+      node.weaponStyle = donor.weaponStyle;
+      usedIds.add(node.id);
+      donor.type = keep.type;
+      donor.id = keep.id;
+      donor.name = keep.name;
+      donor.text = keep.text;
+      donor.drawback = keep.drawback;
+      donor.stats = keep.stats;
+      donor.weaponStyle = keep.weaponStyle;
+      donor.shape = keep.shape;
+      for (const cluster of clusters) {
+        cluster.ids = cluster.ids.map((id) => (id === keep.id ? node.id : id === previousDonorId ? keep.id : id));
+      }
+    }
+    const drop = new Set(nodes.filter((node) => !seen.has(node.idx)).map((node) => node.idx));
+    for (const idx of drop) for (const other of [...nodes[idx].adj]) unlink(idx, other);
+    const kept = nodes.filter((node) => !drop.has(node.idx));
+    const idOf = new Map(kept.map((node) => [node.id, node]));
+    for (const cluster of clusters) cluster.ids = cluster.ids.filter((id) => idOf.has(id));
+    for (let i = arcs.length - 1; i >= 0; i--) if (!idOf.has(arcs[i].a) || !idOf.has(arcs[i].b)) arcs.splice(i, 1);
+    const indexOf = new Map(kept.map((node, index) => [node.id, index]));
+    for (const node of kept) {
+      node.adj = node.adj.map((old) => indexOf.get(nodes[old].id)).filter((idx) => idx != null);
+      node.idx = indexOf.get(node.id);
+    }
+    nodes.length = 0;
+    nodes.push(...kept);
+  }
+
+  let extras = 0;
+  for (let i = clusters.length - 1; i >= 0; i--) if (clusters[i].ids.length < 2) clusters.splice(i, 1);
+
+  for (const site of sites) {
+    const root = nodes.findIndex((node) => node.id === site.rootId);
+    if (nodes.length >= 1120 || root < 0) continue;
+    site.root = root;
+    for (let turn = 0; turn < 10; turn++) {
+      const ang = ((site.deg + 35 + turn * 36) * Math.PI) / 180;
+      const x = nodes[site.root].x + Math.sin(ang) * 46;
+      const y = nodes[site.root].y - Math.cos(ang) * 46;
+      if (Math.hypot(x, y) < MEDALLION + 36) continue;
+      if (tooClose(x, y, new Set([site.root]))) continue;
+      if (hitsBar(nodes[site.root].x, nodes[site.root].y, x, y, site.root, -1)) continue;
+      const region = site.picked || site.region;
+      const theme = region.themes[seq % region.themes.length];
+      seq += 1;
+      const idx = addNode({
+        id: `cl_extra_${extras}`,
+        type: "small",
+        name: theme.n,
+        text: theme.t,
+        stats: theme.s,
+        weaponStyle: theme.w,
+        x,
+        y,
+        zone: zoneOf(region),
+        shape: nodes[site.root].shape || "line",
+      });
+      link(site.root, idx);
+      const cluster = clusters.find((entry) => entry.ids.includes(nodes[site.root].id));
+      if (cluster && cluster.ids.length < 10) cluster.ids.push(nodes[idx].id);
+      extras += 1;
+      break;
     }
   }
-  if (missed.length) console.log("unplaced", missed.join(", "));
-  for (const cell of openMid) if (!cell.used) assign(cell, null, false);
+
+  {
+    const minHop = new Map();
+    for (const home of homes) {
+      const map = distancesFrom(startIdx[home.id]).distMap;
+      for (const [idx, hop] of map) if (!minHop.has(idx) || hop < minHop.get(idx)) minHop.set(idx, hop);
+    }
+    const donors = nodes.filter((node) => node.type === "small" && node.adj.length === 1 && (minHop.get(node.idx) ?? 0) >= 20 && (minHop.get(node.idx) ?? 99) <= 26);
+    for (const node of nodes.filter((entry) => entry.type === "keystone")) {
+      const hop = minHop.get(node.idx) ?? 99;
+      if (hop >= 20 && hop <= 26) continue;
+      const donor = donors.pop();
+      if (!donor) break;
+      const previousDonorId = donor.id;
+      const keep = { id: node.id, name: node.name, text: node.text, drawback: node.drawback, stats: node.stats, weaponStyle: node.weaponStyle, shape: node.shape };
+      node.type = "small";
+      node.id = `cl_fix_${node.idx}`;
+      node.name = donor.name;
+      node.text = donor.text;
+      node.drawback = "";
+      node.stats = donor.stats;
+      node.weaponStyle = donor.weaponStyle;
+      usedIds.add(node.id);
+      donor.type = "keystone";
+      donor.id = keep.id;
+      donor.name = keep.name;
+      donor.text = keep.text;
+      donor.drawback = keep.drawback;
+      donor.stats = keep.stats;
+      donor.weaponStyle = keep.weaponStyle;
+      donor.shape = keep.shape;
+      for (const cluster of clusters) {
+        cluster.ids = cluster.ids.map((id) => (id === keep.id ? node.id : id === previousDonorId ? keep.id : id));
+      }
+    }
+  }
+
+  {
+    const orient2 = (ax, ay, bx, by, cx, cy) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    const arcPieces = [];
+    const straight = [];
+    const seenEdge = new Set();
+    const arcBy = new Map(arcs.map((arc) => [[arc.a, arc.b].sort().join("|"), arc]));
+    for (const node of nodes) {
+      for (const other of node.adj) {
+        if (other < node.idx) continue;
+        const key = `${node.idx}|${other}`;
+        if (seenEdge.has(key)) continue;
+        seenEdge.add(key);
+        const arc = arcBy.get([node.id, nodes[other].id].sort().join("|"));
+        if (!arc) {
+          straight.push([node.idx, other]);
+          continue;
+        }
+        const a0 = Math.atan2(node.y - arc.cy, node.x - arc.cx);
+        let sweep = Math.atan2(nodes[other].y - arc.cy, nodes[other].x - arc.cx) - a0;
+        while (sweep > Math.PI) sweep -= Math.PI * 2;
+        while (sweep < -Math.PI) sweep += Math.PI * 2;
+        const pts = [];
+        for (let step = 0; step <= 8; step++) {
+          const t = a0 + sweep * (step / 8);
+          pts.push([arc.cx + Math.cos(t) * arc.r, arc.cy + Math.sin(t) * arc.r]);
+        }
+        for (let step = 1; step < pts.length; step++) arcPieces.push({ i: node.idx, j: other, x1: pts[step - 1][0], y1: pts[step - 1][1], x2: pts[step][0], y2: pts[step][1] });
+      }
+    }
+    const hit = (ax, ay, bx, by, cx, cy, dx, dy) => {
+      const o1 = orient2(ax, ay, bx, by, cx, cy);
+      const o2 = orient2(ax, ay, bx, by, dx, dy);
+      const o3 = orient2(cx, cy, dx, dy, ax, ay);
+      const o4 = orient2(cx, cy, dx, dy, bx, by);
+      return o1 * o2 < 0 && o3 * o4 < 0;
+    };
+    for (const [i, j] of straight) {
+      const a = nodes[i];
+      const b = nodes[j];
+      let bad = arcPieces.some((piece) => piece.i !== i && piece.j !== i && piece.i !== j && piece.j !== j && hit(a.x, a.y, b.x, b.y, piece.x1, piece.y1, piece.x2, piece.y2));
+      if (!bad) {
+        for (const [u, v] of straight) {
+          if (u === i || v === i || u === j || v === j) continue;
+          if (hit(a.x, a.y, b.x, b.y, nodes[u].x, nodes[u].y, nodes[v].x, nodes[v].y)) bad = true;
+        }
+      }
+      if (!bad) continue;
+      unlink(i, j);
+      const seen = reachableFrom(startIdx[homes[0].id]);
+      if (seen.size !== nodes.length) link(i, j);
+    }
+  }
+
+  for (const key of Object.keys(shapes)) delete shapes[key];
+  for (const cluster of clusters) shapes[cluster.shape] = (shapes[cluster.shape] || 0) + 1;
 
   let edgeCount = 0;
   for (const node of nodes) edgeCount += node.adj.length;
-
+  const travelCount = nodes.filter((node) => node.type === "travel").length;
   const layout = {
     nodes: nodes.length,
     edges: edgeCount / 2,
     clusters: clusters.length,
     shapes,
-    travel: 0,
+    travel: travelCount,
     medallion: MEDALLION,
     arcs,
-    clusterNodes: clusters,
+    clusterNodes: clusters.map(({ shape, ids }) => ({ shape, ids })),
   };
-
-  return { nodes, wheels: [], starts: homes.map((region) => startIdx[region.id]), layout };
+  return { nodes, wheels: [], starts: homes.map((home) => startIdx[home.id]), layout };
 }
 
 export { buildDisk, MEDALLION };

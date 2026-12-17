@@ -247,6 +247,71 @@ test("the disk has no crossings, keeps its spacing, and fills every sector", () 
   }
   assert.equal(crosses, 0);
 
+  const pathing = nodes.filter((node) => node.travel).length;
+  assert.ok(pathing / nodes.length < 0.25, `${pathing} of ${nodes.length} nodes are only paths`);
+
+  const angleOf = (node) => {
+    let deg = (Math.atan2(node.x, -node.y) * 180) / Math.PI;
+    if (deg < 0) deg += 360;
+    return deg;
+  };
+  for (const arc of passives.arcs || []) {
+    if (arc.heart) continue;
+    assert.ok(arc.sweep <= 120, `an arc covers ${arc.sweep} degrees`);
+  }
+  const tangential = [];
+  const seenArc = new Set();
+  for (const node of nodes) {
+    for (const otherId of node.edges) {
+      const key = node.id < otherId ? `${node.id}|${otherId}` : `${otherId}|${node.id}`;
+      if (seenArc.has(key)) continue;
+      seenArc.add(key);
+      const other = byId.get(otherId);
+      const ra = Math.hypot(node.x, node.y);
+      const rb = Math.hypot(other.x, other.y);
+      if (Math.abs(ra - rb) > 24) continue;
+      if ((ra + rb) / 2 < passives.medallion + 130) continue;
+      const span = Math.abs(angleOf(node) - angleOf(other));
+      const sweep = span > 180 ? 360 - span : span;
+      if (sweep < 3 || sweep > 50) continue;
+      tangential.push({ a: node.id, b: otherId, radius: (ra + rb) / 2, sweep });
+    }
+  }
+  const used = new Set();
+  for (const edge of tangential) {
+    if (used.has(edge)) continue;
+    const stack = [edge];
+    used.add(edge);
+    const intervals = [];
+    while (stack.length) {
+      const current = stack.pop();
+      const left = byId.get(current.a);
+      const right = byId.get(current.b);
+      let start = angleOf(left);
+      let end = angleOf(right);
+      if (start > end) [start, end] = [end, start];
+      if (end - start > 180) intervals.push([end, start + 360]);
+      else intervals.push([start, end]);
+      for (const next of tangential) {
+        if (used.has(next)) continue;
+        if (Math.abs(next.radius - current.radius) > 30) continue;
+        if (next.a === current.a || next.a === current.b || next.b === current.a || next.b === current.b) {
+          used.add(next);
+          stack.push(next);
+        }
+      }
+    }
+    intervals.sort((a, b) => a[0] - b[0]);
+    let cover = 0;
+    let cursor = -1;
+    for (const [start, end] of intervals) {
+      const from = Math.max(start, cursor);
+      if (end > from) cover += end - from;
+      cursor = Math.max(cursor, end);
+    }
+    assert.ok(cover <= 120, `a ring of paths covers ${Math.round(cover)} degrees`);
+  }
+
   const dists = passives.classes.map((cls) => distances(passives, cls.startNode));
   for (const dist of dists) assert.equal(dist.size, nodes.length);
   const costs = nodes.filter((node) => node.type === "keystone").map((node) => Math.min(...dists.map((dist) => dist.get(node.id))));
