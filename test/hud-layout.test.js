@@ -32,6 +32,9 @@ test("the bottom HUD is two corner clusters with an open middle", () => {
   assert.match(mana, /grim-skill-row/);
   assert.match(mana, /grim-tools/);
   assert.doesNotMatch(mana, /grim-flask-row/);
+  assert.match(hudJs, /class="grim-dragon"/);
+  assert.match(hudJs, /pointer-events="none"/);
+  assert.match(hudCss, /\.grim-dragon[\s\S]*pointer-events:\s*none/);
   assert.match(hudJs, /grim-skill-picker/);
   assert.match(hudJs, /skillRow\.appendChild\(picker\)/);
   assert.doesNotMatch(hudJs, /grim-dock|grim-held|minmax\(0,\s*1fr\)/);

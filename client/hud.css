@@ -48,14 +48,16 @@
 }
 
 .grim-frame,
-.grim-lip {
+.grim-lip,
+.grim-dragon {
   inset: 0;
   width: 100%;
   height: 100%;
+  pointer-events: none;
 }
 
-.grim-frame { z-index: 0; filter: drop-shadow(0 10px 8px rgba(0, 0, 0, 0.55)); }
-.grim-lip { z-index: 2; pointer-events: none; }
+.grim-frame { z-index: 0; filter: drop-shadow(0 8px 6px rgba(0, 0, 0, 0.5)); }
+.grim-lip { z-index: 2; overflow: visible; }
 
 .grim-glass {
   z-index: 1;
@@ -98,7 +100,7 @@
 
 .grim-readout {
   position: absolute;
-  bottom: calc(var(--dock-h) + 24px);
+  bottom: calc(var(--dock-h) + 30px);
   z-index: 4;
   pointer-events: none;
   color: #f7f1e6;
@@ -108,8 +110,8 @@
   white-space: nowrap;
 }
 
-.grim-cluster-life .grim-readout { left: calc(var(--orb) + 4px); }
-.grim-cluster-mana .grim-readout { right: calc(var(--orb) + 4px); }
+.grim-cluster-life .grim-readout { left: calc(var(--orb) + 10px); }
+.grim-cluster-mana .grim-readout { right: calc(var(--orb) + 10px); }
 
 .grim-tray {
   --tray-cap: calc(var(--dock-h) * 0.42);
@@ -126,11 +128,13 @@
     radial-gradient(ellipse at 50% 0%, rgba(255, 226, 170, 0.2), transparent 52%),
     linear-gradient(180deg, #7a6248 0%, #4e3c2e 10%, #2a221c 46%, #1c1814 100%);
   box-shadow:
-    inset 0 2px 0 rgba(255, 236, 190, 0.45),
-    inset 0 -4px 8px rgba(20, 12, 8, 0.55),
-    0 0 0 2px #c4a05a,
-    0 0 0 5px #3a2c22,
-    0 10px 16px rgba(0, 0, 0, 0.4);
+    inset 0 1px 0 rgba(255, 244, 214, 0.7),
+    inset 0 -6px 8px rgba(8, 5, 3, 0.62),
+    inset 0 0 0 1px rgba(70, 46, 24, 0.85),
+    0 0 0 1px #f0d090,
+    0 0 0 3px #8a6230,
+    0 0 0 5px #241910,
+    0 10px 16px rgba(0, 0, 0, 0.45);
 }
 
 .grim-tray-life {
@@ -203,13 +207,16 @@
   padding: 0;
   color: #f0e2c4;
   background:
-    linear-gradient(180deg, rgba(255, 230, 180, 0.16), transparent 32%),
-    radial-gradient(ellipse at 50% 32%, #4a3c2e, #1a1612 78%);
-  border: 1px solid #a68448;
-  border-radius: 4px;
+    linear-gradient(180deg, rgba(255, 236, 196, 0.22), transparent 28%),
+    radial-gradient(ellipse at 50% 18%, #5c4632, #120e0c 74%);
+  border: 1px solid #d4b06a;
+  border-radius: 3px;
   box-shadow:
-    inset 0 2px 4px rgba(20, 12, 8, 0.5),
-    inset 0 -1px 0 rgba(240, 210, 140, 0.28);
+    inset 0 4px 7px rgba(0, 0, 0, 0.72),
+    inset 0 -2px 0 rgba(236, 206, 140, 0.28),
+    inset 0 0 0 1px #1a120c,
+    0 0 0 1px #7a5830,
+    0 1px 0 rgba(255, 228, 170, 0.22);
   cursor: pointer;
 }
 
@@ -224,9 +231,10 @@
   left: 3px;
   z-index: 2;
   font-size: 10px;
-  letter-spacing: 0.02em;
-  color: #f0e2c0;
-  text-shadow: 0 1px 1px #000;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #f8edd4;
+  text-shadow: 0 1px 1px #000, 0 0 4px rgba(0, 0, 0, 0.85);
   pointer-events: none;
 }
 
@@ -426,11 +434,40 @@
 .grim-tool svg { width: 62%; height: 62%; display: block; }
 
 .grim-tray-corners { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
-.grim-tray-corners .c { position: absolute; width: 16px; height: 16px; }
-.grim-tray-life .grim-tray-corners .tr { top: 3px; right: 5px; }
-.grim-tray-life .grim-tray-corners .br { bottom: 3px; right: 5px; }
-.grim-tray-mana .grim-tray-corners .tl { top: 3px; left: 5px; }
-.grim-tray-mana .grim-tray-corners .bl { bottom: 3px; left: 5px; }
+.grim-tray-corners .c { position: absolute; width: 20px; height: 20px; }
+.grim-tray-life .grim-tray-corners .tr { top: 1px; right: 2px; }
+.grim-tray-life .grim-tray-corners .br { bottom: 1px; right: 2px; }
+.grim-tray-mana .grim-tray-corners .tl { top: 1px; left: 2px; }
+.grim-tray-mana .grim-tray-corners .bl { bottom: 1px; left: 2px; }
+
+.grim-endcap {
+  position: absolute;
+  width: 16px;
+  height: 34px;
+  top: 50%;
+  margin-top: -17px;
+  pointer-events: none;
+  z-index: 4;
+}
+.grim-tray-life .grim-endcap { right: 7px; }
+.grim-tray-mana .grim-endcap { left: 7px; transform: scaleX(-1); }
+
+.grim-tray .stud {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 4;
+  background: radial-gradient(circle at 35% 30%, #fff8dc, #e0b45a 42%, #6a4420 80%);
+  box-shadow: 0 1px 1px #000, inset 0 0 0 1px rgba(80, 48, 16, 0.65);
+}
+.grim-tray-life .stud.a { top: 5px; left: 36px; }
+.grim-tray-life .stud.b { bottom: 5px; left: 36px; }
+.grim-tray-life .stud.c { top: 50%; right: 18px; margin-top: -2.5px; }
+.grim-tray-mana .stud.a { top: 5px; right: 36px; }
+.grim-tray-mana .stud.b { bottom: 5px; right: 36px; }
+.grim-tray-mana .stud.c { top: 50%; left: 18px; margin-top: -2.5px; }
 
 /* The old life bar, weapon box, and corner buttons fold into the console. */
 #stats {
