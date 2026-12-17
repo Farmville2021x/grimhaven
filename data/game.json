@@ -1,5 +1,14 @@
 {
-  "_help": "starterWeapon is put in every new player's pack and equipped. Use any weapon id from items.json. difficulty is the hook for Normal, Cruel, and Merciless. A zone in data/packs.json can override it. Only normal is tuned for the current map.",
+  "_help": "starterWeapon is the fallback sword id. starterWeapons is the one weapon each class begins with. New characters also receive startingGold of the gold item. Gold is shop money only. Bandit tokens, warden crests, and ancient coins stay the respec currencies. difficulty is the hook for Normal, Cruel, and Merciless.",
   "starterWeapon": "rusty_sword",
+  "starterWeapons": {
+    "knight": "rusty_sword",
+    "reaver": "twin_daggers",
+    "ranger": "hunters_bow",
+    "mage": "ash_staff",
+    "necromancer": "grave_charm"
+  },
+  "currency": "gold",
+  "startingGold": 24,
   "difficulty": "normal"
 }

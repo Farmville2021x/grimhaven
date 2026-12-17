@@ -102,6 +102,52 @@ function memoryAccounts() {
   };
 }
 
+function cloneSlot(slot) {
+  if (!slot || typeof slot !== "object") return null;
+  const copy = {
+    uid: slot.uid,
+    itemId: slot.itemId || slot.baseId,
+    qty: slot.qty || 1,
+  };
+  if (slot.baseId) copy.baseId = slot.baseId;
+  if (slot.name) copy.name = slot.name;
+  if (slot.rarity) copy.rarity = slot.rarity;
+  if (slot.itemLevel) copy.itemLevel = slot.itemLevel;
+  if (slot.w) copy.w = slot.w;
+  if (slot.h) copy.h = slot.h;
+  if (slot.hands) copy.hands = slot.hands;
+  if (slot.type) copy.type = slot.type;
+  if (slot.x != null) copy.x = slot.x;
+  if (slot.y != null) copy.y = slot.y;
+  if (Array.isArray(slot.affixes)) copy.affixes = slot.affixes.map((affix) => ({ ...affix }));
+  if (Array.isArray(slot.rolls)) copy.rolls = slot.rolls.map((roll) => ({ ...roll }));
+  if (Array.isArray(slot.sockets)) {
+    copy.sockets = slot.sockets.map((sock) => ({
+      gem: sock?.gem ? cloneSlot(sock.gem) : null,
+    }));
+  }
+  if (Array.isArray(slot.links)) copy.links = slot.links.map((group) => (Array.isArray(group) ? group.slice() : []));
+  return copy;
+}
+
+function cloneEquipment(equipment) {
+  if (!equipment || typeof equipment !== "object") return null;
+  const copy = {};
+  for (const [slot, item] of Object.entries(equipment)) copy[slot] = item ? cloneSlot(item) : null;
+  return copy;
+}
+
+function cloneInventory(inventory) {
+  if (Array.isArray(inventory)) return inventory.map(cloneSlot).filter(Boolean);
+  if (inventory && typeof inventory === "object" && Array.isArray(inventory.grid)) {
+    return {
+      grid: inventory.grid.map(cloneSlot).filter(Boolean),
+      equipment: cloneEquipment(inventory.equipment),
+    };
+  }
+  return inventory ?? null;
+}
+
 function cloneCharacter(character) {
   return {
     name: character.name,
@@ -109,9 +155,7 @@ function cloneCharacter(character) {
     xp: character.xp | 0,
     classId: character.classId || null,
     passives: Array.isArray(character.passives) ? [...character.passives] : [],
-    inventory: Array.isArray(character.inventory)
-      ? character.inventory.map((slot) => ({ uid: slot.uid, itemId: slot.itemId, qty: slot.qty }))
-      : character.inventory ?? null,
+    inventory: cloneInventory(character.inventory),
     weaponId: character.weaponId || null,
     equippedUid: character.equippedUid || null,
     gotKit: !!character.gotKit,
