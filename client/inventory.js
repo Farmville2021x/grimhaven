@@ -383,6 +383,24 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     el.appendChild(renderItem(item, "slot", { slot: id }));
   }
 
+  function fillArt(el, item) {
+    el.replaceChildren();
+    const fallback = () => {
+      el.innerHTML = iconMarkup(item?.icon, item?.flask, item?.color);
+    };
+    if (item?.iconUrl) {
+      const img = document.createElement("img");
+      img.className = "grim-icon";
+      img.alt = "";
+      img.draggable = false;
+      img.src = item.iconUrl;
+      img.addEventListener("error", fallback);
+      el.appendChild(img);
+      return;
+    }
+    fallback();
+  }
+
   function renderItem(item, kind, extra) {
     const el = document.createElement("div");
     el.className = "grim-item";
@@ -409,7 +427,7 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     }
     const art = document.createElement("div");
     art.className = "grim-art";
-    art.innerHTML = iconMarkup(item.icon, item.flask, item.color);
+    fillArt(art, item);
     el.appendChild(art);
     const sockets = socketLayer(item, false);
     if (sockets) {
@@ -510,7 +528,7 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     ghost.style.top = `${ev.clientY}px`;
     ghost.style.borderColor = item.gem ? (item.color || "#d23a3a") : rarityStyle(item.rarity).color;
     ghost.style.color = item.gem ? (boneTint(item.color) || "#c8bfb2") : "#c8bfb2";
-    ghost.innerHTML = iconMarkup(item.icon);
+    fillArt(ghost, item);
     if (item.gem) {
       root.classList.add("gem-drag");
       for (const el of slotEls.values()) el.classList.remove("grim-slot-ok", "grim-slot-no");

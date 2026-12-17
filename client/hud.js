@@ -3,6 +3,7 @@
 // No ink outline. See CREDITS.md.
 
 import { iconMarkup } from "./inventory-icons.js";
+import { normalizeVisual } from "./uniques.js";
 import { RARITY_COLORS } from "/shared/codex.js";
 
 const FLASK_SLOTS = ["flask1", "flask2", "flask3", "flask4", "flask5"];
@@ -594,10 +595,12 @@ function weaponAttack(you, catalog) {
   if (!weapon && !you?.weaponId) return null;
   const style = weapon?.style || "sword";
   const necro = style === "necro" && (you?.summonCooldown || 0) > 0;
+  const picture = normalizeVisual(weapon?.visual);
   return {
     name: weapon?.name || "Attack",
     key: "RMB",
-    icon: iconForStyle(style),
+    icon: picture?.iconUrl || iconForStyle(style),
+    glyph: iconForStyle(style),
     color: RARITY_COLORS[weapon?.rarity] || "#e6d8c4",
     cooldown: necro ? you.summonCooldown : (you?.cooldown || 0),
     remaining: necro ? (you?.summonCd || 0) : (you?.attackCd || 0),
@@ -666,7 +669,8 @@ function paintSkillArt(art, skill) {
   img.alt = "";
   img.src = src;
   img.addEventListener("error", () => {
-    art.innerHTML = iconMarkup(skill.gemId ? "gem" : (skill.icon || "gem"));
+    const glyph = skill.glyph || (skill.gemId ? "gem" : (skill.icon && !String(skill.icon).includes("/") ? skill.icon : "gem"));
+    art.innerHTML = iconMarkup(glyph);
   });
   art.appendChild(img);
 }
@@ -792,10 +796,12 @@ function skillsFrom(you, catalog) {
   if (!weapon && !you?.weaponId) return [];
   const style = weapon?.style || "sword";
   const necro = style === "necro" && (you?.summonCooldown || 0) > 0;
+  const picture = normalizeVisual(weapon?.visual);
   return [{
     name: weapon?.name || "Attack",
     key: "RMB",
-    icon: iconForStyle(style),
+    icon: picture?.iconUrl || iconForStyle(style),
+    glyph: iconForStyle(style),
     color: RARITY_COLORS[weapon?.rarity] || "#e6d8c4",
     cooldown: necro ? you.summonCooldown : (you?.cooldown || 0),
     remaining: necro ? (you?.summonCd || 0) : (you?.attackCd || 0),

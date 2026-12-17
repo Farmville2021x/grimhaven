@@ -18,6 +18,7 @@ import {
   resetBowDraw,
   shouldResetBowDraw,
 } from "./orc-weapons.js";
+import { syncUniqueDraw } from "./uniques.js";
 
 const TURN = 8.4;
 const TURN_ATTACK = 12;
@@ -167,8 +168,12 @@ function impactWindow(obj, clipName, fallback) {
 }
 
 function settleBow(obj) {
-  if (!obj.userData.weaponStyle) return;
-  if (shouldResetBowDraw(obj.userData.clip)) resetBowDraw(obj);
+  if (!obj.userData.weaponStyle && !obj.userData.uniqueDraw) return;
+  if (obj.userData.weaponStyle && shouldResetBowDraw(obj.userData.clip)) {
+    resetBowDraw(obj);
+    return;
+  }
+  if (obj.userData.uniqueDraw) syncUniqueDraw(obj);
 }
 
 function drive(obj, clipName, dt, opts) {

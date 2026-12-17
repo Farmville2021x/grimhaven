@@ -7,6 +7,7 @@ The Knight class, and a class named Warrior if that name arrives later, asks for
 | What you see | File | Author | License | Source |
 | --- | --- | --- | --- | --- |
 | Knight and Warrior, whichever weapon they hold | `client/models/orc_warrior.glb` | Orc, armor, and axe made for Grimhaven in Blender. Sword, dual-dagger, bow, staff, and wand motion retargeted from KayKit Character Animations by Kay Lousberg | CC0 1.0 | `assets-src/orc_warrior/CREDITS.md` and https://kaylousberg.itch.io/kaykit-character-animations |
+| Wrathbrand, the Crowfeather Bow, and The Warden's Lantern. The model in the hand, the model on the ground, and the inventory picture. | `client/models/uniques/`, `client/icons/uniques/` | Original hand-painted work made for Grimhaven in Blender | CC0 1.0 | Grimhaven original |
 | Knight and Warrior, when the orc file is not here yet. The cape was recolored blue for this game. | `client/models/kaykit_knight.glb` | Kay Lousberg (KayKit), Knight from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
 | Bram, the quartermaster | `client/models/bram.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
 | Grave rats | `client/models/grave_rat.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |

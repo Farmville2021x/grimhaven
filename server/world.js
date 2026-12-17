@@ -16,6 +16,7 @@ import {
   inventoryView,
   mitigateWithGear,
   moveInGrid,
+  dropVisualFields,
   normalizeItem,
   placeInstance,
   publicItem,
@@ -2852,6 +2853,13 @@ export function createWorld(defs) {
     return Math.round(n * 100) / 100;
   }
 
+  function offHandVisualFields(p) {
+    const off = p.equipment?.offHand;
+    if (!off) return {};
+    const fields = dropVisualFields(off.baseId || off.itemId, itemsById);
+    return fields.visual ? { offHandVisual: fields.visual } : {};
+  }
+
   function publicPlayer(p) {
     const weapon = itemsById[p.weaponId];
     return {
@@ -2867,6 +2875,8 @@ export function createWorld(defs) {
       weaponId: p.weaponId,
       classId: p.classId || null,
       style: weapon?.style || "sword",
+      ...dropVisualFields(weapon?.id, itemsById),
+      ...offHandVisualFields(p),
       swing: r(Math.max(0, p.swing)),
       casting: p.casting > 0 ? 1 : 0,
       moving: p.moving ? 1 : 0,
@@ -3196,6 +3206,7 @@ export function createWorld(defs) {
         locked: d.ownerId && d.ownerId !== viewerId && Date.now() < d.lockUntil ? 1 : 0,
         ...(d.rolls?.length ? { rolls: d.rolls } : {}),
         ...(d.name ? { name: d.name } : {}),
+        ...dropVisualFields(d.itemId, itemsById),
       })),
       hazards: hazards
         .filter((hazard) => hazard.ttl > 0)

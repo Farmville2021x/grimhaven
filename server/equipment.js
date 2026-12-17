@@ -1,7 +1,10 @@
 // Equipment slots, the 12 by 5 pack grid, and the stats worn gear adds.
 // The browser does not decide whether something fits. This file does.
 
+import { dropVisualFields, itemVisual } from "../shared/uniques.js";
 import { isGem, rollSockets } from "./sockets.js";
+
+export { dropVisualFields, itemVisual };
 
 export const SLOT_IDS = [
   "mainHand",
@@ -117,6 +120,8 @@ export function createInstance(def, opts = {}) {
     item.charges = opts.charges != null ? Math.max(0, Math.min(item.maxCharges, opts.charges | 0)) : item.maxCharges;
   }
   if (rolls) item.rolls = rolls.map((roll) => ({ ...roll }));
+  const visual = itemVisual(def);
+  if (visual) item.visual = visual;
   if (Array.isArray(opts.sockets)) {
     item.sockets = opts.sockets;
     item.links = Array.isArray(opts.links) ? opts.links : [];
@@ -141,6 +146,9 @@ export function normalizeItem(item, def) {
   item.hands = item.hands || def.hands || 1;
   item.qty = item.qty || 1;
   if (!Array.isArray(item.affixes)) item.affixes = affixesFromRolls(item.rolls);
+  const visual = itemVisual(def);
+  if (visual) item.visual = visual;
+  else delete item.visual;
   if (!Array.isArray(item.sockets)) {
     const rolled = rollSockets(def, item.itemLevel, Math.random, {});
     item.sockets = rolled.sockets;
@@ -441,6 +449,7 @@ export function publicItem(item) {
     links: (item.links || []).map((group) => group.slice()),
     ...(item.rolls?.length ? { rolls: item.rolls } : {}),
     ...(item.maxCharges ? { charges: item.charges | 0, maxCharges: item.maxCharges | 0 } : {}),
+    ...(item.visual ? { visual: item.visual } : {}),
     ...gemFields(item),
   };
 }
