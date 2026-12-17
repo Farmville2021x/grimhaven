@@ -32,9 +32,13 @@ test("the bottom HUD is two corner clusters with an open middle", () => {
   assert.match(mana, /grim-skill-row/);
   assert.match(mana, /grim-tools/);
   assert.doesNotMatch(mana, /grim-flask-row/);
+  assert.match(hudJs, /dragon-orb-frame\.png/);
+  assert.match(hudJs, /assetUrl\("\/textures\/dragon-orb-frame\.png"\)/);
   assert.match(hudJs, /class="grim-dragon"/);
-  assert.match(hudJs, /pointer-events="none"/);
-  assert.match(hudCss, /\.grim-dragon[\s\S]*pointer-events:\s*none/);
+  assert.doesNotMatch(hudJs, /function dragonSvg|function frameSvg|grim-bronze-/);
+  assert.match(hudCss, /\.grim-dragon\s*\{[^}]*pointer-events:\s*none/);
+  assert.match(hudCss, /width:\s*calc\(100% \/ 0\.45\)/);
+  assert.match(hudCss, /\.grim-orb\.mana \.grim-dragon\s*\{[^}]*scaleX\(-1\)/);
   assert.match(hudJs, /grim-skill-picker/);
   assert.match(hudJs, /skillRow\.appendChild\(picker\)/);
   assert.doesNotMatch(hudJs, /grim-dock|grim-held|minmax\(0,\s*1fr\)/);

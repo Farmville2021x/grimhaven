@@ -3,6 +3,7 @@
 // The globes and trays are hand-painted stone and steel, with warm gold trim.
 // No ink outline. See CREDITS.md.
 
+import { assetUrl } from "./asset-url.js";
 import { iconMarkup } from "./inventory-icons.js";
 import { RARITY_COLORS } from "/shared/codex.js";
 
@@ -31,24 +32,7 @@ const LIQUID = {
   },
 };
 
-const FRAME = {
-  life: {
-    hi: "#b89a78",
-    mid: "#6a5340",
-    deep: "#2e241c",
-    carve: "#4a3a2c",
-    carveHi: "#c4a888",
-    eye: "#ffc2b4",
-  },
-  mana: {
-    hi: "#9aa6b6",
-    mid: "#4e5a6a",
-    deep: "#242a32",
-    carve: "#3a4452",
-    carveHi: "#d0d8e2",
-    eye: "#e4f2ff",
-  },
-};
+const DRAGON_FRAME = assetUrl("/textures/dragon-orb-frame.png");
 
 export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
   const root = document.createElement("div");
@@ -57,9 +41,8 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
     <div class="grim-cluster grim-cluster-life">
       <div class="grim-readout life"></div>
       <div class="grim-orb life" data-globe="life">
-        ${frameSvg("life")}
         <canvas class="grim-glass" aria-hidden="true"></canvas>
-        ${lipSvg("life")}
+        <img class="grim-dragon" alt="" draggable="false" src="${DRAGON_FRAME}" />
         <div class="grim-hovercard"></div>
       </div>
       <div class="grim-tray grim-tray-life">
@@ -80,9 +63,8 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
         <i class="stud a"></i><i class="stud b"></i><i class="stud c"></i>
       </div>
       <div class="grim-orb mana" data-globe="mana">
-        ${frameSvg("mana")}
         <canvas class="grim-glass" aria-hidden="true"></canvas>
-        ${lipSvg("mana")}
+        <img class="grim-dragon" alt="" draggable="false" src="${DRAGON_FRAME}" />
         <div class="grim-hovercard"></div>
       </div>
     </div>
@@ -439,7 +421,7 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
 function publishFoot() {
   const orb = document.querySelector("#grim-console .grim-orb");
   const height = orb ? orb.getBoundingClientRect().height : 120;
-  const foot = Math.ceil(height + 18);
+  const foot = Math.ceil(height / 0.45 + 16);
   document.documentElement.style.setProperty("--hud-foot", `${foot}px`);
 }
 
@@ -899,180 +881,3 @@ function cornerSvg(which) {
   return `<div class="grim-tray-corners" aria-hidden="true">${marks}</div>`;
 }
 
-function frameSvg(kind) {
-  const tone = FRAME[kind];
-  const stone = `grim-stone-${kind}`;
-  const gold = `grim-gold-${kind}`;
-  const hole = `grim-hole-${kind}`;
-  return `<svg class="grim-frame" viewBox="0 0 200 200" aria-hidden="true" pointer-events="none">
-    <defs>
-      <radialGradient id="${stone}" cx="32%" cy="26%" r="78%">
-        <stop offset="0" stop-color="${tone.hi}"/>
-        <stop offset="0.4" stop-color="${tone.mid}"/>
-        <stop offset="1" stop-color="${tone.deep}"/>
-      </radialGradient>
-      <linearGradient id="${gold}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#fff6d2"/>
-        <stop offset="0.38" stop-color="#e0b45a"/>
-        <stop offset="1" stop-color="#6a4420"/>
-      </linearGradient>
-      <mask id="${hole}">
-        <rect width="200" height="200" fill="#fff"/>
-        <circle cx="100" cy="100" r="66" fill="#000"/>
-      </mask>
-    </defs>
-    <g mask="url(#${hole})">
-      <circle cx="100" cy="100" r="98" fill="${tone.deep}"/>
-      <circle cx="100" cy="100" r="93" fill="url(#${stone})"/>
-      <circle cx="100" cy="100" r="84" fill="none" stroke="url(#${gold})" stroke-width="9"/>
-      <circle cx="100" cy="100" r="79.2" fill="none" stroke="#fff3c8" stroke-width="1.1" opacity="0.7"/>
-      <circle cx="100" cy="100" r="88.6" fill="none" stroke="#3a2816" stroke-width="1" opacity="0.55"/>
-      <circle cx="100" cy="100" r="71" fill="${tone.deep}"/>
-      <ellipse cx="72" cy="44" rx="28" ry="11" fill="rgba(255, 244, 214, 0.18)"/>
-    </g>
-  </svg>`;
-}
-
-function lipSvg(kind) {
-  const lip = `grim-lipgold-${kind}`;
-  const mask = `grim-lipmask-${kind}`;
-  return `<svg class="grim-lip" viewBox="0 0 200 200" aria-hidden="true" pointer-events="none">
-    <defs>
-      <linearGradient id="${lip}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#fff6d4"/>
-        <stop offset="0.5" stop-color="#e2b65c"/>
-        <stop offset="1" stop-color="#8a5c28"/>
-      </linearGradient>
-      <mask id="${mask}">
-        <circle cx="100" cy="100" r="73" fill="#fff"/>
-        <circle cx="100" cy="100" r="65" fill="#000"/>
-      </mask>
-      ${dragonDefs(kind)}
-    </defs>
-    <g mask="url(#${mask})">
-      <circle cx="100" cy="100" r="74" fill="url(#${lip})"/>
-      <ellipse cx="74" cy="44" rx="20" ry="7" fill="rgba(255, 250, 230, 0.7)"/>
-    </g>
-    ${dragonSvg(kind)}
-  </svg>`;
-}
-
-function dragonDefs(kind) {
-  const bronze = `grim-bronze-${kind}`;
-  const wing = `grim-wing-${kind}`;
-  const cast = `grim-cast-${kind}`;
-  const keep = `grim-keep-${kind}`;
-  return `
-    <radialGradient id="${bronze}" cx="30%" cy="24%" r="80%">
-      <stop offset="0" stop-color="#fff4c8"/>
-      <stop offset="0.2" stop-color="#efd088"/>
-      <stop offset="0.48" stop-color="#b8883c"/>
-      <stop offset="0.75" stop-color="#6e4820"/>
-      <stop offset="1" stop-color="#24160e"/>
-    </radialGradient>
-    <linearGradient id="${wing}" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffe9b0"/>
-      <stop offset="0.4" stop-color="#c89642"/>
-      <stop offset="1" stop-color="#4a3018"/>
-    </linearGradient>
-    <filter id="${cast}" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="0.6" dy="1.6" stdDeviation="1.1" flood-color="#100c08" flood-opacity="0.7"/>
-    </filter>
-    <mask id="${keep}">
-      <rect width="200" height="200" fill="#fff"/>
-      <circle cx="100" cy="100" r="66" fill="#000"/>
-    </mask>`;
-}
-
-function dragonSvg(kind) {
-  const bronze = `url(#grim-bronze-${kind})`;
-  const wingFill = `url(#grim-wing-${kind})`;
-  const eye = kind === "mana" ? "#3c9bff" : "#ff2a24";
-  const eyeWell = kind === "mana" ? "#061428" : "#140606";
-  const mirror = kind === "mana" ? `translate(200 0) scale(-1 1)` : "";
-  const head = `
-    <path d="M8 26 C2 18 6 8 18 8 C14 0 6 -2 4 6 C12 4 18 8 22 12 C30 6 42 8 50 16 L64 18 L62 26 L50 28 C46 36 34 40 24 36 C14 40 6 34 8 26 Z" fill="${bronze}" stroke="#3a2410" stroke-width="0.8" stroke-linejoin="round"/>
-    <path d="M20 12 L8 -2 L18 10 Z" fill="${bronze}" stroke="#3a2410" stroke-width="0.5"/>
-    <path d="M16 16 L-2 8 L14 18 Z" fill="${bronze}" stroke="#3a2410" stroke-width="0.5"/>
-    <path d="M22 14 C30 12 40 14 46 18" fill="none" stroke="#fff1c2" stroke-width="1.2" stroke-linecap="round"/>
-    <path d="M48 24 C56 28 60 32 50 34" fill="none" stroke="#2a160c" stroke-width="0.9"/>
-    <path d="M54 22 L56 27 L58 22 M58 23 L60 28 L62 23" fill="none" stroke="#fff6dc" stroke-width="0.8" stroke-linecap="round"/>
-    <circle cx="34" cy="20" r="3.4" fill="${eyeWell}"/>
-    <circle cx="34.3" cy="20.2" r="1.9" fill="${eye}"/>
-    <circle cx="33.4" cy="19.3" r="0.75" fill="#fff6e0"/>
-    <ellipse cx="60" cy="22" rx="1.4" ry="0.9" fill="#2a140c"/>`;
-  const wing = `
-    <path d="M8 18 C20 4 34 2 42 10 C34 12 28 18 30 26 C42 20 52 22 56 32 C44 30 36 36 34 44 C24 36 14 34 8 40 C6 30 4 24 8 18 Z" fill="${wingFill}" stroke="#4a3016" stroke-width="0.8" stroke-linejoin="round"/>
-    <path d="M12 20 C24 14 36 14 44 18 M14 24 C26 22 40 26 52 34 M12 30 C22 32 30 38 36 44" fill="none" stroke="#fff0c4" stroke-width="1.05" stroke-linecap="round" opacity="0.85"/>
-    <path d="M12 20 C24 16 34 18 40 24 M14 26 C24 28 34 34 40 42" fill="none" stroke="#3a2412" stroke-width="1.3" stroke-linecap="round" opacity="0.55"/>`;
-  const leg = `
-    <path d="M6 8 C0 20 4 32 14 36 C8 26 10 16 18 8 C12 14 8 10 6 8 Z" fill="${bronze}" stroke="#3a2410" stroke-width="0.6"/>
-    <path d="M14 32 C24 28 32 30 36 36 L30 34 L28 40 L20 36 Z" fill="#f2d7a0" stroke="#5a3c16" stroke-width="0.5"/>
-    <path d="M16 34 C22 36 28 40 30 46 L24 40 L22 46 L16 40 Z" fill="#f2d7a0" stroke="#5a3c16" stroke-width="0.5"/>
-    <path d="M12 36 C16 42 18 48 16 54 L18 46 L12 50 L12 40 Z" fill="#f2d7a0" stroke="#5a3c16" stroke-width="0.5"/>`;
-  return `<g class="grim-dragon" pointer-events="none" transform="${mirror}" filter="url(#grim-cast-${kind})">
-    <g mask="url(#grim-keep-${kind})">
-      <path d="${dragonBodyPath()}" fill="${bronze}"/>
-      <path d="${dragonBodyPath()}" fill="none" stroke="#fff4cc" stroke-width="1.2" opacity="0.5"/>
-      <g fill="#fff1c4" opacity="0.78"><path d="${dragonScales()}"/></g>
-      <g fill="#f6e0a8" stroke="#5c3c16" stroke-width="0.35"><path d="${dragonSpikes()}"/></g>
-      <g transform="translate(4 62) rotate(-8)">${wing}</g>
-      <g transform="translate(18 124) rotate(18)">${leg}</g>
-      <g transform="translate(6 2) rotate(38 30 24)">${head}</g>
-    </g>
-  </g>`;
-}
-
-function dragonPolar(r, a) {
-  return [+(100 + Math.cos(a) * r).toFixed(1), +(100 + Math.sin(a) * r).toFixed(1)];
-}
-
-function dragonBodyPath() {
-  const a0 = -2.55;
-  const a1 = -5.05;
-  const steps = 42;
-  const seq = (at) => {
-    const pts = [];
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      pts.push(dragonPolar(at(t), a0 + (a1 - a0) * t));
-    }
-    return pts;
-  };
-  const outer = seq((t) => 98 - t * 8);
-  const inner = seq((t) => 80 - Math.sin(t * Math.PI) * 2);
-  const f = (p) => `${p[0]} ${p[1]}`;
-  let d = `M ${f(outer[0])}`;
-  for (let i = 1; i < outer.length; i++) d += ` L ${f(outer[i])}`;
-  for (let i = inner.length - 1; i >= 0; i--) d += ` L ${f(inner[i])}`;
-  return `${d} Z`;
-}
-
-function dragonScales() {
-  const a0 = -2.55;
-  const a1 = -5.05;
-  let d = "";
-  const count = 12;
-  for (let i = 0; i < count; i++) {
-    const t = (i + 0.35) / count;
-    const a = a0 + (a1 - a0) * t;
-    const r = 94 - t * 6;
-    const span = Math.abs(a1 - a0) / count * 0.62;
-    const q = (rr, aa) => dragonPolar(rr, aa).join(" ");
-    d += `M ${q(r - 8, a - span)} Q ${q(r + 2, a)} ${q(r - 8, a + span)} L ${q(r - 5, a)} Z `;
-  }
-  return d;
-}
-
-function dragonSpikes() {
-  const a0 = -2.55;
-  const a1 = -5.05;
-  let d = "";
-  for (let i = 0; i < 6; i++) {
-    const t = 0.55 + i * 0.07;
-    const a = a0 + (a1 - a0) * t;
-    const q = (rr, aa) => dragonPolar(rr, aa).join(" ");
-    d += `M ${q(94 - t * 6, a - 0.05)} L ${q(104 - t * 4, a)} L ${q(92 - t * 6, a + 0.06)} Z `;
-  }
-  return d;
-}
