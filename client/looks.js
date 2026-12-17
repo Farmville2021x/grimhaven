@@ -4,11 +4,14 @@
 
 export const ORC_URL = "/models/orc_warrior.glb";
 export const PLATE_URL = "/models/kaykit_knight.glb";
+const FIGHTER_HEIGHT = 42;
+// The orc is broad, so 0.9 puts the top of his helm a little under the plate knight.
+export const MODEL_SIZE = { orc: 0.9 };
 const KNIGHT_HIDE = ["1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "2H_Sword"];
 
 export const CLASS_LOOKS = {
-  knight: { url: ORC_URL, fallback: PLATE_URL, rig: "orc", fallbackRig: "kaykitKnight", height: 42 },
-  warrior: { url: ORC_URL, fallback: PLATE_URL, rig: "orc", fallbackRig: "kaykitKnight", height: 42 },
+  knight: { url: ORC_URL, fallback: PLATE_URL, rig: "orc", fallbackRig: "kaykitKnight", height: FIGHTER_HEIGHT * MODEL_SIZE.orc },
+  warrior: { url: ORC_URL, fallback: PLATE_URL, rig: "orc", fallbackRig: "kaykitKnight", height: FIGHTER_HEIGHT * MODEL_SIZE.orc },
   reaver: {
     url: "/models/reaver.glb",
     rig: "reaver",

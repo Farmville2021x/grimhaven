@@ -425,11 +425,18 @@ test("one weapon stays equipped until you equip another item", () => {
   world.consumeEvents();
   assert.equal(player.weaponId, null);
 
+  const before = world.snapshotFor(player.id).players.find((row) => row.id === player.id);
+  assert.equal(before.classId, null);
+  assert.equal(before.style, "sword");
+
   assert.equal(world.chooseClass(player.id, "knight").ok, true);
   assert.equal(player.weaponId, "rusty_sword");
   const swordUid = player.equippedUid;
   assert.equal(typeof swordUid, "string");
   assert.equal(player.equipment.mainHand.uid, swordUid);
+  const asKnight = world.snapshotFor(player.id).players.find((row) => row.id === player.id);
+  assert.equal(asKnight.classId, "knight");
+  assert.equal(asKnight.style, "sword");
 
   world.debug.give(player.id, "hunters_bow", 1);
   const bow = player.inventory.find((slot) => slot.itemId === "hunters_bow");
@@ -460,6 +467,9 @@ test("one weapon stays equipped until you equip another item", () => {
   assert.equal(player.equipment.mainHand.itemId, "hunters_bow");
   assert.equal(player.inventory.some((slot) => slot.uid === bow.uid), false);
   assert.ok(player.inventory.some((slot) => slot.itemId === "rusty_sword"));
+  const withBow = world.snapshotFor(player.id).players.find((row) => row.id === player.id);
+  assert.equal(withBow.classId, "knight");
+  assert.equal(withBow.style, "bow");
 });
 
 test("Bram does not tell you to swap weapons with number keys", () => {

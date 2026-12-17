@@ -2796,6 +2796,7 @@ export function createWorld(defs) {
       facing: r(p.facing),
       dead: !!p.dead,
       weaponId: p.weaponId,
+      classId: p.classId || null,
       style: weapon?.style || "sword",
       swing: r(Math.max(0, p.swing)),
       casting: p.casting > 0 ? 1 : 0,

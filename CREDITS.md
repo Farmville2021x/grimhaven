@@ -6,6 +6,7 @@ The Knight class, and a class named Warrior if that name arrives later, asks for
 
 | What you see | File | Author | License | Source |
 | --- | --- | --- | --- | --- |
+| Knight and Warrior | `client/models/orc_warrior.glb` | Original work made for Grimhaven in Blender | CC0 1.0 | `assets-src/orc_warrior/` |
 | Knight and Warrior, when the orc file is not here yet. The cape was recolored blue for this game. | `client/models/kaykit_knight.glb` | Kay Lousberg (KayKit), Knight from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
 | Bram, the quartermaster | `client/models/bram.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
 | Grave rats | `client/models/grave_rat.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
