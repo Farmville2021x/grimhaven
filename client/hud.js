@@ -1,5 +1,6 @@
-// The bottom of the screen: life globe, mana globe, flasks, and the weapon.
-// The globes and the bar are hand-painted stone and steel, with warm gold trim.
+// The bottom of the screen: a life cluster on the left, a mana cluster on the right.
+// Nothing joins them across the middle, so the ground stays visible and clickable.
+// The globes and trays are hand-painted stone and steel, with warm gold trim.
 // No ink outline. See CREDITS.md.
 
 import { iconMarkup } from "./inventory-icons.js";
@@ -53,30 +54,34 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
   const root = document.createElement("div");
   root.id = "grim-console";
   root.innerHTML = `
-    <div class="grim-orb life" data-globe="life">
-      ${frameSvg("life")}
-      <canvas class="grim-glass" aria-hidden="true"></canvas>
-      ${lipSvg("life")}
-      <div class="grim-hovercard"></div>
-    </div>
-    <div class="grim-dock">
-      <div class="grim-xp" title="Experience"><div class="grim-xp-fill"></div></div>
-      <div class="grim-dock-row">
+    <div class="grim-cluster grim-cluster-life">
+      <div class="grim-readout life"></div>
+      <div class="grim-orb life" data-globe="life">
+        ${frameSvg("life")}
+        <canvas class="grim-glass" aria-hidden="true"></canvas>
+        ${lipSvg("life")}
+        <div class="grim-hovercard"></div>
+      </div>
+      <div class="grim-tray grim-tray-life">
+        <div class="grim-xp" title="Experience"><div class="grim-xp-fill"></div></div>
         <div class="grim-flask-row"></div>
-        <div class="grim-held" aria-hidden="true"></div>
+        ${cornerSvg(["tr", "br"])}
+      </div>
+    </div>
+    <div class="grim-cluster grim-cluster-mana">
+      <div class="grim-readout mana"></div>
+      <div class="grim-tray grim-tray-mana">
         <div class="grim-skill-row"></div>
         <div class="grim-tools"></div>
+        ${cornerSvg(["tl", "bl"])}
       </div>
-      ${cornerSvg()}
+      <div class="grim-orb mana" data-globe="mana">
+        ${frameSvg("mana")}
+        <canvas class="grim-glass" aria-hidden="true"></canvas>
+        ${lipSvg("mana")}
+        <div class="grim-hovercard"></div>
+      </div>
     </div>
-    <div class="grim-orb mana" data-globe="mana">
-      ${frameSvg("mana")}
-      <canvas class="grim-glass" aria-hidden="true"></canvas>
-      ${lipSvg("mana")}
-      <div class="grim-hovercard"></div>
-    </div>
-    <div class="grim-readout life"></div>
-    <div class="grim-readout mana"></div>
   `;
   const hud = document.getElementById("hud");
   hud.appendChild(root);
@@ -859,13 +864,18 @@ function speakerIcon(off) {
   return `<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M6 12h5l7-5v18l-7-5H6z"/>${cross}</svg>`;
 }
 
-function cornerSvg() {
-  const one = (cls, body) => `<svg class="c ${cls}" viewBox="0 0 64 64" aria-hidden="true">${body}</svg>`;
-  const tl = `<path d="M4 60V6h16v10H14v34h40v10z" fill="#8a6230"/><path d="M8 50V12h8v30h30v8z" fill="#f0d090"/><path d="M10 16h22v4H14v16h-4z" fill="#fff6d4"/>`;
-  const tr = `<path d="M60 60V6H44v10h6v34H10v10z" fill="#8a6230"/><path d="M56 50V12h-8v30H18v8z" fill="#f0d090"/><path d="M54 16H32v4h18v16h4z" fill="#fff6d4"/>`;
-  const bl = `<path d="M4 4v54h16V48H14V14h40V4z" fill="#8a6230"/><path d="M8 14v38h8V22h30v-8z" fill="#f0d090"/>`;
-  const br = `<path d="M60 4v54H44V48h6V14H10V4z" fill="#8a6230"/><path d="M56 14v38h-8V22H18v-8z" fill="#f0d090"/>`;
-  return `<div class="grim-dock-corners" aria-hidden="true">${one("tl", tl)}${one("tr", tr)}${one("bl", bl)}${one("br", br)}</div>`;
+function cornerSvg(which) {
+  const paths = {
+    tl: `<path d="M4 60V6h16v10H14v34h40v10z" fill="#8a6230"/><path d="M8 50V12h8v30h30v8z" fill="#f0d090"/><path d="M10 16h22v4H14v16h-4z" fill="#fff6d4"/>`,
+    tr: `<path d="M60 60V6H44v10h6v34H10v10z" fill="#8a6230"/><path d="M56 50V12h-8v30H18v8z" fill="#f0d090"/><path d="M54 16H32v4h18v16h4z" fill="#fff6d4"/>`,
+    bl: `<path d="M4 4v54h16V48H14V14h40V4z" fill="#8a6230"/><path d="M8 14v38h8V22h30v-8z" fill="#f0d090"/>`,
+    br: `<path d="M60 4v54H44V48h6V14H10V4z" fill="#8a6230"/><path d="M56 14v38h-8V22H18v-8z" fill="#f0d090"/>`,
+  };
+  const marks = (which || ["tl", "tr", "bl", "br"])
+    .filter((cls) => paths[cls])
+    .map((cls) => `<svg class="c ${cls}" viewBox="0 0 64 64" aria-hidden="true">${paths[cls]}</svg>`)
+    .join("");
+  return `<div class="grim-tray-corners" aria-hidden="true">${marks}</div>`;
 }
 
 function frameSvg(kind) {
