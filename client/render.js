@@ -590,7 +590,22 @@ uniform sampler2D uMud;
 uniform float uYard;
 uniform float uStoneScale;
 varying vec4 vBlend;
-varying vec2 vWorld;`)
+varying vec2 vWorld;
+float yardHash(vec2 p) {
+  p = fract(p * vec2(123.34, 345.45));
+  p += dot(p, p + 34.345);
+  return fract(p.x * p.y);
+}
+float yardNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = yardHash(i);
+  float b = yardHash(i + vec2(1.0, 0.0));
+  float c = yardHash(i + vec2(0.0, 1.0));
+  float d = yardHash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
 vec3 grass = texture2D(uGrass, vWorld / 70.0).rgb;
 vec2 macroUv = mat2(0.82, -0.57, 0.57, 0.82) * (vWorld / 600.0);
@@ -604,16 +619,23 @@ vec3 wood = texture2D(uWood, vWorld / 36.0).rgb;
 vec3 ground = grass;
 vec3 path = dirt;
 if (uYard > 0.5) {
-  vec3 earth = texture2D(uGrave, vWorld / 96.0).rgb;
-  vec2 yardMacroUv = mat2(0.8, -0.58, 0.58, 0.8) * (vWorld / 720.0);
-  float yardMacro = texture2D(uGrave, yardMacroUv).g;
-  float yardShade = (yardMacro - 0.5) * 0.1;
+  vec2 yardA = vWorld / 168.0;
+  vec2 yardB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 390.0);
+  vec2 yardC = mat2(-0.37, 0.93, -0.93, -0.37) * (vWorld / 96.0);
+  vec3 earth = texture2D(uGrave, yardA).rgb * 0.56
+    + texture2D(uGrave, yardB).rgb * 0.30
+    + texture2D(uGrave, yardC).rgb * 0.14;
+  float nWide = yardNoise(vWorld / 460.0);
+  float nMid = yardNoise(mat2(0.64, -0.77, 0.77, 0.64) * (vWorld / 190.0));
+  float nFine = yardNoise(vWorld / 78.0);
+  earth *= mix(vec3(0.90, 0.94, 1.02), vec3(1.05, 0.98, 0.90), smoothstep(0.32, 0.68, nWide));
+  earth *= 0.90 + (nMid - 0.5) * 0.07 + (nFine - 0.5) * 0.035;
   float yardLum = dot(earth, vec3(0.30, 0.52, 0.18));
-  earth = mix(vec3(yardLum), earth, 0.88);
-  earth *= 0.94 + yardShade;
+  earth = mix(vec3(yardLum), earth, 0.62);
+  earth *= 0.80;
   vec3 mud = texture2D(uMud, vWorld / 74.0).rgb;
   float mudLum = dot(mud, vec3(0.30, 0.52, 0.18));
-  mud = mix(vec3(mudLum), mud, 0.8) * 0.84;
+  mud = mix(vec3(mudLum), mud, 0.72) * 0.78;
   ground = earth;
   path = mud;
 }

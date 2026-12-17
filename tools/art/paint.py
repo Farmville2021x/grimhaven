@@ -168,6 +168,42 @@ def turf(n, seed, stops, clump=10, blade=1.0):
     rgb += (0.5 - clumps)[..., None] * np.array([6, -4, -10])   # warm/cool shift in the clumps
     return posterize_soft(blur(rgb, 0.5), 18, 0.3)
 
+def graveyard_soil(n, seed=82):
+    """Dark seamless graveyard earth. Overlapping soft strokes and a little
+    moss. No pebbles and no round patches. Large waves are flattened so
+    the tile does not stamp a square when it repeats.
+    """
+    stops = [
+        (0.0, hexc('1a1714')),
+        (0.22, hexc('2a241e')),
+        (0.5, hexc('3a3128')),
+        (0.78, hexc('4a3f34')),
+        (1.0, hexc('564a3c')),
+    ]
+    soil = fbm(n, n / 12, seed, 4, 0.5)
+    low = blur(soil, n / 6)
+    soil = norm(soil - low + float(low.mean()))
+    grain = noise(n, 1.7, seed + 2)
+    paint = np.zeros((n, n))
+    for i, ang in enumerate((0.25, 0.95, 1.7, 2.35)):
+        paint += strokes(n, seed + 12 + i * 5, n * 8, n / 11, n / 200, 0.22, ang)
+    paint = paint / (np.abs(paint).max() + 1e-6)
+    t = np.clip(0.42 + 0.20 * (soil - 0.5) + 0.05 * (grain - 0.5) + 0.06 * paint, 0, 1)
+    rgb = ramp(t, stops)
+    moss = strokes(n, seed + 48, n * 7, n / 7, n / 160, 0.12, 0.72)
+    moss = moss / (np.abs(moss).max() + 1e-6)
+    moss = np.clip(moss * 0.35 + 0.08, 0, 0.28)
+    moss_col = np.array(hexc('313828'), float)
+    rgb = rgb * (1 - moss[..., None] * 0.16) + moss_col * (moss[..., None] * 0.1)
+    slate = strokes(n, seed + 61, n * 5, n / 9, n / 170, 0.18, 2.05)
+    slate = slate / (np.abs(slate).max() + 1e-6)
+    slate = np.clip(slate * 0.3 + 0.05, 0, 0.22)
+    slate_col = np.array(hexc('34383c'), float)
+    rgb = rgb * (1 - slate[..., None] * 0.12) + slate_col * (slate[..., None] * 0.08)
+    lowc = blur(rgb, n / 7)
+    rgb = rgb - lowc * 0.65 + lowc.mean(axis=(0, 1))[None, None, :] * 0.65
+    return posterize_soft(blur(rgb, 0.7), 12, 0.2)
+
 def earth(n, seed, stops, pebble_col, pebbles=0.6, wet=0.0, ruts=False):
     base = fbm(n, n / 4, seed, 5)
     t = 0.2 + 0.6 * base
@@ -305,10 +341,7 @@ def ground_set(n=512):
     out['crypt.png'] = stone_blocks(n, 51, 4, P['crypt'], hexc('1c1822'), 0.08, 0.9, moss=0.06, cracks=0.0)
     out['wood.png'] = planks(n, 61, 5, P['wood'], hexc('1c130e'))
     out['moss.png'] = turf(n, 71, P['moss'], clump=6, blade=0.5)
-    g = turf(n, 81, P['grass'])
-    e = earth(n, 82, P['gyard'], hexc('7a766a'), 0.14)
-    mask = np.clip((fbm(n, n / 5, 83) - 0.52) * 5, 0, 1)[..., None]
-    out['graveyard_earth.png'] = e * (1 - mask) + g * 0.85 * mask
+    out['graveyard_earth.png'] = graveyard_soil(n, 82)
     out['cliff.png'] = rock(n, 91, P['cliff'])
     return out
 
