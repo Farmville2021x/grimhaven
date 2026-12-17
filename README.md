@@ -137,7 +137,7 @@ Set `"enabled": false` on an affix to keep it in the file but stop it from being
 
 Open `data/loot-tables.json`. Each monster family has a table.
 
-- `always` drops on every kill. Bone chips and the warden's crest live here.
+- `always` drops on every kill. The warden's crest lives here. Bone chips do not drop.
 - `currency` is an extra chance. `0.05` means 5 times in 100. `1` means every kill. A bandit token uses `chanceByRarity`, so a white bandit, a blue bandit, and a yellow bandit do not share one number.
 - `_rarity` is the gear. `gearChance` is how often a kill drops gear. `gearCount` is how many pieces. `tiers` splits those pieces into white, blue, and yellow. They should add up to 100.
 - A yellow monster is better than a blue one, and a blue one is better than a white one. The Crypt Warden has its own `rates` block and is the best.

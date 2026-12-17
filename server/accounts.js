@@ -301,6 +301,7 @@ function cloneInventory(inventory) {
     if (Array.isArray(inventory.skillBar)) {
       copy.skillBar = [0, 1, 2, 3].map((i) => (inventory.skillBar[i] ? String(inventory.skillBar[i]).slice(0, 24) : null));
     }
+    if (Array.isArray(inventory.stash)) copy.stash = inventory.stash.map(cloneSlot).filter(Boolean);
     return copy;
   }
   return inventory ?? null;
