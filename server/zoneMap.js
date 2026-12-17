@@ -9,12 +9,21 @@ import { T, TILE_SIZE, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
 import { buildTown } from "./map.js";
 import { buildGraveyard } from "./graveyard.js";
+import { buildNorthRoad } from "./northroad.js";
 
 export function buildZoneMap(spec) {
   if (!spec) throw new Error("Missing zone.");
   if (spec.theme === "town" || spec.kind === "town") return buildTown(spec);
   if (spec.theme === "graveyard") {
     const built = buildGraveyard(spec);
+    const issues = auditReachability(built);
+    if (issues.length) {
+      throw new Error(`Zone "${spec.id}" has unreachable ground: ${issues.join("; ")}`);
+    }
+    return built;
+  }
+  if (spec.theme === "road") {
+    const built = buildNorthRoad(spec);
     const issues = auditReachability(built);
     if (issues.length) {
       throw new Error(`Zone "${spec.id}" has unreachable ground: ${issues.join("; ")}`);

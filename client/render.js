@@ -45,6 +45,7 @@ const TEX_URLS = {
   wood: "/textures/wood.png",
   moss: "/textures/moss.png",
   graveyard: "/textures/graveyard_earth.png",
+  cliff: "/textures/cliff.png",
 };
 
 let renderer;
@@ -210,14 +211,15 @@ export function drawWorld(view) {
   const focus = view.ghost && view.ghost.ready ? view.ghost : { x: view.camera.x, y: view.camera.y };
   const kitTown = view.map && view.map.art === "kit";
   const yard = view.map && view.map.art === "graveyard";
-  // Front-left sun, so headstones and tomb faces read instead of sitting in shadow.
-  sunX = kitTown || yard ? -60 : -70;
-  sunZ = kitTown || yard ? 40 : -36;
-  if (kitTown || yard) {
+  const road = view.map && view.map.art === "road";
+  // Front-left sun, so headstones, trunks, and the bridge face read instead of sitting in shadow.
+  sunX = kitTown || yard || road ? -60 : -70;
+  sunZ = kitTown || yard || road ? 40 : -36;
+  if (kitTown || yard || road) {
     const halfH = (camera.top - camera.bottom) / (2 * Math.max(0.01, camera.zoom));
     const closer = halfH * 0.86;
-    // Town chapel spire is about 351. The tallest graveyard piece is a yew or a tomb, about 160.
-    const roof = kitTown ? 351 : 160;
+    // Town chapel spire is about 351. A pine is about 155. The road arch is a little taller.
+    const roof = kitTown ? 351 : road ? 190 : 160;
     camDist = closer + roof * BACK.y + (kitTown ? 80 : 70);
     camera.far = camDist + closer + (kitTown ? 240 : 220);
   } else {
@@ -273,24 +275,26 @@ function tuneMood(view) {
   const crypt = tile === T.CRYPT;
   const kit = view.map && view.map.art === "kit";
   const yard = view.map && view.map.art === "graveyard";
+  const road = view.map && view.map.art === "road";
   const town = kit || tile === T.STONE;
   // The graveyard is the first fight, so it stays a little brighter than the later wilds.
-  const fog = yard ? 0x31485a : crypt ? 0x1a1824 : town ? 0x2a1f18 : 0x243848;
-  hemi.intensity = yard ? 1.08 : crypt ? 0.45 : town ? 0.8 : 0.85;
-  hemi.color.set(yard ? 0xb9d0e8 : crypt ? 0x8a84b0 : town ? 0xc4a888 : 0xa4c4ec);
-  hemi.groundColor.set(yard ? 0x3e3830 : town ? 0x5a4030 : crypt ? 0x2c261e : 0x3a3026);
-  keyLight.intensity = yard ? 1.35 : crypt ? 0.5 : town ? 0.72 : 1.05;
-  keyLight.color.set(yard ? 0xd7e6f8 : crypt ? 0xd0c4e8 : town ? 0xffe0b8 : 0xb7d4f4);
-  scene.fog.density = yard ? 0.00092 : crypt ? 0.0024 : town ? 0.0012 : 0.00105;
+  // The road is moonlit country: cool fog, and warm light only from fires and lanterns.
+  const fog = road ? 0x2a4150 : yard ? 0x31485a : crypt ? 0x1a1824 : town ? 0x2a1f18 : 0x243848;
+  hemi.intensity = road ? 0.9 : yard ? 1.08 : crypt ? 0.45 : town ? 0.8 : 0.85;
+  hemi.color.set(road ? 0xa8c2d6 : yard ? 0xb9d0e8 : crypt ? 0x8a84b0 : town ? 0xc4a888 : 0xa4c4ec);
+  hemi.groundColor.set(road ? 0x2a261e : yard ? 0x3e3830 : town ? 0x5a4030 : crypt ? 0x2c261e : 0x3a3026);
+  keyLight.intensity = road ? 1.02 : yard ? 1.35 : crypt ? 0.5 : town ? 0.72 : 1.05;
+  keyLight.color.set(road ? 0xc5d4e8 : yard ? 0xd7e6f8 : crypt ? 0xd0c4e8 : town ? 0xffe0b8 : 0xb7d4f4);
+  scene.fog.density = road ? 0.00108 : yard ? 0.00092 : crypt ? 0.0024 : town ? 0.0012 : 0.00105;
   scene.fog.color.set(fog);
   scene.background.set(fog);
   renderer.setClearColor(fog, 1);
   if (view.ghost && view.ghost.ready && !(view.you && view.you.dead)) {
     playerLight.position.set(view.ghost.x, 18, view.ghost.y);
-    playerLight.intensity = town ? 0 : yard ? 220 : crypt ? 280 : 420;
-    playerLight.distance = yard ? 150 : 80;
-    playerLight.decay = yard ? 1.35 : 2;
-    playerLight.color.set(town ? 0xffc090 : yard ? 0xc5d6ee : 0x9eb6dc);
+    playerLight.intensity = town ? 0 : road ? 190 : yard ? 220 : crypt ? 280 : 420;
+    playerLight.distance = yard || road ? 150 : 80;
+    playerLight.decay = yard || road ? 1.35 : 2;
+    playerLight.color.set(town ? 0xffc090 : road ? 0xb7c6de : yard ? 0xc5d6ee : 0x9eb6dc);
     playerLight.visible = !town;
   } else {
     playerLight.visible = false;
@@ -329,7 +333,7 @@ function tuneMood(view) {
         add(entry.spot.x, entry.spot.z, 0x9fd4ff, 1500, 190, 1.45, 42);
         continue;
       }
-      const cozy = (kit || yard) && (entry.spot.lantern || entry.spot.torch || fire);
+      const cozy = (kit || yard || road) && (entry.spot.lantern || entry.spot.torch || fire);
       if (cozy) {
         const flick = 0.9 + Math.sin(view.time * 2.2 + entry.spot.x * 0.013) * 0.1;
         const lantern = entry.spot.lantern && !fire;
@@ -513,13 +517,18 @@ function buildTerrain(map) {
     geo.setIndex(indices);
     geo.computeVertexNormals();
     const yard = map.art === "graveyard";
-    const mesh = new THREE.Mesh(geo, makeGroundMaterial(yard ? 28 : map.art === "kit" ? 17 : 42, yard));
+    const road = map.art === "road";
+    const mode = yard ? "graveyard" : road ? "road" : map.art === "kit" ? "kit" : "";
+    const mesh = new THREE.Mesh(geo, makeGroundMaterial(yard ? 28 : map.art === "kit" ? 17 : 42, mode));
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     terrainGroup.add(mesh);
   }
-  if (water.length) addTileLayer(water, 0x163040, null, 1.2, -1.1, false, 1);
-  if (map.art !== "kit" && map.art !== "graveyard") {
+  if (water.length) {
+    if (map.art === "road") addTileLayer(water, 0x3c6274, null, 0.86, -0.64, false, 1);
+    else addTileLayer(water, 0x163040, null, 1.2, -1.1, false, 1);
+  }
+  if (map.art !== "kit" && map.art !== "graveyard" && map.art !== "road") {
     if (!addWallLayer(wallTown, "wall")) addTileLayer(wallTown.map(([x, z]) => [x, z]), 0x8a8680, maps.crypt, 34, 17, true, 1);
     if (!addWallLayer(wallCrypt, "wall")) addTileLayer(wallCrypt.map(([x, z]) => [x, z]), 0x6a6470, maps.crypt, 36, 18, true, 1);
     if (!addWallLayer(wallWild, "wall_broken") && !addWallLayer(wallWild, "wall")) {
@@ -535,6 +544,7 @@ function cellBlend(tile, map, col, row) {
   if (tile === T.BRIDGE) {
     if (map.art === "kit") return [1, 0, 0, 0];
     if (map.art === "graveyard") return [0.2, 0.65, 0, 0];
+    if (map.art === "road") return [0, 1, 0, 0];
     return [0, 0, 0, 1];
   }
   if (tile === T.WALL) {
@@ -563,7 +573,9 @@ function blendAt(map, c, r) {
   return acc;
 }
 
-function makeGroundMaterial(stoneScale, yard) {
+function makeGroundMaterial(stoneScale, mode) {
+  const yard = mode === "graveyard";
+  const road = mode === "road";
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, metalness: 0 });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uGrass = { value: maps.grass || null };
@@ -573,7 +585,10 @@ function makeGroundMaterial(stoneScale, yard) {
     shader.uniforms.uWood = { value: maps.wood || null };
     shader.uniforms.uGrave = { value: maps.graveyard || null };
     shader.uniforms.uMud = { value: maps.mud || null };
+    shader.uniforms.uMoss = { value: maps.moss || null };
+    shader.uniforms.uCliff = { value: maps.cliff || null };
     shader.uniforms.uYard = { value: yard ? 1 : 0 };
+    shader.uniforms.uRoad = { value: road ? 1 : 0 };
     shader.uniforms.uStoneScale = { value: stoneScale || 42 };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec4 aBlend;\nvarying vec4 vBlend;\nvarying vec2 vWorld;")
@@ -587,7 +602,10 @@ uniform sampler2D uCrypt;
 uniform sampler2D uWood;
 uniform sampler2D uGrave;
 uniform sampler2D uMud;
+uniform sampler2D uMoss;
+uniform sampler2D uCliff;
 uniform float uYard;
+uniform float uRoad;
 uniform float uStoneScale;
 varying vec4 vBlend;
 varying vec2 vWorld;
@@ -639,8 +657,39 @@ if (uYard > 0.5) {
   ground = earth;
   path = mud;
 }
+if (uRoad > 0.5) {
+  vec2 gA = vWorld / 188.0;
+  vec2 gB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 430.0);
+  vec2 gC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 98.0);
+  vec3 meadow = texture2D(uGrass, gA).rgb * 0.46
+    + texture2D(uMoss, gB).rgb * 0.36
+    + texture2D(uGrass, gC).rgb * 0.18;
+  float rWide = yardNoise(vWorld / 510.0);
+  float rMid = yardNoise(mat2(0.62, -0.78, 0.78, 0.62) * (vWorld / 205.0));
+  float rFine = yardNoise(vWorld / 82.0);
+  meadow *= mix(vec3(0.86, 0.95, 1.04), vec3(1.02, 0.98, 0.90), smoothstep(0.28, 0.72, rWide));
+  meadow *= 0.86 + (rMid - 0.5) * 0.06 + (rFine - 0.5) * 0.028;
+  float gLum = dot(meadow, vec3(0.30, 0.52, 0.18));
+  meadow = mix(vec3(gLum), meadow, 0.62);
+  meadow *= 0.78;
+  vec2 mA = vWorld / 84.0;
+  vec2 mB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 230.0);
+  vec3 mud = texture2D(uMud, mA).rgb * 0.66 + texture2D(uMud, mB).rgb * 0.34;
+  float mLum = dot(mud, vec3(0.30, 0.52, 0.18));
+  mud = mix(vec3(mLum), mud, 0.78);
+  mud *= vec3(1.08, 0.84, 0.62);
+  mud *= 0.96;
+  ground = meadow;
+  path = mud;
+  vec2 sA = vWorld / 146.0;
+  vec2 sB = mat2(0.74, -0.67, 0.67, 0.74) * (vWorld / 340.0);
+  stone = texture2D(uCliff, sA).rgb * 0.62 + texture2D(uCliff, sB).rgb * 0.38;
+  float sLum = dot(stone, vec3(0.30, 0.52, 0.18));
+  stone = mix(vec3(sLum), stone, 0.40);
+  stone *= vec3(0.70, 0.76, 0.88);
+}
 float mottle = texture2D(uGrass, vWorld / 150.0).r;
-vec3 col = uYard > 0.5 ? ground : mix(ground, path, smoothstep(0.34, 0.66, mottle) * 0.42);
+vec3 col = (uYard > 0.5 || uRoad > 0.5) ? ground : mix(ground, path, smoothstep(0.34, 0.66, mottle) * 0.42);
 col = mix(col, path, smoothstep(0.15, 0.85, vBlend.x));
 col = mix(col, stone, smoothstep(0.15, 0.85, vBlend.y));
 col = mix(col, cryptC, smoothstep(0.15, 0.85, vBlend.z));
@@ -722,8 +771,8 @@ function buildProps(map) {
   ropes.length = 0;
   shrineGems.length = 0;
   warmSpots.length = 0;
-  if (map.art === "graveyard") {
-    buildGraveyardProps(map);
+  if (map.art === "graveyard" || map.art === "road") {
+    buildKitProps(map);
     return;
   }
   const ts = map.tileSize;
@@ -838,17 +887,18 @@ function buildProps(map) {
   buildTitleBits();
 }
 
-function buildGraveyardProps(map) {
+function buildKitProps(map) {
   const groups = new Map();
   for (const prop of map.props || []) {
     if (!prop.model) continue;
-    if (prop.light === "lantern" || prop.light === "torch" || prop.light === "shrine") {
+    if (prop.light === "lantern" || prop.light === "torch" || prop.light === "shrine" || prop.light === "fire") {
       warmSpots.push({
         x: prop.x,
         z: prop.y,
         lantern: prop.light === "lantern",
         torch: prop.light === "torch",
         shrine: prop.light === "shrine",
+        fire: prop.light === "fire",
       });
     }
     const list = groups.get(prop.model) || [];
