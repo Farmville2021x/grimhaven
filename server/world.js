@@ -60,10 +60,30 @@ import {
   tickFlasks,
 } from "./potions.js";
 import { adoptPassives, aggregate, classById, pointsForLevel, respecCost, tryAllocate, tryRefund } from "./passives.js";
+import {
+  buildSkillBar,
+  setSkillSlot as setSkillSlotBar,
+  auraOnHit,
+  buildGemBoard,
+  checkSocket,
+  ensureFirstLink,
+  grantSocketedXp,
+  guardHit,
+  normalizeSkillBar,
+  prepareCast,
+  rollSupportDrop,
+  takeSwingBonus,
+  validateGems,
+} from "./gems.js";
+import { noteDotOnKill, performSkill, tickGemEffects } from "./skillcast.js";
 
 const RARITY_RANK = { common: 0, magic: 1, rare: 2, unique: 3 };
 
 export function createWorld(defs) {
+  const gemErrors = validateGems();
+  if (gemErrors.length) {
+    throw new Error(["Grimhaven skill gems could not load:", ...gemErrors.map((line) => `  • ${line}`)].join("\n"));
+  }
   const { itemsById, enemiesById, lootTables, lootRarity, spawns, dialogue, game, affixes, packs, zones: zoneSpecs, gearAffixes, vendors, potions } = defs;
   const shopPrices = vendors?.prices || {};
   const sellRate = vendors?.sellRate ?? 0.25;
@@ -568,7 +588,7 @@ export function createWorld(defs) {
 
   function livingMinions(ownerId) {
     let n = 0;
-    for (const m of minions) if (m.ownerId === ownerId && !m.dead) n += 1;
+    for (const m of minions) if (m.ownerId === ownerId && !m.dead) n += m.countsAs || 1;
     return n;
   }
 
@@ -819,9 +839,31 @@ export function createWorld(defs) {
     return result;
   }
 
+  function hostOf(p, itemUid) {
+    const packed = (p?.inventory || []).find((item) => item?.uid === itemUid);
+    if (packed) return packed;
+    for (const item of Object.values(p?.equipment || {})) if (item?.uid === itemUid) return item;
+    return null;
+  }
+
+  function styleOf(item) {
+    const def = itemsById[item?.itemId || item?.baseId];
+    if (def?.equip === "weapon") return def.style || null;
+    return null;
+  }
+
   function socketGem(id, msg) {
     const p = players.get(id);
     if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
+    const gem = (p.inventory || []).find((item) => item?.uid === String(msg?.from || ""));
+    const host = hostOf(p, String(msg?.item || ""));
+    if (gem && host) {
+      const check = checkSocket(p, gem, host, msg?.socketIndex, styleOf(host));
+      if (!check.ok) {
+        whisper(p, check.error);
+        return check;
+      }
+    }
     const result = socketGemInto(p, String(msg?.from || ""), String(msg?.item || ""), msg?.socketIndex, itemsById);
     if (!result.ok) whisper(p, result.error);
     else touch(p);
@@ -834,6 +876,207 @@ export function createWorld(defs) {
     const result = unsocketGemFrom(p, String(msg?.item || ""), msg?.socketIndex, msg?.x, msg?.y);
     if (!result.ok) whisper(p, result.error);
     else touch(p);
+    return result;
+  }
+
+  function paySkillMana(p, base, name) {
+    const cut = Math.min(0.75, Math.max(0, (p.flaskBuff?.manaCostPct || 0) / 100));
+    const cost = Math.max(0, Math.round((base || 0) * (1 - cut)));
+    if (!(cost > 0)) return { ok: true, cost: 0 };
+    if ((p.mana || 0) < cost) {
+      return { ok: false, error: `You need ${cost} mana for ${name}. You have ${Math.floor(p.mana || 0)}.` };
+    }
+    p.mana -= cost;
+    return { ok: true, cost };
+  }
+
+  function clampAim(p, msg, reach) {
+    let x = Number(msg?.x);
+    let y = Number(msg?.y);
+    const angle = Number.isFinite(Number(msg?.angle)) ? Number(msg.angle) : p.facing;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      x = p.x + Math.cos(angle) * Math.min(reach, 140);
+      y = p.y + Math.sin(angle) * Math.min(reach, 140);
+    }
+    const dist = Math.hypot(x - p.x, y - p.y);
+    if (dist > reach) {
+      const ang = Math.atan2(y - p.y, x - p.x);
+      x = p.x + Math.cos(ang) * reach;
+      y = p.y + Math.sin(ang) * reach;
+    }
+    return { x, y, angle };
+  }
+
+  function gemApi(p, aim) {
+    return {
+      clock,
+      player: p,
+      ownerId: p.id,
+      aim,
+      enemies: () => enemies.filter((enemy) => !enemy.dead),
+      minions: () => minions.filter((m) => m.ownerId === p.id && !m.dead),
+      baseDamage: () => scaledDamage(p, currentWeapon(p) || { damage: 6, style: "sword" }),
+      damage: (enemy, amount, info) => damageEnemy(enemy, amount, p.id, info || {}),
+      heal: (amount) => {
+        if (amount > 0) p.hp = Math.min(p.maxHp, p.hp + amount);
+      },
+      say: (text) => whisper(p, text),
+      event: (ev) => pushEvent(ev),
+      los: (x1, y1, x2, y2) => hasLineOfSight(map, x1, y1, x2, y2),
+      move(x, y) {
+        if (blockedCircle(map, x, y, p.radius)) return false;
+        p.x = x;
+        p.y = y;
+        return true;
+      },
+      projectile(spec) {
+        const speed = spec.speed || 440;
+        const angle = spec.angle || 0;
+        projectiles.push({
+          id: uid(),
+          x: spec.x ?? p.x + Math.cos(angle) * 16,
+          y: spec.y ?? p.y + Math.sin(angle) * 16,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          radius: spec.splash ? 6 : 4,
+          damage: spec.damage || 1,
+          life: (spec.range || 280) / Math.max(40, speed),
+          team: "player",
+          style: spec.style || "magic",
+          splash: spec.splash || 0,
+          ownerId: p.id,
+          dead: false,
+          originX: p.x,
+          originY: p.y,
+          pierceLeft: spec.pierce || 0,
+          chains: spec.chains || 0,
+          fork: spec.fork || 0,
+          burn: spec.burn || null,
+          slow: spec.slow || null,
+          poison: spec.poison || 0,
+          bleed: spec.bleed || 0,
+          shock: spec.shock || 0,
+          shockAmount: spec.shockAmount || 0,
+          color: spec.color || "",
+          hitIds: null,
+        });
+      },
+      summon(spec) {
+        let x = spec.x;
+        let y = spec.y;
+        if (blockedCircle(map, x, y, spec.radius || 8)) {
+          x = p.x;
+          y = p.y;
+        }
+        minions.push({
+          id: uid(),
+          ownerId: p.id,
+          x,
+          y,
+          hp: spec.hp,
+          maxHp: spec.maxHp,
+          baseHp: spec.maxHp,
+          baseDamage: spec.damage,
+          baseSpeed: spec.speed,
+          radius: spec.radius || 8,
+          damage: spec.damage,
+          speed: spec.speed,
+          attackCd: 0.25,
+          attackRange: spec.attackRange || 26,
+          facing: p.facing,
+          dead: false,
+          ranged: !!spec.ranged,
+          countsAs: spec.countsAs || 1,
+          explodeOnDeath: !!spec.explodeOnDeath,
+          explodeDamage: spec.explodeDamage || 0,
+          explodeRadius: spec.explodeRadius || 46,
+          color: spec.color || "#c8e0c0",
+        });
+      },
+      killMinion: (m) => finishMinion(m, true),
+      dot(enemy, row) {
+        if (!enemy || enemy.dead) return;
+        if (!enemy.gemDots) enemy.gemDots = [];
+        enemy.gemDots.push({
+          kind: row.kind || "poison",
+          dps: row.dps || 1,
+          until: clock + (row.duration || 4),
+          ownerId: row.ownerId || p.id,
+          spread: row.spread || 0,
+        });
+      },
+      shock(enemy, amount, duration) {
+        if (!enemy) return;
+        enemy.shockUntil = clock + (duration || 3);
+        enemy.shockAmt = Math.max(enemy.shockAmt || 0, amount || 0.15);
+      },
+    };
+  }
+
+  function castSkill(id, msg) {
+    const p = players.get(id);
+    if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
+    bindPlayer(p);
+    const slot = Number(msg?.slot);
+    if (!Number.isInteger(slot) || slot < 0 || slot > 3) {
+      whisper(p, "That is not a skill slot. Use Q, R, T, or G.");
+      return { ok: false, error: "That is not a skill slot." };
+    }
+    const weapon = currentWeapon(p);
+    const plan = prepareCast(p, slot, weapon, clock);
+    if (!plan.ok) {
+      whisper(p, plan.error);
+      return plan;
+    }
+    if (isSafePosition(map, p.x, p.y)) {
+      whisper(p, "The town watch forbids fighting on the stone streets.");
+      return { ok: false, error: "The town watch forbids fighting on the stone streets." };
+    }
+    if (plan.shape?.kind === "detonate" && livingMinions(p.id) <= 0) {
+      whisper(p, "You have no skeleton to detonate.");
+      return { ok: false, error: "You have no skeleton to detonate." };
+    }
+    if (plan.shape?.kind === "summon") {
+      const each = plan.shape.summon === "golem" ? 3 : 1;
+      const need = (1 + (plan.mods.extraMinions || 0)) * each;
+      if (livingMinions(p.id) + need > minionCap(p, weapon)) {
+        whisper(p, "Your graves are full.");
+        return { ok: false, error: "Your graves are full." };
+      }
+    }
+    const paid = paySkillMana(p, plan.mana, plan.name);
+    if (!paid.ok) {
+      whisper(p, paid.error);
+      return paid;
+    }
+    if (plan.lifeCost > 0) {
+      if (p.hp <= plan.lifeCost) {
+        p.mana = Math.min(p.maxMana || 0, (p.mana || 0) + paid.cost);
+        whisper(p, plan.lifeError);
+        return { ok: false, error: plan.lifeError };
+      }
+      p.hp -= plan.lifeCost;
+    }
+    if (!p.skillReady) p.skillReady = {};
+    p.skillReady[plan.gem.uid] = clock + plan.cooldown;
+    if (plan.notices?.length) whisper(p, plan.notices[0]);
+    const aim = clampAim(p, msg, plan.shape.range || plan.shape.distance || 220);
+    p.facing = aim.angle;
+    performSkill(plan, aim.angle, gemApi(p, aim));
+    touch(p);
+    return { ok: true, mana: paid.cost };
+  }
+
+  function setSkillSlot(id, msg) {
+    const p = players.get(id);
+    if (!p || p.dead) return { ok: false, error: "You cannot do that right now." };
+    const result = setSkillSlotBar(p, msg?.slot, msg?.gemItemId || null);
+    if (!result.ok) {
+      whisper(p, result.error);
+      return result;
+    }
+    p.skillBar = result.skillBar;
+    touch(p);
     return result;
   }
 
@@ -994,6 +1237,7 @@ export function createWorld(defs) {
     if (p.regenBlock > 0) p.regenBlock -= dt;
     tickStatus(p, dt, monsterApi);
     tickFlasks(p, dt, clock);
+    tickGemEffects(p, dt, gemApi(p, null));
     const flaskMinions = (p.flaskBuff?.minionDamagePct || 0) > 0 || (p.flaskBuff?.minionLifePct || 0) > 0;
     if (flaskMinions || p.flaskMinionSync) {
       syncMinions(p);
@@ -1518,11 +1762,39 @@ export function createWorld(defs) {
     if (foe) {
       const dist = Math.hypot(foe.x - m.x, foe.y - m.y);
       m.facing = angleTo(m.x, m.y, foe.x, foe.y);
-      if (dist > m.attackRange) moveToward(m, foe.x, foe.y, m.speed, dt, map);
+      const haste = m.commandUntil > clock ? 0.65 : 1;
+      if (m.ranged) {
+        if (dist > m.attackRange) moveToward(m, foe.x, foe.y, m.speed, dt, map);
+        else if (dist < 64) {
+          const away = Math.atan2(m.y - foe.y, m.x - foe.x);
+          moveToward(m, m.x + Math.cos(away) * 36, m.y + Math.sin(away) * 36, m.speed, dt, map);
+        }
+        if (dist <= m.attackRange && m.attackCd <= 0 && hasLineOfSight(map, m.x, m.y, foe.x, foe.y)) {
+          const speed = 440;
+          projectiles.push({
+            id: uid(),
+            x: m.x + Math.cos(m.facing) * 12,
+            y: m.y + Math.sin(m.facing) * 12,
+            vx: Math.cos(m.facing) * speed,
+            vy: Math.sin(m.facing) * speed,
+            radius: 3,
+            damage: Math.max(1, Math.round(m.damage)),
+            life: m.attackRange / speed,
+            team: "player",
+            style: "necro",
+            splash: 0,
+            ownerId: owner.id,
+            dead: false,
+            color: m.color || "#c8e8a0",
+          });
+          m.attackCd = 0.95 * haste;
+          pushEvent({ kind: "skill", fx: "bone", x: m.x, y: m.y, angle: m.facing, color: m.color || "#c8e8a0" });
+        }
+      } else if (dist > m.attackRange) moveToward(m, foe.x, foe.y, m.speed, dt, map);
       else if (m.attackCd <= 0) {
         const hit = Math.max(1, Math.round(m.damage * (0.9 + Math.random() * 0.2)));
         damageEnemy(foe, hit, owner.id, { fromMinion: true, style: "necro", kind: "melee", fromX: m.x, fromY: m.y, minion: m });
-        m.attackCd = 0.55;
+        m.attackCd = 0.55 * haste;
         pushEvent({ kind: "slash", x: m.x, y: m.y, angle: m.facing, style: "necro", hit: true });
       }
     } else if (Math.hypot(owner.x - m.x, owner.y - m.y) > 36) {
@@ -1582,6 +1854,62 @@ export function createWorld(defs) {
           }
           if (!pr.hitIds) pr.hitIds = new Set();
           pr.hitIds.add(e.id);
+          if (pr.poison > 0 && !e.dead) {
+            if (!e.gemDots) e.gemDots = [];
+            e.gemDots.push({ kind: "poison", dps: Math.max(1, Math.round((pr.damage * pr.poison) / 4)), until: clock + 4, ownerId: pr.ownerId, spread: 0 });
+          }
+          if (pr.bleed > 0 && !e.dead) {
+            if (!e.gemDots) e.gemDots = [];
+            e.gemDots.push({ kind: "bleed", dps: Math.max(1, Math.round((pr.damage * pr.bleed) / 4)), until: clock + 4, ownerId: pr.ownerId, spread: 0 });
+          }
+          if (pr.shock > 0 && Math.random() < pr.shock) {
+            e.shockUntil = clock + 3;
+            e.shockAmt = Math.max(e.shockAmt || 0, pr.shockAmount || 0.15);
+          }
+          if (pr.chains > 0 && !pr.splash) {
+            let next = null;
+            let best = 150;
+            for (const other of enemies) {
+              if (other.dead || other === e || (pr.hitIds && pr.hitIds.has(other.id))) continue;
+              const dist = Math.hypot(other.x - pr.x, other.y - pr.y);
+              if (dist < best) {
+                best = dist;
+                next = other;
+              }
+            }
+            if (next) {
+              const ang = Math.atan2(next.y - pr.y, next.x - pr.x);
+              const speed = Math.hypot(pr.vx, pr.vy) || 420;
+              pr.vx = Math.cos(ang) * speed;
+              pr.vy = Math.sin(ang) * speed;
+              pr.chains -= 1;
+              pr.damage = Math.max(1, Math.round(pr.damage * 0.85));
+              pr.life = Math.max(pr.life, 0.45);
+              pushEvent({ kind: "skill", fx: "chain", x: e.x, y: e.y, x2: next.x, y2: next.y, color: pr.color || "#f4e27a" });
+              return;
+            }
+          }
+          if (pr.fork > 0 && !pr.forked && !pr.splash) {
+            pr.forked = true;
+            const base = Math.atan2(pr.vy, pr.vx);
+            const speed = Math.hypot(pr.vx, pr.vy) || 420;
+            for (const turn of [-0.45, 0.45]) {
+              const ang = base + turn;
+              projectiles.push({
+                ...pr,
+                id: uid(),
+                vx: Math.cos(ang) * speed,
+                vy: Math.sin(ang) * speed,
+                damage: Math.max(1, Math.round(pr.damage * 0.65)),
+                fork: 0,
+                forked: true,
+                chains: 0,
+                hitIds: new Set(pr.hitIds),
+                life: Math.max(pr.life, 0.4),
+                dead: false,
+              });
+            }
+          }
           if (pr.pierceLeft > 0 && !pr.splash) pr.pierceLeft -= 1;
           else {
             pr.dead = true;
@@ -1766,10 +2094,22 @@ export function createWorld(defs) {
       }
     }
     if (attacker && !info.raw) tagEnemy(e, attacker, info);
-    if (info.burn?.dps > 0) {
+      if (info.burn?.dps > 0) {
       e.burn = info.burn.dps;
       e.burnUntil = clock + (info.burn.duration || 3);
       e.burnOwner = attackerId;
+    }
+    if (attacker && !info.raw) {
+      const aura = auraOnHit(attacker, clock);
+      if (aura?.burn && !(info.burn?.dps > 0)) {
+        e.burn = Math.max(e.burn || 0, aura.burnDps || 3);
+        e.burnUntil = clock + 3;
+        e.burnOwner = attackerId;
+      }
+      if (aura?.poison) {
+        if (!e.gemDots) e.gemDots = [];
+        e.gemDots.push({ kind: "poison", dps: Math.max(1, Math.round(applied * 0.2)), until: clock + 4, ownerId: attackerId, spread: 0 });
+      }
     }
     if (info.slow?.amount > 0) {
       e.slow = Math.max(0.2, 1 - info.slow.amount);
@@ -1866,6 +2206,11 @@ export function createWorld(defs) {
       });
       spawnDrops(e.x, e.y, rolled, killer);
     }
+    if (killer) noteDotOnKill(e, gemApi(killer, null));
+    if (!e.noLoot) {
+      const supportGem = rollSupportDrop(e, Math.random);
+      if (supportGem) spawnGemDrop(e.x + 12, e.y + 8, supportGem, killer);
+    }
     pushEvent({ kind: "death", x: e.x, y: e.y, foe: e.kind });
   }
 
@@ -1883,6 +2228,7 @@ export function createWorld(defs) {
     e.burn = 0;
     e.burnUntil = 0;
     e.slowUntil = 0;
+    e.gemDots = [];
     e.noBloom = false;
     e.bleeds = null;
     e.bleedUntil = 0;
@@ -1940,6 +2286,27 @@ export function createWorld(defs) {
     }
   }
 
+  function spawnGemDrop(x, y, item, killer) {
+    drops.push({
+      id: uid(),
+      itemId: item.itemId,
+      name: item.name,
+      qty: 1,
+      x,
+      y,
+      rarity: "magic",
+      veryRare: false,
+      ownerId: killer ? killer.id : null,
+      lockUntil: killer ? Date.now() + DROP_LOCK_MS : 0,
+      gemItem: item,
+    });
+    while (drops.length > 90) {
+      const idx = drops.findIndex((d) => !d.veryRare);
+      if (idx >= 0) drops.splice(idx, 1);
+      else drops.shift();
+    }
+  }
+
   function damagePlayer(p, amount, source) {
     if (!p || p.dead || !(amount > 0)) return 0;
     const wrapped = source && source.maxHp != null && source.id && !source.source && !source.self && !source.reflected
@@ -1951,7 +2318,12 @@ export function createWorld(defs) {
     if (!selfHit && isSafePosition(map, p.x, p.y)) return 0;
     const mods = p.mods || {};
     if (!selfHit && mods.dodge && Math.random() < mods.dodge) return 0;
-    let dmg = amount;
+    const guarded = guardHit(p, amount, clock, foe);
+    if (guarded.turned) {
+      if (guarded.text) whisper(p, guarded.text);
+      return 0;
+    }
+    let dmg = guarded.damage;
     if (mods.arcaneWard && clock >= (p.wardReady || 0)) {
       dmg *= 0.5;
       p.wardReady = clock + mods.arcaneWard;
@@ -2084,6 +2456,17 @@ export function createWorld(defs) {
     m.hp = 0;
     pushEvent({ kind: "death", x: m.x, y: m.y, foe: "skeleton" });
     if (sacrificed) m.sacrificed = true;
+    if (m.explodeOnDeath && !m.exploded) {
+      m.exploded = true;
+      const radius = m.explodeRadius || 46;
+      for (const enemy of enemies) {
+        if (enemy.dead) continue;
+        if (Math.hypot(enemy.x - m.x, enemy.y - m.y) <= radius + enemy.radius) {
+          damageEnemy(enemy, m.explodeDamage || 8, m.ownerId, { kind: "spell", style: "necro", fromX: m.x, fromY: m.y });
+        }
+      }
+      pushEvent({ kind: "skill", fx: "boom", x: m.x, y: m.y, radius, color: m.color || "#9dffa8" });
+    }
   }
 
   function addXp(p, amount) {
@@ -2099,6 +2482,8 @@ export function createWorld(defs) {
       leveled = true;
     }
     touch(p);
+    const gemNotes = grantSocketedXp(p, amount);
+    for (const note of gemNotes) whisper(p, note);
     if (leveled) {
       pushEvent({ kind: "level", id: p.id, name: p.name, level: p.level, x: p.x, y: p.y, global: true });
       pushEvent({ kind: "chat", system: true, global: true, text: `${p.name} reached level ${p.level}.` });
@@ -2112,6 +2497,19 @@ export function createWorld(defs) {
     if (drop.ownerId && drop.ownerId !== p.id && Date.now() < drop.lockUntil) {
       whisper(p, "That drop belongs to someone else for a few more seconds.");
       return "locked";
+    }
+    if (drop.gemItem) {
+      drop.gemItem.uid = uid();
+      if (!placeInstance(p, drop.gemItem)) {
+        whisper(p, "Your pack is full.");
+        return "full";
+      }
+      const idx = drops.indexOf(drop);
+      if (idx >= 0) drops.splice(idx, 1);
+      pushEvent({ kind: "pickup", id: p.id, itemId: drop.itemId, x: drop.x, y: drop.y });
+      whisper(p, `You pick up ${drop.gemItem.name}.`);
+      touch(p);
+      return "ok";
     }
     if (!giveItem(p, drop.itemId, drop.qty, drop)) {
       whisper(p, "Your pack is full.");
@@ -2270,6 +2668,7 @@ export function createWorld(defs) {
     if (!opts.steady && mods.doubleChance && Math.random() < mods.doubleChance) mult *= 2;
     if (!opts.steady) mult *= takeStrikeFactor(p, weapon.style);
     const variance = opts.steady ? 1 : 0.92 + Math.random() * 0.16;
+    if (!opts.steady) mult *= takeSwingBonus(p);
     return Math.max(1, Math.round((weapon.damage || 1) * mult * variance));
   }
 
@@ -2454,6 +2853,7 @@ export function createWorld(defs) {
         equipment: Object.fromEntries(
           Object.entries(p.equipment || {}).map(([slot, item]) => [slot, item ? savedItem(item) : null]),
         ),
+        skillBar: normalizeSkillBar(p.skillBar),
       },
       weaponId: p.weaponId,
       equippedUid: p.equippedUid,
@@ -2520,6 +2920,8 @@ export function createWorld(defs) {
         bulwarkMax: Math.round((p.bulwarkMax || 0) + (p.flaskShieldMax || 0)),
         mana: Math.ceil(p.mana || 0),
         maxMana: p.maxMana || 0,
+        skillBar: buildSkillBar(p, baseWeapon, clock),
+        gemBoard: buildGemBoard(p, baseWeapon, clock),
         flasks: flaskView(p, clock),
         vendor: vendorView(p),
         classId: p.classId,
@@ -2614,6 +3016,7 @@ export function createWorld(defs) {
           vy: r(pr.vy),
           style: pr.style,
           team: pr.team,
+          ...(pr.color ? { color: pr.color } : {}),
         })),
       drops: drops.map((d) => ({
         id: d.id,
@@ -2626,6 +3029,7 @@ export function createWorld(defs) {
         ownerId: d.ownerId,
         locked: d.ownerId && d.ownerId !== viewerId && Date.now() < d.lockUntil ? 1 : 0,
         ...(d.rolls?.length ? { rolls: d.rolls } : {}),
+        ...(d.name ? { name: d.name } : {}),
       })),
       hazards: hazards
         .filter((hazard) => hazard.ttl > 0)
@@ -2827,6 +3231,8 @@ export function createWorld(defs) {
       const held = (p.inventory || []).find((item) => item.itemId === itemId);
       if (held) equipFromInventory(p, held.uid, "mainHand", itemsById);
     }
+    const starter = p.equipment?.mainHand;
+    if (starter && (starter.itemId === itemId || starter.baseId === itemId)) ensureFirstLink(starter);
   }
 
   function isTownZone(zone) {
@@ -2943,6 +3349,7 @@ export function createWorld(defs) {
         if (!placeInstance(p, inst, inst.x, inst.y)) placeInstance(p, inst);
       }
     }
+    if (Array.isArray(saved?.skillBar)) p.skillBar = normalizeSkillBar(saved.skillBar);
     if (saved && !Array.isArray(saved) && saved.equipment && typeof saved.equipment === "object") {
       for (const [slot, raw] of Object.entries(saved.equipment)) {
         if (!raw || !p.equipment || !(slot in p.equipment)) continue;
@@ -2984,6 +3391,9 @@ export function createWorld(defs) {
     if (slot.gemKind) item.gemKind = slot.gemKind;
     if (slot.requiredLevel != null) item.requiredLevel = Number(slot.requiredLevel) || 0;
     if (slot.price != null && Number.isFinite(Number(slot.price))) item.price = Number(slot.price);
+    if (slot.quality != null) item.quality = Math.max(0, Math.min(20, slot.quality | 0));
+    if (slot.gemLevel != null) item.gemLevel = Math.max(1, Math.min(20, slot.gemLevel | 0));
+    if (slot.gemXp != null) item.gemXp = Math.max(0, slot.gemXp | 0);
     if (slot.charges != null) item.charges = slot.charges | 0;
     if (slot.maxCharges) item.maxCharges = slot.maxCharges | 0;
     if (Array.isArray(slot.rolls) && slot.rolls.length) item.rolls = slot.rolls.map((roll) => ({ ...roll }));
@@ -3015,6 +3425,8 @@ export function createWorld(defs) {
     moveItem,
     socketGem,
     unsocketGem,
+    castSkill,
+    setSkillSlot,
     useFlask,
     vendorBuy,
     vendorSell,

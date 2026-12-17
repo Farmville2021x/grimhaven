@@ -495,6 +495,9 @@ function gemFields(item) {
     gemId: item.gemId || item.baseId || item.itemId || "",
     gemKind: item.gemKind === "support" ? "support" : "skill",
     requiredLevel: Number.isFinite(Number(item.requiredLevel)) ? Number(item.requiredLevel) : item.itemLevel || 1,
+    quality: Math.max(0, Math.min(20, item.quality | 0)),
+    gemLevel: Math.max(1, item.gemLevel | 0 || 1),
+    gemXp: Math.max(0, item.gemXp | 0),
     ...(Number.isFinite(price) ? { price } : {}),
   };
 }

@@ -12,6 +12,8 @@ import { mountVendor } from "./vendor-ui.js";
 import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
 import { buildGround, drawTitle, drawWorld, initRenderer, resizeRenderer } from "./render.js";
 import { mountFlasks } from "./flasks.js";
+import { mountSkillBar } from "./skillbar.js";
+import { playSkill } from "./gemfx.js";
 
 const canvas = document.getElementById("view");
 initRenderer(canvas);
@@ -26,6 +28,13 @@ const vendorUi = mountVendor({
 });
 const flaskHud = mountFlasks({
   getState: () => state,
+  send(msg) {
+    if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
+  },
+});
+const skillHud = mountSkillBar({
+  getState: () => state,
+  getAim: () => ({ angle: state.aim || 0, x: state.mouse?.x, y: state.mouse?.y }),
   send(msg) {
     if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
   },
@@ -275,8 +284,13 @@ window.addEventListener("keydown", (ev) => {
   if (key === "i") toggleBag();
   if (key === "m") state.showMinimap = !state.showMinimap;
   if (key === "h") ui.help.classList.toggle("hidden");
-  if (!ev.repeat && key >= "1" && key <= "5") {
+  if (!ev.repeat && !ev.shiftKey && key >= "1" && key <= "5") {
     flaskHud.onKey(key);
+    ev.preventDefault();
+  }
+  const skillKey = { q: 0, r: 1, t: 2, g: 3 }[key];
+  if (!ev.repeat && skillKey != null) {
+    skillHud.cast(skillKey);
     ev.preventDefault();
   }
 });
@@ -436,6 +450,7 @@ function onMessage(msg) {
     state.zoneName = msg.map.name;
     state.ground = buildGround(msg.map);
     state.itemsById = Object.fromEntries(msg.items.map((item) => [item.id, item]));
+    state.gems = msg.gems || { skills: [], supports: [] };
     state.enemyDefs = Object.fromEntries(msg.enemies.map((enemy) => [enemy.id, enemy]));
     state.welcomed = true;
     ui.login.classList.add("hidden");
@@ -577,6 +592,10 @@ function applyEvent(event) {
       audio.hurt();
     } else if (event.kind === "dmg") audio.hit();
   }
+  if (playSkill(state, event)) {
+    /* skill flashes are drawn with the other particles */
+  }
+  if (event.kind === "vendor" && event.open) skillHud.openShop();
   if (event.kind === "slash") {
     state.particles.push({
       kind: "slash",
@@ -764,6 +783,7 @@ function updateHud() {
   flaskHud.sync();
   inventoryPanel?.sync();
   grimHud.sync(you, state.itemsById);
+  skillHud.sync();
 }
 
 function rollText(rolls) {

@@ -28,6 +28,8 @@ The life globe, the mana globe, the stone figures, and the bottom bar are origin
 
 The item pictures in the inventory (sword, armour, helm, gloves, boots, ring, amulet, shield, flask, coins, gems, and the rest) are silhouettes from [game-icons.net](https://game-icons.net), by Lorc and Delapouite, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). They are stored in `client/inventory-icons.js`. The belt is an original drawing in that same file, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), because the licensed belt shrank into an unreadable mark.
 
+Skill gems, support gems, and their flashes are drawn in the page (`client/skillbar.js` and `client/gemfx.js`). Those shapes are original and released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
 Poly Haven's library is CC0: https://polyhaven.com/license
 
 ## Libraries

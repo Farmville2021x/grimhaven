@@ -46,7 +46,7 @@ Armour trims a hit: `Armour / (Armour + 10 × hit)`, never more than 75%. Evasio
 
 Flasks are reusable. Each tier, from Small to Divine, has its own heal, charge pool, sip cost, and cooldown. A kill adds that flask's `chargesOnKill` back, up to `maxCharges`. Magic flasks roll at most one prefix and one suffix. A line with `active: false` is shown with the words "Not active yet" and does not change the fight. Unique flasks roll each number inside its min and max, the same way unique weapons do. Their heal follows the tier for the flask's item level, so a stronger monster's copy restores more. Nothing on a flask is bound.
 
-Keys 1, 2, 3, 4, and 5 drink `flask1` through `flask5`. Those keys were not used. Walking is WASD, attack is Space, loot is E, talk is F, the bag is I, and the passive tree is P. No ability sits on 1 to 5.
+Keys 1, 2, 3, 4, and 5 drink `flask1` through `flask5`. Walking is WASD, the basic attack is Space, skill gems are Q, R, T, and G, loot is E, talk is F, the bag is I, and the passive tree is P.
 
 ## Messages the browser sends
 
@@ -69,7 +69,7 @@ Talking to a vendor (the F key, next to them) sends a chat line and an event `{ 
 
 ## Gems
 
-Gem powers are not in this change. `getLinkedGems(item, socketIndex)` in `server/sockets.js` returns the gem instances that share a link with that socket, including the gem in the socket. A socket with no link is a group of one. The Gems agent can call that helper. This server only checks `type: "gem"` and moves the item.
+Socketed gems cast from the skill bar. The bar shape and the `castSkill` and `setSkillSlot` messages are in `docs/skills-protocol.md`. `getLinkedGems(item, socketIndex)` in `server/sockets.js` returns the gem instances that share a link with that socket, including the gem in the socket. A socket with no link is a group of one. This server only checks `type: "gem"` when it moves a gem in or out.
 
 Mira's shop can also sell gems. The stock entry lives in `data/vendors.json`, on the vendor, in `stock`:
 

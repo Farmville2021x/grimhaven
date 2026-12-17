@@ -121,6 +121,9 @@ function cloneSlot(slot) {
   if (slot.gemKind) copy.gemKind = slot.gemKind;
   if (slot.requiredLevel != null) copy.requiredLevel = Number(slot.requiredLevel) || 0;
   if (slot.price != null && Number.isFinite(Number(slot.price))) copy.price = Number(slot.price);
+  if (slot.quality != null) copy.quality = Math.max(0, Math.min(20, slot.quality | 0));
+  if (slot.gemLevel != null) copy.gemLevel = Math.max(1, Math.min(20, slot.gemLevel | 0));
+  if (slot.gemXp != null) copy.gemXp = Math.max(0, slot.gemXp | 0);
   if (slot.x != null) copy.x = slot.x;
   if (slot.y != null) copy.y = slot.y;
   if (Array.isArray(slot.affixes)) copy.affixes = slot.affixes.map((affix) => ({ ...affix }));
@@ -148,10 +151,14 @@ function cloneEquipment(equipment) {
 function cloneInventory(inventory) {
   if (Array.isArray(inventory)) return inventory.map(cloneSlot).filter(Boolean);
   if (inventory && typeof inventory === "object" && Array.isArray(inventory.grid)) {
-    return {
+    const copy = {
       grid: inventory.grid.map(cloneSlot).filter(Boolean),
       equipment: cloneEquipment(inventory.equipment),
     };
+    if (Array.isArray(inventory.skillBar)) {
+      copy.skillBar = [0, 1, 2, 3].map((i) => (inventory.skillBar[i] ? String(inventory.skillBar[i]).slice(0, 24) : null));
+    }
+    return copy;
   }
   return inventory ?? null;
 }
