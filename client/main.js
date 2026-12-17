@@ -93,6 +93,8 @@ const state = {
   mouseScreen: { x: 0, y: 0 },
   shake: 0,
   attackHeld: false,
+  mouseSkillHeld: false,
+  mouseSkillAt: 0,
   focusId: null,
   moveTo: null,
   interactEdge: false,
@@ -318,7 +320,7 @@ window.addEventListener("keyup", (ev) => {
   if (ev.code === "Space") state.attackHeld = false;
 });
 
-canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
+window.addEventListener("contextmenu", (ev) => ev.preventDefault());
 canvas.addEventListener("mousemove", (ev) => {
   state.mouse = worldFromEvent(ev);
   if (state.ghost.ready) state.aim = Math.atan2(state.mouse.y - state.ghost.y, state.mouse.x - state.ghost.x);
@@ -328,8 +330,10 @@ canvas.addEventListener("mousedown", (ev) => {
   const sp = pointerFromEvent(ev);
   const w = worldFromEvent(ev);
   if (ev.button === 2) {
-    state.attackHeld = true;
+    ev.preventDefault();
     state.focusId = null;
+    if (castMouseSkill(true)) state.attackHeld = false;
+    else state.attackHeld = true;
     sendInput();
     return;
   }
@@ -362,8 +366,27 @@ canvas.addEventListener("mousedown", (ev) => {
   sendInput();
 });
 window.addEventListener("mouseup", (ev) => {
-  if (ev.button === 2) state.attackHeld = false;
+  if (ev.button === 2) {
+    state.attackHeld = false;
+    state.mouseSkillHeld = false;
+  }
 });
+
+// Right mouse casts the gem in slot 4 when one is bound. Holding it tries again
+// as soon as the cooldown allows. An empty slot still swings the weapon.
+function castMouseSkill(force) {
+  const row = state.you?.skillBar?.[4];
+  if (!row?.gemId) {
+    state.mouseSkillHeld = false;
+    return false;
+  }
+  state.mouseSkillHeld = true;
+  const now = performance.now();
+  if (!force && now - state.mouseSkillAt < 140) return true;
+  state.mouseSkillAt = now;
+  skillHud.cast(4);
+  return true;
+}
 
 ui.loginForm.addEventListener("submit", (ev) => {
   ev.preventDefault();
@@ -487,6 +510,7 @@ function leaveWorldView() {
   state.focusId = null;
   state.moveTo = null;
   state.attackHeld = false;
+  state.mouseSkillHeld = false;
   state.keys = {};
   ui.hud.classList.add("hidden");
   ui.death.classList.add("hidden");
@@ -526,6 +550,7 @@ function onMessage(msg) {
     state.focusId = null;
     state.moveTo = null;
     state.attackHeld = false;
+    state.mouseSkillHeld = false;
     state.welcomed = true;
     if (msg.account) state.hasAccount = true;
     document.getElementById("btn-chars").classList.toggle("hidden", !state.hasAccount);
@@ -808,6 +833,7 @@ function sendInput() {
   if (!state.ws || state.ws.readyState !== 1 || !state.welcomed) return;
   const typing = isTyping();
   const dead = !!(state.you && state.you.dead);
+  if (!typing && !dead && state.mouseSkillHeld) castMouseSkill(false);
   const move = screenKeys();
   const packet = {
     type: "input",
