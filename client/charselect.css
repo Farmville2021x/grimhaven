@@ -1,0 +1,646 @@
+/* Character book and create screen. Scoped so the HUD and the orb bar
+   keep their own paint. Cinzel and Source Serif 4 are self-hosted. */
+
+@font-face {
+  font-family: "Cinzel";
+  src: url("/fonts/Cinzel-wght.ttf") format("truetype");
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("/fonts/SourceSerif4-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("/fonts/SourceSerif4-Semibold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+#grim-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: none;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+#grim-stage.is-on { display: block; }
+
+#grim-stage-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 56;
+  display: none;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(20, 16, 10, 0.05) 0%, rgba(10, 8, 6, 0.28) 46%, rgba(5, 4, 3, 0.62) 100%);
+}
+
+#grim-stage-veil.is-on { display: block; }
+
+#grim-roster,
+#grim-create {
+  background: transparent;
+  padding: 18px;
+}
+
+#grim-roster .grim-book,
+#grim-create .grim-book,
+#grim-create .grim-preview-frame {
+  position: relative;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(150, 96, 48, 0.28), transparent 46%),
+    linear-gradient(165deg, #6a4630 0%, #3a2418 28%, #24160f 70%, #140e0b 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(214, 170, 96, 0.38),
+    inset 0 0 48px rgba(0, 0, 0, 0.42),
+    0 28px 70px rgba(0, 0, 0, 0.55);
+  border-radius: 14px 18px 16px 12px;
+  padding: 12px;
+}
+
+#grim-roster .grim-book::before,
+#grim-create .grim-book::before,
+#grim-create .grim-preview-frame::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 8px;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(196, 148, 72, 0.28);
+}
+
+#grim-roster .grim-book {
+  width: min(760px, 100%);
+  max-height: calc(100vh - 28px);
+}
+
+#grim-roster .grim-page,
+#grim-create .grim-page {
+  position: relative;
+  color: #3a2718;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(255, 250, 236, 0.75), transparent 42%),
+    radial-gradient(ellipse at 100% 100%, rgba(150, 92, 40, 0.16), transparent 46%),
+    linear-gradient(180deg, #f6e7c9 0%, #ead4b0 68%, #e0c79a 100%);
+  box-shadow: inset 0 0 36px rgba(120, 72, 28, 0.12);
+  border-radius: 6px;
+  padding: 22px 22px 16px;
+}
+
+#grim-roster .grim-page {
+  max-height: calc(100vh - 56px);
+  overflow: auto;
+}
+
+#grim-roster .grim-kicker,
+#grim-create .grim-kicker {
+  color: #8a5a28;
+}
+
+#grim-roster .grim-page h2,
+#grim-create .grim-page h2,
+#grim-roster .grim-life h3,
+#grim-create .grim-choice h3 {
+  font-family: Cinzel, Georgia, serif;
+  font-weight: 500;
+}
+
+#grim-roster .grim-page h2,
+#grim-create .grim-page h2 {
+  margin: 6px 0 8px;
+  text-align: center;
+  color: #2c1c12;
+  font-size: 32px;
+  letter-spacing: 0.16em;
+  text-transform: none;
+}
+
+#grim-roster .grim-lede,
+#grim-create .grim-lede {
+  color: #5c4632;
+  margin-bottom: 14px;
+}
+
+#grim-roster .grim-lives {
+  gap: 8px;
+}
+
+#grim-roster .grim-life {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  color: #3a2718;
+  background: linear-gradient(180deg, rgba(255, 248, 232, 0.55), rgba(226, 204, 164, 0.92));
+  box-shadow: inset 0 0 0 1px rgba(120, 78, 36, 0.22);
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+#grim-roster .grim-life:hover {
+  background: linear-gradient(180deg, #fff8ea, #f0dcb8);
+  box-shadow: inset 0 0 0 1px rgba(150, 100, 42, 0.45);
+  transform: translateY(-1px);
+}
+
+#grim-roster .grim-life.is-selected {
+  background: linear-gradient(180deg, #fff6df, #f0d29a);
+  box-shadow:
+    inset 4px 0 0 #b47c32,
+    inset 0 0 0 1px rgba(168, 112, 42, 0.85),
+    0 8px 18px rgba(80, 42, 12, 0.12);
+}
+
+#grim-roster .grim-life.is-selected:hover {
+  transform: none;
+}
+
+#grim-roster .grim-life.is-blank {
+  cursor: default;
+  background: linear-gradient(180deg, rgba(236, 220, 190, 0.35), rgba(214, 192, 156, 0.4));
+  box-shadow: inset 0 0 0 1px rgba(120, 78, 36, 0.12);
+}
+
+#grim-roster .grim-life.is-blank:hover {
+  transform: none;
+  background: linear-gradient(180deg, rgba(236, 220, 190, 0.35), rgba(214, 192, 156, 0.4));
+}
+
+#grim-roster .grim-life h3 {
+  margin: 0;
+  color: #2c1c12;
+  font-size: 20px;
+  letter-spacing: 0.06em;
+}
+
+#grim-roster .grim-life.is-blank h3 {
+  color: #8a7058;
+  font-size: 16px;
+  letter-spacing: 0.12em;
+}
+
+#grim-roster .grim-life .meta {
+  margin: 2px 0 0;
+  color: #7a5430;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+
+#grim-roster .grim-life .where {
+  margin: 1px 0 0;
+  color: #8d735c;
+  font-size: 13px;
+}
+
+#grim-roster .grim-life .actions {
+  display: flex;
+  gap: 8px;
+}
+
+#grim-roster .grim-seal,
+#grim-create .grim-seal {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 30%, #f6e2a8, #d7b15a 36%, #a87832 70%, #6a4a22 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(92, 54, 20, 0.45),
+    inset 0 2px 3px rgba(255, 236, 190, 0.55),
+    0 2px 4px rgba(60, 30, 10, 0.18);
+}
+
+#grim-roster .grim-seal svg,
+#grim-create .grim-seal svg {
+  width: 34px;
+  height: 34px;
+  display: block;
+}
+
+#grim-roster .grim-seal.is-empty {
+  background:
+    radial-gradient(circle at 35% 30%, rgba(232, 210, 170, 0.7), rgba(176, 140, 90, 0.45) 70%);
+  box-shadow: inset 0 0 0 2px rgba(120, 80, 40, 0.2);
+}
+
+#grim-roster .grim-count {
+  margin: 10px 0 0;
+  color: #7a5430;
+  font-family: Cinzel, Georgia, serif;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+#grim-roster .grim-empty {
+  color: #7a624c;
+}
+
+#grim-roster .grim-error,
+#grim-create .grim-error {
+  color: #8d2c24;
+}
+
+#grim-roster .grim-page .grim-row button,
+#grim-create .grim-page .grim-row button,
+#grim-roster .grim-life .actions button,
+#grim-roster .grim-erase .grim-row button {
+  font-family: Cinzel, Georgia, serif;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #f6e7c8;
+  background: linear-gradient(180deg, #5a3c28, #2e1c12);
+  border: none;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 0 0 1px rgba(214, 170, 96, 0.55),
+    inset 0 1px 0 rgba(255, 226, 170, 0.28),
+    0 2px 0 rgba(40, 20, 8, 0.35);
+}
+
+#grim-roster .grim-page .grim-row button:hover,
+#grim-create .grim-page .grim-row button:hover,
+#grim-roster .grim-life .actions button:hover,
+#grim-roster .grim-erase .grim-row button:hover {
+  color: #fff6e2;
+  box-shadow:
+    inset 0 0 0 1px rgba(240, 206, 130, 0.9),
+    inset 0 1px 0 rgba(255, 236, 190, 0.4),
+    0 2px 0 rgba(40, 20, 8, 0.35);
+}
+
+#grim-roster .grim-life .actions .is-play {
+  background: linear-gradient(180deg, #7a5428, #3e2a14);
+  color: #ffe7b4;
+}
+
+#grim-roster .grim-life .actions .is-delete {
+  background: linear-gradient(180deg, #4a2824, #261416);
+  color: #f0c2b6;
+  box-shadow:
+    inset 0 0 0 1px rgba(168, 78, 62, 0.8),
+    inset 0 1px 0 rgba(255, 190, 170, 0.18),
+    0 2px 0 rgba(40, 12, 10, 0.35);
+}
+
+#grim-roster .grim-page .grim-row button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#grim-roster .grim-page .grim-row .grim-ghost {
+  background: linear-gradient(180deg, #3a2a20, #241810);
+  color: #e4d2b8;
+}
+
+#grim-roster .grim-erase {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(18, 8, 6, 0.62);
+}
+
+#grim-roster .grim-erase.grim-hidden { display: none !important; }
+
+#grim-roster .grim-erase-card {
+  width: min(440px, 100%);
+  padding: 26px 24px 18px;
+  color: #f3ddd4;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(160, 48, 32, 0.38), transparent 52%),
+    linear-gradient(180deg, #4a2824, #1a0e0e);
+  box-shadow:
+    inset 0 0 0 1px rgba(196, 96, 72, 0.7),
+    inset 0 0 40px rgba(0, 0, 0, 0.4),
+    0 24px 70px rgba(0, 0, 0, 0.6);
+  border-radius: 10px;
+}
+
+#grim-roster .grim-erase .grim-kicker { color: #e0b090; }
+
+#grim-roster .grim-erase-card h3 {
+  margin: 8px 0 4px;
+  text-align: center;
+  font-family: Cinzel, Georgia, serif;
+  font-weight: 500;
+  font-size: 26px;
+  letter-spacing: 0.1em;
+  color: #f6d8cc;
+}
+
+#grim-roster .grim-erase-name {
+  margin: 0;
+  text-align: center;
+  font-family: Cinzel, Georgia, serif;
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  color: #f0b0a2;
+}
+
+#grim-roster .grim-erase-copy {
+  margin: 12px 0 4px;
+  text-align: center;
+  line-height: 1.45;
+  color: #e7cfc6;
+}
+
+#grim-roster .grim-erase .grim-row button.grim-danger {
+  background: linear-gradient(180deg, #c44838, #7a1c18);
+  color: #fff0ea;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 196, 176, 0.7),
+    inset 0 1px 0 rgba(255, 220, 200, 0.35),
+    0 0 26px rgba(180, 40, 28, 0.55);
+}
+
+#grim-create .grim-stage-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(240px, 0.78fr);
+  gap: 16px;
+  width: min(1160px, 100%);
+  height: min(900px, calc(100vh - 28px));
+}
+
+#grim-create .grim-book {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+#grim-create .grim-page,
+#grim-create .grim-form {
+  min-height: 0;
+}
+
+#grim-create .grim-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: hidden;
+}
+
+#grim-create .grim-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 8px;
+}
+
+#grim-create .grim-form label {
+  color: #8a5a28;
+}
+
+#grim-create .grim-form input {
+  background: rgba(255, 248, 232, 0.72);
+  color: #2c1c12;
+  border: none;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 0 0 1px rgba(120, 78, 36, 0.4),
+    inset 0 2px 6px rgba(80, 40, 10, 0.08);
+}
+
+#grim-create .grim-form input::placeholder { color: #8d735c; }
+
+#grim-create .grim-form input:focus {
+  box-shadow:
+    inset 0 0 0 1px rgba(168, 112, 42, 0.85),
+    inset 0 2px 6px rgba(80, 40, 10, 0.08);
+}
+
+#grim-create .grim-choices {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin-top: 4px;
+  padding-right: 4px;
+}
+
+#grim-create .grim-choice {
+  display: block;
+  width: 100%;
+  text-align: left;
+  color: #3a2718;
+  background: linear-gradient(180deg, rgba(255, 248, 232, 0.5), rgba(226, 204, 164, 0.88));
+  border: none;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(120, 78, 36, 0.22);
+  padding: 10px 12px 12px;
+}
+
+#grim-create .grim-choice:hover {
+  background: linear-gradient(180deg, #fff8ea, #f3e0be);
+  box-shadow: inset 0 0 0 1px rgba(150, 100, 42, 0.5);
+}
+
+#grim-create .grim-choice.selected {
+  background: linear-gradient(180deg, #fff6df, #f0d29a);
+  box-shadow:
+    inset 4px 0 0 #b47c32,
+    inset 0 0 0 1px rgba(168, 112, 42, 0.9);
+}
+
+#grim-create .grim-choice-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+#grim-create .grim-choice h3 {
+  margin: 0;
+  color: #2c1c12;
+  font-size: 18px;
+  letter-spacing: 0.08em;
+}
+
+#grim-create .grim-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+#grim-create .grim-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(120, 72, 28, 0.1);
+  color: #7a4e1c;
+  font-family: Cinzel, Georgia, serif;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  box-shadow: inset 0 0 0 1px rgba(138, 90, 40, 0.32);
+}
+
+#grim-create .grim-tag.is-weapon {
+  background: rgba(176, 120, 40, 0.16);
+}
+
+#grim-create .grim-choice .lore,
+#grim-create .grim-choice .play {
+  margin: 8px 0 0;
+  color: #5a4332;
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+
+#grim-create .grim-choice .play { font-style: italic; color: #3f2c1e; }
+
+#grim-create .grim-choice .play b {
+  font-style: normal;
+  font-family: Cinzel, Georgia, serif;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  font-size: 12px;
+  color: #8a5a28;
+}
+
+#grim-create .grim-preview,
+#grim-create .grim-book {
+  min-width: 0;
+  min-height: 0;
+}
+
+#grim-create .grim-preview {
+  height: 100%;
+}
+
+#grim-create .grim-preview-frame {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+#grim-create .grim-preview-canvas {
+  width: 100%;
+  max-height: calc(100% - 78px);
+  aspect-ratio: 3 / 4;
+  height: auto;
+  flex: 0 1 auto;
+  display: block;
+  border-radius: 6px;
+  background: #141a16;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.35);
+}
+
+#grim-create .grim-preview-name {
+  margin: 12px 0 0;
+  text-align: center;
+  font-family: Cinzel, Georgia, serif;
+  font-size: 18px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #f4e4c4;
+}
+
+#grim-create .grim-preview-weapon {
+  margin: 4px 0 2px;
+  text-align: center;
+  color: #e0c080;
+  font-size: 15px;
+}
+
+#grim-roster button:focus-visible,
+#grim-create button:focus-visible,
+#grim-create input:focus-visible {
+  outline: 2px solid rgba(176, 120, 40, 0.85);
+  outline-offset: 2px;
+}
+
+#grim-roster .grim-page,
+#grim-create .grim-choices {
+  scrollbar-color: rgba(138, 90, 40, 0.55) transparent;
+  scrollbar-width: thin;
+}
+
+@media (max-width: 1100px) {
+  #grim-roster,
+  #grim-create { padding: 10px; }
+
+  #grim-roster .grim-page h2,
+  #grim-create .grim-page h2 {
+    font-size: 24px;
+    letter-spacing: 0.1em;
+  }
+
+  #grim-roster .grim-page,
+  #grim-create .grim-page { padding: 14px 12px 12px; }
+
+  #grim-roster .grim-life {
+    gap: 8px;
+    padding: 7px 8px;
+  }
+
+  #grim-roster .grim-life h3 { font-size: 16px; }
+
+  #grim-roster .grim-life .meta,
+  #grim-roster .grim-life .where { font-size: 12px; }
+
+  #grim-roster .grim-seal,
+  #grim-create .grim-seal {
+    width: 38px;
+    height: 38px;
+  }
+
+  #grim-roster .grim-seal svg,
+  #grim-create .grim-seal svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  #grim-roster .grim-life .actions button,
+  #grim-roster .grim-page .grim-row button,
+  #grim-create .grim-page .grim-row button {
+    min-width: 0;
+    padding: 8px 8px;
+    font-size: 12px;
+  }
+
+  #grim-create .grim-stage-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 230px);
+    gap: 10px;
+    height: calc(100vh - 20px);
+  }
+
+  #grim-create .grim-choice { padding: 8px; }
+
+  #grim-create .grim-choice h3 { font-size: 16px; }
+
+  #grim-create .grim-choice .lore,
+  #grim-create .grim-choice .play { font-size: 13px; }
+
+  #grim-create .grim-preview-name { font-size: 14px; letter-spacing: 0.12em; }
+}
+
+@media (max-width: 860px) {
+  #grim-create .grim-stage-layout {
+    grid-template-columns: minmax(0, 1fr) 196px;
+  }
+}

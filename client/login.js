@@ -1,9 +1,12 @@
 // Login, the character book, and the first class choice.
 // Builds its own screens so the game page underneath can be restyled freely.
 
+import { classIcon } from "./charicons.js";
+import { mountCharStage } from "./charstage.js";
 import { mountTree } from "./tree.js";
 
 export function bootProgression({ state, connect, ui, unlock }) {
+  const stage = mountCharStage();
   const tree = mountTree({
     send(msg) {
       if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
@@ -31,7 +34,11 @@ export function bootProgression({ state, connect, ui, unlock }) {
     onSubmit(name, classId) {
       send({ type: "create", name, classId });
     },
+    onSelect(classId) {
+      stage.setClass(classId);
+    },
   });
+  stage.attachPreview(create.previewCanvas());
   const roster = mountRoster({
     onPlay(characterId) {
       send({ type: "play", characterId });
@@ -71,6 +78,9 @@ export function bootProgression({ state, connect, ui, unlock }) {
     const open = !login.isHidden() || !roster.isHidden() || !create.isHidden();
     if (open) document.body.dataset.grimMenu = "1";
     else delete document.body.dataset.grimMenu;
+    if (!create.isHidden()) stage.setMode("create");
+    else if (!roster.isHidden()) stage.setMode("book");
+    else stage.setMode("off");
   }
 
   function handle(msg) {
@@ -199,17 +209,31 @@ function mountRoster({ onPlay, onCreate, onDelete, onLogout }) {
   root.id = "grim-roster";
   root.className = "grim-hidden";
   root.innerHTML = `
-    <div class="grim-panel book">
-      <p class="grim-kicker">The gate's book</p>
-      <h2>WHO WALKS</h2>
-      <p class="grim-lede">Each name is a separate life. Level, pack, tree, and the ground they stand on stay with that name.</p>
-      <div class="grim-lives"></div>
-      <p class="grim-empty grim-hidden">The book has no names yet. Create one to step through the gate.</p>
-      <p class="grim-count"></p>
-      <p class="grim-error"></p>
-      <div class="grim-row">
-        <button type="button" data-act="create">Create new</button>
-        <button type="button" class="grim-ghost" data-act="logout">Log out</button>
+    <div class="grim-book">
+      <div class="grim-page">
+        <p class="grim-kicker">The gate's book</p>
+        <h2>Who Walks</h2>
+        <p class="grim-lede">Each name is a separate life. Level, pack, tree, and the ground they stand on stay with that name.</p>
+        <div class="grim-lives"></div>
+        <p class="grim-empty grim-hidden">The book has no names yet. Create one to step through the gate.</p>
+        <p class="grim-count"></p>
+        <p class="grim-error"></p>
+        <div class="grim-row">
+          <button type="button" data-act="create">Create new</button>
+          <button type="button" class="grim-ghost" data-act="logout">Log out</button>
+        </div>
+      </div>
+    </div>
+    <div class="grim-erase grim-hidden" role="dialog" aria-modal="true" aria-labelledby="grim-erase-title">
+      <div class="grim-erase-card">
+        <p class="grim-kicker">The book closes</p>
+        <h3 id="grim-erase-title">Erase this life?</h3>
+        <p class="grim-erase-name"></p>
+        <p class="grim-erase-copy">This life, and everything it carried, is gone. The gate does not give it back.</p>
+        <div class="grim-row">
+          <button type="button" class="grim-danger" data-act="erase">Erase</button>
+          <button type="button" data-act="keep">Keep</button>
+        </div>
       </div>
     </div>`;
   document.body.appendChild(root);
@@ -218,12 +242,33 @@ function mountRoster({ onPlay, onCreate, onDelete, onLogout }) {
   const count = root.querySelector(".grim-count");
   const error = root.querySelector(".grim-error");
   const createBtn = root.querySelector("[data-act=create]");
+  const erase = root.querySelector(".grim-erase");
+  const eraseName = root.querySelector(".grim-erase-name");
   let pendingDelete = null;
+  let selectedId = null;
   let last = null;
+
+  function closeErase() {
+    pendingDelete = null;
+    erase.classList.add("grim-hidden");
+  }
+
+  function openErase(character) {
+    pendingDelete = character.id;
+    selectedId = character.id;
+    eraseName.textContent = character.name || "Wanderer";
+    error.textContent = "";
+    erase.classList.remove("grim-hidden");
+    erase.querySelector("[data-act=keep]").focus();
+    draw(last);
+  }
 
   function draw(msg) {
     const list = msg?.characters || [];
     const cap = msg?.cap || 6;
+    if (selectedId == null || !list.some((character) => character.id === selectedId)) {
+      selectedId = list[0] ? list[0].id : null;
+    }
     lives.innerHTML = "";
     empty.classList.toggle("grim-hidden", list.length > 0);
     count.textContent = `${list.length} of ${cap}`;
@@ -231,65 +276,85 @@ function mountRoster({ onPlay, onCreate, onDelete, onLogout }) {
     for (const character of list) {
       const row = document.createElement("article");
       row.className = "grim-life";
+      if (character.id === selectedId) row.classList.add("is-selected");
+      row.setAttribute("aria-pressed", character.id === selectedId ? "true" : "false");
+      const seal = document.createElement("span");
+      seal.className = "grim-seal";
+      seal.innerHTML = classIcon(character.classId);
       const text = document.createElement("div");
       const title = document.createElement("h3");
       title.textContent = character.name || "Wanderer";
       const meta = document.createElement("p");
       meta.className = "meta";
       const cls = character.className || "Unchosen";
-      const zone = character.zoneName || "Grimhaven";
-      meta.textContent = `${cls}  ·  level ${character.level || 1}  ·  ${zone}`;
-      text.append(title, meta);
+      meta.textContent = `Level ${character.level || 1}  ·  ${cls}`;
+      const where = document.createElement("p");
+      where.className = "where";
+      where.textContent = character.zoneName || "Grimhaven";
+      text.append(title, meta, where);
       const actions = document.createElement("div");
       actions.className = "actions";
-      if (pendingDelete === character.id) {
-        const warn = document.createElement("p");
-        warn.className = "confirm";
-        warn.textContent = `Erase ${character.name}? This life, and everything it carried, is gone.`;
-        const erase = document.createElement("button");
-        erase.type = "button";
-        erase.className = "grim-danger";
-        erase.textContent = "Erase";
-        erase.addEventListener("click", () => {
-          pendingDelete = null;
-          onDelete(character.id);
-        });
-        const keep = document.createElement("button");
-        keep.type = "button";
-        keep.textContent = "Keep";
-        keep.addEventListener("click", () => {
-          pendingDelete = null;
-          draw(last);
-        });
-        actions.append(erase, keep);
-        text.append(warn);
-      } else {
-        const play = document.createElement("button");
-        play.type = "button";
-        play.textContent = "Play";
-        play.addEventListener("click", () => onPlay(character.id));
-        const del = document.createElement("button");
-        del.type = "button";
-        del.textContent = "Delete";
-        del.addEventListener("click", () => {
-          pendingDelete = character.id;
-          error.textContent = "";
-          draw(last);
-        });
-        actions.append(play, del);
-      }
-      row.append(text, actions);
+      const play = document.createElement("button");
+      play.type = "button";
+      play.className = "is-play";
+      play.textContent = "Play";
+      play.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        onPlay(character.id);
+      });
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "is-delete";
+      del.textContent = "Delete";
+      del.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        openErase(character);
+      });
+      actions.append(play, del);
+      row.append(seal, text, actions);
+      row.addEventListener("click", () => {
+        selectedId = character.id;
+        draw(last);
+      });
       lives.appendChild(row);
+    }
+    for (let i = list.length; i < cap; i++) {
+      const blank = document.createElement("article");
+      blank.className = "grim-life is-blank";
+      const seal = document.createElement("span");
+      seal.className = "grim-seal is-empty";
+      seal.setAttribute("aria-hidden", "true");
+      const text = document.createElement("div");
+      const title = document.createElement("h3");
+      title.textContent = "Blank page";
+      const meta = document.createElement("p");
+      meta.className = "meta";
+      meta.textContent = "An unwritten life";
+      text.append(title, meta);
+      blank.append(seal, text);
+      lives.appendChild(blank);
     }
   }
 
   createBtn.addEventListener("click", () => onCreate());
   root.querySelector("[data-act=logout]").addEventListener("click", () => onLogout());
+  erase.querySelector("[data-act=erase]").addEventListener("click", () => {
+    const id = pendingDelete;
+    closeErase();
+    if (id != null) onDelete(id);
+  });
+  erase.querySelector("[data-act=keep]").addEventListener("click", () => closeErase());
+  erase.addEventListener("click", (ev) => {
+    if (ev.target === erase) closeErase();
+  });
+  root.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && !erase.classList.contains("grim-hidden")) closeErase();
+  });
 
   return {
     show(msg) {
       if (msg) last = msg;
-      if (msg) pendingDelete = null;
+      if (msg) closeErase();
       root.classList.remove("grim-hidden");
       draw(last || { characters: [], cap: 6 });
     },
@@ -299,31 +364,45 @@ function mountRoster({ onPlay, onCreate, onDelete, onLogout }) {
   };
 }
 
-function mountCreate({ onBack, onSubmit }) {
+function mountCreate({ onBack, onSubmit, onSelect }) {
   const root = document.createElement("section");
   root.id = "grim-create";
   root.className = "grim-hidden";
   root.innerHTML = `
-    <div class="grim-panel book">
-      <p class="grim-kicker">A new life</p>
-      <h2>CHOOSE A BEGINNING</h2>
-      <p class="grim-lede">A class is where you start on the passive tree, and the weapon in your hand when you arrive.</p>
-      <form class="grim-form">
-        <label for="grim-new-name">Character name</label>
-        <input id="grim-new-name" maxlength="16" autocomplete="off" placeholder="3 to 16 letters or numbers" />
-        <div class="grim-choices"></div>
-        <p class="grim-error"></p>
-        <div class="grim-row">
-          <button type="submit">Create</button>
-          <button type="button" class="grim-ghost" data-act="back">Back</button>
+    <div class="grim-stage-layout">
+      <div class="grim-book">
+        <div class="grim-page">
+          <p class="grim-kicker">A new life</p>
+          <h2>Choose a Beginning</h2>
+          <p class="grim-lede">A class is where you start on the passive tree, and the weapon in your hand when you arrive.</p>
+          <form class="grim-form">
+            <label for="grim-new-name">Character name</label>
+            <input id="grim-new-name" maxlength="16" autocomplete="off" placeholder="3 to 16 letters or numbers" />
+            <div class="grim-choices"></div>
+            <p class="grim-error"></p>
+            <div class="grim-row">
+              <button type="submit">Create</button>
+              <button type="button" class="grim-ghost" data-act="back">Back</button>
+            </div>
+          </form>
         </div>
-      </form>
+      </div>
+      <div class="grim-preview" role="region" aria-label="Class preview">
+        <div class="grim-preview-frame">
+          <canvas class="grim-preview-canvas" aria-hidden="true"></canvas>
+          <p class="grim-preview-name"></p>
+          <p class="grim-preview-weapon"></p>
+        </div>
+      </div>
     </div>`;
   document.body.appendChild(root);
   const form = root.querySelector("form");
   const name = root.querySelector("#grim-new-name");
   const choices = root.querySelector(".grim-choices");
   const error = root.querySelector(".grim-error");
+  const previewName = root.querySelector(".grim-preview-name");
+  const previewWeapon = root.querySelector(".grim-preview-weapon");
+  const previewCanvas = root.querySelector(".grim-preview-canvas");
   let classes = [];
   let selected = "";
 
@@ -331,8 +410,21 @@ function mountCreate({ onBack, onSubmit }) {
     if (Array.isArray(list) && list.length) classes = list;
   }
 
+  function leadSentence(text) {
+    const clean = String(text || "").trim();
+    if (!clean) return "";
+    const match = clean.match(/^.*?[.!?](?=\s|$)/);
+    return match ? match[0] : clean;
+  }
+
   function draw() {
     choices.innerHTML = "";
+    if (!selected && classes[0]) selected = classes[0].id;
+    const current = classes.find((cls) => cls.id === selected) || null;
+    previewName.textContent = current ? (current.name || current.id) : "";
+    const weaponName = current ? (current.starterWeaponName || current.weapon || "") : "";
+    previewWeapon.textContent = weaponName ? `Starting weapon · ${weaponName}` : "";
+    if (onSelect) onSelect(selected);
     if (!classes.length) {
       const note = document.createElement("p");
       note.className = "grim-empty";
@@ -346,18 +438,33 @@ function mountCreate({ onBack, onSubmit }) {
       btn.className = "grim-choice";
       if (cls.id === selected) btn.classList.add("selected");
       btn.setAttribute("aria-pressed", cls.id === selected ? "true" : "false");
+      const head = document.createElement("div");
+      head.className = "grim-choice-head";
+      const seal = document.createElement("span");
+      seal.className = "grim-seal";
+      seal.innerHTML = classIcon(cls.id);
+      const titles = document.createElement("div");
       const title = document.createElement("h3");
       title.textContent = cls.name || cls.id;
-      const weapon = document.createElement("p");
-      weapon.className = "meta";
-      const weaponName = cls.starterWeaponName || cls.weapon || "";
-      weapon.textContent = weaponName ? `Starting weapon: ${weaponName}` : "";
+      const tags = document.createElement("div");
+      tags.className = "grim-tags";
+      const weaponLabel = cls.starterWeaponName || cls.weapon || "";
+      if (weaponLabel) tags.appendChild(tag(weaponLabel, "is-weapon"));
+      const styleLead = leadSentence(cls.playStyle);
+      if (styleLead) tags.appendChild(tag(styleLead, ""));
+      titles.append(title, tags);
+      head.append(seal, titles);
       const description = document.createElement("p");
+      description.className = "lore";
       description.textContent = cls.description || "";
       const style = document.createElement("p");
       style.className = "play";
-      style.textContent = cls.playStyle ? `Play style: ${cls.playStyle}` : "";
-      btn.append(title, weapon, description, style);
+      if (cls.playStyle) {
+        const label = document.createElement("b");
+        label.textContent = "Play style ";
+        style.append(label, document.createTextNode(cls.playStyle));
+      }
+      btn.append(head, description, style);
       btn.addEventListener("click", () => {
         selected = cls.id;
         error.textContent = "";
@@ -365,6 +472,13 @@ function mountCreate({ onBack, onSubmit }) {
       });
       choices.appendChild(btn);
     }
+  }
+
+  function tag(text, extra) {
+    const chip = document.createElement("span");
+    chip.className = extra ? `grim-tag ${extra}` : "grim-tag";
+    chip.textContent = text;
+    return chip;
   }
 
   form.addEventListener("submit", (ev) => {
@@ -394,6 +508,7 @@ function mountCreate({ onBack, onSubmit }) {
     isHidden() { return root.classList.contains("grim-hidden"); },
     showError(text) { error.textContent = text || ""; },
     setClasses(list) { classes = list || []; },
+    previewCanvas() { return previewCanvas; },
   };
 }
 

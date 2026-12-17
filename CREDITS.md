@@ -54,13 +54,16 @@ Skill gems, support gems, and their flashes are drawn in the page (`client/skill
 
 The quest reward chest, its brass frame, the empty-slot mark, and the gem crystals are drawn with CSS and SVG in `client/quests.js`. That drawing is original and released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
+The character book, the class cards, the class seals, and the torch glow behind them are original drawings in `client/charselect.css`, `client/charicons.js`, and `client/charstage.js`, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The graves, trees, and figures in that scene are the models already listed above.
+
 ## Type
 
 | What you see | File | Author | License | Source |
 | --- | --- | --- | --- | --- |
-| Reward window titles | `client/fonts/Cinzel-wght.ttf` | Natanael Gama and the Cinzel Project Authors | SIL Open Font License 1.1 | https://github.com/NDISCOVER/Cinzel |
+| Reward window titles, and the titles on the character book | `client/fonts/Cinzel-wght.ttf` | Natanael Gama and the Cinzel Project Authors | SIL Open Font License 1.1 | https://github.com/NDISCOVER/Cinzel |
+| Character book and create screen body text | `client/fonts/SourceSerif4-Regular.woff2`, `client/fonts/SourceSerif4-Semibold.woff2` | Frank Grießhammer, Source Serif 4 | SIL Open Font License 1.1. Reserved Font Name: Source. | https://github.com/adobe-fonts/source-serif |
 
-The license text is in `client/fonts/OFL.txt`.
+The Cinzel license text is in `client/fonts/OFL.txt`. The Source Serif 4 license text is in `client/fonts/SourceSerif4-OFL.txt`.
 
 ## Libraries
 
