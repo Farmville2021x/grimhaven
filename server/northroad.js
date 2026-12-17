@@ -459,7 +459,7 @@ export function buildNorthRoad(spec) {
   }
 
   const carts = [
-    { col: 60, row: 20, yaw: 0.55 },
+    { col: 55, row: 13, yaw: 0.85 },
     { col: 72, row: 34, yaw: -1.1 },
     { col: 52, row: 72, yaw: 1.7 },
     { col: 96, row: 100, yaw: 0.35 },
@@ -474,7 +474,7 @@ export function buildNorthRoad(spec) {
   if (cartCount < 3) throw new Error("The fallen carts did not sit on the roadside.");
 
   const fences = [
-    { col: 50, row: 16, yaw: 1.35 },
+    { col: 66, row: 12, yaw: 1.2 },
     { col: 80, row: 26, yaw: 0.35 },
     { col: 40, row: 34, yaw: 1.7 },
     { col: 74, row: 74, yaw: 0.5 },
@@ -507,9 +507,9 @@ export function buildNorthRoad(spec) {
   if (logCount < 3) throw new Error("The fallen logs had nowhere to lie.");
 
   const tents = [
-    { col: 14, row: 94, yaw: 0.4 },
-    { col: 20, row: 104, yaw: 2.15 },
-    { col: 12, row: 102, yaw: -0.55 },
+    { col: 20, row: 98, yaw: 0.35 },
+    { col: 18, row: 106, yaw: 2.05 },
+    { col: 28, row: 96, yaw: -0.5 },
   ];
   let tentCount = 0;
   for (const tent of tents) {
@@ -518,10 +518,10 @@ export function buildNorthRoad(spec) {
   if (tentCount < 3) throw new Error("The bandit tents did not fit in the clearing.");
 
   const stakes = [
-    { col: 10, row: 96, yaw: 0.15 },
-    { col: 10, row: 106, yaw: -0.1 },
-    { col: 16, row: 112, yaw: 1.35 },
-    { col: 8, row: 100, yaw: 1.7 },
+    { col: 14, row: 100, yaw: 1.55 },
+    { col: 14, row: 108, yaw: 1.4 },
+    { col: 16, row: 112, yaw: 0.25 },
+    { col: 22, row: 112, yaw: 0.15 },
   ];
   let stakeCount = 0;
   for (const stake of stakes) {
@@ -533,12 +533,12 @@ export function buildNorthRoad(spec) {
   if (stakeCount < 3) throw new Error("The palisade did not ring the camp.");
 
   const piles = [
-    { model: "barrel", col: 18, row: 96 },
-    { model: "barrel", col: 19, row: 96 },
-    { model: "crate", col: 17, row: 108 },
-    { model: "crate", col: 24, row: 102 },
-    { model: "barrel", col: 13, row: 108 },
-    { model: "crate", col: 22, row: 96 },
+    { model: "barrel", col: 26, row: 100 },
+    { model: "barrel", col: 27, row: 101 },
+    { model: "crate", col: 25, row: 108 },
+    { model: "crate", col: 30, row: 104 },
+    { model: "barrel", col: 22, row: 102 },
+    { model: "crate", col: 31, row: 98 },
   ];
   for (const pile of piles) {
     const yaw = ((hash(pile.col, pile.row) % 20) - 10) * 0.04;
@@ -546,9 +546,9 @@ export function buildNorthRoad(spec) {
   }
 
   const fires = [
-    { col: 17, row: 100 },
-    { col: 23, row: 98 },
-    { col: 16, row: 106 },
+    { col: 24, row: 104 },
+    { col: 29, row: 108 },
+    { col: 21, row: 100 },
   ];
   let fireCount = 0;
   for (const fire of fires) {
@@ -571,8 +571,53 @@ export function buildNorthRoad(spec) {
   }
   if (fireCount < 2) throw new Error("The campfires had no clear ground.");
 
+  function plant(model, col, row, yaw) {
+    if (col < 2 || row < 2 || col + 2 > cols - 2 || row + 2 > rows - 2) return false;
+    if (!clearsPacks(col, row, 2, 2)) return false;
+    for (let y = 0; y < 2; y++) {
+      for (let x = 0; x < 2; x++) {
+        const i = idx(col + x, row + y);
+        if (keep[i] || taken[i]) return false;
+        if (tiles[i] !== T.GRASS && tiles[i] !== T.PATH) return false;
+      }
+    }
+    for (let y = 0; y < 2; y++) {
+      for (let x = 0; x < 2; x++) {
+        const i = idx(col + x, row + y);
+        tiles[i] = T.WALL;
+        role[i] = "tree";
+        taken[i] = 1;
+      }
+    }
+    props.push({
+      model,
+      x: (col + 1) * TILE_SIZE,
+      y: (row + 1) * TILE_SIZE,
+      yaw,
+      scale: 0.94,
+      overhang: true,
+      blocks: [{ col, row, w: 2, h: 2 }],
+    });
+    return true;
+  }
+  function plantNear(model, col, row, yaw) {
+    for (let rad = 0; rad <= 5; rad++) {
+      for (let dy = -rad; dy <= rad; dy++) {
+        for (let dx = -rad; dx <= rad; dx++) {
+          if (rad && Math.max(Math.abs(dx), Math.abs(dy)) !== rad) continue;
+          if (plant(model, col + dx, row + dy, yaw)) return true;
+        }
+      }
+    }
+    return false;
+  }
+  plantNear("tree_oak", 78, 12, 0.6);
+  plantNear("tree_pine", 46, 14, 1.4);
+  plantNear("tree_dead", 58, 22, 2.2);
+  seek("rock_b", 72, 20, 2, 1, 0.4, "rock", 4);
   dress(tiles, role, taken, cols, rows, props);
   scatterLife(tiles, keep, cols, rows, props, POCKETS);
+  dressBanks(tiles, keep, cols, rows, props, POCKETS);
   placeLights(tiles, cols, rows, props);
 
   const shrinePos = { x: (shrine.col + 0.5) * TILE_SIZE, y: (shrine.row + 0.5) * TILE_SIZE };
@@ -939,6 +984,63 @@ function dress(tiles, role, taken, cols, rows, props) {
     if (put("rock_b", col, row, 1, 2, Math.PI / 2, false)) continue;
     if (put("log", col, row, 3, 2, yawJ, false)) continue;
     put("rock_c", col, row, 1, 1, yawJ, false);
+  }
+}
+
+function dressBanks(tiles, keep, cols, rows, props, pockets) {
+  let bushes = 0;
+  let tufts = 0;
+  let rocks = 0;
+  for (let row = 3; row < rows - 3; row++) {
+    for (let col = 3; col < cols - 3; col++) {
+      const i = row * cols + col;
+      if (isSolid(tiles[i]) || keep[i]) continue;
+      if (pockets.some((pocket) => Math.hypot(pocket.col - col, pocket.row - row) < pocket.clear)) continue;
+      let beside = false;
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1]]) {
+        const c = col + dc;
+        const r = row + dr;
+        if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+        if (tiles[r * cols + c] === T.WATER) beside = true;
+      }
+      if (!beside) continue;
+      const h = hash(col, row);
+      const yaw = ((h % 20) - 10) * 0.12;
+      if (bushes < 90 && h % 4 === 0) {
+        props.push({
+          model: h % 2 ? "bush_b" : "bush_a",
+          x: (col + 0.5) * TILE_SIZE,
+          y: (row + 0.5) * TILE_SIZE,
+          yaw,
+          scale: 0.84 + (h % 4) * 0.05,
+          overhang: true,
+          blocks: [],
+        });
+        bushes += 1;
+      } else if (tufts < 70 && h % 3 === 1) {
+        props.push({
+          model: "grass_tufts",
+          x: (col + 0.45) * TILE_SIZE,
+          y: (row + 0.55) * TILE_SIZE,
+          yaw,
+          scale: 0.9,
+          overhang: true,
+          blocks: [],
+        });
+        tufts += 1;
+      } else if (rocks < 40 && h % 9 === 2) {
+        props.push({
+          model: "rock_c",
+          x: (col + 0.5) * TILE_SIZE,
+          y: (row + 0.5) * TILE_SIZE,
+          yaw,
+          scale: 0.72,
+          overhang: true,
+          blocks: [],
+        });
+        rocks += 1;
+      }
+    }
   }
 }
 

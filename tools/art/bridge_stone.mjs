@@ -99,71 +99,100 @@ function hash(n) {
   return (x ^ (x >>> 13)) / 4294967295;
 }
 
-const stone = [232, 236, 244];
-const shade = [206, 214, 226];
-const moss = [146, 168, 112];
-const rock = [214, 220, 230];
+const stone = [226, 230, 238];
+const shade = [198, 206, 218];
+const rock = [188, 198, 210];
 
-function arch(x) {
+// The walkway stays flush with the ground (about 2 cm). Characters stand on it.
+// A tiny camber keeps the stones from looking like one flat board.
+function deckY(x) {
   const u = x / HALF;
-  return 0.95 * (1 - u * u);
+  return 0.02 + 0.012 * (1 - u * u);
 }
 
-// A handful of wide, crooked flagstones. They are not the same width, and the
-// middle of the bridge rises, so the deck does not read as a tiled floor.
-const flags = [1.55, 2.35, 1.15, 2.7, 1.45, 1.85, 1.2];
+function mixMoss(rgb, amount) {
+  return [
+    rgb[0] * (1 - amount) + 132 * amount,
+    rgb[1] * (1 - amount) + 148 * amount,
+    rgb[2] * (1 - amount) + 96 * amount,
+  ];
+}
+
+// A weathered stone: wider at the foot, a beveled shoulder, and a rounded cap.
+// Moss is a color shift on the cap, not a flat green lid.
+function addWeathered(cx, base, cz, sx, sy, sz, yaw, seed) {
+  const cell = hash(seed) > 0.45 ? ROCK : STONE;
+  const rgb = hash(seed + 2) > 0.5 ? shade : stone;
+  const foot = sy * 0.62;
+  addBox(cx, base + foot / 2, cz, sx, foot, sz, yaw, cell, rgb, 0.045);
+  const shoulder = sy * 0.24;
+  addBox(
+    cx,
+    base + foot + shoulder / 2,
+    cz,
+    sx * 0.82,
+    shoulder,
+    sz * 0.78,
+    yaw + (hash(seed + 5) - 0.5) * 0.08,
+    cell,
+    mixMoss(rgb, 0.22),
+    0.03,
+  );
+  const cap = sy * 0.2;
+  addBox(
+    cx,
+    base + foot + shoulder + cap * 0.35,
+    cz,
+    sx * 0.58,
+    cap,
+    sz * 0.55,
+    yaw * 0.4,
+    cell,
+    mixMoss(rgb, 0.45 + hash(seed + 8) * 0.2),
+    0.02,
+  );
+}
+
+const flags = [1.7, 2.5, 1.25, 2.9, 1.55, 2.05];
 const span = flags.reduce((sum, w) => sum + w, 0);
-let cursor = -HALF + 0.2;
+let cursor = -HALF + 0.25;
 flags.forEach((w, i) => {
-  const width = (w / span) * (LENGTH - 0.45);
+  const width = (w / span) * (LENGTH - 0.5);
   const x = cursor + width / 2;
-  const tilt = (hash(i + 9) - 0.5) * 0.16;
+  const y = deckY(x);
+  const tilt = (hash(i + 9) - 0.5) * 0.07;
   const rgb = i % 3 === 0 ? shade : stone;
-  addBox(x, arch(x) + 0.2, (hash(i + 4) - 0.5) * 0.16, width * 0.98, 0.42, 2.72 + (hash(i) - 0.5) * 0.18, tilt, STONE, rgb, 0.05);
+  addBox(x, y, (hash(i + 4) - 0.5) * 0.08, width * 0.97, 0.05, 2.9, tilt, STONE, rgb, 0.015);
   cursor += width;
 });
 
-// Parapets: a few fat stones of different heights, leaned and mossy, not a wall of matching blocks.
 const parapet = [
-  { w: 1.7, h: 0.72 },
-  { w: 2.2, h: 1.25 },
-  { w: 1.35, h: 0.9 },
-  { w: 2.5, h: 1.4 },
-  { w: 1.6, h: 0.8 },
-  { w: 1.9, h: 1.15 },
+  { w: 1.9, h: 0.78 },
+  { w: 2.4, h: 1.15 },
+  { w: 1.45, h: 0.86 },
+  { w: 2.15, h: 1.28 },
+  { w: 1.7, h: 0.7 },
+  { w: 2.0, h: 1.05 },
 ];
 for (const side of [-1, 1]) {
-  const total = parapet.reduce((sum, stone) => sum + stone.w, 0);
-  let x = -HALF + 0.55;
+  const total = parapet.reduce((sum, piece) => sum + piece.w, 0);
+  let x = -HALF + 0.6;
   parapet.forEach((piece, i) => {
-    const width = (piece.w / total) * (LENGTH - 1.3);
-    const cx = x + width / 2 + side * 0.05;
-    const lean = side * (0.06 + hash(i + 20) * 0.05);
-    const z = side * (2.15 + (hash(i + side * 8) - 0.4) * 0.12);
-    const y = arch(cx) + 0.28 + piece.h / 2;
-    addBox(cx, y, z, width * 0.92, piece.h, 0.78, lean + (hash(i + 11) - 0.5) * 0.12, i % 2 ? ROCK : STONE, i % 2 ? shade : stone, 0.07);
-    if (i % 2 === 0) addBox(cx, y + piece.h / 2 + 0.04, z, width * 0.7, 0.1, 0.6, lean, TURF, moss, 0.03);
-    x += width;
+    const width = (piece.w / total) * (LENGTH - 1.4);
+    const cx = x + width / 2;
+    const lean = side * 0.05;
+    const z = side * (2.05 + (hash(i + 30) - 0.5) * 0.1);
+    addWeathered(cx, 0, z, width * 0.9, piece.h, 0.7, lean + (hash(i + 12) - 0.5) * 0.18, i + side * 40);
+    x += width * (0.92 + hash(i + 6) * 0.1);
   });
-}
-
-// Big arch stones under the edges, turned to follow the curve.
-for (const side of [-1, 1]) {
-  for (let i = 0; i < 5; i++) {
-    const t = (i + 0.5) / 5;
-    const x = -HALF + 1.1 + t * (LENGTH - 2.2);
-    const slope = -2 * 0.95 * x / (HALF * HALF);
-    const tilt = Math.atan(slope) * 0.5;
-    addBox(x, Math.max(0.28, arch(x) - 0.22), side * 1.38, 1.5, 0.55, 0.5, tilt, ROCK, shade, 0.04);
-  }
 }
 
 for (const end of [-1, 1]) {
   for (const side of [-1, 1]) {
-    const x = end * (HALF - 0.85);
-    const z = side * 2.05;
-    addBox(x, 0.85, z, 1.7, 1.7, 1.25, end * side * 0.22, ROCK, rock, 0.08);
-    addBox(x + end * 0.15, 1.75, z, 1.2, 0.14, 0.9, end * 0.1, TURF, moss, 0.02);
+    const x = end * (HALF - 0.9);
+    const z = side * 1.95;
+    addWeathered(x, 0, z, 1.45, 0.95, 1.05, end * side * 0.2, 80 + end * 3 + side);
+    addBox(x + end * 0.35, 0.16, z * 0.72, 0.55, 0.22, 0.42, end * 0.4, ROCK, rock, 0.04);
   }
 }
 

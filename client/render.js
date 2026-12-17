@@ -468,6 +468,62 @@ function placeMark(mesh, mark) {
   mesh.rotation.y = 0;
 }
 
+function smoothRiver(map) {
+  const raw = [];
+  for (let col = 0; col < map.cols; col++) {
+    let min = 1e9;
+    let max = -1;
+    for (let row = 0; row < map.rows; row++) {
+      if (map.tiles[row * map.cols + col] === T.WATER) {
+        if (row < min) min = row;
+        if (row > max) max = row;
+      }
+    }
+    raw[col] = min <= max ? { mid: (min + max) / 2, half: (max - min + 1) / 2 } : null;
+  }
+  const filled = raw.slice();
+  for (let col = 1; col < map.cols - 1; col++) {
+    if (filled[col]) continue;
+    let prev = col - 1;
+    while (prev >= 0 && !raw[prev]) prev -= 1;
+    let next = col + 1;
+    while (next < map.cols && !raw[next]) next += 1;
+    if (prev >= 0 && next < map.cols && next - prev < 14 && raw[prev] && raw[next]) {
+      const t = (col - prev) / (next - prev);
+      filled[col] = {
+        mid: raw[prev].mid + (raw[next].mid - raw[prev].mid) * t,
+        half: raw[prev].half + (raw[next].half - raw[prev].half) * t,
+      };
+    }
+  }
+  return filled.map((sample, col) => {
+    if (!sample) return null;
+    let mid = 0;
+    let half = 0;
+    let weight = 0;
+    for (let k = -7; k <= 7; k++) {
+      const other = filled[col + k];
+      if (!other) continue;
+      const w = Math.exp(-(k * k) / 20);
+      mid += other.mid * w;
+      half += other.half * w;
+      weight += w;
+    }
+    if (!weight) return null;
+    return { mid: mid / weight, half: half / weight };
+  });
+}
+
+function onDeckCorner(map, col, row) {
+  for (const [dc, dr] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
+    const c = col + dc;
+    const r = row + dr;
+    if (c < 0 || r < 0 || c >= map.cols || r >= map.rows) continue;
+    if (map.tiles[r * map.cols + c] === T.BRIDGE) return true;
+  }
+  return false;
+}
+
 function buildTerrain(map) {
   while (terrainGroup.children.length) terrainGroup.remove(terrainGroup.children[0]);
   const wallTown = [];
@@ -475,18 +531,36 @@ function buildTerrain(map) {
   const wallWild = [];
   const positions = [];
   const blends = [];
+  const rivers = [];
   const indices = [];
   const water = [];
   const lookup = new Map();
   const ts = map.tileSize;
+  const road = map.art === "road";
+  const river = road ? smoothRiver(map) : null;
   const vert = (c, r) => {
     const key = `${c},${r}`;
     const found = lookup.get(key);
     if (found != null) return found;
     const id = positions.length / 3;
     lookup.set(key, id);
-    positions.push(c * ts, 0.08, r * ts);
+    let y = 0.08;
+    let wet = 0;
+    if (river) {
+      const sample = river[Math.max(0, Math.min(river.length - 1, Math.round(c)))];
+      if (sample && !onDeckCorner(map, c, r)) {
+        const edge = Math.abs(r - sample.mid) - (sample.half - 0.45);
+        if (edge < 1.7) {
+          const t = Math.max(0, Math.min(1, (1.7 - edge) / 1.7));
+          const shaped = t * t * (3 - 2 * t);
+          y = 0.08 - 0.82 * shaped;
+          wet = shaped;
+        }
+      }
+    }
+    positions.push(c * ts, y, r * ts);
     blends.push(...blendAt(map, c, r));
+    rivers.push(wet);
     return id;
   };
   for (let row = 0; row < map.rows; row++) {
@@ -499,7 +573,7 @@ function buildTerrain(map) {
         const bucket = kind === "crypt" ? wallCrypt : kind === "town" ? wallTown : wallWild;
         bucket.push([x, z, wallRotation(col, row)]);
       }
-      if (tile === T.WATER) {
+      if (tile === T.WATER && !road) {
         water.push([x, z]);
         continue;
       }
@@ -514,20 +588,17 @@ function buildTerrain(map) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     geo.setAttribute("aBlend", new THREE.Float32BufferAttribute(blends, 4));
+    if (road) geo.setAttribute("aRiver", new THREE.Float32BufferAttribute(rivers, 1));
     geo.setIndex(indices);
     geo.computeVertexNormals();
     const yard = map.art === "graveyard";
-    const road = map.art === "road";
     const mode = yard ? "graveyard" : road ? "road" : map.art === "kit" ? "kit" : "";
     const mesh = new THREE.Mesh(geo, makeGroundMaterial(yard ? 28 : map.art === "kit" ? 17 : 42, mode));
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     terrainGroup.add(mesh);
   }
-  if (water.length) {
-    if (map.art === "road") addTileLayer(water, 0x3c6274, null, 0.86, -0.64, false, 1);
-    else addTileLayer(water, 0x163040, null, 1.2, -1.1, false, 1);
-  }
+  if (water.length) addTileLayer(water, 0x163040, null, 1.2, -1.1, false, 1);
   if (map.art !== "kit" && map.art !== "graveyard" && map.art !== "road") {
     if (!addWallLayer(wallTown, "wall")) addTileLayer(wallTown.map(([x, z]) => [x, z]), 0x8a8680, maps.crypt, 34, 17, true, 1);
     if (!addWallLayer(wallCrypt, "wall")) addTileLayer(wallCrypt.map(([x, z]) => [x, z]), 0x6a6470, maps.crypt, 36, 18, true, 1);
@@ -590,9 +661,11 @@ function makeGroundMaterial(stoneScale, mode) {
     shader.uniforms.uYard = { value: yard ? 1 : 0 };
     shader.uniforms.uRoad = { value: road ? 1 : 0 };
     shader.uniforms.uStoneScale = { value: stoneScale || 42 };
+    const riverAttr = road ? "attribute float aRiver;\n" : "";
+    const riverVary = road ? "vRiver = aRiver;\n" : "vRiver = 0.0;\n";
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 aBlend;\nvarying vec4 vBlend;\nvarying vec2 vWorld;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBlend = aBlend;\nvWorld = (modelMatrix * vec4(position, 1.0)).xz;");
+      .replace("#include <common>", `#include <common>\nattribute vec4 aBlend;\n${riverAttr}varying vec4 vBlend;\nvarying vec2 vWorld;\nvarying float vRiver;`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvBlend = aBlend;\n${riverVary}vWorld = (modelMatrix * vec4(position, 1.0)).xz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
 uniform sampler2D uGrass;
@@ -609,6 +682,7 @@ uniform float uRoad;
 uniform float uStoneScale;
 varying vec4 vBlend;
 varying vec2 vWorld;
+varying float vRiver;
 float yardHash(vec2 p) {
   p = fract(p * vec2(123.34, 345.45));
   p += dot(p, p + 34.345);
@@ -670,15 +744,15 @@ if (uRoad > 0.5) {
   meadow *= mix(vec3(0.86, 0.95, 1.04), vec3(1.02, 0.98, 0.90), smoothstep(0.28, 0.72, rWide));
   meadow *= 0.86 + (rMid - 0.5) * 0.06 + (rFine - 0.5) * 0.028;
   float gLum = dot(meadow, vec3(0.30, 0.52, 0.18));
-  meadow = mix(vec3(gLum), meadow, 0.62);
-  meadow *= 0.78;
+  meadow = mix(vec3(gLum), meadow, 0.58);
+  meadow *= 0.66;
   vec2 mA = vWorld / 84.0;
   vec2 mB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 230.0);
-  vec3 mud = texture2D(uMud, mA).rgb * 0.66 + texture2D(uMud, mB).rgb * 0.34;
+  vec3 mud = texture2D(uMud, mA).rgb * 0.62 + texture2D(uMud, mB).rgb * 0.38;
   float mLum = dot(mud, vec3(0.30, 0.52, 0.18));
-  mud = mix(vec3(mLum), mud, 0.78);
-  mud *= vec3(1.08, 0.84, 0.62);
-  mud *= 0.96;
+  mud = mix(vec3(mLum), mud, 0.9);
+  mud *= vec3(1.42, 0.94, 0.5);
+  mud *= 1.16;
   ground = meadow;
   path = mud;
   vec2 sA = vWorld / 146.0;
@@ -694,6 +768,15 @@ col = mix(col, path, smoothstep(0.15, 0.85, vBlend.x));
 col = mix(col, stone, smoothstep(0.15, 0.85, vBlend.y));
 col = mix(col, cryptC, smoothstep(0.15, 0.85, vBlend.z));
 col = mix(col, wood, smoothstep(0.15, 0.85, vBlend.w));
+if (uRoad > 0.5) {
+  float rip = yardNoise(vWorld / 42.0);
+  float rip2 = yardNoise(mat2(0.86, -0.5, 0.5, 0.86) * (vWorld / 96.0));
+  vec3 deep = vec3(0.11, 0.22, 0.30);
+  deep += vec3(0.045, 0.07, 0.08) * (rip - 0.5) + vec3(0.02, 0.035, 0.04) * (rip2 - 0.5);
+  vec3 wetMud = path * vec3(0.62, 0.7, 0.74);
+  vec3 shore = mix(wetMud, deep, smoothstep(0.28, 0.78, vRiver));
+  col = mix(col, shore, smoothstep(0.04, 0.42, vRiver));
+}
 diffuseColor.rgb = col;`);
   };
   return mat;
