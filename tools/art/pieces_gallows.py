@@ -40,13 +40,18 @@ def p_gallows_tree_b():
 
 @piece
 def p_crow():
-    P = Piece('crow', 'gallows', 400, ao=0.45, grad=(0.7, 1.0))
-    P.add(box(0.36, 0.2, 0.16, 0.03).tf(loc=(0, 0, 0.16)), 'iron', '#2a2c34')
-    P.add(box(0.16, 0.14, 0.12, 0.02).tf(loc=(0.2, 0, 0.2)), 'iron', '#1c1e24')
-    P.add(box(0.12, 0.05, 0.05, 0.01).tf(loc=(0.3, 0, 0.2)), 'canvas', '#785436')
-    P.add(box(0.22, 0.16, 0.035, 0.01).tf(rot=(0.4, 0, 0), loc=(0.02, 0.12, 0.22)), 'iron', '#22242c')
-    P.add(box(0.22, 0.16, 0.035, 0.01).tf(rot=(-0.4, 0, 0), loc=(0.02, -0.12, 0.22)), 'iron', '#22242c')
-    P.add(box(0.035, 0.03, 0.035, 0.005).tf(loc=(0.22, 0.04, 0.26)), 'canvas', '#962424')
+    """Sleek perched crow, about half a metre. Smooth tubes, no slabs."""
+    P = Piece('crow', 'gallows', 500, ao=0.55, grad=(0.62, 1.0))
+    spine = curve((-0.26, 0, 0.07), (0.25, 0, 0.17), (0.0, 0, 0.06), 6, 0.0, 1)
+    P.add(tube(spine, [0.02, 0.05, 0.08, 0.07, 0.04, 0.045, 0.03], 8), 'iron', '#242834')
+    beak = curve((0.24, 0, 0.16), (0.36, 0, 0.14), (0.0, 0, -0.01), 2, 0.0, 2)
+    P.add(tube(beak, [0.016, 0.01, 0.004], 6), 'canvas', '#705436')
+    for side in (1, -1):
+        wing = curve((0.06, side * 0.04, 0.15), (-0.14, side * 0.05, 0.08), (0, side * 0.06, 0.02), 3, 0.0, 3)
+        P.add(tube(wing, [0.03, 0.02, 0.01, 0.006], 6), 'iron', '#1e2430')
+    for z in (-0.012, 0, 0.012):
+        tail = curve((-0.16, z * 0.4, 0.09), (-0.3, z, 0.055), (0, 0, 0.01), 2, 0.0, 4)
+        P.add(tube(tail, [0.012, 0.008, 0.003], 5), 'iron', '#1a1c24')
     return P
 
 @piece

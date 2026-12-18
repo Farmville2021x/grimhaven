@@ -292,19 +292,145 @@ function gallowsTree(flip) {
   return m;
 }
 
+function smoothNormals(built) {
+  const bins = new Map();
+  const { positions, normals } = built;
+  for (let i = 0; i < positions.length; i += 3) {
+    const key = `${positions[i].toFixed(3)},${positions[i + 1].toFixed(3)},${positions[i + 2].toFixed(3)}`;
+    const acc = bins.get(key) || [0, 0, 0];
+    acc[0] += normals[i];
+    acc[1] += normals[i + 1];
+    acc[2] += normals[i + 2];
+    bins.set(key, acc);
+  }
+  for (let i = 0; i < positions.length; i += 3) {
+    const key = `${positions[i].toFixed(3)},${positions[i + 1].toFixed(3)},${positions[i + 2].toFixed(3)}`;
+    const acc = bins.get(key);
+    const len = Math.hypot(acc[0], acc[1], acc[2]) || 1;
+    normals[i] = acc[0] / len;
+    normals[i + 1] = acc[1] / len;
+    normals[i + 2] = acc[2] / len;
+  }
+}
+
+function addBlob(m, cx, cy, cz, rx, ry, rz, cell, rgb, moss) {
+  const sides = 10;
+  const rings = 8;
+  for (let i = 0; i < rings; i++) {
+    const phi0 = (i / rings) * Math.PI;
+    const phi1 = ((i + 1) / rings) * Math.PI;
+    for (let k = 0; k < sides; k++) {
+      const a0 = (k / sides) * Math.PI * 2;
+      const a1 = ((k + 1) / sides) * Math.PI * 2;
+      const ring = (phi, a) => [
+        cx + Math.cos(a) * rx * Math.sin(phi),
+        cy + Math.cos(phi) * ry,
+        cz + Math.sin(a) * rz * Math.sin(phi),
+      ];
+      const quad = [ring(phi0, a0), ring(phi0, a1), ring(phi1, a1), ring(phi1, a0)];
+      const my = (quad[0][1] + quad[1][1] + quad[2][1] + quad[3][1]) / 4;
+      const ny = (my - cy) / Math.max(0.01, ry);
+      const tint = moss && ny > 0.25 ? moss.map((v, n) => Math.round(rgb[n] * 0.45 + v * 0.55)) : rgb;
+      const nx = Math.cos((a0 + a1) / 2) * Math.sin((phi0 + phi1) / 2);
+      const nz = Math.sin((a0 + a1) / 2) * Math.sin((phi0 + phi1) / 2);
+      m.addFace(quad, [nx, ny, nz], cell, tint);
+    }
+  }
+}
+
 function crow() {
   const m = mesh();
-  const body = [86, 90, 102];
-  const wing = [58, 62, 74];
-  m.addBox(0, 0.22, 0, 0.62, 0.26, 0.32, IRON, body);
-  m.addBox(0.32, 0.3, 0, 0.26, 0.2, 0.22, IRON, wing);
-  m.addBox(0.5, 0.3, 0, 0.2, 0.08, 0.08, CANVAS, BEAK);
-  m.addBox(-0.36, 0.26, 0, 0.28, 0.1, 0.16, IRON, body);
-  m.addBox(0.02, 0.32, 0.2, 0.38, 0.06, 0.26, IRON, wing);
-  m.addBox(0.02, 0.32, -0.2, 0.38, 0.06, 0.26, IRON, wing);
-  m.addBox(0.08, 0.08, 0.08, 0.06, 0.14, 0.05, CANVAS, BEAK);
-  m.addBox(0.08, 0.08, -0.08, 0.06, 0.14, 0.05, CANVAS, BEAK);
-  m.addBox(0.36, 0.38, 0.06, 0.06, 0.06, 0.05, CANVAS, [176, 64, 48]);
+  const body = [36, 40, 52];
+  const sheen = [62, 70, 88];
+  const beak = [112, 86, 52];
+  // Sleek body: tail, rump, belly, chest, neck, head. About 0.58 m long.
+  const spine = [
+    [-0.26, 0.07, 0, 0.012],
+    [-0.18, 0.09, 0, 0.038],
+    [-0.08, 0.11, 0, 0.062],
+    [0.02, 0.125, 0, 0.078],
+    [0.1, 0.135, 0, 0.064],
+    [0.16, 0.155, 0, 0.036],
+    [0.21, 0.17, 0, 0.042],
+    [0.25, 0.168, 0, 0.028],
+  ];
+  m.addTube(
+    spine.map((p) => [p[0], p[1], p[2]]),
+    spine[0][3],
+    spine[spine.length - 1][3],
+    IRON,
+    body,
+    10,
+  );
+  // The tube radius lerps end to end. Rebuild the belly fatter by a second softer blob inside the silhouette.
+  addBlob(m, 0.0, 0.13, 0, 0.15, 0.085, 0.095, IRON, body, sheen);
+  addBlob(m, 0.2, 0.185, 0, 0.055, 0.042, 0.046, IRON, [48, 54, 70], sheen);
+  m.addTube(
+    [
+      [0.24, 0.162, 0],
+      [0.3, 0.15, 0],
+      [0.36, 0.142, 0],
+    ],
+    0.016,
+    0.004,
+    CANVAS,
+    beak,
+    6,
+  );
+  // Folded wings, thin and swept back.
+  for (const side of [1, -1]) {
+    m.addTube(
+      [
+        [0.06, 0.15, side * 0.04],
+        [-0.02, 0.12, side * 0.09],
+        [-0.12, 0.09, side * 0.045],
+      ],
+      0.028,
+      0.008,
+      IRON,
+      [30, 34, 46],
+      6,
+    );
+  }
+  // Tapered tail feathers.
+  for (const z of [-0.012, 0, 0.012]) {
+    m.addTube(
+      [
+        [-0.16, 0.09, z * 0.4],
+        [-0.24, 0.075, z],
+        [-0.3, 0.06, z * 1.3],
+      ],
+      0.012,
+      0.003,
+      IRON,
+      [26, 28, 36],
+      5,
+    );
+  }
+  m.addTube(
+    [
+      [0.02, 0.08, 0.015],
+      [0.02, 0.02, 0.02],
+    ],
+    0.008,
+    0.004,
+    CANVAS,
+    beak,
+    4,
+  );
+  m.addTube(
+    [
+      [0.02, 0.08, -0.015],
+      [0.02, 0.02, -0.02],
+    ],
+    0.008,
+    0.004,
+    CANVAS,
+    beak,
+    4,
+  );
+  addBlob(m, 0.225, 0.188, 0.012, 0.008, 0.008, 0.008, CANVAS, [150, 48, 40], null);
+  smoothNormals(m);
   floorAtZero(m);
   return m;
 }
@@ -353,16 +479,128 @@ function milestone() {
   return m;
 }
 
-function earthenBank() {
+function flowingBank(length, width, roots, seed) {
   const m = mesh();
-  m.addBox(0, 0.28, 0, 3.3, 0.42, 1.55, EARTH, EARTH_C);
-  m.addBox(-0.25, 0.58, 0.04, 2.15, 0.46, 1.15, EARTH, EARTH_D);
-  m.addBox(0.2, 0.86, 0, 1.15, 0.36, 0.78, EARTH, EARTH_C);
-  m.addBox(-0.05, 1.05, 0.04, 0.55, 0.16, 0.4, TURF, MOSS);
-  m.addBox(0.85, 0.7, -0.12, 0.7, 0.28, 0.55, EARTH, EARTH_D);
-  m.addBox(-1.15, 0.42, 0.12, 0.85, 0.32, 0.62, ROCK, STONE_D);
-  m.addBox(1.25, 0.36, -0.18, 0.72, 0.3, 0.5, ROCK, STONE);
-  m.addBox(-0.55, 0.78, 0.18, 0.36, 0.14, 0.28, TURF, MOSS_D);
+  const moss = [86, 104, 68];
+  const nx = 16;
+  const nz = 7;
+  const grid = [];
+  for (let iz = 0; iz <= nz; iz++) {
+    const row = [];
+    const v = iz / nz;
+    for (let ix = 0; ix <= nx; ix++) {
+      const u = ix / nx;
+      const x = (u - 0.5) * length;
+      const z = (v - 0.5) * width + Math.sin(u * 5.2 + seed) * 0.18;
+      const along = Math.sin(u * Math.PI);
+      const across = Math.sin(v * Math.PI);
+      const swell = 0.82 + 0.28 * Math.sin(u * Math.PI * 1.7 + seed);
+      const n = Math.sin(u * 8.4 + seed * 1.3) * 0.1 + Math.sin(u * 3.1 + v * 5.0 + seed) * 0.08;
+      const h = Math.max(0.06, (1.25 + n) * along * Math.pow(across, 0.5) * swell);
+      row.push([x, h, z]);
+    }
+    grid.push(row);
+  }
+  for (let iz = 0; iz < nz; iz++) {
+    for (let ix = 0; ix < nx; ix++) {
+      const a = grid[iz][ix];
+      const b = grid[iz][ix + 1];
+      const c = grid[iz + 1][ix + 1];
+      const d = grid[iz + 1][ix];
+      const crest = (a[1] + b[1] + c[1] + d[1]) / 4;
+      const tint = crest > 0.55 ? moss.map((v, n) => Math.round(EARTH_C[n] * 0.4 + v * 0.6)) : crest > 0.32 ? EARTH_C : EARTH_D;
+      const ux = b[0] - a[0];
+      const uy = b[1] - a[1];
+      const uz = b[2] - a[2];
+      const vx = d[0] - a[0];
+      const vy = d[1] - a[1];
+      const vz = d[2] - a[2];
+      m.addFace([a, b, c, d], [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], ROCK, tint);
+    }
+  }
+  for (let i = 0; i < roots; i++) {
+    const t = (i + 0.4) / roots;
+    const x = (t - 0.5) * length * 0.82;
+    const side = i % 2 === 0 ? 1 : -1;
+    const z0 = side * (width * 0.28 + (i % 3) * 0.08);
+    m.addTube(
+      [
+        [x, 0.22, z0 * 0.15],
+        [x + side * 0.2, 0.08, z0],
+        [x + side * 0.55, 0.03, z0 + side * 0.35],
+      ],
+      0.06,
+      0.02,
+      TIMBER,
+      BARK_D,
+      5,
+    );
+  }
+  // One or two stones of different sizes, not a row of matching lumps.
+  addBlob(m, length * 0.18, 0.28, width * 0.08, 0.28, 0.16, 0.22, ROCK, STONE_D, moss);
+  if (seed % 2 === 0) addBlob(m, -length * 0.22, 0.2, -width * 0.12, 0.16, 0.1, 0.14, ROCK, STONE, null);
+  for (let i = 0; i < 4; i++) {
+    const t = (i + 0.5) / 4;
+    const x = (t - 0.5) * length * 0.55;
+    const z = ((i % 2) * 2 - 1) * width * 0.18;
+    m.addTube(
+      [
+        [x, 0.3, z],
+        [x + 0.04, 0.55, z + 0.06],
+      ],
+      0.02,
+      0.006,
+      EARTH,
+      MOSS,
+      4,
+    );
+  }
+  smoothNormals(m);
+  floorAtZero(m);
+  return m;
+}
+
+function earthenBank() {
+  return flowingBank(4.6, 1.7, 4, 2);
+}
+
+function bankRidge() {
+  return flowingBank(7.2, 1.9, 6, 5);
+}
+
+function bankRoot() {
+  return flowingBank(5.6, 1.8, 9, 9);
+}
+
+function rootWad() {
+  const m = mesh();
+  const roots = [
+    [[-0.45, 0.06, -0.1], [0.5, 0.08, 0.15]],
+    [[-0.3, 0.1, 0.35], [0.4, 0.05, -0.3]],
+    [[-0.15, 0.04, -0.4], [0.2, 0.12, 0.35]],
+  ];
+  roots.forEach((pair, i) => m.addBeam(pair[0], pair[1], 0.07, TIMBER, i % 2 ? BARK_D : BARK));
+  addBlob(m, 0.05, 0.1, 0, 0.22, 0.1, 0.16, ROCK, EARTH_D, MOSS);
+  smoothNormals(m);
+  floorAtZero(m);
+  return m;
+}
+
+function knoll() {
+  const m = mesh();
+  addBlob(m, 0, 0.1, 0, 0.55, 0.14, 0.42, EARTH, EARTH_D, MOSS);
+  m.addTube(
+    [
+      [0.02, 0.08, 0.02],
+      [0.32, 0.03, 0.18],
+    ],
+    0.035,
+    0.014,
+    TIMBER,
+    BARK_D,
+    5,
+  );
+  smoothNormals(m);
   floorAtZero(m);
   return m;
 }
@@ -464,6 +702,10 @@ const pieces = [
   ["bramble", bramble()],
   ["milestone", milestone()],
   ["earthen_bank", earthenBank()],
+  ["bank_ridge", bankRidge()],
+  ["bank_root", bankRoot()],
+  ["knoll", knoll()],
+  ["root_wad", rootWad()],
 ];
 
 for (const [name, built] of pieces) {

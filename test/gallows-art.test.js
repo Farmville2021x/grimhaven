@@ -138,7 +138,9 @@ test("gallows road is a rutted lane of noose trees, banks, and crows", () => {
 
   assert.ok(map.props.filter((prop) => prop.model === "gallows_tree" || prop.model === "gallows_tree_b").length >= 8);
   assert.ok(map.props.filter((prop) => prop.model === "crow").length >= 5);
-  assert.ok(map.props.filter((prop) => prop.model === "earthen_bank").length >= 6);
+  const banks = map.props.filter((prop) => prop.model === "earthen_bank" || prop.model === "bank_ridge" || prop.model === "bank_root").length;
+  assert.ok(banks >= 12, `only ${banks} earthen banks`);
+  assert.ok(map.props.filter((prop) => prop.model === "rock_c").length < 120, "the roadside is still a stamp of small rocks");
   assert.ok(map.props.filter((prop) => prop.model === "gibbet").length >= 3);
   assert.ok(map.props.filter((prop) => prop.model === "milestone").length >= 3);
   assert.ok(map.props.filter((prop) => prop.light === "lantern").length >= 6);

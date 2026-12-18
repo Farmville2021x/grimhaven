@@ -17,6 +17,10 @@ export const GALLOWS_MODELS = [
   "bramble",
   "milestone",
   "earthen_bank",
+  "bank_ridge",
+  "bank_root",
+  "knoll",
+  "root_wad",
   "tree_oak",
   "tree_pine",
   "tree_dead",
@@ -851,22 +855,67 @@ function dress(tiles, role, taken, cols, rows, props, clearsPacks) {
     if (put(piece[0], col, row, piece[1], piece[2], (h % 5) * 0.18, false)) continue;
     if (put(piece[0], col, row, piece[2], piece[1], Math.PI / 2, false)) continue;
     if (put("outcrop", col, row, 4, 3, (h % 6) * 0.2, false)) continue;
-    if (put("rock_a", col, row, 2, 2, (h % 8) * 0.2, false)) continue;
+    if (h % 7 === 0 && put("rock_a", col, row, 2, 2, (h % 8) * 0.4, false)) continue;
+    const tree = h % 2 ? "tree_oak" : "tree_dead";
+    if (put(tree, col, row, 2, 2, (h % 12) * 0.4, true)) continue;
+  }
+  const BANKS = [
+    ["bank_ridge", 5, 2],
+    ["bank_root", 4, 2],
+    ["earthen_bank", 4, 2],
+  ];
+  for (const index of fringe) {
+    if (taken[index]) continue;
+    if (dist[index] > 4) continue;
+    const col = index % cols;
+    const row = (index / cols) | 0;
+    const h = hash(col, row);
+    const beside = edge(col, row);
+    const alongX = beside ? beside.dr !== 0 : h % 2 === 0;
+    const yaw = (alongX ? 0 : Math.PI / 2) + ((h % 11) - 5) * 0.07;
+    if (h % 9 === 0) {
+      const boulder = h % 3 === 0 ? "rock_b" : h % 3 === 1 ? "rock_a" : "outcrop";
+      const bw = boulder === "outcrop" ? 3 : 2;
+      const bh = boulder === "rock_b" ? 1 : 2;
+      if (put(boulder, col, row, alongX ? bw : bh, alongX ? bh : bw, yaw + h, false)) continue;
+    }
+    let banked = false;
+    const orderBanks = [BANKS[h % BANKS.length], BANKS[(h + 1) % BANKS.length], ["earthen_bank", 3, 2], ["bank_root", 2, 2]];
+    for (const bank of orderBanks) {
+      const len = bank[1];
+      const thick = bank[2];
+      const w = alongX ? len : thick;
+      const tall = alongX ? thick : len;
+      const c = col - Math.floor((w - 1) / 2);
+      const r = row - Math.floor((tall - 1) / 2);
+      if (put(bank[0], c, r, w, tall, yaw, true) || put(bank[0], col, row, w, tall, yaw, true)) {
+        banked = true;
+        break;
+      }
+    }
+    if (banked) continue;
+    if (h % 2 === 0 && put("bramble", col, row, 2, 2, yaw, true)) continue;
   }
   for (const index of fringe.concat(deep)) {
     if (taken[index]) continue;
     const col = index % cols;
     const row = (index / cols) | 0;
     const h = hash(col, row);
-    const yaw = ((h % 360) * Math.PI) / 180;
-    const tree = h % 5 === 0 ? "tree_dead" : h % 5 === 1 ? "tree_yew" : h % 2 ? "tree_oak" : "tree_pine";
-    if (put(tree, col, row, 2, 2, yaw, true)) continue;
-    if (h % 3 === 0 && put("bramble", col, row, 2, 2, yaw, true)) continue;
-    if (put("rock_a", col, row, 2, 2, yaw * 0.1, false)) continue;
-    if (put("rock_b", col, row, 2, 1, yaw, false)) continue;
-    if (put("rock_b", col, row, 1, 2, yaw + 1.2, false)) continue;
-    if (put("log", col, row, 3, 2, yaw, false)) continue;
-    put("rock_c", col, row, 1, 1, yaw, false);
+    const yaw = ((h % 360) * Math.PI) / 180 + ((h % 7) - 3) * 0.08;
+    if (dist[index] > 3) {
+      const tree = h % 5 === 0 ? "tree_dead" : h % 5 === 1 ? "tree_yew" : h % 2 ? "tree_oak" : "tree_pine";
+      if (put(tree, col, row, 2, 2, yaw, true)) continue;
+    }
+    if (h % 5 === 0 && put("bramble", col, row, 2, 2, yaw, true)) continue;
+    if (dist[index] <= 7) {
+      if (put("bramble", col, row, 2, 2, yaw, true)) continue;
+      if (put("root_wad", col, row, 2, 2, yaw, true)) continue;
+      if (put("root_wad", col, row, 1, 1, yaw, true)) continue;
+    }
+    if (h % 7 === 0 && put("rock_b", col, row, 2, 1, yaw, false)) continue;
+    if (dist[index] > 8 && put("knoll", col, row, 2, 2, yaw, true)) continue;
+    if (put("root_wad", col, row, 1, 1, yaw, true)) continue;
+    put("knoll", col, row, 1, 1, yaw, true);
   }
 }
 
@@ -1023,7 +1072,6 @@ function perchCrows(props) {
     const scale = 21 * (tree.scale || 1);
     const yaw = tree.yaw || 0;
     const lx = tree.branch || 1.65;
-    const ly = 4.85;
     const lz = 0.06;
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
@@ -1031,9 +1079,9 @@ function perchCrows(props) {
       model: "crow",
       x: tree.x + (lx * cos + lz * sin) * scale,
       y: tree.y + (-lx * sin + lz * cos) * scale,
-      lift: ly * scale,
-      yaw: yaw + (index % 4 === 0 ? 0.6 : -0.4),
-      scale: 2.15,
+      lift: 4.58 * scale,
+      yaw: yaw + (index % 4 === 0 ? 0.35 : -0.25),
+      scale: 1.8,
       overhang: true,
       blocks: [],
     });
