@@ -25,6 +25,15 @@ const HUMANOID = {
   runClip: "Running_A",
 };
 
+const ORC_RIG = {
+  walk: 1.62,
+  run: 3.7,
+  idle: "Idle",
+  walkClip: "Walk",
+  runClip: "Run",
+  attack: { clip: "Attack", from: 0.4, to: 0.95 },
+};
+
 export const RIGS = {
   knight: {
     walk: 1.25,
@@ -34,22 +43,26 @@ export const RIGS = {
     runClip: "Run",
     attack: { clip: "Attack", from: 0.08, to: 0.42 },
   },
-  orc: {
-    walk: 1.62,
-    run: 3.7,
-    idle: "Idle",
-    walkClip: "Walk",
-    runClip: "Run",
-    attack: { clip: "Attack", from: 0.4, to: 0.95 },
-  },
+  orc: ORC_RIG,
+  // The ranger plays these same clips. Human limb lengths live on the mesh.
+  ranger: ORC_RIG,
   kaykitKnight: { ...HUMANOID, attack: { clip: "1H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
   reaver: { ...HUMANOID, attack: { clip: "2H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
-  ranger: { ...HUMANOID, attack: { clip: "1H_Ranged_Shoot", from: 0.12, to: 0.62 } },
   mage: { ...HUMANOID, attack: { clip: "2H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
   bandit: { ...HUMANOID, attack: { clip: "Dualwield_Melee_Attack_Chop", from: 0.15, to: 0.62 } },
   necro: { ...HUMANOID, attack: { clip: "1H_Melee_Attack_Chop", from: 0.18, to: 0.62 } },
   warden: { ...HUMANOID, walk: 1.15, run: 2.6, attack: { clip: "1H_Melee_Attack_Chop", from: 0.2, to: 0.7 } },
   skeleton: { ...HUMANOID, walk: 1.15, run: 2.6, attack: { clip: "1H_Melee_Attack_Chop", from: 0.18, to: 0.62 } },
+  // Walk's extras.groundSpeed_mps is 3. The same clip covers a jog, so run
+  // uses it too. Spawn, Attack, and Death are one-shots in animate.js.
+  skeletonWarrior: {
+    walk: 3,
+    run: 3,
+    idle: "Idle",
+    walkClip: "Walk",
+    runClip: "Walk",
+    attack: { clip: "Attack", from: 0, to: 0.533 },
+  },
   rat: {
     walk: 1.6,
     run: 3.2,

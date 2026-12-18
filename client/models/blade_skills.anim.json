@@ -1,0 +1,134 @@
+{
+  "fps": 30,
+  "rig": "orc (25-bone Orc_Rig)",
+  "version": "v2",
+  "note": "Base speed (timeScale 1). In place; Whirling Reap keys a 360 deg root yaw that ends where it started. First and last frame equal Idle_sword / Idle_dual frame 0. Play the whole clip (not only a window around impact).",
+  "clips": {
+    "Skill_dual_basic_swing": {
+      "frames": 24,
+      "duration": 0.8,
+      "loop": false,
+      "impact": 0.333,
+      "impactTime": 0.267,
+      "hitWindow": [
+        0.292,
+        0.417
+      ],
+      "style": "dual",
+      "gem": "basic_swing",
+      "idle": "Idle_dual"
+    },
+    "Skill_dual_rending_strike": {
+      "frames": 30,
+      "duration": 1.0,
+      "loop": false,
+      "impact": 0.333,
+      "impactTime": 0.333,
+      "hitWindow": [
+        0.3,
+        0.5
+      ],
+      "style": "dual",
+      "gem": "rending_strike",
+      "idle": "Idle_dual"
+    },
+    "Skill_dual_whirling_reap": {
+      "frames": 42,
+      "duration": 1.4,
+      "loop": false,
+      "impact": 0.262,
+      "impactTime": 0.367,
+      "hitWindow": [
+        0.19,
+        0.524
+      ],
+      "style": "dual",
+      "gem": "whirling_reap",
+      "idle": "Idle_dual"
+    },
+    "Skill_sword_basic_swing": {
+      "frames": 26,
+      "duration": 0.867,
+      "loop": false,
+      "impact": 0.346,
+      "impactTime": 0.3,
+      "hitWindow": [
+        0.308,
+        0.423
+      ],
+      "style": "sword",
+      "gem": "basic_swing",
+      "idle": "Idle_sword"
+    },
+    "Skill_sword_heavy_cleave": {
+      "frames": 38,
+      "duration": 1.267,
+      "loop": false,
+      "impact": 0.316,
+      "impactTime": 0.4,
+      "hitWindow": [
+        0.289,
+        0.368
+      ],
+      "style": "sword",
+      "gem": "heavy_cleave",
+      "idle": "Idle_sword"
+    },
+    "Skill_sword_ram_charge": {
+      "frames": 36,
+      "duration": 1.2,
+      "loop": false,
+      "impact": 0.472,
+      "impactTime": 0.567,
+      "hitWindow": [
+        0.333,
+        0.556
+      ],
+      "style": "sword",
+      "gem": "ram_charge",
+      "idle": "Idle_sword"
+    },
+    "Skill_sword_rending_strike": {
+      "frames": 32,
+      "duration": 1.067,
+      "loop": false,
+      "impact": 0.344,
+      "impactTime": 0.367,
+      "hitWindow": [
+        0.312,
+        0.469
+      ],
+      "style": "sword",
+      "gem": "rending_strike",
+      "idle": "Idle_sword"
+    },
+    "Skill_sword_riposte": {
+      "frames": 38,
+      "duration": 1.267,
+      "loop": false,
+      "impact": 0.579,
+      "impactTime": 0.733,
+      "hitWindow": [
+        0.526,
+        0.658
+      ],
+      "style": "sword",
+      "gem": "riposte",
+      "idle": "Idle_sword"
+    },
+    "Skill_sword_whirling_reap": {
+      "frames": 42,
+      "duration": 1.4,
+      "loop": false,
+      "impact": 0.262,
+      "impactTime": 0.367,
+      "hitWindow": [
+        0.19,
+        0.524
+      ],
+      "style": "sword",
+      "gem": "whirling_reap",
+      "idle": "Idle_sword"
+    }
+  }
+}

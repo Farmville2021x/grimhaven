@@ -10,6 +10,7 @@
 // `from` and `item` are item uids. See docs/items-protocol.md.
 
 import { RARITY_COLORS, RARITY_LABELS } from "../shared/codex.js";
+import { normalizeVisual } from "./uniques.js";
 
 export const EQUIPMENT_SLOTS = [
   "mainHand",
@@ -161,6 +162,7 @@ export function normalizeItem(raw, catalog = {}) {
   const place = placementOf(source);
   const families = place.families;
   const isGem = !!(source.gem || source.type === "gem" || source.equip === "gem");
+  const visual = normalizeVisual(source.visual);
   return {
     uid: String(source.uid || id || "item"),
     id: String(id || ""),
@@ -175,9 +177,12 @@ export function normalizeItem(raw, catalog = {}) {
     families,
     equip: source.equip || "",
     style: source.style || "",
-    icon: iconFor(source, families),
+    icon: isGem ? (source.gemKind === "support" ? "gem-support" : "gem-skill") : iconFor(source, families),
+    iconUrl: visual?.iconUrl || "",
+    visual,
     flask: source.flask || "",
     gem: isGem,
+    gemKind: isGem ? (source.gemKind === "support" ? "support" : "skill") : "",
     color: source.color || (isGem ? stubGemColor(source.uid || source.name) : ""),
     twoHand: !!(source.twoHand || source.hands === 2),
     stats: statsOf(source),
@@ -278,9 +283,37 @@ export function rarityStyle(rarity) {
   };
 }
 
+// Skill gems are round and cast from the bar. Support gems are diamonds and only change a linked skill.
+export function gemPresentation(kind) {
+  const support = kind === "support";
+  return {
+    kind: support ? "support" : "skill",
+    label: support ? "Support Gem" : "Skill Gem",
+    role: support
+      ? "Does not cast. Link it to a skill gem and it changes that skill."
+      : "Cast this from the skill bar. It spends mana, then waits out its cooldown.",
+    shape: support ? "diamond" : "round",
+  };
+}
+
 export function describeItem(item) {
   if (!item) return null;
   const look = rarityStyle(item.rarity);
+  if (item.gem || item.gemKind) {
+    const gem = gemPresentation(item.gemKind);
+    return {
+      name: item.name,
+      rarity: item.rarity,
+      color: item.color || look.color,
+      label: gem.label,
+      gemKind: gem.kind,
+      shape: gem.shape,
+      role: gem.role,
+      baseName: item.baseName || "",
+      lines: item.stats || [],
+      description: item.description || "",
+    };
+  }
   return {
     name: item.name,
     rarity: item.rarity,
