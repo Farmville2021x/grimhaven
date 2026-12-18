@@ -1,0 +1,235 @@
+// Skill clips for Basic Shot, Split Shot, and Basic Bolt.
+// They live in skill_clips_bowspell.meshopt.glb and bind by bone name
+// onto any actor that uses the shared 25-bone orc skeleton.
+// A KayKit rig keeps its own attack clip. The new effects still play.
+
+import * as THREE from "three";
+
+export const SKILL_CLIP_URL = "/models/skill_clips_bowspell.meshopt.glb";
+
+// impact is the release, as a fraction of the clip. impactTime is that
+// fraction times duration. The glTF extras use the same numbers.
+export const SKILL_CLIPS = {
+  basic_shot: {
+    clip: "Skill_bow_basic_shot",
+    gem: "basic_shot",
+    style: "bow",
+    duration: 0.8,
+    impact: 0.5,
+  },
+  split_shot: {
+    clip: "Skill_bow_split_shot",
+    gem: "split_shot",
+    style: "bow",
+    duration: 0.833333,
+    impact: 0.52,
+  },
+  basic_bolt: {
+    clip: "Skill_magic_basic_bolt",
+    gem: "basic_bolt",
+    style: "magic",
+    duration: 0.733333,
+    impact: 0.4545,
+  },
+};
+
+// The 25 bones the skill clips animate, in the orc rig's names.
+export const ORC_SKILL_BONES = [
+  "root",
+  "pelvis",
+  "spine1",
+  "spine2",
+  "chest",
+  "neck",
+  "head",
+  "clavicle_L",
+  "upperarm_L",
+  "forearm_L",
+  "hand_L",
+  "hand_L_socket",
+  "clavicle_R",
+  "upperarm_R",
+  "forearm_R",
+  "hand_R",
+  "hand_R_socket",
+  "thigh_L",
+  "shin_L",
+  "foot_L",
+  "toe_L",
+  "thigh_R",
+  "shin_R",
+  "foot_R",
+  "toe_R",
+];
+
+const BONE_SET = new Set(ORC_SKILL_BONES);
+const SKILL_CLIPS_BY_NAME = new Set(Object.values(SKILL_CLIPS).map((info) => info.clip));
+
+let readyClips = [];
+
+export function skillClipInfo(gemId) {
+  return SKILL_CLIPS[gemId] || null;
+}
+
+export function skillClipName(gemId) {
+  return SKILL_CLIPS[gemId]?.clip || null;
+}
+
+// Seconds from the start of the clip to the release. Prefers the loaded
+// clip's impact extra, which is the fraction impactWindow already reads.
+export function skillImpactTime(gemId) {
+  const info = SKILL_CLIPS[gemId];
+  if (!info) return null;
+  const clip = readyClips.find((row) => row.name === info.clip);
+  const fraction = clip && clip.userData ? Number(clip.userData.impact) : info.impact;
+  const duration = clip?.duration || info.duration;
+  if (!Number.isFinite(fraction) || !(duration > 0)) return null;
+  return fraction * duration;
+}
+
+export function skillCastDuration(gemId) {
+  const info = SKILL_CLIPS[gemId];
+  if (!info) return 0;
+  const clip = readyClips.find((row) => row.name === info.clip);
+  return clip?.duration || info.duration;
+}
+
+export function registerSkillClips(clips) {
+  readyClips = Array.isArray(clips) ? clips.filter((clip) => clip && SKILL_CLIPS_BY_NAME.has(clip.name)) : [];
+  return readyClips.length;
+}
+
+export function markOrcSkeleton(root) {
+  const names = new Set();
+  if (root && typeof root.traverse === "function") {
+    root.traverse((obj) => {
+      if (obj.name) names.add(obj.name);
+    });
+  }
+  let ok = true;
+  for (const bone of BONE_SET) {
+    if (!names.has(bone)) {
+      ok = false;
+      break;
+    }
+  }
+  if (root && root.userData) {
+    root.userData.orcSkeleton = ok;
+    if (ok) root.userData.boneNames = names;
+  }
+  return ok;
+}
+
+function actionNamed(actions, name) {
+  if (!actions || !name) return null;
+  if (actions[name]) return actions[name];
+  const want = name.toLowerCase();
+  for (const [key, action] of Object.entries(actions)) {
+    if (key.toLowerCase() === want) return action;
+  }
+  return null;
+}
+
+// "clip" plays the skill clip. "fallback" plays the rig's existing attack.
+// An orc whose clips have not loaded yet also falls back until they do.
+export function resolveSkillPlayback(actor, gemId) {
+  const info = skillClipInfo(gemId);
+  if (!info) return null;
+  const actions = actor && actor.userData ? actor.userData.actions : null;
+  if (actionNamed(actions, info.clip)) {
+    return { mode: "clip", ...info };
+  }
+  return { mode: "fallback", pending: !!(actor && actor.userData && actor.userData.orcSkeleton), ...info };
+}
+
+export function bindSkillClips(model, clips = readyClips) {
+  const mixer = model && model.userData ? model.userData.mixer : null;
+  const actions = model && model.userData ? model.userData.actions : null;
+  if (!mixer || !actions || !model.userData.orcSkeleton) return 0;
+  const names = model.userData.boneNames;
+  if (!names) return 0;
+  let added = 0;
+  for (const clip of clips || []) {
+    if (!clip || !SKILL_CLIPS_BY_NAME.has(clip.name)) continue;
+    if (actions[clip.name]) {
+      added += 1;
+      continue;
+    }
+    const tracks = clip.tracks.filter((track) => {
+      const node = track.name.split(".")[0];
+      return names.has(node);
+    });
+    if (!tracks.some((track) => track.name.startsWith("pelvis."))) continue;
+    const next = new THREE.AnimationClip(clip.name, clip.duration, tracks);
+    if (clip.userData) next.userData = { ...clip.userData };
+    actions[clip.name] = mixer.clipAction(next);
+    added += 1;
+  }
+  return added;
+}
+
+export function bindReadySkillClips(model) {
+  return bindSkillClips(model, readyClips);
+}
+
+function startSkill(state, ent, gemId) {
+  const duration = skillCastDuration(gemId);
+  if (!(duration > 0)) return;
+  ent.skillGem = gemId;
+  ent.skillLeft = duration;
+  ent.skillGen = (ent.skillGen || 0) + 1;
+  if (ent.id != null && ent.id === state.selfId) {
+    state.localSkillGem = gemId;
+    state.localSkillLeft = duration;
+    state.localSkillGen = (state.localSkillGen || 0) + 1;
+  }
+}
+
+// Remember who cast, and which gem, so the figure can play the matching clip.
+// If that player has not been drawn yet, the cast waits for the next snapshot.
+export function armSkillCast(state, event) {
+  const gemId = event && event.gemId;
+  if (!skillClipInfo(gemId) || event.casterId == null || !state) return false;
+  const ent = state.players && state.players.get(event.casterId);
+  if (!ent) {
+    if (!state.pendingSkills) state.pendingSkills = [];
+    state.pendingSkills.push({ id: event.casterId, gemId, at: nowMs() });
+    return false;
+  }
+  startSkill(state, ent, gemId);
+  return true;
+}
+
+export function flushPendingSkills(state) {
+  const pending = state && state.pendingSkills;
+  if (!pending || !pending.length) return;
+  const keep = [];
+  const now = nowMs();
+  for (const row of pending) {
+    const ent = state.players && state.players.get(row.id);
+    if (!ent) {
+      if (now - row.at < 500) keep.push(row);
+      continue;
+    }
+    startSkill(state, ent, row.gemId);
+  }
+  state.pendingSkills = keep;
+}
+
+export function tickSkillCasts(state, dt) {
+  if (!state || !(dt > 0)) return;
+  if (state.localSkillLeft > 0) {
+    state.localSkillLeft -= dt;
+    if (state.localSkillLeft <= 0) state.localSkillGem = null;
+  }
+  if (!state.players) return;
+  for (const ent of state.players.values()) {
+    if (!(ent.skillLeft > 0)) continue;
+    ent.skillLeft -= dt;
+    if (ent.skillLeft <= 0) ent.skillGem = null;
+  }
+}
+
+function nowMs() {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}

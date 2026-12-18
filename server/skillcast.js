@@ -1,6 +1,31 @@
 // Turns a prepared skill into hits, projectiles, minions, and pending effects.
 // The world passes an api. This file does not import the world.
 
+// Stamp the caster and the gem onto skill events, and the gem onto shots.
+// Older clients ignore the extra fields. Empty gems add nothing.
+function stampApi(plan, api) {
+  if (!api || api.skillStamped) return api;
+  const gemId = plan?.def?.id || "";
+  const casterId = api.ownerId;
+  return {
+    ...api,
+    skillStamped: true,
+    event(ev) {
+      if (ev && ev.kind === "skill") {
+        if (gemId && ev.gemId == null) ev.gemId = gemId;
+        if (casterId != null && ev.casterId == null) ev.casterId = casterId;
+      }
+      api.event(ev);
+    },
+  };
+}
+
+function projectileStyle(fx) {
+  if (fx === "bone" || fx === "poison") return "necro";
+  if (fx === "fire" || fx === "cold" || fx === "bolt") return "magic";
+  return "bow";
+}
+
 function angleDiff(a, b) {
   let d = Math.abs(a - b) % (Math.PI * 2);
   if (d > Math.PI) d = Math.PI * 2 - d;
@@ -133,7 +158,8 @@ function shoot(plan, api, angle, origin) {
       chains: shape.chains || 0,
       fork: shape.fork || 0,
       color: plan.color,
-      style: plan.fx === "bone" || plan.fx === "poison" ? "necro" : plan.fx === "fire" || plan.fx === "cold" ? "magic" : "bow",
+      style: projectileStyle(plan.fx),
+      gemId: plan.def?.id || undefined,
       burn: statuses(plan, damageOf(plan, null, api)).burn || null,
       slow: shape.slow ? { amount: shape.slow, duration: 2 } : null,
       poison: (shape.poison || 0) + (plan.mods.poisonPct || 0),
@@ -231,6 +257,7 @@ function queue(api, effect) {
 }
 
 export function performSkill(plan, angle, api) {
+  api = stampApi(plan, api);
   const kind = plan.shape.kind;
   api.player.facing = angle;
   if (kind === "melee") melee(plan, api, angle);
@@ -410,7 +437,7 @@ export function tickGemEffects(player, dt, api) {
       for (const enemy of enemiesIn(api, effect.x, effect.y, effect.radius || 40)) {
         strike(effect.plan, enemy, api, damageOf(effect.plan, enemy, api), "spell");
       }
-      api.event({ kind: "skill", fx: effect.plan.fx || "rain", x: effect.x, y: effect.y, radius: effect.radius, color: effect.plan.color });
+      stampApi(effect.plan, api).event({ kind: "skill", fx: effect.plan.fx || "rain", x: effect.x, y: effect.y, radius: effect.radius, color: effect.plan.color });
       effect.hits -= 1;
       if (effect.hits > 0) {
         effect.t = effect.every || 0.8;
@@ -433,9 +460,9 @@ export function tickGemEffects(player, dt, api) {
         }
         const x2 = player.x + Math.cos(effect.angle) * reach;
         const y2 = player.y + Math.sin(effect.angle) * reach;
-        api.event({ kind: "skill", fx: "beam", x: player.x, y: player.y, x2, y2, color: effect.plan.color });
+        stampApi(effect.plan, api).event({ kind: "skill", fx: "beam", x: player.x, y: player.y, x2, y2, color: effect.plan.color });
       } else {
-        melee(effect.plan, api, effect.angle);
+        melee(effect.plan, stampApi(effect.plan, api), effect.angle);
       }
       effect.left -= 1;
       if (effect.left > 0) {

@@ -54,3 +54,7 @@ The four chosen gem item ids are saved with the character. The snapshot above is
 | `{ "type": "setSkillSlot", "slot": 0, "gemItemId": "<uid>" }` | Put that socketed skill gem on the slot. `gemItemId` is the gem item's `uid`. `null` clears the slot. |
 
 `socketGem` and `unsocketGem` are unchanged. They are in `docs/items-protocol.md`.
+
+## What other players see
+
+A cast sends a `skill` event. It carries `casterId` (the player who cast) and `gemId` (the skill, such as `basic_shot`). Shots from that cast include `gemId` and `ownerId` on the projectile snapshot. A hit or explosion from one of those shots repeats `gemId`. Older clients ignore the new fields. A plain weapon shot still has no `gemId`.
