@@ -198,33 +198,40 @@ test("an orc plays each necromancy cast once, then blends into Idle_necro", asyn
     attackRestart: false,
     dead: false,
     skillGem: "call_skeleton",
-    skillGen: 1,
+    skillLeft: 1,
+    skillRestart: true,
   };
-  advance(wrap, cast, 0.25);
+  stepActor(wrap, cast, 1 / 60);
+  cast.skillRestart = false;
+  advance(wrap, cast, 0.24);
   assert.equal(wrap.userData.clip, "Skill_necro_call_skeleton");
-  assert.equal(wrap.userData.gait, "cast");
   const playing = actions.Skill_necro_call_skeleton;
   assert.equal(playing.loop, THREE.LoopOnce);
   assert.equal(playing.clampWhenFinished, true);
   assert.ok(hand.quaternion.angleTo(idleHand) > 0.02, "the cast should move the wand hand");
 
-  let blended = false;
-  const dt = 1 / 60;
-  for (let t = 0.25; t < 1.4; t += dt) {
-    stepActor(wrap, cast, dt);
-    if (wrap.userData.clip !== "Idle_necro") continue;
-    const skillWeight = playing.getEffectiveWeight();
-    const idleWeight = actions.Idle_necro.getEffectiveWeight();
-    if (skillWeight > 0.05 && idleWeight > 0.05) blended = true;
-    break;
-  }
+  advance(wrap, cast, 0.9);
+  cast.skillLeft = 0;
+  stepActor(wrap, cast, 1 / 60);
   assert.equal(wrap.userData.clip, "Idle_necro");
-  assert.equal(blended, true, "the cast should crossfade back into the idle");
+  assert.ok(playing.getEffectiveWeight() > 0.05, "the cast should still be blending out");
+  assert.ok(actions.Idle_necro.getEffectiveWeight() > 0.05, "idle should be blending in");
 
-  const moving = { ...cast, skillGen: 2, skillGem: "bone_volley", speed: 180, moveAngle: 0.2, aim: 0.2 };
+  const moving = {
+    ...cast,
+    skillGem: "bone_volley",
+    skillLeft: 0.733,
+    skillRestart: true,
+    speed: 180,
+    moveAngle: 0.2,
+    aim: 0.2,
+  };
+  stepActor(wrap, moving, 1 / 60);
+  moving.skillRestart = false;
   advance(wrap, moving, 0.2);
   assert.equal(wrap.userData.clip, "Skill_necro_bone_volley");
-  advance(wrap, moving, 0.9);
+  moving.skillLeft = 0;
+  advance(wrap, moving, 0.2);
   assert.ok(wrap.userData.clip === "Run_necro" || wrap.userData.clip === "Walk_necro", wrap.userData.clip);
 });
 

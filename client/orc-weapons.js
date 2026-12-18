@@ -137,7 +137,10 @@ export function combatClipName(style, index = 0) {
   return names[Math.abs(index) % names.length];
 }
 
+const SKILL_BOW_CLIPS = new Set(["Skill_bow_basic_shot", "Skill_bow_split_shot"]);
+
 export function isBowDrivenClip(name) {
+  if (SKILL_BOW_CLIPS.has(name)) return true;
   const set = ORC_WEAPON_SETS.bow;
   return name === set.idle || name === set.walk || name === set.run || set.attacks.includes(name) || set.casts.includes(name);
 }

@@ -19,9 +19,10 @@ import {
   resetBowDraw,
   shouldResetBowDraw,
 } from "./orc-weapons.js";
-import { syncUniqueDraw } from "./uniques.js";
 import { bladeClipInfo, resolveBladeClip } from "./blade-skills.js";
-import { SKILL_CAST_FADE, SKILL_RETURN_FADE, bindOrcSkillClips, skillClipName } from "./necro-anim.js";
+import { resolveSkillPlayback } from "./skill-clips.js";
+import { syncUniqueDraw } from "./uniques.js";
+import { SKILL_RETURN_FADE, bindOrcSkillClips } from "./necro-anim.js";
 
 const TURN = 8.4;
 const TURN_ATTACK = 12;
@@ -30,7 +31,9 @@ export function stepActor(obj, spec, dt) {
   if (!obj) return;
   const aim = spec.aim;
   const speed = spec.speed || 0;
-  const attacking = !!spec.attacking && !spec.dead;
+  const skill = !spec.dead && spec.skillGem && spec.skillLeft > 0 ? resolveSkillPlayback(obj, spec.skillGem) : null;
+  const casting = !!(skill && (skill.mode === "clip" || skill.mode === "fallback"));
+  const attacking = (!!spec.attacking || casting) && !spec.dead;
   const angle = facingAngle({
     speed,
     moveAngle: spec.moveAngle,
@@ -94,6 +97,21 @@ export function stepActor(obj, spec, dt) {
     return;
   }
 
+  if (skill && skill.mode === "clip") {
+    // The whole draw and release play through. The impact fraction stays on
+    // the clip, so a swing window built with impactWindow still finds it.
+    drive(obj, skill.clip, dt, {
+      rate: 1,
+      fade: 0.14,
+      restart: spec.skillRestart,
+      once: true,
+    });
+    plantLowerFoot(obj);
+    settleBow(obj);
+    obj.userData.gait = "attack";
+    return;
+  }
+
   // A blade skill plays its whole clip, then eases back into idle or run.
   // Rigs without those clips keep the ordinary swing.
   if (spec.skill && playBladeSkill(obj, spec.skill, style, dt)) {
@@ -102,19 +120,6 @@ export function stepActor(obj, spec, dt) {
     obj.userData.gait = "attack";
     return;
   }
-
-  const castName = skillClipName(spec.skillGem);
-  const castNew = !!(castName && spec.skillGen && spec.skillGen !== obj.userData.seenSkill);
-  if (castNew && actionNamed(obj.userData.actions, castName)) {
-    obj.userData.seenSkill = spec.skillGen;
-    obj.userData.oneshot = { clip: castName, fadeBack: SKILL_RETURN_FADE };
-    driveOnce(obj, castName, dt, { fade: SKILL_CAST_FADE, restart: true });
-    plantLowerFoot(obj);
-    settleBow(obj);
-    obj.userData.gait = "cast";
-    return;
-  }
-  if (castNew && obj.userData.skillClipsBound) obj.userData.seenSkill = spec.skillGen;
 
   if (warrior && !obj.userData.didSpawn && !obj.userData.oneshot && actionNamed(obj.userData.actions, "Spawn")) {
     obj.userData.didSpawn = true;
@@ -158,14 +163,14 @@ export function stepActor(obj, spec, dt) {
   }
 
   if (attacking && !warrior) {
-    const swing = style ? styleSwing(obj, style, spec.attackRestart, rig.attack) : spec.slam && rig.slam ? rig.slam : rig.attack;
+    const swing = style ? styleSwing(obj, style, spec.attackRestart || (skill && skill.mode === "fallback" && spec.skillRestart), rig.attack) : spec.slam && rig.slam ? rig.slam : rig.attack;
     const span = Math.max(0.2, (swing.to - swing.from) || 0.8);
     const show = spec.slam ? Math.max(0.35, spec.windupMax || 0.62) : ATTACK_SHOW;
     drive(obj, swing.clip, dt, {
       rate: span / show,
       fade: 0.1,
       time: swing.from,
-      restart: spec.attackRestart,
+      restart: spec.attackRestart || (skill && skill.mode === "fallback" && spec.skillRestart),
       loopFrom: swing.from,
       loopTo: swing.to,
     });
@@ -331,8 +336,13 @@ function drive(obj, clipName, dt, opts) {
   const fade = opts.fade ?? 0.16;
   next.timeScale = opts.rate ?? 1;
   next.enabled = true;
-  next.setLoop(THREE.LoopRepeat, Infinity);
-  next.clampWhenFinished = false;
+  if (opts.once) {
+    next.setLoop(THREE.LoopOnce, 1);
+    next.clampWhenFinished = true;
+  } else {
+    next.setLoop(THREE.LoopRepeat, Infinity);
+    next.clampWhenFinished = false;
+  }
   const changed = obj.userData.clip !== clipName || opts.restart;
   if (changed) {
     if (opts.time != null || opts.restart || !next.isRunning()) {
@@ -346,7 +356,7 @@ function drive(obj, clipName, dt, opts) {
     next.play();
     obj.userData.action = next;
     obj.userData.clip = clipName;
-  } else if (!next.isRunning()) {
+  } else if (!next.isRunning() && !opts.once) {
     next.reset().fadeIn(fade).play();
   }
   mixer.update(dt);

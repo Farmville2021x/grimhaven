@@ -29,6 +29,8 @@ import {
   resolveWeaponStyle,
 } from "./orc-weapons.js";
 import { tracksForRig } from "./rig-clips.js";
+import { bindReadySkillClips, markOrcSkeleton, registerSkillClips, SKILL_CLIP_URL } from "./skill-clips.js";
+import { adoptFxScene, FX_URLS, syncSpellShots, tickSpellFx } from "./skillfx.js";
 import {
   UNIQUE_DROP_SCALE,
   applyGlowPulse,
@@ -262,6 +264,7 @@ export function drawWorld(view) {
   pulseUniqueGlow(view.time);
   syncShots(view);
   necroEffects().update(dt, camera, (url) => templates.get(url) || null);
+  tickSpellFx(dt, fxGroup, (id) => actors.get("p:" + id));
   syncFx(view);
   syncMarks(view);
   flickerFlames(view.time);
@@ -1866,6 +1869,10 @@ function syncActors(view, dt) {
     const attackGen = spec.attackGen || 0;
     const attackRestart = !!spec.attacking && attackGen !== (obj.userData.seenAttack || 0);
     if (spec.attacking) obj.userData.seenAttack = attackGen;
+    const skillGen = spec.skillGen || 0;
+    const skillActive = (spec.skillLeft || 0) > 0 && !!spec.skillGem;
+    const skillRestart = skillActive && skillGen !== (obj.userData.seenBowSkill || 0);
+    if (skillActive) obj.userData.seenBowSkill = skillGen;
 
     stepActor(
       obj,
@@ -1877,13 +1884,14 @@ function syncActors(view, dt) {
         attacking: spec.attacking,
         attackLeft: spec.attackLeft || 0,
         attackRestart,
+        skillGem: skillActive ? spec.skillGem : null,
+        skillLeft: skillActive ? spec.skillLeft : 0,
+        skillRestart,
         slam: spec.slam,
         windupMax: spec.windupMax,
         dead: spec.dead,
         teleport: measured.teleport,
         skill: spec.skill || null,
-        skillGem: spec.skillGem || "",
-        skillGen: spec.skillGen || 0,
         skillClips: spec.skillClips || null,
       },
       dt,
@@ -1895,6 +1903,8 @@ function syncActors(view, dt) {
     const self = player.id === view.selfId;
     const pos = self ? view.ghost : { x: player.rx ?? player.x, y: player.ry ?? player.y };
     const attackLeft = self ? view.localAnim : player.anim || 0;
+    const skillLeft = self ? view.localSkillLeft || 0 : player.skillLeft || 0;
+    const skillGem = skillLeft > 0 ? (self ? view.localSkillGem : player.skillGem) : null;
     const classId = self ? (view.you && view.you.classId) || player.classId || null : player.classId || null;
     const look = resolveClassLook(classId, modelState);
     const style = player.style || (self && view.you && view.you.style) || "sword";
@@ -1925,9 +1935,9 @@ function syncActors(view, dt) {
         attacking: attackLeft > 0,
         attackLeft,
         attackGen: self ? view.attackGen || 0 : player.attackGen || 0,
-        skillGem: player.skillGem || "",
-        skillGen: player.skillGen || 0,
-        skillClips: necroClipList(),
+        skillGem,
+        skillLeft,
+        skillGen: self ? view.localSkillGen || 0 : player.skillGen || 0,
         dead: !!player.dead,
         intent: self ? !!view.selfIntent : true,
         flash: player.flash || 0,
@@ -2018,12 +2028,6 @@ function necroEffects() {
   return necroFx;
 }
 
-function necroClipList() {
-  if (!templates.has(NECRO_CLIPS_URL)) return null;
-  const src = templates.get(NECRO_CLIPS_URL);
-  return src && src.animations ? src.animations : [];
-}
-
 function modelState(url) {
   if (!templates.has(url)) return "loading";
   return templates.get(url) ? "ready" : "missing";
@@ -2053,6 +2057,8 @@ function spawnFromLook(look, style) {
   });
   const model = skinned || (src.animations && src.animations.length) ? cloneScene(src) : src.clone(true);
   if (src.animations && src.animations.length) stripAndBind(model, src);
+  const orcSkeleton = markOrcSkeleton(model);
+  if (orcSkeleton) bindReadySkillClips(model);
   hideNodes(model, look.hide);
   const wrap = new THREE.Group();
   wrap.add(model);
@@ -2075,6 +2081,7 @@ function spawnFromLook(look, style) {
   wrap.userData.modelScale = model.scale.x;
   wrap.userData.setGearSlot = setSlot;
   wrap.userData.bakedWeapons = baked;
+  wrap.userData.orcSkeleton = orcSkeleton;
   wrap.userData.weaponStyle = baked ? resolveWeaponStyle(style) : null;
   wrap.userData.attackCursor = 0;
   wrap.userData.lookKey = look.key || look.url;
@@ -2452,10 +2459,19 @@ function makeDropGem(color, gemKind) {
 function syncShots(view) {
   const now = performance.now();
   necroEffects().syncBones(view.projectiles, templates.get(BONE_VOLLEY_URL) || null, now);
+  const handled = syncSpellShots(view.projectiles, fxGroup, (id) => actors.get("p:" + id), now);
   const seen = new Set();
   (view.projectiles || []).forEach((pr, index) => {
     if (pr.fx === "bone") return;
     const id = pr.id || "s" + index;
+    if (handled.has(id) || handled.has(pr.id)) {
+      const old = shots.get(id);
+      if (old) {
+        fxGroup.remove(old);
+        shots.delete(id);
+      }
+      return;
+    }
     seen.add(id);
     let obj = shots.get(id);
     if (!obj) {
@@ -2762,6 +2778,7 @@ function loadUrls(urls, after) {
         keepClipExtras(gltf);
         gltf.scene.animations = gltf.animations;
         templates.set(url, gltf.scene);
+        noteLoadedModel(url, gltf.scene);
         done();
       },
       undefined,
@@ -2782,6 +2799,18 @@ let worldModelsStarted = false;
 
 // The town, its monsters, and the other classes. Called once play begins,
 // so the character book does not download them all up front.
+function noteLoadedModel(url, scene) {
+  if (url === SKILL_CLIP_URL || url === NECRO_CLIPS_URL) {
+    registerSkillClips(scene && scene.animations);
+    for (const actor of actors.values()) {
+      const model = actor.userData.bob;
+      if (model && actor.userData.orcSkeleton) bindReadySkillClips(model);
+    }
+    return;
+  }
+  if (FX_URLS.includes(url)) adoptFxScene(scene);
+}
+
 let bladeClips = null;
 let bladeLoading = false;
 
@@ -2808,7 +2837,7 @@ export function loadWorldModels() {
   if (worldModelsStarted) return;
   worldModelsStarted = true;
   loadBladeAnims();
-  loadUrls(modelUrls(), () => {
+  loadUrls([...modelUrls(), SKILL_CLIP_URL, ...FX_URLS], () => {
     if (mapRef) {
       buildTerrain(mapRef);
       buildProps(mapRef);

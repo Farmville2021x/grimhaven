@@ -1021,6 +1021,7 @@ export function createWorld(defs) {
           color: spec.color || "",
           fx: spec.fx || "",
           hitIds: null,
+          ...(spec.gemId ? { gemId: String(spec.gemId).slice(0, 40) } : {}),
         });
       },
       summon(spec) {
@@ -1924,7 +1925,7 @@ export function createWorld(defs) {
         return;
       }
       if (pr.splash && pr.team === "player") explode(pr);
-      else pushEvent({ kind: "hit", x: pr.x, y: pr.y, style: pr.style });
+      else projectileNotice("hit", pr);
       pr.dead = true;
       return;
     }
@@ -1949,7 +1950,7 @@ export function createWorld(defs) {
               fromY: pr.y,
             });
             healFlaskHit(pr.ownerId, pr.style);
-            pushEvent({ kind: "hit", x: pr.x, y: pr.y, style: pr.style });
+            projectileNotice("hit", pr);
           }
           if (!pr.hitIds) pr.hitIds = new Set();
           pr.hitIds.add(e.id);
@@ -1984,7 +1985,16 @@ export function createWorld(defs) {
               pr.chains -= 1;
               pr.damage = Math.max(1, Math.round(pr.damage * 0.85));
               pr.life = Math.max(pr.life, 0.45);
-              pushEvent({ kind: "skill", fx: "chain", x: e.x, y: e.y, x2: next.x, y2: next.y, color: pr.color || "#f4e27a" });
+              pushEvent({
+                kind: "skill",
+                fx: "chain",
+                x: e.x,
+                y: e.y,
+                x2: next.x,
+                y2: next.y,
+                color: pr.color || "#f4e27a",
+                ...(pr.gemId ? { gemId: pr.gemId, casterId: pr.ownerId } : {}),
+              });
               return;
             }
           }
@@ -2023,7 +2033,7 @@ export function createWorld(defs) {
         if (Math.hypot(p.x - pr.x, p.y - pr.y) <= p.radius + pr.radius) {
           const owner = enemies.find((enemy) => enemy.id === pr.ownerId);
           damagePlayer(p, pr.damage, { source: owner || pr, kind: "ranged" });
-          pushEvent({ kind: "hit", x: pr.x, y: pr.y, style: pr.style });
+          projectileNotice("hit", pr);
           if (pr.pierce) pr.hitIds.push(p.id);
           else {
             pr.dead = true;
@@ -2071,7 +2081,13 @@ export function createWorld(defs) {
         healFlaskHit(pr.ownerId, pr.style);
       }
     }
-    pushEvent({ kind: "explosion", x: pr.x, y: pr.y, radius: pr.splash || 36, style: pr.style });
+    projectileNotice("explosion", pr, { radius: pr.splash || 36 });
+  }
+
+  function projectileNotice(kind, pr, extra = {}) {
+    const event = { kind, x: pr.x, y: pr.y, style: pr.style, ...extra };
+    if (pr.gemId) event.gemId = pr.gemId;
+    pushEvent(event);
   }
 
   function tagEnemy(e, attacker, info) {
@@ -3227,6 +3243,7 @@ export function createWorld(defs) {
           team: pr.team,
           ...(pr.color ? { color: pr.color } : {}),
           ...(pr.fx ? { fx: pr.fx } : {}),
+          ...(pr.gemId ? { gemId: pr.gemId, ownerId: pr.ownerId } : {}),
         })),
       drops: drops.map((d) => ({
         id: d.id,

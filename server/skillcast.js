@@ -9,6 +9,12 @@ function gemIdOf(plan) {
   return plan?.def?.id || null;
 }
 
+function projectileStyle(fx) {
+  if (fx === "bone" || fx === "poison") return "necro";
+  if (fx === "fire" || fx === "cold" || fx === "bolt") return "magic";
+  return "bow";
+}
+
 const BATCH2 = new Set(["ram_charge", "rending_strike", "riposte"]);
 
 // A linked fire, cold, or lightning support repaints the swing.
@@ -22,11 +28,13 @@ function effectColor(plan, fallback) {
 }
 
 // id and gemId tell the client which character cast which skill.
-// Damage, range, and every other field stay as they were.
+// casterId is the same player, kept for the bow and bolt effects.
 function skillEvent(api, plan, fields) {
+  const id = casterId(api);
   api.event({
     kind: "skill",
-    id: casterId(api),
+    id,
+    casterId: id,
     gemId: gemIdOf(plan),
     ...fields,
   });
@@ -172,7 +180,8 @@ function shoot(plan, api, angle, origin) {
       chains: shape.chains || 0,
       fork: shape.fork || 0,
       color: plan.color,
-      style: plan.fx === "bone" || plan.fx === "poison" ? "necro" : plan.fx === "fire" || plan.fx === "cold" ? "magic" : "bow",
+      style: projectileStyle(plan.fx),
+      gemId: plan.def?.id || undefined,
       burn: statuses(plan, damageOf(plan, null, api)).burn || null,
       slow: shape.slow ? { amount: shape.slow, duration: 2 } : null,
       poison: (shape.poison || 0) + (plan.mods.poisonPct || 0),
