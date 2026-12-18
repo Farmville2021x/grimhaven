@@ -188,6 +188,7 @@ function shoot(plan, api, angle, origin) {
       bleed: (shape.bleed || 0) + (plan.mods.bleedPct || 0),
       shock: plan.mods.shockChance || 0,
       shockAmount: plan.mods.shockAmount || 0,
+      fx: plan.fx || "",
     });
   }
   skillEvent(api, plan, { fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: plan.color, count });
@@ -289,6 +290,17 @@ function queue(api, effect) {
 export function performSkill(plan, angle, api) {
   const kind = plan.shape.kind;
   api.player.facing = angle;
+  // Observers and the caster share one event, so both play Skill_necro_<gemId>.
+  api.event({
+    kind: "skillCast",
+    casterId: api.player.id,
+    gemId: plan.def?.id || "",
+    x: api.player.x,
+    y: api.player.y,
+    angle,
+    fx: plan.fx || "",
+    color: plan.color || "",
+  });
   if (kind === "melee") melee(plan, api, angle);
   else if (kind === "projectile") shoot(plan, api, angle);
   else if (kind === "nova") nova(plan, api, api.player.x, api.player.y, plan.shape.radius || 60);
@@ -370,6 +382,7 @@ function summon(plan, api) {
       explodeDamage: Math.max(4, Math.round(base.hp * (plan.mods.minionExplode || 0))),
       explodeRadius: 48 * (plan.mods.areaMore || 1),
       color: plan.color,
+      kind,
     });
   }
   api.event({ kind: "summon", x: api.player.x, y: api.player.y, ownerId: api.ownerId });

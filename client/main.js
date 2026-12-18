@@ -15,6 +15,7 @@ import { buildGround, clearWorldFx, drawTitle, drawWorld, initRenderer, loadWorl
 import { mountFlasks } from "./flasks.js";
 import { isBladeGem } from "./blade-skills.js";
 import { playSkill } from "./gemfx.js";
+import { applyPendingCasts, noteMinionSwing, noteSkillCast } from "./skill-present.js";
 import { armSkillCast, flushPendingSkills, tickSkillCasts } from "./skill-clips.js";
 import { queueSpellFx, spellGem } from "./skillfx.js";
 import { ATTACK_SHOW, advanceServerMove, noteServerMove } from "./motion.js";
@@ -642,6 +643,7 @@ function applyState(msg) {
     state.players.set(p.id, ent);
   }
   for (const id of [...state.players.keys()]) if (!seenPlayers.has(id)) state.players.delete(id);
+  applyPendingCasts(state.players);
 
   const seenEnemies = new Set();
   for (const e of msg.enemies) {
@@ -735,8 +737,9 @@ function applyEvent(event) {
       });
       if (event.hit) spray(event.x, event.y, "#f0e2c4", 5, "spark");
     }
-    armNearestSwing(event.x, event.y);
+    if (!noteMinionSwing(state.minions, event)) armNearestSwing(event.x, event.y);
   }
+  if (event.kind === "skillCast") noteSkillCast(state.players, event);
   if (event.kind === "hit" && !spellFx) {
     const color = event.style === "magic" ? "#d8c8ff" : event.style === "necro" ? "#b8ffc8" : event.style === "bolt" ? "#d0a0ff" : "#f4e6c8";
     spray(event.x, event.y, color, 8, "spark");

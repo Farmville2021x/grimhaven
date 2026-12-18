@@ -53,6 +53,16 @@ export const RIGS = {
   necro: { ...HUMANOID, attack: { clip: "1H_Melee_Attack_Chop", from: 0.18, to: 0.62 } },
   warden: { ...HUMANOID, walk: 1.15, run: 2.6, attack: { clip: "1H_Melee_Attack_Chop", from: 0.2, to: 0.7 } },
   skeleton: { ...HUMANOID, walk: 1.15, run: 2.6, attack: { clip: "1H_Melee_Attack_Chop", from: 0.18, to: 0.62 } },
+  // Walk's extras.groundSpeed_mps is 3. The same clip covers a jog, so run
+  // uses it too. Spawn, Attack, and Death are one-shots in animate.js.
+  skeletonWarrior: {
+    walk: 3,
+    run: 3,
+    idle: "Idle",
+    walkClip: "Walk",
+    runClip: "Walk",
+    attack: { clip: "Attack", from: 0, to: 0.533 },
+  },
   rat: {
     walk: 1.6,
     run: 3.2,

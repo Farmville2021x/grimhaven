@@ -17,7 +17,8 @@ import { setupGear } from "./gear.js";
 import { SCALE, cameraEye, worldToScreen } from "./iso.js";
 import { SHADOW_MAP_SIZE, fitShadowCamera, snapShadowFocus } from "./shadow-fit.js";
 import { assetUrl } from "./asset-url.js";
-import { ACTORS, PROP_URLS, lookForEnemy, lookForNpc, modelUrls, resolveClassLook, titleModelUrls } from "./looks.js";
+import { ACTORS, BONE_VOLLEY_URL, NECRO_CLIPS_URL, PROP_URLS, SPAWN_FX_URL, lookForEnemy, lookForMinion, lookForNpc, modelUrls, resolveClassLook, titleModelUrls } from "./looks.js";
+import { createNecroFx } from "./necro-fx.js";
 import { measureStep } from "./motion.js";
 import { stepTownNpc, townNpcAim } from "./npc-anim.js";
 import {
@@ -262,6 +263,7 @@ export function drawWorld(view) {
   syncDrops(view, dt);
   pulseUniqueGlow(view.time);
   syncShots(view);
+  necroEffects().update(dt, camera, (url) => templates.get(url) || null);
   tickSpellFx(dt, fxGroup, (id) => actors.get("p:" + id));
   syncFx(view);
   syncMarks(view);
@@ -1890,6 +1892,7 @@ function syncActors(view, dt) {
         dead: spec.dead,
         teleport: measured.teleport,
         skill: spec.skill || null,
+        skillClips: spec.skillClips || null,
       },
       dt,
     );
@@ -1981,21 +1984,48 @@ function syncActors(view, dt) {
     );
   }
   for (const minion of view.minions.values()) {
-    touch("m:" + minion.id, () => spawnFromLook(ACTORS.skeleton) || makeSkeleton(), minion.rx ?? minion.x, minion.ry ?? minion.y, {
-      speed: minion.speed || 0,
+    const look = lookForMinion(minion.kind);
+    const key = "m:" + minion.id;
+    const existing = actors.get(key);
+    if (existing && existing.userData.lookKey !== look.key && modelState(look.url) === "ready") {
+      actorGroup.remove(existing);
+      actors.delete(key);
+    }
+    const x = minion.rx ?? minion.x;
+    const z = minion.ry ?? minion.y;
+    touch(key, () => spawnFromLook(look) || makeSkeleton(), x, z, {
+      speed: minion.dead ? 0 : minion.speed || 0,
       moveAngle: Math.atan2(minion.vy || 0, minion.vx || 0),
       aim: minion.facing || 0,
       attacking: (minion.anim || 0) > 0,
       attackLeft: minion.anim || 0,
       attackGen: minion.attackGen || 0,
+      dead: !!minion.dead,
       flash: 0,
     });
+    const born = actors.get(key);
+    if (born && born.userData.rig === "skeletonWarrior" && !born.userData.spawnMarked && !minion.dead) {
+      const fx = templates.get(SPAWN_FX_URL);
+      if (fx) {
+        born.userData.spawnMarked = true;
+        necroEffects().burst(x, z, born.userData.modelScale, fx);
+      } else if (modelState(SPAWN_FX_URL) === "missing") {
+        born.userData.spawnMarked = true;
+      }
+    }
   }
   for (const [key, obj] of actors) {
     if (seen.has(key)) continue;
     actorGroup.remove(obj);
     actors.delete(key);
   }
+}
+
+let necroFx = null;
+
+function necroEffects() {
+  if (!necroFx) necroFx = createNecroFx(fxGroup);
+  return necroFx;
 }
 
 function modelState(url) {
@@ -2040,6 +2070,7 @@ function spawnFromLook(look, style) {
   // left out of the fit. A second procedural weapon is not added on top.
   if (look.fit === "max") fitMax(model, look.height || 20);
   else if (baked) fitIdleBody(model, look.height || 42, clipFor(style, "idle"));
+  else if (look.rig === "skeletonWarrior") fitIdleBody(model, look.height || 40, "Idle");
   else fitHeight(model, look.height || 42);
   if (baked) applyWeaponStyle(wrap, style);
   wrap.userData.mixer = model.userData.mixer || null;
@@ -2427,9 +2458,11 @@ function makeDropGem(color, gemKind) {
 
 function syncShots(view) {
   const now = performance.now();
+  necroEffects().syncBones(view.projectiles, templates.get(BONE_VOLLEY_URL) || null, now);
   const handled = syncSpellShots(view.projectiles, fxGroup, (id) => actors.get("p:" + id), now);
   const seen = new Set();
   (view.projectiles || []).forEach((pr, index) => {
+    if (pr.fx === "bone") return;
     const id = pr.id || "s" + index;
     if (handled.has(id) || handled.has(pr.id)) {
       const old = shots.get(id);
@@ -2767,7 +2800,7 @@ let worldModelsStarted = false;
 // The town, its monsters, and the other classes. Called once play begins,
 // so the character book does not download them all up front.
 function noteLoadedModel(url, scene) {
-  if (url === SKILL_CLIP_URL) {
+  if (url === SKILL_CLIP_URL || url === NECRO_CLIPS_URL) {
     registerSkillClips(scene && scene.animations);
     for (const actor of actors.values()) {
       const model = actor.userData.bob;

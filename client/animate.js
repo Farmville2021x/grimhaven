@@ -1,6 +1,7 @@
-// Plays the clips that already live on the knight and the ogre, and gives
-// the rat and the summoned skeleton a gait even though they have no bones
-// in a file. Turning is smoothed here so nothing snaps to a new heading.
+// Plays the clips that already live on a figure, and gives the rat and the
+// fallback skeleton a gait when they have no bones in a file. Turning is
+// smoothed here so nothing snaps to a new heading. Necromancy casts and the
+// skeleton warrior's spawn, attack, and death play once, then blend back.
 
 import * as THREE from "three";
 import {
@@ -21,6 +22,7 @@ import {
 import { bladeClipInfo, resolveBladeClip } from "./blade-skills.js";
 import { resolveSkillPlayback } from "./skill-clips.js";
 import { syncUniqueDraw } from "./uniques.js";
+import { SKILL_RETURN_FADE, bindOrcSkillClips } from "./necro-anim.js";
 
 const TURN = 8.4;
 const TURN_ATTACK = 12;
@@ -79,8 +81,16 @@ export function stepActor(obj, spec, dt) {
   }
 
   const style = obj.userData.weaponStyle;
+  const warrior = obj.userData.rig === "skeletonWarrior";
+  if (spec.skillClips) bindOrcSkillClips(obj, spec.skillClips);
 
   if (spec.dead) {
+    if (warrior && actionNamed(obj.userData.actions, "Death")) {
+      obj.userData.oneshot = null;
+      driveOnce(obj, "Death", dt, { fade: 0.12, hold: true, restart: obj.userData.clip !== "Death" });
+      obj.userData.gait = "death";
+      return;
+    }
     drive(obj, styleClip(obj, style, "idle") || rig.idle, dt, { rate: 0.6, fade: 0.2 });
     settleBow(obj);
     obj.userData.gait = "idle";
@@ -111,7 +121,48 @@ export function stepActor(obj, spec, dt) {
     return;
   }
 
-  if (attacking) {
+  if (warrior && !obj.userData.didSpawn && !obj.userData.oneshot && actionNamed(obj.userData.actions, "Spawn")) {
+    obj.userData.didSpawn = true;
+    if (spec.attackRestart) obj.userData.pendingAttack = true;
+    obj.userData.oneshot = { clip: "Spawn", fadeBack: SKILL_RETURN_FADE };
+    driveOnce(obj, "Spawn", dt, { fade: 0.08, restart: true });
+    plantLowerFoot(obj);
+    obj.userData.gait = "spawn";
+    return;
+  }
+
+  if (warrior && spec.attackRestart && actionNamed(obj.userData.actions, "Attack")) {
+    if (obj.userData.oneshot && obj.userData.oneshot.clip === "Spawn") obj.userData.pendingAttack = true;
+    else {
+      obj.userData.oneshot = { clip: "Attack", fadeBack: 0.16 };
+      driveOnce(obj, "Attack", dt, { fade: 0.1, restart: true });
+      plantLowerFoot(obj);
+      obj.userData.gait = "attack";
+      return;
+    }
+  }
+
+  if (obj.userData.oneshot) {
+    const shot = obj.userData.oneshot;
+    const done = driveOnce(obj, shot.clip, dt, { fade: 0.12, restart: false });
+    if (!done) {
+      plantLowerFoot(obj);
+      obj.userData.gait = shot.clip === "Attack" ? "attack" : shot.clip === "Spawn" ? "spawn" : "cast";
+      return;
+    }
+    obj.userData.oneshot = null;
+    obj.userData.blendBack = shot.fadeBack || SKILL_RETURN_FADE;
+    if (warrior && shot.clip === "Spawn" && obj.userData.pendingAttack && actionNamed(obj.userData.actions, "Attack")) {
+      obj.userData.pendingAttack = false;
+      obj.userData.oneshot = { clip: "Attack", fadeBack: 0.16 };
+      driveOnce(obj, "Attack", dt, { fade: 0.1, restart: true });
+      plantLowerFoot(obj);
+      obj.userData.gait = "attack";
+      return;
+    }
+  }
+
+  if (attacking && !warrior) {
     const swing = style ? styleSwing(obj, style, spec.attackRestart || (skill && skill.mode === "fallback" && spec.skillRestart), rig.attack) : spec.slam && rig.slam ? rig.slam : rig.attack;
     const span = Math.max(0.2, (swing.to - swing.from) || 0.8);
     const show = spec.slam ? Math.max(0.35, spec.windupMax || 0.62) : ATTACK_SHOW;
@@ -136,7 +187,10 @@ export function stepActor(obj, spec, dt) {
   const fallback = gait === "run" ? rig.runClip : gait === "walk" ? rig.walkClip : rig.idle;
   const clip = styleClip(obj, style, gait) || fallback;
   const rate = gait === "idle" ? 1 : playRate(speed, gait === "run" ? runN : walkN);
-  drive(obj, clip, dt, { rate, fade: gait === "idle" ? 0.2 : 0.16 });
+  const blendBack = obj.userData.blendBack || 0;
+  if (blendBack) obj.userData.blendBack = 0;
+  const fade = blendBack || (gait === "idle" ? 0.2 : 0.16);
+  drive(obj, clip, dt, { rate, fade });
   plantLowerFoot(obj);
   settleBow(obj);
   obj.userData.gait = gait;
@@ -313,6 +367,36 @@ function drive(obj, clipName, dt, opts) {
     const span = Math.max(0.001, opts.loopTo - opts.loopFrom);
     next.time = opts.loopFrom + ((next.time - opts.loopTo) % span);
   }
+}
+
+// One play, then hold the last frame. The caller blends back into idle
+// or a walk when this returns true. Death passes hold and never finishes.
+function driveOnce(obj, clipName, dt, opts) {
+  const mixer = obj.userData.mixer;
+  const actions = obj.userData.actions;
+  const next = actionNamed(actions, clipName);
+  if (!mixer || !next) return true;
+  const fade = opts.fade ?? 0.16;
+  const starting = opts.restart || obj.userData.clip !== clipName;
+  next.enabled = true;
+  next.timeScale = opts.rate ?? 1;
+  if (starting) {
+    next.reset();
+    next.setLoop(THREE.LoopOnce, 1);
+    next.clampWhenFinished = true;
+    next.timeScale = opts.rate ?? 1;
+    handOff(actions, next, obj.userData.action, fade);
+    next.play();
+    obj.userData.action = next;
+    obj.userData.clip = clipName;
+  }
+  mixer.update(dt);
+  for (const action of Object.values(actions)) {
+    if (action !== next && action.getEffectiveWeight() <= 0.001) action.stop();
+  }
+  if (opts.hold) return false;
+  const duration = next.getClip().duration || 0;
+  return duration > 0 && (next.time >= duration - 1e-3 || (next.paused && next.time > 0));
 }
 
 // Keep the lower foot on the ground. The clips bob, but they must not

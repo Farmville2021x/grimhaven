@@ -31,6 +31,20 @@ export const SKILL_CLIPS = {
     duration: 0.733333,
     impact: 0.4545,
   },
+  call_skeleton: {
+    clip: "Skill_necro_call_skeleton",
+    gem: "call_skeleton",
+    style: "necro",
+    duration: 1,
+    impact: 0.567,
+  },
+  bone_volley: {
+    clip: "Skill_necro_bone_volley",
+    gem: "bone_volley",
+    style: "necro",
+    duration: 0.733333,
+    impact: 0.341,
+  },
 };
 
 // The 25 bones the skill clips animate, in the orc rig's names.
@@ -95,7 +109,10 @@ export function skillCastDuration(gemId) {
 }
 
 export function registerSkillClips(clips) {
-  readyClips = Array.isArray(clips) ? clips.filter((clip) => clip && SKILL_CLIPS_BY_NAME.has(clip.name)) : [];
+  const incoming = Array.isArray(clips) ? clips.filter((clip) => clip && SKILL_CLIPS_BY_NAME.has(clip.name)) : [];
+  const byName = new Map(readyClips.map((clip) => [clip.name, clip]));
+  for (const clip of incoming) byName.set(clip.name, clip);
+  readyClips = [...byName.values()];
   return readyClips.length;
 }
 
