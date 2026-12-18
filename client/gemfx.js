@@ -1,8 +1,27 @@
-// Canvas-drawn skill flashes. Original shapes, no outside art.
-// The skill bar owns the buttons. This only turns a "skill" event into particles.
+// Skill flashes. The three blade skills use the painted swings in bladefx.js.
+// Every other skill still uses the small sparks below.
+// The skill bar owns the buttons. This only turns a "skill" event into a flash.
+
+import { isBladeCast } from "./blade-skills.js";
 
 export function playSkill(state, event) {
   if (!event || event.kind !== "skill") return false;
+  if (isBladeCast(event)) {
+    rememberBladeCast(state, event);
+    if (!state.bladeFx) state.bladeFx = [];
+    const caster = state.players && typeof state.players.get === "function" ? state.players.get(event.id) : null;
+    state.bladeFx.push({
+      id: event.id || null,
+      gemId: event.gemId,
+      style: caster?.style || "sword",
+      x: event.x,
+      y: event.y,
+      angle: event.angle || 0,
+      fx: event.fx || "swing",
+      color: event.color || "#e6d7b8",
+    });
+    return true;
+  }
   const color = event.color || "#f0e2c0";
   const fx = event.fx || "swing";
   if (event.x2 != null && event.y2 != null) {
@@ -50,4 +69,19 @@ export function playSkill(state, event) {
     });
   }
   return true;
+}
+
+function rememberBladeCast(state, event) {
+  const players = state.players;
+  if (!players || typeof players.get !== "function" || !event.id) return;
+  const ent = players.get(event.id);
+  if (!ent) return;
+  const gen = (ent.skillGen || 0) + 1;
+  ent.skillGen = gen;
+  ent.skillCast = {
+    gemId: event.gemId,
+    style: ent.style || "sword",
+    gen,
+    startedAt: typeof performance !== "undefined" ? performance.now() : 0,
+  };
 }
