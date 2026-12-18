@@ -162,8 +162,10 @@ test("gibbet fields are dead farmland under rows of cages", () => {
   const gibbets = map.props.filter((prop) => prop.model === "field_gibbet" || prop.model === "field_gibbet_b");
   assert.ok(gibbets.length >= 10, `only ${gibbets.length} gibbets`);
   assert.ok(map.props.filter((prop) => prop.model === "barn_burnt").length >= 3);
-  assert.ok(map.props.filter((prop) => prop.model === "hedge_dead").length >= 8);
-  assert.ok(map.props.filter((prop) => prop.model === "ditch_bank").length >= 6);
+  const hedges = map.props.filter((prop) => prop.model.startsWith("hedge_dead"));
+  assert.ok(hedges.length >= 8, `only ${hedges.length} hedgerows`);
+  const ditches = map.props.filter((prop) => prop.model.startsWith("ditch_bank"));
+  assert.ok(ditches.length >= 6, `only ${ditches.length} ditch banks`);
   assert.ok(map.props.filter((prop) => prop.model === "field_wall").length >= 4);
   assert.ok(map.props.filter((prop) => prop.model === "fence_wood").length >= 4);
   const crows = map.props.filter((prop) => prop.model === "crow");

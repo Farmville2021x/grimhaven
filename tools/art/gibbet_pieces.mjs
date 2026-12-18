@@ -12,6 +12,7 @@ const outDir = path.join(root, "client", "models", "env");
 
 const TIMBER = 1;
 const ROCK = 6;
+const TURF = 8;
 const IRON = 11;
 const EARTH = 15;
 
@@ -27,8 +28,11 @@ const STONE = [220, 214, 200];
 const STONE_D = [168, 162, 150];
 const EARTH_C = [196, 156, 112];
 const EARTH_D = [150, 114, 80];
-const THORN = [186, 150, 112];
-const THORN_D = [132, 102, 78];
+const THORN = [168, 124, 88];
+const THORN_D = [112, 82, 60];
+const OLIVE = [236, 150, 86];
+const OLIVE_D = [190, 118, 68];
+const MUD = [96, 72, 52];
 const EMBER = [255, 140, 42];
 
 function cellUV(cell, u, v) {
@@ -137,7 +141,68 @@ function mesh() {
     addFace([p[0], p[3], p[2], p[1]], [-bx, -by, -bz], cell, rgb, mat);
   }
 
-  return { positions, normals, uvs, colors, indices, addFace, addBox, addBeam };
+  // A soft dome. The base is wide and sits on the ground, so the edge feathers
+  // instead of ending in a vertical box face.
+  function addMound(cx, cz, rx, height, rz, cell, rgb, seed, baseY = 0) {
+    const segs = 8;
+    const rings = 5;
+    const rand = (i, j) => {
+      const n = Math.sin(i * 12.9898 + j * 78.233 + seed * 19.17) * 43758.5453;
+      return n - Math.floor(n);
+    };
+    const loops = [];
+    for (let ring = 0; ring <= rings; ring++) {
+      const t = ring / rings;
+      const y = baseY + Math.sin(t * Math.PI * 0.5) * height;
+      // Narrow at the ground, fat through the middle, small at the crown.
+      const profile = Math.sin(t * Math.PI) * 0.62 + Math.cos(t * Math.PI * 0.5) * 0.38;
+      const bulge = 0.86 + 0.22 * Math.sin(t * Math.PI);
+      const pts = [];
+      for (let s = 0; s < segs; s++) {
+        const a = (s / segs) * Math.PI * 2 + seed * 0.17;
+        const wobble = 0.78 + rand(ring, s) * 0.44;
+        const rr = profile * bulge * wobble;
+        pts.push([
+          cx + Math.cos(a) * rx * rr,
+          Math.max(0.02, y + (rand(s, ring + 4) - 0.5) * height * 0.07),
+          cz + Math.sin(a) * rz * rr,
+        ]);
+      }
+      loops.push(pts);
+    }
+    for (let ring = 0; ring < rings; ring++) {
+      for (let s = 0; s < segs; s++) {
+        const s2 = (s + 1) % segs;
+        const a = loops[ring][s];
+        const b = loops[ring][s2];
+        const c = loops[ring + 1][s2];
+        const d = loops[ring + 1][s];
+        const ux = b[0] - a[0];
+        const uy = b[1] - a[1];
+        const uz = b[2] - a[2];
+        const vx = d[0] - a[0];
+        const vy = d[1] - a[1];
+        const vz = d[2] - a[2];
+        addFace([a, b, c, d], [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], cell, rgb);
+      }
+    }
+    const crown = [cx, baseY + height * 0.98, cz];
+    const top = loops[rings];
+    for (let s = 0; s < segs; s++) {
+      const a = top[s];
+      const b = top[(s + 1) % segs];
+      addFace([a, b, crown, crown], [0, 1, 0], cell, rgb);
+    }
+  }
+
+  function addVine(points, thickness, cell, rgb) {
+    for (let i = 0; i < points.length - 1; i++) {
+      const taper = thickness * (1 - i * 0.18);
+      addBeam(points[i], points[i + 1], Math.max(0.03, taper), cell, rgb);
+    }
+  }
+
+  return { positions, normals, uvs, colors, indices, addFace, addBox, addBeam, addMound, addVine };
 }
 
 function floorAtZero(built) {
@@ -233,26 +298,76 @@ function barnBurnt() {
   return m;
 }
 
-function hedgeDead() {
+function randOf(seed, i) {
+  const n = Math.sin(seed * 17.13 + i * 91.73) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+function hedgeThicket(seed) {
   const m = mesh();
-  const lumps = [
-    [-1.85, 0.55, 0.05, 1.15, 0.85, 1.05],
-    [-0.85, 0.78, -0.08, 1.2, 1.15, 1.15],
-    [0.15, 0.95, 0.06, 1.25, 1.45, 1.2],
-    [1.15, 0.72, -0.04, 1.15, 1.05, 1.1],
-    [1.95, 0.48, 0.08, 0.9, 0.7, 0.9],
-  ];
-  for (const [x, y, z, sx, sy, sz] of lumps) m.addBox(x, y, z, sx, sy, sz, TIMBER, y > 0.8 ? THORN : THORN_D);
-  m.addBox(0, 0.18, 0.05, 4.5, 0.28, 1.35, EARTH, EARTH_D);
-  const thorns = [
-    [-1.5, 1.05, 0.35, -1.15, 1.55, 0.55],
-    [-0.4, 1.35, -0.2, -0.1, 1.9, -0.45],
-    [0.55, 1.5, 0.25, 0.9, 2.05, 0.5],
-    [1.4, 1.15, -0.15, 1.75, 1.7, -0.4],
-    [-1.9, 0.7, -0.3, -2.15, 1.15, -0.55],
-    [0.2, 1.2, 0.45, 0.45, 1.65, 0.75],
-  ];
-  for (const [x0, y0, z0, x1, y1, z1] of thorns) m.addBeam([x0, y0, z0], [x1, y1, z1], 0.07, TIMBER, THORN_D);
+  const mounds = 4 + (seed % 2);
+  for (let i = 0; i < mounds; i++) {
+    const along = -1.65 + (i / (mounds - 1)) * 3.35;
+    const x = along + (randOf(seed, i) - 0.5) * 0.55;
+    const z = (randOf(seed, i + 3) - 0.5) * 0.85;
+    const height = 0.95 + randOf(seed, i + 5) * 1.15;
+    const rx = 0.48 + randOf(seed, i + 7) * 0.42;
+    const rz = 0.4 + randOf(seed, i + 9) * 0.38;
+    const leaf = randOf(seed, i) > 0.45 ? OLIVE : OLIVE_D;
+    m.addMound(x, z, rx, height, rz, TURF, leaf, seed * 11 + i);
+    m.addMound(x, z, rx * 0.72, height * 0.78, rz * 0.7, TIMBER, i % 2 ? THORN : THORN_D, seed * 3 + i, height * 0.18);
+  }
+  for (let i = 0; i < 8; i++) {
+    const x0 = -1.7 + randOf(seed, i + 20) * 3.4;
+    const z0 = (randOf(seed, i + 30) - 0.5) * 0.9;
+    const y0 = 0.18 + randOf(seed, i + 40) * 0.45;
+    const x1 = x0 + (randOf(seed, i + 50) - 0.5) * 1.35;
+    const y1 = y0 + 0.28 + randOf(seed, i + 60) * 0.75;
+    const z1 = z0 + (randOf(seed, i + 70) - 0.5) * 0.75;
+    const x2 = x1 + (randOf(seed, i + 80) - 0.45) * 0.85;
+    const y2 = Math.max(0.08, y1 + (randOf(seed, i + 90) - 0.35) * 0.6);
+    const z2 = z1 + (randOf(seed, i + 15) - 0.5) * 0.55;
+    m.addVine(
+      [
+        [x0, y0, z0],
+        [x1, y1, z1],
+        [x2, y2, z2],
+      ],
+      0.04 + randOf(seed, i + 12) * 0.035,
+      TIMBER,
+      THORN_D,
+    );
+  }
+  floorAtZero(m);
+  return m;
+}
+
+function hedgeClump(seed) {
+  const m = mesh();
+  const height = 0.9 + randOf(seed, 1) * 0.6;
+  m.addMound(0, 0.02, 0.58, height, 0.5, TURF, OLIVE, seed);
+  m.addMound(0.16, -0.08, 0.34, height * 0.72, 0.32, TIMBER, THORN, seed + 2, height * 0.22);
+  m.addMound(-0.2, 0.1, 0.3, height * 0.48, 0.26, TURF, OLIVE_D, seed + 4, height * 0.38);
+  m.addVine(
+    [
+      [-0.35, 0.22, 0.05],
+      [0.05, 0.6, -0.08],
+      [0.42, 0.95, 0.12],
+    ],
+    0.045,
+    TIMBER,
+    THORN_D,
+  );
+  m.addVine(
+    [
+      [0.22, 0.16, 0.18],
+      [-0.12, 0.55, 0.02],
+      [-0.32, 0.95, -0.16],
+    ],
+    0.035,
+    TIMBER,
+    THORN,
+  );
   floorAtZero(m);
   return m;
 }
@@ -278,15 +393,28 @@ function fieldWall() {
   return m;
 }
 
-function ditchBank() {
+function soilBerm(seed) {
   const m = mesh();
-  m.addBox(-0.15, 0.38, -0.15, 4.3, 0.62, 1.15, EARTH, EARTH_C);
-  m.addBox(0.1, 0.58, -0.05, 2.4, 0.28, 0.7, EARTH, EARTH_D);
-  m.addBox(0.05, 0.12, 0.72, 4.5, 0.18, 0.85, EARTH, [58, 48, 38]);
-  m.addBox(-1.4, 0.22, 0.55, 1.1, 0.12, 0.4, TIMBER, THORN_D);
-  m.addBox(1.15, 0.2, 0.62, 0.8, 0.1, 0.32, TIMBER, THORN);
-  m.addBeam([-1.8, 0.35, -0.2], [-1.2, 0.7, -0.45], 0.08, TIMBER, THORN_D);
-  m.addBeam([1.5, 0.4, 0.05], [1.9, 0.85, 0.25], 0.07, TIMBER, THORN);
+  for (let i = 0; i < 6; i++) {
+    const x = -1.85 + i * 0.74 + (randOf(seed, i) - 0.5) * 0.28;
+    const z = -0.12 + (randOf(seed, i + 2) - 0.5) * 0.35;
+    const height = 0.32 + randOf(seed, i + 4) * 0.48;
+    const rx = 0.62 + randOf(seed, i + 6) * 0.28;
+    const rz = 0.48 + randOf(seed, i + 8) * 0.22;
+    m.addMound(x, z, rx, height, rz, EARTH, i % 2 ? EARTH_C : EARTH_D, seed * 13 + i);
+  }
+  for (let i = 0; i < 5; i++) {
+    const x = -1.55 + i * 0.78 + (randOf(seed, i + 11) - 0.5) * 0.2;
+    m.addMound(x, 0.58, 0.58 + randOf(seed, i + 14) * 0.16, 0.14 + randOf(seed, i + 16) * 0.08, 0.36, EARTH, MUD, seed * 7 + i);
+  }
+  const postX = -0.85 + (seed % 3) * 0.7;
+  m.addMound(postX, -0.05, 0.07, 0.78, 0.06, TIMBER, WOOD, seed + 3);
+  m.addMound(postX + 0.08, 0.02, 0.05, 0.95, 0.045, TIMBER, WOOD_D, seed + 4);
+  m.addMound(postX + 0.36, 0.06, 0.28, 0.06, 0.05, TIMBER, WOOD, seed + 6, 0.46);
+  if (seed % 2 === 0) m.addMound(1.15, 0.1, 0.26, 0.2, 0.2, ROCK, STONE, seed + 8);
+  else m.addMound(-1.35, -0.2, 0.22, 0.16, 0.18, ROCK, STONE_D, seed + 8);
+  m.addMound(-1.05, -0.15, 0.1, 0.26, 0.08, TURF, OLIVE_D, seed + 10, 0.2);
+  m.addMound(0.55, 0.05, 0.08, 0.2, 0.07, TURF, OLIVE, seed + 11, 0.16);
   floorAtZero(m);
   return m;
 }
@@ -415,9 +543,14 @@ const pieces = [
   ["field_gibbet", fieldGibbet(false)],
   ["field_gibbet_b", fieldGibbet(true)],
   ["barn_burnt", barnBurnt()],
-  ["hedge_dead", hedgeDead()],
+  ["hedge_dead", hedgeThicket(1)],
+  ["hedge_dead_b", hedgeThicket(2)],
+  ["hedge_dead_c", hedgeThicket(5)],
+  ["hedge_clump", hedgeClump(4)],
+  ["hedge_clump_b", hedgeClump(9)],
   ["field_wall", fieldWall()],
-  ["ditch_bank", ditchBank()],
+  ["ditch_bank", soilBerm(3)],
+  ["ditch_bank_b", soilBerm(8)],
 ];
 
 for (const [name, built] of pieces) {

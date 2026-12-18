@@ -64,14 +64,29 @@ def p_barn_burnt():
     P.add(box(1.5, 1.15, 0.22, 0.04).tf(loc=(-0.2, 0.7, 0.4)), 'earth', '#4a443c', tex=1.2)
     return P
 
+def thicket(name, seed):
+    P = Piece(name, 'fields', 1400, ao=0.8, grad=(0.55, 1.0))
+    rr = random.Random(seed)
+    for i in range(5):
+        x = -1.6 + i * 0.8 + rr.uniform(-0.2, 0.2)
+        h = rr.uniform(0.7, 1.8)
+        mound = uvsphere(1.0, 10, 6).tf(scale=(rr.uniform(0.45, 0.9), rr.uniform(0.4, 0.75), h * 0.5)).wobble(0.18, 1, seed + i)
+        P.add(mound.floor(0.0).tf(loc=(x, rr.uniform(-0.3, 0.3), 0)), 'timber', THORN, tex=1.4)
+        tuft = uvsphere(0.55, 8, 4).tf(scale=(0.7, 0.6, 0.45)).wobble(0.12, 1, seed + 20 + i)
+        P.add(tuft.floor(0.0).tf(loc=(x, 0, h * 0.45)), 'turf', '#8a8458', tex=1.2)
+    return P
+
 @piece
 def p_hedge_dead():
-    P = Piece('hedge_dead', 'fields', 1200, ao=0.85, grad=(0.5, 1.0))
-    for i, x in enumerate((-1.85, -0.85, 0.15, 1.15, 1.95)):
-        h = 0.7 + (1 - abs(x) / 2.2) * 0.8
-        P.add(box(1.05, 1.05, h, 0.12).wobble(0.08, 1, i).tf(loc=(x, 0, h / 2)), 'timber', THORN, tex=1.5)
-    P.add(box(4.5, 1.35, 0.28, 0.06).tf(loc=(0, 0.05, 0.14)), 'earth', EARTH, tex=1.4)
-    return P
+    return thicket('hedge_dead', 1)
+
+@piece
+def p_hedge_dead_b():
+    return thicket('hedge_dead_b', 2)
+
+@piece
+def p_hedge_dead_c():
+    return thicket('hedge_dead_c', 5)
 
 @piece
 def p_field_wall():
@@ -85,9 +100,21 @@ def p_field_wall():
     P.add(box(4.1, 1.15, 0.12, 0.04).tf(loc=(0, 0, 0.06)), 'earth', EARTH, tex=1.3)
     return P
 
+def berm(name, seed):
+    P = Piece(name, 'fields', 1000, ao=0.75)
+    rr = random.Random(seed)
+    for i in range(6):
+        x = -1.8 + i * 0.72
+        bank = uvsphere(1.0, 10, 5).tf(scale=(rr.uniform(0.55, 0.85), rr.uniform(0.4, 0.6), rr.uniform(0.25, 0.55))).wobble(0.16, 1, seed + i)
+        P.add(bank.floor(0.0).tf(loc=(x, rr.uniform(-0.2, 0.15), 0)), 'earth', EARTH, tex=1.6)
+        mud = uvsphere(0.7, 8, 4).tf(scale=(0.8, 0.45, 0.12)).wobble(0.08, 1, seed + 10 + i)
+        P.add(mud.floor(0.0).tf(loc=(x, 0.55, 0)), 'earth', '#5a4634', tex=1.4)
+    return P
+
 @piece
 def p_ditch_bank():
-    P = Piece('ditch_bank', 'fields', 800, ao=0.8)
-    P.add(box(4.3, 1.15, 0.62, 0.1).tf(loc=(-0.15, -0.15, 0.32)), 'earth', EARTH, tex=1.6)
-    P.add(box(4.5, 0.85, 0.18, 0.04).tf(loc=(0.05, 0.72, 0.1)), 'earth', '#3a3228', tex=1.4)
-    return P
+    return berm('ditch_bank', 3)
+
+@piece
+def p_ditch_bank_b():
+    return berm('ditch_bank_b', 8)

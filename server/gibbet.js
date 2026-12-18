@@ -15,11 +15,15 @@ export const GIBBET_MODELS = [
   "field_gibbet_b",
   "barn_burnt",
   "hedge_dead",
+  "hedge_dead_b",
+  "hedge_dead_c",
   "field_wall",
   "ditch_bank",
+  "ditch_bank_b",
   "fence_wood",
   "crow",
-  "bramble",
+  "hedge_clump",
+  "hedge_clump_b",
   "tree_dead",
   "knoll",
   "earthen_bank",
@@ -717,7 +721,8 @@ function dress(tiles, role, taken, cols, rows, props, clears) {
         if (taken[i] || tiles[i] !== T.WALL || role[i] === "gate") return false;
       }
     }
-    const scale = 0.92 + (hash(col, row) % 10) / 100;
+    const organic = model.startsWith("hedge_") || model.startsWith("ditch_bank");
+    const scale = organic ? 0.78 + (hash(col, row) % 30) / 100 : 0.92 + (hash(col, row) % 10) / 100;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) taken[(row + y) * cols + (col + x)] = 1;
     }
@@ -761,29 +766,33 @@ function dress(tiles, role, taken, cols, rows, props, clears) {
     const beside = edge(col, row);
     const alongX = beside ? beside.dr !== 0 : h % 2 === 0;
     const face = beside ? Math.atan2(-beside.dc, -beside.dr) : (h % 8) * 0.45;
-    const yaw = face + ((h % 7) - 3) * 0.05;
     const choice = h % 6;
+    const yaw = face + ((h % 11) - 5) * (choice <= 2 ? 0.11 : 0.05);
     const wide = alongX ? 4 : 2;
     const deep = alongX ? 2 : 4;
-    if (choice <= 1 && lay("hedge_dead", col, row, wide, deep, yaw, beside)) continue;
-    if (choice === 2 && lay("ditch_bank", col, row, wide, deep, yaw, beside)) continue;
+    const hedge = ["hedge_dead", "hedge_dead_b", "hedge_dead_c"][h % 3];
+    const ditch = h % 2 ? "ditch_bank_b" : "ditch_bank";
+    if (choice <= 1 && lay(hedge, col, row, wide, deep, yaw, beside)) continue;
+    if (choice === 2 && lay(ditch, col, row, wide, deep, yaw, beside)) continue;
     if (choice === 3 && lay("field_wall", col, row, alongX ? 3 : 2, alongX ? 2 : 3, yaw, beside)) continue;
     if (choice === 4 && lay("fence_wood", col, row, alongX ? 3 : 1, alongX ? 1 : 3, yaw, beside)) continue;
     if (choice === 5 && put("tree_dead", col, row, 2, 2, yaw)) continue;
-    if (lay("hedge_dead", col, row, wide, deep, yaw, beside)) continue;
-    if (lay("ditch_bank", col, row, alongX ? 3 : 2, alongX ? 2 : 3, yaw, beside)) continue;
+    if (lay(hedge, col, row, wide, deep, yaw, beside)) continue;
+    if (lay(ditch, col, row, alongX ? 3 : 2, alongX ? 2 : 3, yaw, beside)) continue;
     if (lay("field_wall", col, row, alongX ? 3 : 2, alongX ? 2 : 3, yaw, beside)) continue;
     if (put("tree_dead", col, row, 2, 2, yaw)) continue;
     if (put("earthen_bank", col, row, alongX ? 3 : 2, alongX ? 2 : 3, yaw)) continue;
-    if (h % 4 === 0 && put("bramble", col, row, 2, 2, yaw)) continue;
+    const clump = h % 2 ? "hedge_clump_b" : "hedge_clump";
+    if (put(clump, col, row, 2, 2, yaw)) continue;
     if (put("knoll", col, row, 2, 2, yaw)) continue;
   }
   for (const index of order) {
     if (taken[index]) continue;
     const col = index % cols;
     const row = (index / cols) | 0;
-    const yaw = ((hash(col, row) % 8) - 4) * 0.15;
-    if (put("bramble", col, row, 1, 1, yaw)) continue;
+    const yaw = ((hash(col, row) % 8) - 4) * 0.2;
+    const clump = hash(col, row + 1) % 2 ? "hedge_clump_b" : "hedge_clump";
+    if (put(clump, col, row, 1, 1, yaw)) continue;
     put("knoll", col, row, 1, 1, yaw);
   }
 }
