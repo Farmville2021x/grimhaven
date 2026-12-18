@@ -248,7 +248,7 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     grid.style.gridTemplateRows = `repeat(${GRID_ROWS}, ${cell}px)`;
     grid.style.gap = `${gap}px`;
     root.style.setProperty("--cell", `${cell}px`);
-    if (dollWrap) dollWrap.style.height = `${Math.round(cell * 5.6)}px`;
+    if (dollWrap) dollWrap.style.height = `${Math.round(cell * 4.6)}px`;
     if (flaskRow) flaskRow.style.height = `${Math.round(cell * 1.45)}px`;
   }
 
@@ -293,20 +293,39 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     root.style.width = `${Math.min(maxW, Math.ceil(gridW + shellChrome + rootChrome))}px`;
   }
 
+  function frameBleed() {
+    const frame = root.querySelector(".grim-inv-frame");
+    if (!frame) return { top: 0, right: 0, bottom: 0, left: 0 };
+    const panel = root.getBoundingClientRect();
+    const art = frame.getBoundingClientRect();
+    return {
+      top: Math.max(0, panel.top - art.top),
+      right: Math.max(0, art.right - panel.right),
+      bottom: Math.max(0, art.bottom - panel.bottom),
+      left: Math.max(0, panel.left - art.left),
+    };
+  }
+
   function fitPanel() {
     const margin = 16;
-    const maxW = Math.min(Math.floor(window.innerWidth * 0.45), window.innerWidth - margin * 2);
-    // Leave the life globe, the mana globe, and the bar uncovered.
-    const foot = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hud-foot"));
-    const reserved = Number.isFinite(foot) ? foot : 0;
-    const maxBottom = window.innerHeight - margin - reserved;
     const wasHidden = root.classList.contains("hidden");
     if (wasHidden) {
       root.style.visibility = "hidden";
       root.classList.remove("hidden");
     }
-    root.style.top = `${margin}px`;
-    root.style.right = `${margin}px`;
+    const bleed = frameBleed();
+    const maxW = Math.min(
+      Math.floor(window.innerWidth * 0.46),
+      window.innerWidth - margin * 2 - bleed.left - bleed.right,
+    );
+    // Leave the life globe, the mana globe, and the bar uncovered, plus the brass that hangs past the panel.
+    const foot = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hud-foot"));
+    const reserved = Number.isFinite(foot) ? foot : 0;
+    const dragon = document.querySelector(".grim-orb.mana .grim-dragon");
+    const dragonTop = dragon ? dragon.getBoundingClientRect().top : window.innerHeight;
+    const artLimit = Math.min(dragonTop, window.innerHeight - reserved) - 10;
+    root.style.top = `${margin + bleed.top}px`;
+    root.style.right = `${margin + bleed.right}px`;
     root.style.height = "auto";
     root.style.width = `${maxW}px`;
     cell = 32;
@@ -322,14 +341,32 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     place(size);
     const fits = () => {
       const rect = root.getBoundingClientRect();
-      return rect.top >= margin - 1
-        && rect.right <= window.innerWidth - margin + 1
-        && rect.bottom <= maxBottom + 0.5
+      const art = frameBleed();
+      return rect.top - art.top >= margin - 1
+        && rect.right + art.right <= window.innerWidth - margin + 1
+        && rect.bottom + art.bottom <= artLimit + 0.5
         && cellsInsideFrame();
     };
     while (size > 16 && !fits()) {
       size -= 1;
       place(size);
+    }
+    // On a short screen the brass still has to clear the dragon orbs.
+    // Shave padding down to a floor that keeps the iron margin.
+    if (!fits()) {
+      const shell = root.querySelector(".grim-inv-shell");
+      let top = 70;
+      let bottom = 44;
+      let side = 48;
+      let doll = 4;
+      while (!fits() && (top > 50 || bottom > 34 || doll > 2)) {
+        if (bottom > 34) bottom -= 2;
+        if (top > 50) top -= 1;
+        if (doll > 2) doll -= 0.2;
+        shell.style.padding = `${top}px ${side}px ${bottom}px`;
+        place(16);
+        if (dollWrap) dollWrap.style.height = `${Math.round(16 * doll)}px`;
+      }
     }
     if (wasHidden) {
       root.classList.add("hidden");
