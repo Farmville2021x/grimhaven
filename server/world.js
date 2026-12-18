@@ -192,7 +192,7 @@ export function createWorld(defs) {
         .filter(({ other, otherIndex }) => otherIndex !== index && Math.hypot(other.col - spot.col, other.row - spot.row) <= spacing * 1.25)
         .map(({ otherIndex }) => `p${otherIndex}`),
     }));
-    if (spec.id === "graveyard" || spec.id === "north_road") tuneGraveyardAnchors(anchors);
+    if (spec.id === "graveyard" || spec.id === "north_road" || spec.id === "crypt") tuneGraveyardAnchors(anchors);
     const rng = mulberry32(spec.seed || 1);
     const plan = planZone(
       {
@@ -3625,7 +3625,7 @@ export function createWorld(defs) {
   };
 }
 
-// The graveyard gate, and the north road after it, used to open on a hard pack.
+// The graveyard gate, the north road, and the crypt used to open on a hard pack.
 // The nearest pack stays a small plain group, and blue or yellow packs are pushed further in.
 function tuneGraveyardAnchors(anchors) {
   if (!anchors.length) return;

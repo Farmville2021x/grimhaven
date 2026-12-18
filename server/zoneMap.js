@@ -10,6 +10,7 @@ import { mulberry32 } from "../shared/rng.js";
 import { buildTown } from "./map.js";
 import { buildGraveyard } from "./graveyard.js";
 import { buildNorthRoad } from "./northroad.js";
+import { buildCrypt } from "./crypt.js";
 
 export function buildZoneMap(spec) {
   if (!spec) throw new Error("Missing zone.");
@@ -24,6 +25,14 @@ export function buildZoneMap(spec) {
   }
   if (spec.theme === "road") {
     const built = buildNorthRoad(spec);
+    const issues = auditReachability(built);
+    if (issues.length) {
+      throw new Error(`Zone "${spec.id}" has unreachable ground: ${issues.join("; ")}`);
+    }
+    return built;
+  }
+  if (spec.theme === "crypt") {
+    const built = buildCrypt(spec);
     const issues = auditReachability(built);
     if (issues.length) {
       throw new Error(`Zone "${spec.id}" has unreachable ground: ${issues.join("; ")}`);
