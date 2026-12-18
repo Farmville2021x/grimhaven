@@ -192,7 +192,7 @@ export function createWorld(defs) {
         .filter(({ other, otherIndex }) => otherIndex !== index && Math.hypot(other.col - spot.col, other.row - spot.row) <= spacing * 1.25)
         .map(({ otherIndex }) => `p${otherIndex}`),
     }));
-    if (spec.id === "graveyard" || spec.id === "north_road" || spec.id === "crypt") tuneGraveyardAnchors(anchors);
+    if (spec.id === "graveyard" || spec.id === "north_road" || spec.id === "crypt" || spec.id === "barrow_downs") tuneGraveyardAnchors(anchors);
     const rng = mulberry32(spec.seed || 1);
     const plan = planZone(
       {
