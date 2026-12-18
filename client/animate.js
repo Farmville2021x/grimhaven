@@ -43,6 +43,13 @@ export function stepActor(obj, spec, dt) {
   obj.rotation.z = spec.dead ? 1.15 : 0;
   obj.rotation.y = obj.userData.face;
 
+  // Bram and Mira blend Idle, Fidget, and Talk themselves.
+  // Facing still happens above. Their clips must not bob or restart here.
+  if (obj.userData.clipDriver === "town") {
+    obj.userData.gait = "idle";
+    return;
+  }
+
   if (obj.userData.kind === "bird") {
     stepBird(obj, spec, dt, speed);
     obj.userData.gait = speed > 14 ? "walk" : "idle";

@@ -4,11 +4,15 @@ People, monsters, and places use free models and textures painted for this game.
 
 The Knight class, and a class named Warrior if that name arrives later, asks for `client/models/orc_warrior.glb`. That file is added by the orc warrior work. Until the file is here, both of those classes wear the painted plate knight instead. The orc's sword, dual-dagger, bow, staff, and wand motion was retargeted from KayKit Character Animations. The orc, the armor, and the axe set were made for Grimhaven.
 
+Quartermaster Bram and Mira, the Provisioner, are original figures modeled in Blender for Grimhaven. Nothing in those two files comes from another pack. `client/models/npc_bram.glb` and `client/models/npc_mira.glb` are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
 | What you see | File | Author | License | Source |
 | --- | --- | --- | --- | --- |
 | Knight and Warrior, whichever weapon they hold | `client/models/orc_warrior.glb` | Orc, armor, and axe made for Grimhaven in Blender. Sword, dual-dagger, bow, staff, and wand motion retargeted from KayKit Character Animations by Kay Lousberg | CC0 1.0 | `assets-src/orc_warrior/CREDITS.md` and https://kaylousberg.itch.io/kaykit-character-animations |
 | Knight and Warrior, when the orc file is not here yet. The cape was recolored blue for this game. | `client/models/kaykit_knight.glb` | Kay Lousberg (KayKit), Knight from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
-| Bram, the quartermaster | `client/models/bram.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
+| Quartermaster Bram in the town square | `client/models/npc_bram.glb` | Original 3D model made in Blender for Grimhaven | CC0 1.0 | Project original |
+| Mira, Provisioner, in the town square | `client/models/npc_mira.glb` | Original 3D model made in Blender for Grimhaven | CC0 1.0 | Project original |
+| Bram, the quartermaster, when a townsperson does not have their own model yet | `client/models/bram.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
 | Grave rats | `client/models/grave_rat.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
 | Hounds and wolves | `client/models/hound.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
 | Reaver | `client/models/reaver.glb` | Kay Lousberg (KayKit), Barbarian from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |

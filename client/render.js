@@ -14,8 +14,9 @@ import { fitIdleBody } from "./fit-body.js";
 import { setupGear } from "./gear.js";
 import { SCALE, cameraEye, worldToScreen } from "./iso.js";
 import { assetUrl } from "./asset-url.js";
-import { ACTORS, PROP_URLS, lookForEnemy, modelUrls, resolveClassLook, titleModelUrls } from "./looks.js";
+import { ACTORS, PROP_URLS, lookForEnemy, lookForNpc, modelUrls, resolveClassLook, titleModelUrls } from "./looks.js";
 import { measureStep } from "./motion.js";
+import { stepTownNpc, townNpcAim } from "./npc-anim.js";
 import {
   applyWeaponStyle,
   clipFor,
@@ -1139,13 +1140,18 @@ function syncActors(view, dt) {
       },
     );
   }
+  const stand = view.ghost && view.ghost.ready ? view.ghost : view.you;
   for (const npc of view.map.npcs) {
-    touch("n:" + npc.id, () => spawnFromLook(ACTORS.bram), npc.x, npc.y, {
+    const look = lookForNpc(npc);
+    touch("n:" + npc.id, () => spawnFromLook(look), npc.x, npc.y, {
       speed: 0,
-      aim: Math.sin(view.time * 0.35) * 0.45,
+      aim: look.town ? townNpcAim(npc, stand, { talking: view.talkNpcId === npc.id }) : Math.sin(view.time * 0.35) * 0.45,
       attacking: false,
       flash: 0,
     });
+    if (!look.town) continue;
+    const obj = actors.get("n:" + npc.id);
+    if (obj) stepTownNpc(obj, dt, { id: npc.id, talking: view.talkNpcId === npc.id });
   }
   for (const enemy of view.enemies.values()) {
     const look = lookForEnemy(enemy.kind);
@@ -1245,6 +1251,7 @@ function spawnFromLook(look, style) {
   wrap.userData.bob = model;
   wrap.userData.modelYaw = look.yaw || 0;
   wrap.userData.kind = look.kind || null;
+  wrap.userData.clipDriver = look.town ? "town" : null;
   return wrap;
 }
 

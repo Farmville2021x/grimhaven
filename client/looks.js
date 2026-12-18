@@ -50,6 +50,23 @@ export const ACTORS = {
   mage: CLASS_LOOKS.mage,
 };
 
+// Bram is 1.92 m in the Blender file and stands about 40 units tall here.
+// Mira is 1.75 m, so 36.5 keeps that same proportion.
+// Both rigs face glTF +Z. yaw 0 lets the town facing point that nose
+// toward the player instead of turning them around.
+export const TOWN_NPC_LOOKS = {
+  bram: { url: "/models/npc_bram.glb", height: 40, yaw: 0, town: true },
+  mira: { url: "/models/npc_mira.glb", height: 36.5, yaw: 0, town: true },
+};
+
+// A named townsperson uses their own model. Everyone else still wears
+// the older quartermaster until a model is made for them.
+export function lookForNpc(npc) {
+  const row = npc && TOWN_NPC_LOOKS[npc.id];
+  if (row) return { ...row, key: `npc:${npc.id}` };
+  return { ...ACTORS.bram, key: `npc:${ACTORS.bram.url}` };
+}
+
 export const PROP_URLS = {
   wall: "/models/wall.glb",
   wall_broken: "/models/wall_broken.glb",
@@ -142,6 +159,7 @@ export function modelUrls() {
     if (row.fallback) urls.add(row.fallback);
   }
   for (const row of Object.values(ACTORS)) if (row.url) urls.add(row.url);
+  for (const row of Object.values(TOWN_NPC_LOOKS)) if (row.url) urls.add(row.url);
   return [...urls];
 }
 

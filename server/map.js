@@ -93,6 +93,9 @@ export function buildTown(spec = {}) {
   ];
 
   const bram = center(9, 9);
+  // Mira's stall. Same column and row as data/vendors.json, so the
+  // vendor placer sees she is already here and does not add a second one.
+  const mira = center(9, 11);
 
   return {
     cols: COLS,
@@ -107,6 +110,15 @@ export function buildTown(spec = {}) {
         title: "Quartermaster",
         x: bram.x,
         y: bram.y,
+      },
+      {
+        id: "mira",
+        name: "Mira",
+        title: "Provisioner",
+        role: "vendor",
+        act: 1,
+        x: mira.x,
+        y: mira.y,
       },
     ],
     props,
