@@ -9,6 +9,18 @@ function gemIdOf(plan) {
   return plan?.def?.id || null;
 }
 
+const BATCH2 = new Set(["ram_charge", "rending_strike", "riposte"]);
+
+// A linked fire, cold, or lightning support repaints the swing.
+// Damage, mana, and cooldowns stay on the numbers already in the gem.
+function effectColor(plan, fallback) {
+  if (!BATCH2.has(plan?.def?.id)) return fallback;
+  if ((plan.mods?.fireMore || 0) > 0 || plan.shape?.burn) return "#ff6a28";
+  if ((plan.mods?.coldMore || 0) > 0) return "#9fd4ff";
+  if ((plan.mods?.lightningMore || 0) > 0) return "#f4e27a";
+  return fallback;
+}
+
 // id and gemId tell the client which character cast which skill.
 // Damage, range, and every other field stay as they were.
 function skillEvent(api, plan, fields) {
@@ -127,7 +139,7 @@ function melee(plan, api, angle) {
     angle,
     radius: range,
     arc,
-    color: fiery ? "#ff6a28" : plan.color,
+    color: fiery ? "#ff6a28" : effectColor(plan, plan.color),
   });
   api.event({
     kind: "slash",
@@ -172,12 +184,17 @@ function shoot(plan, api, angle, origin) {
   skillEvent(api, plan, { fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: plan.color, count });
 }
 
-function nova(plan, api, x, y, radius) {
+function nova(plan, api, x, y, radius, extra) {
   for (const enemy of enemiesIn(api, x, y, radius)) {
     strike(plan, enemy, api, damageOf(plan, enemy, api), "spell");
   }
-  skillEvent(api, plan, { fx: plan.fx, x, y, radius, color: plan.color });
-  api.event({ kind: "explosion", x, y, radius, style: "magic" });
+  skillEvent(api, plan, { fx: plan.fx, x, y, radius, color: plan.color, ...(extra || {}) });
+  const boom = { kind: "explosion", x, y, radius, style: "magic" };
+  if (plan?.def?.id === "ram_charge") {
+    boom.id = casterId(api);
+    boom.gemId = gemIdOf(plan);
+  }
+  api.event(boom);
 }
 
 function dash(plan, api, angle) {
@@ -193,7 +210,10 @@ function dash(plan, api, angle) {
   }
   if (plan.shape.invuln) api.player.tumbleUntil = api.clock + plan.shape.invuln;
   if ((plan.shape.radius || 0) > 0 && (plan.shape.damage || 0) > 0) {
-    nova(plan, api, api.player.x, api.player.y, plan.shape.radius);
+    nova(plan, api, api.player.x, api.player.y, plan.shape.radius, {
+      angle: back,
+      color: effectColor(plan, plan.color),
+    });
   } else {
     skillEvent(api, plan, { fx: plan.fx, x: api.player.x, y: api.player.y, angle: back, color: plan.color });
   }
@@ -378,7 +398,15 @@ function guard(plan, api) {
     reduction,
     riposte: plan.shape.riposte ? 1 : 0,
   };
-  skillEvent(api, plan, { fx: "guard", x: api.player.x, y: api.player.y, radius: 28, color: plan.color });
+  const guardEvent = {
+    fx: "guard",
+    x: api.player.x,
+    y: api.player.y,
+    radius: 28,
+    color: effectColor(plan, plan.color),
+  };
+  if (plan.def?.id === "riposte") guardEvent.angle = api.player.facing;
+  skillEvent(api, plan, guardEvent);
 }
 
 function buff(plan, api) {
