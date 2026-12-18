@@ -12,6 +12,7 @@ import { buildGraveyard } from "./graveyard.js";
 import { buildNorthRoad } from "./northroad.js";
 import { buildCrypt } from "./crypt.js";
 import { buildBarrow } from "./barrow.js";
+import { buildMill } from "./mill.js";
 
 export function buildZoneMap(spec) {
   if (!spec) throw new Error("Missing zone.");
@@ -42,6 +43,14 @@ export function buildZoneMap(spec) {
   }
   if (spec.theme === "barrow") {
     const built = buildBarrow(spec);
+    const issues = auditReachability(built);
+    if (issues.length) {
+      throw new Error(`Zone "${spec.id}" has unreachable ground: ${issues.join("; ")}`);
+    }
+    return built;
+  }
+  if (spec.theme === "mill") {
+    const built = buildMill(spec);
     const issues = auditReachability(built);
     if (issues.length) {
       throw new Error(`Zone "${spec.id}" has unreachable ground: ${issues.join("; ")}`);
@@ -320,7 +329,7 @@ const RECIPES = {
     ],
   },
   mill: {
-    shape: "Mill rooms and wooden corridors, with a flooded wheel hall",
+    shape: "Mill rooms and wooden corridors, with a dried riverbed and a fallen wheel",
     fill: T.WALL,
     floor: T.PATH,
     link: T.PATH,

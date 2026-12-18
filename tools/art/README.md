@@ -11,3 +11,5 @@ The stone bridge on the North Road is the one piece built without Blender. `node
 The crypt bone niche, iron grate, and brazier are built the same way. `node tools/art/crypt_props.mjs` writes those three files. `node tools/art/crypt_mass.mjs` writes the continuous wall faces and the stone cap. `crypt_floor.png` comes from `tools/art/paint.py`.
 
 The Barrow Downs heather is `node tools/art/moor_ground.mjs`. It writes `client/textures/moor.png`.
+
+The Drowned Mill walls, collapsed wheel, posts, gears, sacks, and beams are `node tools/art/mill_pieces.mjs`. The dried-bed picture is `node tools/art/mill_flood.mjs`, which writes `client/textures/mill_flood.png`. The rubble pile is the kit piece `mill_wheel_broken.glb`.
