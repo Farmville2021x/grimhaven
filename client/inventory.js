@@ -248,6 +248,15 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     grid.style.gridTemplateRows = `repeat(${GRID_ROWS}, ${cell}px)`;
     grid.style.gap = `${gap}px`;
     root.style.setProperty("--cell", `${cell}px`);
+    root.style.setProperty("--inv-scale", String(cell / 32));
+    const shell = root.querySelector(".grim-inv-shell");
+    if (shell) {
+      const padT = Math.round(cell * 78 / 32);
+      const padX = Math.round(cell * 56 / 32);
+      const padB = Math.round(cell * 56 / 32);
+      shell.style.padding = `${padT}px ${padX}px ${padB}px`;
+    }
+    // Same proportions as the 32px design: weapons stay tall, flasks stay short and wide.
     if (dollWrap) dollWrap.style.height = `${Math.round(cell * 4.6)}px`;
     if (flaskRow) flaskRow.style.height = `${Math.round(cell * 1.45)}px`;
   }
@@ -314,31 +323,23 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
       root.classList.remove("hidden");
     }
     const bleed = frameBleed();
-    const maxW = Math.min(
-      Math.floor(window.innerWidth * 0.46),
-      window.innerWidth - margin * 2 - bleed.left - bleed.right,
-    );
-    // Leave the life globe, the mana globe, and the bar uncovered, plus the brass that hangs past the panel.
-    const foot = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hud-foot"));
-    const reserved = Number.isFinite(foot) ? foot : 0;
     const dragon = document.querySelector(".grim-orb.mana .grim-dragon");
     const dragonTop = dragon ? dragon.getBoundingClientRect().top : window.innerHeight;
-    const artLimit = Math.min(dragonTop, window.innerHeight - reserved) - 10;
+    const artLimit = dragonTop - 16;
     root.style.top = `${margin + bleed.top}px`;
     root.style.right = `${margin + bleed.right}px`;
     root.style.height = "auto";
-    root.style.width = `${maxW}px`;
-    cell = 32;
-    applyGridSize();
-    let size = Math.floor((contentWidth() - (GRID_COLS - 1) * gap) / GRID_COLS);
-    size = Math.max(16, Math.min(64, size));
     const place = (next) => {
       cell = next;
-      root.style.width = `${maxW}px`;
+      gap = Math.max(2, Math.round(next * 3 / 32));
+      const room = Math.min(
+        Math.floor(window.innerWidth * 0.46),
+        window.innerWidth - margin * 2 - bleed.left - bleed.right,
+      );
+      root.style.width = `${room}px`;
       applyGridSize();
-      hugWidth(maxW);
+      hugWidth(room);
     };
-    place(size);
     const fits = () => {
       const rect = root.getBoundingClientRect();
       const art = frameBleed();
@@ -347,26 +348,12 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
         && rect.bottom + art.bottom <= artLimit + 0.5
         && cellsInsideFrame();
     };
-    while (size > 16 && !fits()) {
+    // One scale for the whole panel. Slot shapes stay the 32px design, only smaller.
+    let size = 32;
+    place(size);
+    while (size > 14 && !fits()) {
       size -= 1;
       place(size);
-    }
-    // On a short screen the brass still has to clear the dragon orbs.
-    // Shave padding down to a floor that keeps the iron margin.
-    if (!fits()) {
-      const shell = root.querySelector(".grim-inv-shell");
-      let top = 70;
-      let bottom = 44;
-      let side = 48;
-      let doll = 4;
-      while (!fits() && (top > 50 || bottom > 34 || doll > 2)) {
-        if (bottom > 34) bottom -= 2;
-        if (top > 50) top -= 1;
-        if (doll > 2) doll -= 0.2;
-        shell.style.padding = `${top}px ${side}px ${bottom}px`;
-        place(16);
-        if (dollWrap) dollWrap.style.height = `${Math.round(16 * doll)}px`;
-      }
     }
     if (wasHidden) {
       root.classList.add("hidden");
@@ -732,8 +719,12 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
 
   function cellFromPoint(clientX, clientY) {
     const rect = wrap.getBoundingClientRect();
-    const x = Math.floor((clientX - rect.left) / (cell + gap));
-    const y = Math.floor((clientY - rect.top) / (cell + gap));
+    const layoutW = GRID_COLS * cell + (GRID_COLS - 1) * gap;
+    const layoutH = GRID_ROWS * cell + (GRID_ROWS - 1) * gap;
+    const scaleX = layoutW > 0 ? rect.width / layoutW : 1;
+    const scaleY = layoutH > 0 ? rect.height / layoutH : 1;
+    const x = Math.floor((clientX - rect.left) / ((cell + gap) * scaleX));
+    const y = Math.floor((clientY - rect.top) / ((cell + gap) * scaleY));
     if (x < 0 || y < 0 || x >= GRID_COLS || y >= GRID_ROWS) return null;
     return { x, y };
   }
