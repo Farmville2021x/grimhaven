@@ -135,7 +135,7 @@ test("the drowned mill is a flooded timber dungeon with one broken wheel", () =>
     if (map.tiles[i] !== T.WALL) continue;
     assert.equal(covered[i], 1, `solid tile ${i % map.cols},${(i / map.cols) | 0} has no piece`);
   }
-  for (const model of ["mill_face", "mill_corner", "mill_cap", "mill_wheel_broken", "mill_base", "shrine", "exit_arch", "lantern_post"]) {
+  for (const model of ["mill_face", "mill_corner", "mill_cap", "mill_wheel_broken", "shrine", "exit_arch", "lantern_post"]) {
     assert.equal(used.has(model), true, model);
   }
   assert.equal(map.props.filter((prop) => prop.model === "mill_wheel_broken").length, 1);

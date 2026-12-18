@@ -230,13 +230,6 @@ function beam() {
   return m;
 }
 
-function base() {
-  const m = mesh();
-  m.addDisk(4.55, 3.85, 0.0, 0.1, ROCK, [42, 58, 62], 22);
-  m.addDisk(3.1, 2.45, 0.08, 0.2, CRYPT, [54, 72, 76], 16);
-  return m;
-}
-
 function boundsOf(positions) {
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
@@ -351,7 +344,6 @@ const pieces = [
   ["mill_gear", gear()],
   ["mill_sack", sack()],
   ["mill_beam", beam()],
-  ["mill_base", base()],
 ];
 
 let total = 0;

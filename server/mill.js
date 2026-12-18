@@ -24,8 +24,8 @@ export const MILL_MODELS = [
   "mill_gear",
   "mill_sack",
   "mill_beam",
-  "mill_base",
   "mill_wheel_broken",
+  "rock_a",
   "barrel",
   "crate",
   "lantern_post",
@@ -333,22 +333,13 @@ export function buildMill(spec) {
   }
   if (wheelBlocks.length < 12) throw new Error("The mill wheel has no flooded footprint.");
   props.push({
-    model: "mill_base",
-    x: wheelX,
-    y: wheelZ,
-    yaw: 0,
-    scale: 1,
-    overhang: true,
-    blocks: wheelBlocks,
-  });
-  props.push({
     model: "mill_wheel_broken",
     x: wheelX,
     y: wheelZ,
     yaw: 0,
     scale: 1,
     overhang: true,
-    blocks: [],
+    blocks: wheelBlocks,
   });
 
   seen = flood(entry.arrival);
@@ -514,6 +505,14 @@ export function buildMill(spec) {
   for (const [col, row] of sacks) {
     if (dress("mill_sack", col, row, 0.35, 1)) clutter += 1;
   }
+  const seat = [
+    { col: 77, row: 47, model: "mill_beam", yaw: 0.35, scale: 0.92 },
+    { col: 74, row: 46, model: "mill_beam", yaw: 1.15, scale: 0.84 },
+    { col: 81, row: 46, model: "rock_a", yaw: 0.4, scale: 0.4 },
+    { col: 76, row: 40, model: "rock_a", yaw: 0.9, scale: 0.36 },
+    { col: 73, row: 44, model: "mill_beam", yaw: -0.55, scale: 0.78 },
+  ];
+  for (const piece of seat) dress(piece.model, piece.col, piece.row, piece.yaw, piece.scale);
   const gears = [
     [74, 47],
     [82, 40],

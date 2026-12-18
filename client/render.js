@@ -545,6 +545,17 @@ function millValue(x, y) {
   return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
 }
 
+let millWheel = null;
+
+function wheelPool(map, col, row) {
+  if (!millWheel || !map) return false;
+  const dx = (col + 0.5) * map.tileSize - millWheel.x;
+  const dz = (row + 0.5) * map.tileSize - millWheel.y;
+  const rx = 4.55 * 21;
+  const rz = 3.85 * 21;
+  return (dx * dx) / (rx * rx) + (dz * dz) / (rz * rz) <= 1.08;
+}
+
 function millFloodAt(map, c, r) {
   let near = 7;
   const col0 = Math.round(c);
@@ -552,6 +563,7 @@ function millFloodAt(map, c, r) {
   for (let dy = -6; dy <= 6; dy++) {
     for (let dx = -6; dx <= 6; dx++) {
       const tile = at(map, col0 + dx, row0 + dy);
+      if (tile === T.WALL && wheelPool(map, col0 + dx, row0 + dy)) continue;
       if (tile == null || tile === T.WALL) {
         const dist = Math.hypot(dx - (c - col0), dy - (r - row0));
         if (dist < near) near = dist;
@@ -598,6 +610,7 @@ function buildTerrain(map) {
   const road = map.art === "road";
   const cryptZone = map.art === "crypt";
   const millZone = map.art === "mill";
+  millWheel = millZone ? (map.props || []).find((prop) => prop.model === "mill_wheel_broken") : null;
   const river = road ? smoothRiver(map) : null;
   const floods = [];
   const vert = (c, r) => {
@@ -663,7 +676,8 @@ function buildTerrain(map) {
     const yard = map.art === "graveyard";
     const barrowZone = map.art === "barrow";
     const mode = yard ? "graveyard" : road ? "road" : cryptZone ? "crypt" : barrowZone ? "barrow" : millZone ? "mill" : map.art === "kit" ? "kit" : "";
-    const mesh = new THREE.Mesh(geo, makeGroundMaterial(yard ? 28 : cryptZone ? 64 : map.art === "kit" ? 17 : 42, mode));
+    const wheelProp = millZone ? (map.props || []).find((prop) => prop.model === "mill_wheel_broken") : null;
+    const mesh = new THREE.Mesh(geo, makeGroundMaterial(yard ? 28 : cryptZone ? 64 : map.art === "kit" ? 17 : 42, mode, wheelProp));
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     terrainGroup.add(mesh);
@@ -691,6 +705,7 @@ function cellBlend(tile, map, col, row) {
     return [0, 0, 0, 1];
   }
   if (map.art === "mill") {
+    if (tile === T.WALL && wheelPool(map, col, row)) return [0.08, 0.16, 0.2, 0];
     if (tile === T.PATH) return [1, 0.08, 0, 0];
     if (tile === T.STONE) return [0.12, 0.82, 0, 0];
     if (tile === T.CRYPT) return [0.08, 0.16, 0.2, 0];
@@ -721,7 +736,7 @@ function blendAt(map, c, r) {
   return acc;
 }
 
-function makeGroundMaterial(stoneScale, mode) {
+function makeGroundMaterial(stoneScale, mode, wheel) {
   const yard = mode === "graveyard";
   const road = mode === "road";
   const cryptZone = mode === "crypt";
@@ -746,6 +761,8 @@ function makeGroundMaterial(stoneScale, mode) {
     shader.uniforms.uCryptZone = { value: cryptZone ? 1 : 0 };
     shader.uniforms.uBarrow = { value: barrow ? 1 : 0 };
     shader.uniforms.uMill = { value: mill ? 1 : 0 };
+    shader.uniforms.uWheel = { value: new THREE.Vector2(wheel ? wheel.x : 0, wheel ? wheel.y : 0) };
+    shader.uniforms.uWheelR = { value: new THREE.Vector2(4.55 * 21, 3.85 * 21) };
     shader.uniforms.uStoneScale = { value: stoneScale || 42 };
     const riverAttr = road ? "attribute float aRiver;\n" : "";
     const floodAttr = mill ? "attribute float aFlood;\n" : "";
@@ -773,6 +790,8 @@ uniform float uRoad;
 uniform float uCryptZone;
 uniform float uBarrow;
 uniform float uMill;
+uniform vec2 uWheel;
+uniform vec2 uWheelR;
 uniform float uStoneScale;
 varying vec4 vBlend;
 varying vec2 vWorld;
@@ -946,8 +965,8 @@ if (uMill > 0.5) {
   plank *= 0.8 + seam * 0.2;
   float board = yardNoise(vec2(along / 80.0, across / 22.0));
   float flood = clamp(vFlood + (nMid - 0.5) * 0.28, 0.0, 1.0);
-  vec3 deep = vec3(0.08, 0.15, 0.17);
-  deep += vec3(0.03, 0.045, 0.05) * (nWide - 0.5);
+  vec3 deep = vec3(0.14, 0.24, 0.26);
+  deep += vec3(0.02, 0.03, 0.032) * (nWide - 0.5);
   float stoneMask = smoothstep(0.2, 0.78, vBlend.y);
   vec3 shore = mix(wet, flagM, stoneMask);
   float plankMask = smoothstep(0.22, 0.72, vBlend.x) * smoothstep(0.32, 0.66, board);
@@ -955,6 +974,17 @@ if (uMill > 0.5) {
   float water = smoothstep(0.22, 0.8, flood) * (1.0 - plankMask * 0.72) * (1.0 - stoneMask * 0.55);
   vec3 flooded = mix(shore, deep, water);
   flooded = mix(flooded, flagM * vec3(0.95, 0.9, 0.8), smoothstep(0.4, 0.9, vBlend.w) * 0.65);
+  vec2 wheelUv = (vWorld - uWheel) / max(uWheelR, vec2(1.0));
+  float wr = length(wheelUv);
+  float pool = 1.0 - smoothstep(0.05, 1.85, wr);
+  pool *= pool;
+  vec3 deeper = flooded * vec3(0.9, 0.96, 0.98);
+  deeper += vec3(0.012, 0.022, 0.024) * (nMid - 0.5);
+  flooded = mix(flooded, deeper, pool * 0.28);
+  float ripple = yardNoise(mat2(0.84, -0.54, 0.54, 0.84) * (vWorld / 26.0));
+  float foam = smoothstep(0.42, 0.72, wr) * (1.0 - smoothstep(0.88, 1.45, wr));
+  foam *= smoothstep(0.28, 0.72, ripple);
+  flooded = mix(flooded, vec3(0.5, 0.62, 0.6), foam * 0.14);
   flooded *= 1.08;
   col = flooded;
 }
