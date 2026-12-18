@@ -3,7 +3,8 @@
 
 import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange } from "/shared/balance.js";
 import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS } from "/shared/codex.js";
-import { isSafePosition, moveToward, tryMove } from "/shared/move.js";
+import { isSafePosition } from "/shared/move.js";
+import { createPredictMemory, noteServerSample, resetPredictMemory, stepCamera, stepPrediction } from "./predict.js";
 import { createAudio } from "./audio.js";
 import { mountHud } from "./hud.js";
 import { attachInventory } from "./inventory.js";
@@ -105,6 +106,7 @@ const state = {
   interactEdge: false,
   pickupEdge: null,
   ghost: { x: 0, y: 0, ready: false },
+  predictMemory: createPredictMemory(),
   camera: { x: 0, y: 0 },
   localAnim: 0,
   localSkillGem: null,
@@ -587,6 +589,7 @@ function applyState(msg) {
     state.ground = buildGround(msg.map);
   }
   const changedZone = msg.zoneId && state.zoneId && msg.zoneId !== state.zoneId;
+  const firstSight = !state.ghost.ready;
   if (msg.zoneId) state.zoneId = msg.zoneId;
   if (msg.zoneName) state.zoneName = msg.zoneName;
   state.you = msg.you;
@@ -618,6 +621,20 @@ function applyState(msg) {
   }
 
   const now = performance.now();
+  const paceNow = PLAYER_SPEED * (msg.you.moveSpeed || 1);
+  if (changedZone || firstSight) {
+    resetPredictMemory(state.predictMemory, msg.you.x, msg.you.y, now);
+  } else {
+    const sample = noteServerSample(state.predictMemory, msg.you.x, msg.you.y, now, paceNow);
+    if (sample.jumped) {
+      state.ghost.x = msg.you.x;
+      state.ghost.y = msg.you.y;
+      state.camera.x = msg.you.x;
+      state.camera.y = msg.you.y;
+      state.snapCamera = true;
+      resetPredictMemory(state.predictMemory, msg.you.x, msg.you.y, now);
+    }
+  }
   const seenPlayers = new Set();
   for (const p of msg.players) {
     seenPlayers.add(p.id);
@@ -1007,70 +1024,40 @@ function renderBag(force) {
 function predict(dt) {
   const you = state.you;
   if (!you || !state.map || !state.ghost.ready) return;
-  if (you.dead) {
-    state.ghost.x = you.x;
-    state.ghost.y = you.y;
-    state.ghost.speed = 0;
-    state.focusId = null;
-    state.moveTo = null;
-    return;
-  }
-  const err = Math.hypot(you.x - state.ghost.x, you.y - state.ghost.y);
-  if (err > 96) {
-    state.ghost.x = you.x;
-    state.ghost.y = you.y;
-  }
-  const stepX = state.ghost.x;
-  const stepY = state.ghost.y;
   const speedScale = you.castingTime > 0 ? 0.55 : 1;
   const pace = PLAYER_SPEED * (you.moveSpeed || 1);
-  const body = { x: state.ghost.x, y: state.ghost.y, radius: PLAYER_RADIUS };
   const typing = isTyping();
   const move = typing ? { dx: 0, dy: 0 } : screenKeys();
-  if (!typing && wasdDown()) {
-    if (move.dx !== 0 || move.dy !== 0) {
-      const len = Math.hypot(move.dx, move.dy) || 1;
-      tryMove(body, (move.dx / len) * pace * speedScale * dt, (move.dy / len) * pace * speedScale * dt, state.map);
-    }
-    state.ghost.x = body.x;
-    state.ghost.y = body.y;
-    if (err > 28) nudge(0.18);
-  } else if (state.focusId && state.enemies.has(state.focusId)) {
+  let intent;
+  if (you.dead) intent = { kind: "dead" };
+  else if (!typing && wasdDown()) intent = { kind: "wasd", dx: move.dx, dy: move.dy };
+  else if (state.focusId && state.enemies.has(state.focusId)) {
     const foe = state.enemies.get(state.focusId);
     const weapon = state.itemsById[you.weaponId];
-    const tx = foe.rx ?? foe.x;
-    const ty = foe.ry ?? foe.y;
-    if (Math.hypot(tx - body.x, ty - body.y) > attackStopRange(weapon)) {
-      moveToward(body, tx, ty, pace, dt, state.map, speedScale);
-    }
-    state.ghost.x = body.x;
-    state.ghost.y = body.y;
-    if (err > 36) nudge(0.2);
-  } else if (state.moveTo) {
-    moveToward(body, state.moveTo.x, state.moveTo.y, pace, dt, state.map, speedScale);
-    state.ghost.x = body.x;
-    state.ghost.y = body.y;
-    if (Math.hypot(state.moveTo.x - state.ghost.x, state.moveTo.y - state.ghost.y) < 8) state.moveTo = null;
-    if (err > 36) nudge(0.2);
-  } else {
-    const k = Math.min(1, dt * 16);
-    state.ghost.x += (you.x - state.ghost.x) * k;
-    state.ghost.y += (you.y - state.ghost.y) * k;
-  }
-  if (state.ghost.ready) state.aim = Math.atan2(state.mouse.y - state.ghost.y, state.mouse.x - state.ghost.x);
-  const dx = state.ghost.x - stepX;
-  const dy = state.ghost.y - stepY;
-  const dist = Math.hypot(dx, dy);
-  if (dist > 80 || !(dt > 0)) state.ghost.speed = 0;
-  else {
-    state.ghost.speed = Math.min(dist / dt, pace * speedScale * 1.3);
-    if (dist > 0.2) state.ghost.angle = Math.atan2(dy, dx);
-  }
-}
+    intent = {
+      kind: "chase",
+      tx: foe.rx ?? foe.x,
+      ty: foe.ry ?? foe.y,
+      stopRange: attackStopRange(weapon),
+    };
+  } else if (state.moveTo) intent = { kind: "moveto", tx: state.moveTo.x, ty: state.moveTo.y, arrive: 8 };
+  else intent = { kind: "idle" };
 
-function nudge(amount) {
-  state.ghost.x += (state.you.x - state.ghost.x) * amount;
-  state.ghost.y += (state.you.y - state.ghost.y) * amount;
+  const result = stepPrediction(state.ghost, you, dt, {
+    map: state.map,
+    radius: PLAYER_RADIUS,
+    pace,
+    speedScale,
+    intent,
+    memory: state.predictMemory,
+  });
+  if (you.dead) {
+    state.focusId = null;
+    state.moveTo = null;
+  } else if (result.arrived) state.moveTo = null;
+  if (!you.dead && state.ghost.ready) {
+    state.aim = Math.atan2(state.mouse.y - state.ghost.y, state.mouse.x - state.ghost.x);
+  }
 }
 
 function easeEntities(dt) {
@@ -1157,10 +1144,9 @@ function updateParticles(dt) {
 
 function updateCamera(dt) {
   if (!state.ghost.ready || !state.map) return;
-  const k = state.snapCamera ? 1 : Math.min(1, dt * 8);
+  const snap = !!state.snapCamera;
   state.snapCamera = false;
-  state.camera.x += (state.ghost.x - state.camera.x) * k;
-  state.camera.y += (state.ghost.y - state.camera.y) * k;
+  stepCamera(state.camera, state.ghost, dt, snap);
 }
 
 let last = performance.now();

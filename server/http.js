@@ -1,10 +1,13 @@
 // HTTP caching, compression, and the health check.
 // Models, textures, fonts, and /vendor stay cached for a year under /v/<id>/.
-// The id is the git commit when one is available, otherwise the package version.
-// The HTML page is not stored. JS and CSS are rechecked every visit (ETag).
+// The id is the git commit when one is available. A host that unpacked a
+// tarball (no .git, no RENDER_GIT_COMMIT) gets a hash of those files' sizes
+// and mtimes, so a new deploy is a new URL. The package version is only a
+// last resort. The HTML page is not stored. JS and CSS are rechecked every visit (ETag).
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 import express from "express";
@@ -26,7 +29,60 @@ export function packageVersion(value) {
   return "";
 }
 
-// env wins, then `git rev-parse`, then package.json. The result is safe to put in a URL.
+const STAMP_FILES = ["package.json", "client/main.js", "client/render.js", "client/index.html", "client/predict.js"];
+const STAMP_DIRS = ["client/models", "client/textures", "client/fonts"];
+
+function walkFiles(dir, prefix, out) {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) walkFiles(path.join(dir, entry.name), rel, out);
+    else if (entry.isFile()) out.push(rel);
+  }
+}
+
+// Size and mtime of the cached art, plus the client files that point at it.
+// A GitHub tarball has no .git, but a new commit changes these mtimes.
+// The same tree always hashes the same, so tests and restarts stay stable.
+export function assetFingerprint(root) {
+  if (!root) return "";
+  try {
+    const rels = [];
+    for (const rel of STAMP_FILES) rels.push(rel);
+    for (const dir of STAMP_DIRS) walkFiles(path.join(root, dir), dir, rels);
+    rels.sort();
+    const hash = createHash("sha256");
+    let n = 0;
+    for (const rel of rels) {
+      let info;
+      try {
+        info = statSync(path.join(root, rel));
+      } catch {
+        continue;
+      }
+      if (!info.isFile()) continue;
+      hash.update(rel.replaceAll("\\", "/"));
+      hash.update("\0");
+      hash.update(String(info.size));
+      hash.update("\0");
+      hash.update(String(Math.round(info.mtimeMs)));
+      hash.update("\n");
+      n += 1;
+    }
+    if (!n) return "";
+    return hash.digest("hex").slice(0, 12);
+  } catch {
+    return "";
+  }
+}
+
+// env wins, then `git rev-parse`, then a fingerprint of the unpacked tree,
+// then package.json. The result is safe to put in a URL.
 export function resolveAssetVersion({ env = process.env, root, exec, readPackage } = {}) {
   for (const key of ["RENDER_GIT_COMMIT", "SOURCE_VERSION", "GIT_COMMIT"]) {
     const id = commitId(env[key]);
@@ -52,6 +108,8 @@ export function resolveAssetVersion({ env = process.env, root, exec, readPackage
       /* git is optional; a sleeping host may not have it */
     }
   }
+  const stamped = packageVersion(assetFingerprint(root));
+  if (stamped) return stamped;
   let version = "";
   if (readPackage) version = readPackage().version;
   else if (root) {
