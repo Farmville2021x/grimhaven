@@ -329,7 +329,7 @@ const RECIPES = {
     ],
   },
   mill: {
-    shape: "Mill rooms and wooden corridors, with a flooded wheel hall",
+    shape: "Mill rooms and wooden corridors, with a dried riverbed and a fallen wheel",
     fill: T.WALL,
     floor: T.PATH,
     link: T.PATH,

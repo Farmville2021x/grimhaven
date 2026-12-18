@@ -290,7 +290,7 @@ function tuneMood(view) {
   // The road is moonlit country: cool fog, and warm light only from fires and lanterns.
   // The crypt is a cool slate hall. Braziers carry the warm pools.
   // The downs are a darker slate moor. The shrine and a few torches are the warm notes.
-  // The mill hall is damp earth and timber. A slate stream runs under the wheel.
+  // The mill hall is damp earth and timber. A dried riverbed runs under the fallen wheel.
   const fog = mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x2a4150 : yard ? 0x31485a : crypt ? 0x1a1824 : town ? 0x2a1f18 : 0x243848;
   hemi.intensity = mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.05 : road ? 0.9 : yard ? 1.08 : crypt ? 0.45 : town ? 0.8 : 0.85;
   hemi.color.set(mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xa8c2d6 : yard ? 0xb9d0e8 : crypt ? 0x8a84b0 : town ? 0xc4a888 : 0xa4c4ec);
@@ -606,7 +606,7 @@ function buildTerrain(map) {
     let flood = 0;
     if (millZone) {
       flood = millRace(c, r);
-      y = 0.06 - flood * 0.4;
+      y = 0.05 - flood * 0.08;
     }
     if (river) {
       const sample = river[Math.max(0, Math.min(river.length - 1, Math.round(c)))];
@@ -937,21 +937,28 @@ if (uMill > 0.5) {
   earth = mix(earth, plank, plankMask * 0.85);
   earth *= vec3(0.78, 0.7, 0.6);
   float race = clamp(vFlood, 0.0, 1.0);
-  float flow = vWorld.x * 0.018 + yardNoise(vWorld / 90.0) * 1.8;
-  float streak = smoothstep(0.58, 0.92, 0.5 + 0.5 * sin(flow * 6.283 + vWorld.y * 0.008));
-  vec3 deep = vec3(0.07, 0.18, 0.24);
-  deep += vec3(0.025, 0.04, 0.045) * streak;
-  deep += vec3(0.015, 0.02, 0.02) * (nMid - 0.5);
-  vec3 bankMud = earth * vec3(0.72, 0.8, 0.78);
-  float bank = smoothstep(0.06, 0.4, race);
-  float channel = smoothstep(0.32, 0.78, race);
-  vec3 stream = mix(bankMud, deep, channel);
-  col = mix(earth, stream, bank);
-  float underWheel = 1.0 - smoothstep(18.0, 78.0, abs(vWorld.x - uWheel.x));
-  float foam = underWheel * smoothstep(0.45, 0.8, race);
-  foam *= smoothstep(0.35, 0.72, yardNoise(vec2(vWorld.x / 16.0, vWorld.y / 11.0)));
-  col = mix(col, vec3(0.58, 0.68, 0.66), foam * 0.28);
-  col *= 1.02;
+  vec2 bedA = vWorld / 78.0;
+  vec2 bedB = mat2(0.84, -0.54, 0.54, 0.84) * (vWorld / 36.0);
+  vec3 silt = texture2D(uMud, bedA).rgb * 0.7 + texture2D(uMillFlood, bedB).rgb * 0.3;
+  silt *= vec3(1.45, 1.18, 0.78);
+  float crack = yardNoise(vWorld / 13.0);
+  float crackB = yardNoise(mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 8.5));
+  float fissure = smoothstep(0.47, 0.53, crack) * smoothstep(0.42, 0.58, crackB);
+  silt = mix(silt, silt * vec3(0.42, 0.36, 0.3), fissure * 0.7);
+  float peb = yardNoise(vWorld / 6.8 + vec2(2.0, 5.0));
+  float pebB = yardNoise(vWorld / 3.6);
+  float cobble = smoothstep(0.64, 0.8, peb) * smoothstep(0.35, 0.7, pebB);
+  vec3 cob = texture2D(uCryptFloor, vWorld / 34.0).rgb * vec3(0.9, 0.84, 0.72);
+  silt = mix(silt, cob, cobble * race * 0.6);
+  vec3 mossBed = texture2D(uMoss, vWorld / 52.0).rgb * vec3(0.62, 0.78, 0.52);
+  float bankMoss = smoothstep(0.12, 0.42, race) * (1.0 - smoothstep(0.58, 0.9, race));
+  vec3 bed = mix(silt, mossBed, bankMoss * 0.5);
+  bed *= 0.78 + (nMid - 0.5) * 0.06;
+  vec3 bankMud = earth * vec3(0.88, 0.92, 0.84);
+  float bank = smoothstep(0.04, 0.36, race);
+  float channel = smoothstep(0.28, 0.72, race);
+  col = mix(earth, mix(bankMud, bed, channel), bank);
+  col *= 0.96;
 }
 diffuseColor.rgb = col;`);
   };

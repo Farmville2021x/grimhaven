@@ -1,8 +1,8 @@
-// The Drowned Mill is a flooded timber dungeon, not a grid of square pools.
-// Rooms and corridors stay where the fights are. The east hall holds the
-// broken wheel. Every solid tile is a real stone or timber piece, so the
-// picture and the collision match. Ankle-deep water is paint on the floor,
-// and every walkable tile stays at ground level.
+// The Drowned Mill is a ruined timber dungeon, not a grid of square pools.
+// Rooms and corridors stay where the fights are. The east hall holds a
+// collapsed wheel in a dried riverbed. Every solid tile is a real stone or
+// timber piece, so the picture and the collision match. The bed is paint on
+// the floor, and every walkable tile stays at ground level.
 //
 // Model bounds are metres from the glb files. 1 metre = 21 world units.
 // One tile is 32 units. Pieces are scaled so the mesh stays on its tiles.
@@ -336,8 +336,8 @@ export function buildMill(spec) {
     model: "mill_wheel_broken",
     x: wheelX,
     y: wheelZ,
-    yaw: 0,
-    scale: 1,
+    yaw: 0.2,
+    scale: 1.35,
     overhang: true,
     blocks: wheelBlocks,
   });

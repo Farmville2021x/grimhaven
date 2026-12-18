@@ -12,4 +12,4 @@ The crypt bone niche, iron grate, and brazier are built the same way. `node tool
 
 The Barrow Downs heather is `node tools/art/moor_ground.mjs`. It writes `client/textures/moor.png`.
 
-The Drowned Mill walls, wheel plinth, posts, gears, sacks, and beams are `node tools/art/mill_pieces.mjs`. The flooded floor picture is `node tools/art/mill_flood.mjs`, which writes `client/textures/mill_flood.png`. The broken wheel itself is the kit piece `mill_wheel_broken.glb`.
+The Drowned Mill walls, collapsed wheel, posts, gears, sacks, and beams are `node tools/art/mill_pieces.mjs`. The dried-bed picture is `node tools/art/mill_flood.mjs`, which writes `client/textures/mill_flood.png`. The rubble pile is the kit piece `mill_wheel_broken.glb`.

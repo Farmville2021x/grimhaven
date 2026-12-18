@@ -60,6 +60,98 @@ function mesh() {
     indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 
+  function spin(p, rx, ry, rz) {
+    let x = p[0];
+    let y = p[1];
+    let z = p[2];
+    let c = Math.cos(rz);
+    let s = Math.sin(rz);
+    const x1 = x * c - y * s;
+    const y1 = x * s + y * c;
+    c = Math.cos(ry);
+    s = Math.sin(ry);
+    const x2 = x1 * c + z * s;
+    const z2 = -x1 * s + z * c;
+    c = Math.cos(rx);
+    s = Math.sin(rx);
+    return [x2, y1 * c - z2 * s, y1 * s + z2 * c];
+  }
+
+  function addOrientedBox(cx, cy, cz, sx, sy, sz, rx, ry, rz, cell, rgb) {
+    const hx = sx / 2;
+    const hy = sy / 2;
+    const hz = sz / 2;
+    const corners = [
+      [-hx, -hy, -hz],
+      [hx, -hy, -hz],
+      [hx, hy, -hz],
+      [-hx, hy, -hz],
+      [-hx, -hy, hz],
+      [hx, -hy, hz],
+      [hx, hy, hz],
+      [-hx, hy, hz],
+    ].map((p) => {
+      const r = spin(p, rx, ry, rz);
+      return [r[0] + cx, r[1] + cy, r[2] + cz];
+    });
+    const n = (x, y, z) => spin([x, y, z], rx, ry, rz);
+    addFace([corners[3], corners[7], corners[6], corners[2]], n(0, 1, 0), cell, rgb);
+    addFace([corners[0], corners[1], corners[5], corners[4]], n(0, -1, 0), cell, rgb);
+    addFace([corners[1], corners[2], corners[6], corners[5]], n(1, 0, 0), cell, rgb);
+    addFace([corners[4], corners[7], corners[3], corners[0]], n(-1, 0, 0), cell, rgb);
+    addFace([corners[4], corners[5], corners[6], corners[7]], n(0, 0, 1), cell, rgb);
+    addFace([corners[0], corners[3], corners[2], corners[1]], n(0, 0, -1), cell, rgb);
+  }
+
+  function addBeam(from, to, thickness, cell, rgb) {
+    const dir = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+    const axis = dir.map((v) => v / len);
+    const hint = Math.abs(axis[1]) > 0.85 ? [1, 0, 0] : [0, 1, 0];
+    const side = [
+      hint[1] * axis[2] - hint[2] * axis[1],
+      hint[2] * axis[0] - hint[0] * axis[2],
+      hint[0] * axis[1] - hint[1] * axis[0],
+    ];
+    const sl = Math.hypot(side[0], side[1], side[2]) || 1;
+    side[0] /= sl;
+    side[1] /= sl;
+    side[2] /= sl;
+    const bin = [
+      axis[1] * side[2] - axis[2] * side[1],
+      axis[2] * side[0] - axis[0] * side[2],
+      axis[0] * side[1] - axis[1] * side[0],
+    ];
+    const mid = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2];
+    const hx = len / 2;
+    const hy = thickness / 2;
+    const hz = thickness / 2;
+    const corner = (sx, sy, sz) => [
+      mid[0] + axis[0] * hx * sx + side[0] * hy * sy + bin[0] * hz * sz,
+      mid[1] + axis[1] * hx * sx + side[1] * hy * sy + bin[1] * hz * sz,
+      mid[2] + axis[2] * hx * sx + side[2] * hy * sy + bin[2] * hz * sz,
+    ];
+    const c = [0, 1].flatMap((x) => [0, 1].flatMap((y) => [0, 1].map((z) => corner(x ? 1 : -1, y ? 1 : -1, z ? 1 : -1))));
+    // c index: x + 2*y + 4*z matches the box corner order used below after remap
+    const p = [
+      corner(-1, -1, -1),
+      corner(1, -1, -1),
+      corner(1, 1, -1),
+      corner(-1, 1, -1),
+      corner(-1, -1, 1),
+      corner(1, -1, 1),
+      corner(1, 1, 1),
+      corner(-1, 1, 1),
+    ];
+    addFace([p[3], p[7], p[6], p[2]], side, cell, rgb);
+    addFace([p[0], p[1], p[5], p[4]], side.map((v) => -v), cell, rgb);
+    addFace([p[1], p[2], p[6], p[5]], axis, cell, rgb);
+    addFace([p[4], p[7], p[3], p[0]], axis.map((v) => -v), cell, rgb);
+    addFace([p[4], p[5], p[6], p[7]], bin, cell, rgb);
+    addFace([p[0], p[3], p[2], p[1]], bin.map((v) => -v), cell, rgb);
+    void c;
+  }
+
   function addBox(cx, cy, cz, sx, sy, sz, cell, rgb) {
     const hx = sx / 2;
     const hy = sy / 2;
@@ -115,7 +207,7 @@ function mesh() {
     for (let i = 0; i < segs; i++) indices.push(base, base + 1 + ((i + 1) % segs), base + 1 + i);
   }
 
-  return { positions, normals, uvs, colors, indices, addBox, addDisk };
+  return { positions, normals, uvs, colors, indices, addBox, addOrientedBox, addBeam, addDisk };
 }
 
 function shell(m, rgb) {
@@ -219,6 +311,79 @@ function sack() {
   m.addBox(0.08, 0.46, -0.02, 0.48, 0.18, 0.36, CANVAS, SACK_WET);
   m.addBox(-0.18, 0.18, 0.12, 0.28, 0.16, 0.22, CANVAS, SACK_WET);
   m.addBox(0, 0.5, 0, 0.16, 0.08, 0.16, TIMBER, TIMBER_D);
+  return m;
+}
+
+function seatOnGround(m) {
+  let minY = Infinity;
+  for (let i = 1; i < m.positions.length; i += 3) minY = Math.min(minY, m.positions[i]);
+  if (!Number.isFinite(minY)) return;
+  for (let i = 1; i < m.positions.length; i += 3) m.positions[i] -= minY;
+}
+
+function collapsedWheel() {
+  const m = mesh();
+  const tilt = 1.05;
+  const R = 2.55;
+  const lift = 1.15;
+  const rim = (a) => {
+    const x = Math.cos(a) * R;
+    const y = Math.sin(a) * R;
+    const c = Math.cos(tilt);
+    const s = Math.sin(tilt);
+    return [x, y * c + lift, y * s];
+  };
+  const hub = [0.05, lift * 0.55, 0.1];
+  m.addOrientedBox(hub[0], hub[1], hub[2], 0.7, 0.55, 0.7, 0.5, 0.3, 0.2, TIMBER, TIMBER_D);
+  for (let i = 0; i < 12; i++) {
+    if (i === 1 || i === 2) continue;
+    const a0 = (i / 12) * Math.PI * 2 + 0.12;
+    const a1 = ((i + 0.72) / 12) * Math.PI * 2 + 0.12;
+    const broken = i === 7;
+    const p0 = rim(a0);
+    const p1 = rim(broken ? a0 + (a1 - a0) * 0.45 : a1);
+    m.addBeam(p0, p1, broken ? 0.22 : 0.36, TIMBER, i % 2 ? TIMBER_D : TIMBER_C);
+    if (!broken && i % 2 === 0) {
+      const mid = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2];
+      const out = [Math.cos(a0), Math.sin(a0) * Math.cos(tilt), Math.sin(a0) * Math.sin(tilt)];
+      m.addBeam(mid, [mid[0] + out[0] * 0.55, mid[1] + out[1] * 0.55, mid[2] + out[2] * 0.55], 0.16, TIMBER, TIMBER_C);
+    }
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.4;
+    const p = rim(a);
+    const snapped = i === 2;
+    const t = snapped ? 0.42 : 0.92;
+    m.addBeam(hub, [hub[0] + (p[0] - hub[0]) * t, hub[1] + (p[1] - hub[1]) * t, hub[2] + (p[2] - hub[2]) * t], snapped ? 0.12 : 0.16, TIMBER, SHADE);
+  }
+  m.addOrientedBox(-1.55, 0.32, -0.55, 1.05, 0.58, 0.78, 0.18, 0.4, 0.35, ROCK, STONE);
+  m.addOrientedBox(-1.35, 0.62, -0.35, 0.42, 0.16, 0.36, 0.1, 0.2, 0, ROCK, MOSS);
+  m.addOrientedBox(1.45, 0.4, 0.35, 0.82, 0.7, 0.95, -0.25, -0.3, 0.5, ROCK, STONE_B);
+  m.addOrientedBox(1.2, 0.78, 0.2, 0.36, 0.14, 0.4, 0, 0.4, 0.2, ROCK, MOSS);
+  m.addOrientedBox(0.15, 0.28, 1.55, 0.7, 0.42, 0.62, 0.4, 0.8, -0.2, ROCK, SHADE);
+  m.addOrientedBox(-0.35, 0.14, -1.35, 1.15, 0.2, 1.15, 0.04, 0.15, 0.2, ROCK, STONE);
+  m.addOrientedBox(0.15, 0.26, -1.15, 0.55, 0.12, 0.7, 0.2, 0.5, -0.4, ROCK, STONE_B);
+  m.addOrientedBox(-2.05, 0.16, 0.85, 1.6, 0.18, 0.22, 0.05, 0.3, 0.15, TIMBER, TIMBER_D);
+  m.addOrientedBox(0.85, 0.14, -1.9, 1.35, 0.16, 0.2, 0.1, -0.5, 0.4, TIMBER, TIMBER_C);
+  m.addOrientedBox(2.1, 0.18, -0.7, 0.9, 0.16, 0.18, 0.3, 0.8, -0.2, TIMBER, TIMBER_D);
+  for (let i = 0; i < 7; i++) {
+    const a = i * 1.17;
+    const rad = 0.7 + (i % 3) * 0.35;
+    m.addOrientedBox(
+      Math.cos(a) * rad + 0.2,
+      0.12 + (i % 2) * 0.08,
+      Math.sin(a) * rad * 0.75 - 0.2,
+      0.28 + (i % 3) * 0.08,
+      0.16,
+      0.22 + (i % 2) * 0.06,
+      0.2 * i,
+      a,
+      0.15 * i,
+      ROCK,
+      i % 2 ? STONE_B : SHADE,
+    );
+  }
+  seatOnGround(m);
   return m;
 }
 
@@ -345,6 +510,12 @@ const pieces = [
   ["mill_sack", sack()],
   ["mill_beam", beam()],
 ];
+
+const ruin = glb("mill_wheel_broken", collapsedWheel());
+fs.writeFileSync(path.join(outDir, "mill_wheel_broken.glb"), ruin.file);
+console.log(
+  `mill_wheel_broken.glb verts ${ruin.verts} bytes ${ruin.file.length} y ${ruin.box.min[1].toFixed(2)}..${ruin.box.max[1].toFixed(2)} x ${ruin.box.min[0].toFixed(2)}..${ruin.box.max[0].toFixed(2)} z ${ruin.box.min[2].toFixed(2)}..${ruin.box.max[2].toFixed(2)}`,
+);
 
 let total = 0;
 for (const [name, built] of pieces) {
