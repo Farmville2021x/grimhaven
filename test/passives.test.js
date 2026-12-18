@@ -6,6 +6,7 @@ import { fileURLToPath } from "url";
 import { openAccounts } from "../server/accounts.js";
 import { loadDefs } from "../server/defs.js";
 import { pointsForLevel, respecCost, tryRefund } from "../server/passives.js";
+import { primaryTheme, themeKeys } from "../tools/theme-branches.mjs";
 import { createWorld } from "../server/world.js";
 import { levelDamageMult, maxHpFor, xpToNext } from "../shared/balance.js";
 
@@ -101,7 +102,7 @@ test("passives.json is one connected tree and keystones stay a short walk from e
   }
   assert.equal(counts.start, 5);
   assert.ok(counts.keystone >= 25 && counts.keystone <= 35, String(counts.keystone));
-  assert.ok(counts.notable >= 120 && counts.notable <= 180, String(counts.notable));
+  assert.ok(counts.notable >= 250 && counts.notable <= 400, String(counts.notable));
   const dists = passives.classes.map((cls) => distances(passives, cls.startNode));
   for (const dist of dists) assert.equal(dist.size, passives.nodes.length);
   const costs = passives.nodes.filter((node) => node.type === "keystone").map((node) => Math.min(...dists.map((dist) => dist.get(node.id))));
@@ -133,6 +134,29 @@ test("branch clusters end in a notable or keystone and keep plenty of dead ends"
   const forks = passives._layout.shapes.fork || 0;
   const clusters = passives._layout.clusters;
   assert.ok(forks / clusters <= 0.35, `${forks} of ${clusters} clusters are forks`);
+  for (const node of passives.nodes) {
+    if (node.edges.length !== 1) continue;
+    assert.ok(node.type === "notable" || node.type === "keystone", `${node.name} (${node.id}) is a ${node.type} dead end`);
+  }
+  for (const node of passives.nodes) {
+    const blob = `${node.name} ${node.text || ""} ${node.drawback || ""} ${Object.keys(node.stats || {}).join(" ")}`;
+    assert.equal(/experience|\bxp\b|xpbonus/i.test(blob), false, `${node.name} grants experience`);
+  }
+  for (const cluster of passives._layout.clusterNodes) {
+    const members = cluster.ids.map((id) => byId.get(id)).filter(Boolean);
+    const caps = members.filter((node) => node.type === "notable" || node.type === "keystone");
+    assert.ok(caps.length >= 1, `${cluster.shape} has no notable or keystone`);
+    const lead = caps.find((node) => node.type === "keystone") || caps[0];
+    const theme = primaryTheme(lead);
+    for (const cap of caps) assert.equal(primaryTheme(cap), theme, `${cap.name} does not match ${theme}`);
+    const allowed = themeKeys(theme);
+    for (const small of members.filter((node) => node.type === "small")) {
+      assert.equal(primaryTheme(small), theme, `${small.name} is ${primaryTheme(small)} in a ${theme} cluster`);
+      for (const key of Object.keys(small.stats || {})) {
+        assert.ok(allowed.has(key), `${small.name} has ${key} outside ${theme}`);
+      }
+    }
+  }
 });
 
 test("the passive tree does not use item rarity colors", () => {
