@@ -218,14 +218,16 @@ export function drawWorld(view) {
   const cryptZone = view.map && view.map.art === "crypt";
   const barrow = view.map && view.map.art === "barrow";
   const mill = view.map && view.map.art === "mill";
+  const gallows = view.map && view.map.art === "gallows";
   // Front-left sun, so headstones, trunks, and the bridge face read instead of sitting in shadow.
-  sunX = kitTown || yard || road || cryptZone || barrow || mill ? -60 : -70;
-  sunZ = kitTown || yard || road || cryptZone || barrow || mill ? 40 : -36;
-  if (kitTown || yard || road || cryptZone || barrow || mill) {
+  sunX = kitTown || yard || road || cryptZone || barrow || mill || gallows ? -60 : -70;
+  sunZ = kitTown || yard || road || cryptZone || barrow || mill || gallows ? 40 : -36;
+  if (kitTown || yard || road || cryptZone || barrow || mill || gallows) {
     const halfH = (camera.top - camera.bottom) / (2 * Math.max(0.01, camera.zoom));
     const closer = halfH * 0.86;
     // Town chapel spire is about 351. A pine is about 155. The mill wheel is about 122.
-    const roof = kitTown ? 351 : road ? 190 : mill ? 170 : barrow ? 175 : cryptZone ? 140 : 160;
+    // A gallows tree is about 135, and it leans over the lane.
+    const roof = kitTown ? 351 : road ? 190 : gallows ? 176 : mill ? 170 : barrow ? 175 : cryptZone ? 140 : 160;
     camDist = closer + roof * BACK.y + (kitTown ? 80 : 70);
     camera.far = camDist + closer + (kitTown ? 240 : 220);
   } else {
@@ -285,28 +287,30 @@ function tuneMood(view) {
   const road = view.map && view.map.art === "road";
   const barrow = view.map && view.map.art === "barrow";
   const mill = view.map && view.map.art === "mill";
+  const gallows = view.map && view.map.art === "gallows";
   const town = kit || tile === T.STONE;
   // The graveyard is the first fight, so it stays a little brighter than the later wilds.
   // The road is moonlit country: cool fog, and warm light only from fires and lanterns.
   // The crypt is a cool slate hall. Braziers carry the warm pools.
   // The downs are a darker slate moor. The shrine and a few torches are the warm notes.
   // The mill hall is damp earth and timber. A dried riverbed runs under the fallen wheel.
-  const fog = mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x2a4150 : yard ? 0x31485a : crypt ? 0x1a1824 : town ? 0x2a1f18 : 0x243848;
-  hemi.intensity = mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.05 : road ? 0.9 : yard ? 1.08 : crypt ? 0.45 : town ? 0.8 : 0.85;
-  hemi.color.set(mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xa8c2d6 : yard ? 0xb9d0e8 : crypt ? 0x8a84b0 : town ? 0xc4a888 : 0xa4c4ec);
-  hemi.groundColor.set(mill ? 0x3a2c20 : barrow ? 0x2c2822 : cryptZone ? 0x3a3024 : road ? 0x2a261e : yard ? 0x3e3830 : town ? 0x5a4030 : crypt ? 0x2c261e : 0x3a3026);
-  keyLight.intensity = mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.18 : road ? 1.02 : yard ? 1.35 : crypt ? 0.5 : town ? 0.72 : 1.05;
-  keyLight.color.set(mill ? 0xffe2c4 : barrow ? 0xd5e0ee : cryptZone ? 0xe4eaf6 : road ? 0xc5d4e8 : yard ? 0xd7e6f8 : crypt ? 0xd0c4e8 : town ? 0xffe0b8 : 0xb7d4f4);
-  scene.fog.density = mill ? 0.00048 : barrow ? 0.00215 : cryptZone ? 0.00072 : road ? 0.00108 : yard ? 0.00092 : crypt ? 0.0024 : town ? 0.0012 : 0.00105;
+  // Gallows Road is dusk-wood: cool fog, a dark lane, warm lanterns.
+  const fog = gallows ? 0x1c2630 : mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x2a4150 : yard ? 0x31485a : crypt ? 0x1a1824 : town ? 0x2a1f18 : 0x243848;
+  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.05 : road ? 0.9 : yard ? 1.08 : crypt ? 0.45 : town ? 0.8 : 0.85;
+  hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xa8c2d6 : yard ? 0xb9d0e8 : crypt ? 0x8a84b0 : town ? 0xc4a888 : 0xa4c4ec);
+  hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x3a2c20 : barrow ? 0x2c2822 : cryptZone ? 0x3a3024 : road ? 0x2a261e : yard ? 0x3e3830 : town ? 0x5a4030 : crypt ? 0x2c261e : 0x3a3026);
+  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.18 : road ? 1.02 : yard ? 1.35 : crypt ? 0.5 : town ? 0.72 : 1.05;
+  keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xffe2c4 : barrow ? 0xd5e0ee : cryptZone ? 0xe4eaf6 : road ? 0xc5d4e8 : yard ? 0xd7e6f8 : crypt ? 0xd0c4e8 : town ? 0xffe0b8 : 0xb7d4f4);
+  scene.fog.density = gallows ? 0.00132 : mill ? 0.00048 : barrow ? 0.00215 : cryptZone ? 0.00072 : road ? 0.00108 : yard ? 0.00092 : crypt ? 0.0024 : town ? 0.0012 : 0.00105;
   scene.fog.color.set(fog);
   scene.background.set(fog);
   renderer.setClearColor(fog, 1);
   if (view.ghost && view.ghost.ready && !(view.you && view.you.dead)) {
     playerLight.position.set(view.ghost.x, 18, view.ghost.y);
-    playerLight.intensity = town ? 0 : mill ? 130 : barrow ? 160 : cryptZone ? 210 : road ? 190 : yard ? 220 : crypt ? 280 : 420;
-    playerLight.distance = yard || road || cryptZone || barrow || mill ? 150 : 80;
-    playerLight.decay = yard || road || cryptZone || barrow || mill ? 1.35 : 2;
-    playerLight.color.set(town ? 0xffc090 : mill ? 0xe4d2b8 : barrow ? 0xa8b8cc : cryptZone ? 0xb9c6e2 : road ? 0xb7c6de : yard ? 0xc5d6ee : 0x9eb6dc);
+    playerLight.intensity = town ? 0 : gallows ? 150 : mill ? 130 : barrow ? 160 : cryptZone ? 210 : road ? 190 : yard ? 220 : crypt ? 280 : 420;
+    playerLight.distance = yard || road || cryptZone || barrow || mill || gallows ? 150 : 80;
+    playerLight.decay = yard || road || cryptZone || barrow || mill || gallows ? 1.35 : 2;
+    playerLight.color.set(town ? 0xffc090 : gallows ? 0xa9b7c6 : mill ? 0xe4d2b8 : barrow ? 0xa8b8cc : cryptZone ? 0xb9c6e2 : road ? 0xb7c6de : yard ? 0xc5d6ee : 0x9eb6dc);
     playerLight.visible = !town;
   } else {
     playerLight.visible = false;
@@ -345,11 +349,11 @@ function tuneMood(view) {
         add(entry.spot.x, entry.spot.z, 0x9fd4ff, 1500, 190, 1.45, 42);
         continue;
       }
-      const cozy = (kit || yard || road || cryptZone || barrow || mill) && (entry.spot.lantern || entry.spot.torch || fire);
+      const cozy = (kit || yard || road || cryptZone || barrow || mill || gallows) && (entry.spot.lantern || entry.spot.torch || fire);
       if (cozy) {
         const flick = 0.9 + Math.sin(view.time * 2.2 + entry.spot.x * 0.013) * 0.1;
         const lantern = entry.spot.lantern && !fire;
-        const intensity = (lantern ? (mill ? 3600 : 2800) : 3200) * flick;
+        const intensity = (lantern ? (gallows ? 3400 : mill ? 3600 : 2800) : 3200) * flick;
         const color = lantern ? 0xffb46a : 0xff8a3c;
         add(entry.spot.x, entry.spot.z, color, intensity, 220, 1.35, lantern ? 50 : 64);
         continue;
@@ -592,6 +596,7 @@ function buildTerrain(map) {
   const road = map.art === "road";
   const cryptZone = map.art === "crypt";
   const millZone = map.art === "mill";
+  const gallowsZone = map.art === "gallows";
   millWheel = millZone ? (map.props || []).find((prop) => prop.model === "mill_wheel_broken") : null;
   const river = road ? smoothRiver(map) : null;
   const floods = [];
@@ -601,7 +606,7 @@ function buildTerrain(map) {
     if (found != null) return found;
     const id = positions.length / 3;
     lookup.set(key, id);
-    let y = 0.08;
+    let y = gallowsZone ? 0.04 : 0.08;
     let wet = 0;
     let flood = 0;
     if (millZone) {
@@ -657,7 +662,7 @@ function buildTerrain(map) {
     geo.computeVertexNormals();
     const yard = map.art === "graveyard";
     const barrowZone = map.art === "barrow";
-    const mode = yard ? "graveyard" : road ? "road" : cryptZone ? "crypt" : barrowZone ? "barrow" : millZone ? "mill" : map.art === "kit" ? "kit" : "";
+    const mode = yard ? "graveyard" : road ? "road" : cryptZone ? "crypt" : barrowZone ? "barrow" : millZone ? "mill" : gallowsZone ? "gallows" : map.art === "kit" ? "kit" : "";
     const wheelProp = millZone ? (map.props || []).find((prop) => prop.model === "mill_wheel_broken") : null;
     const mesh = new THREE.Mesh(geo, makeGroundMaterial(yard ? 28 : cryptZone ? 64 : map.art === "kit" ? 17 : 42, mode, wheelProp));
     mesh.receiveShadow = true;
@@ -665,7 +670,7 @@ function buildTerrain(map) {
     terrainGroup.add(mesh);
   }
   if (water.length) addTileLayer(water, 0x163040, null, 1.2, -1.1, false, 1);
-  if (map.art !== "kit" && map.art !== "graveyard" && map.art !== "road" && map.art !== "crypt" && map.art !== "barrow" && map.art !== "mill") {
+  if (map.art !== "kit" && map.art !== "graveyard" && map.art !== "road" && map.art !== "crypt" && map.art !== "barrow" && map.art !== "mill" && map.art !== "gallows") {
     if (!addWallLayer(wallTown, "wall")) addTileLayer(wallTown.map(([x, z]) => [x, z]), 0x8a8680, maps.crypt, 34, 17, true, 1);
     if (!addWallLayer(wallCrypt, "wall")) addTileLayer(wallCrypt.map(([x, z]) => [x, z]), 0x6a6470, maps.crypt, 36, 18, true, 1);
     if (!addWallLayer(wallWild, "wall_broken") && !addWallLayer(wallWild, "wall")) {
@@ -724,6 +729,7 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
   const cryptZone = mode === "crypt";
   const barrow = mode === "barrow";
   const mill = mode === "mill";
+  const gallows = mode === "gallows";
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, metalness: 0 });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uGrass = { value: maps.grass || null };
@@ -743,6 +749,7 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
     shader.uniforms.uCryptZone = { value: cryptZone ? 1 : 0 };
     shader.uniforms.uBarrow = { value: barrow ? 1 : 0 };
     shader.uniforms.uMill = { value: mill ? 1 : 0 };
+    shader.uniforms.uGallows = { value: gallows ? 1 : 0 };
     shader.uniforms.uWheel = { value: new THREE.Vector2(wheel ? wheel.x : 0, wheel ? wheel.y : 0) };
     shader.uniforms.uWheelR = { value: new THREE.Vector2(4.55 * 21, 3.85 * 21) };
     shader.uniforms.uStoneScale = { value: stoneScale || 42 };
@@ -772,6 +779,7 @@ uniform float uRoad;
 uniform float uCryptZone;
 uniform float uBarrow;
 uniform float uMill;
+uniform float uGallows;
 uniform vec2 uWheel;
 uniform vec2 uWheelR;
 uniform float uStoneScale;
@@ -881,9 +889,39 @@ if (uBarrow > 0.5) {
   ground = heath;
   path = peat;
 }
+if (uGallows > 0.5) {
+  vec2 fA = vWorld / 168.0;
+  vec2 fB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 390.0);
+  vec2 fC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 92.0);
+  vec3 floorC = texture2D(uMoss, fA).rgb * 0.46
+    + texture2D(uGrave, fB).rgb * 0.36
+    + texture2D(uMoss, fC).rgb * 0.18;
+  float gWide = yardNoise(vWorld / 460.0);
+  float gMid = yardNoise(mat2(0.66, -0.75, 0.75, 0.66) * (vWorld / 170.0));
+  floorC *= mix(vec3(0.72, 0.82, 0.76), vec3(0.96, 0.9, 0.82), smoothstep(0.28, 0.74, gWide));
+  floorC *= 0.62 + (gMid - 0.5) * 0.05;
+  float fLum = dot(floorC, vec3(0.30, 0.52, 0.18));
+  floorC = mix(vec3(fLum), floorC, 0.42);
+  vec2 dA = vWorld / 78.0;
+  vec2 dB = mat2(0.84, -0.54, 0.54, 0.84) * (vWorld / 190.0);
+  vec3 mud = texture2D(uMud, dA).rgb * 0.62 + texture2D(uDirt, dB).rgb * 0.38;
+  float mLum = dot(mud, vec3(0.30, 0.52, 0.18));
+  mud = mix(vec3(mLum), mud, 0.5);
+  mud *= vec3(1.25, 0.92, 0.62);
+  float along = vWorld.x * 0.35 + vWorld.y * 0.94;
+  float across = -vWorld.x * 0.94 + vWorld.y * 0.35;
+  float rut = yardNoise(vec2(across / 26.0, along / 140.0));
+  float rutB = yardNoise(vec2(across / 15.0 + 4.0, along / 80.0));
+  mud = mix(mud, mud * vec3(0.55, 0.5, 0.44), smoothstep(0.42, 0.62, rut) * 0.7);
+  mud = mix(mud, mud * vec3(0.7, 0.64, 0.55), smoothstep(0.55, 0.75, rutB) * 0.45);
+  ground = floorC;
+  path = mud;
+}
 float mottle = texture2D(uGrass, vWorld / 150.0).r;
-vec3 col = (uYard > 0.5 || uRoad > 0.5 || uBarrow > 0.5) ? ground : mix(ground, path, smoothstep(0.34, 0.66, mottle) * 0.42);
-col = mix(col, path, smoothstep(0.15, 0.85, vBlend.x));
+vec3 col = (uYard > 0.5 || uRoad > 0.5 || uBarrow > 0.5 || uGallows > 0.5) ? ground : mix(ground, path, smoothstep(0.34, 0.66, mottle) * 0.42);
+float roadMask = vBlend.x;
+if (uGallows > 0.5) roadMask = clamp(vBlend.x + (yardNoise(vWorld / 120.0) - 0.5) * 0.55, 0.0, 1.0);
+col = mix(col, path, smoothstep(0.15, 0.85, roadMask));
 col = mix(col, stone, smoothstep(0.15, 0.85, vBlend.y));
 col = mix(col, cryptC, smoothstep(0.15, 0.85, vBlend.z));
 col = mix(col, wood, smoothstep(0.15, 0.85, vBlend.w));
@@ -1037,7 +1075,7 @@ function buildProps(map) {
   ropes.length = 0;
   shrineGems.length = 0;
   warmSpots.length = 0;
-  if (map.art === "graveyard" || map.art === "road" || map.art === "crypt" || map.art === "barrow" || map.art === "mill") {
+  if (map.art === "graveyard" || map.art === "road" || map.art === "crypt" || map.art === "barrow" || map.art === "mill" || map.art === "gallows") {
     buildKitProps(map);
     return;
   }
@@ -1246,7 +1284,7 @@ function instanceKit(src, list) {
     inst.frustumCulled = false;
     const local = mesh.matrixWorld.clone();
     list.forEach((prop, i) => {
-      dummy.position.set(prop.x, 0, prop.y);
+      dummy.position.set(prop.x, prop.lift || 0, prop.y);
       dummy.rotation.set(0, prop.yaw || 0, 0);
       dummy.scale.setScalar(21 * (prop.scale || 1));
       dummy.updateMatrix();

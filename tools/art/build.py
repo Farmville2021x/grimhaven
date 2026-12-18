@@ -3,9 +3,9 @@ import bpy, sys, os, math, random, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import importlib, kitlib; importlib.reload(kitlib)
 from kitlib import *
-import pieces_nature, pieces_town, pieces_grave, pieces_extra
+import pieces_nature, pieces_town, pieces_grave, pieces_extra, pieces_gallows
 REG = {}
-for mod in (pieces_nature, pieces_town, pieces_grave, pieces_extra):
+for mod in (pieces_nature, pieces_town, pieces_grave, pieces_extra, pieces_gallows):
     REG.update(mod.PIECES)
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
