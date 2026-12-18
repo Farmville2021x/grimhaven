@@ -1,4 +1,4 @@
-// Skill flashes. The three blade skills use the painted swings in bladefx.js.
+// Skill flashes. The blade skills use the painted swings in bladefx.js.
 // Every other skill still uses the small sparks below.
 // The skill bar owns the buttons. This only turns a "skill" event into a flash.
 
