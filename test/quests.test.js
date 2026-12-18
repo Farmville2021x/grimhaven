@@ -234,7 +234,7 @@ test("act 1 quests accept, progress, turn in, repeat, and save", async () => {
   assert.ok(Array.isArray(kept.sockets));
   assert.equal(Number.isInteger(kept.x), true);
   assert.equal(Number.isInteger(kept.y), true);
-  assert.deepEqual(loaded.character.inventory.skillBar, [null, null, null, null]);
+  assert.deepEqual(loaded.character.inventory.skillBar, [null, null, null, null, null]);
   assert.equal(loaded.character.gems, undefined);
 
   const world2 = createWorld(loadDefs(root));

@@ -161,6 +161,8 @@ export function gemItemStubs() {
     description: def.description || "",
     type: "gem",
     rarity: "common",
+    gemKind: def.kind === "support" ? "support" : "skill",
+    color: def.color || "#e6dcc4",
   }));
 }
 
@@ -453,7 +455,9 @@ export function describeSkill(player, gem, weapon, clock) {
   };
 }
 
-const SKILL_KEYS = ["Q", "R", "T", "G"];
+// Slots 0–3 are Q, R, T, and G. Slot 4 is the right mouse button.
+// Older saves stored four entries. The fifth stays empty until the player binds it.
+export const SKILL_KEYS = ["Q", "R", "T", "G", "RMB"];
 
 export function buildSkillBar(player, weapon, clock) {
   const saved = normalizeSkillBar(player?.skillBar);
@@ -507,7 +511,7 @@ export function buildSkillBar(player, weapon, clock) {
 export function prepareCast(player, slotIndex, weapon, clock) {
   const bar = normalizeSkillBar(player?.skillBar);
   const uid = bar[slotIndex];
-  if (!uid) return { ok: false, error: "That skill slot is empty. Socket a skill, then put it on Q, R, T, or G." };
+  if (!uid) return { ok: false, error: "That skill slot is empty. Socket a skill, then put it on Q, R, T, G, or the right mouse button." };
   const spot = findSocketed(player, uid);
   if (!spot) return { ok: false, error: "That gem is not socketed in gear you are wearing." };
   const view = describeSkill(player, spot.gem, weapon, clock);
@@ -527,16 +531,16 @@ export function prepareCast(player, slotIndex, weapon, clock) {
 }
 
 export function normalizeSkillBar(bar) {
-  const out = [null, null, null, null];
+  const out = SKILL_KEYS.map(() => null);
   if (!Array.isArray(bar)) return out;
-  for (let i = 0; i < 4; i++) out[i] = bar[i] ? String(bar[i]).slice(0, 24) : null;
+  for (let i = 0; i < SKILL_KEYS.length; i++) out[i] = bar[i] ? String(bar[i]).slice(0, 24) : null;
   return out;
 }
 
 export function setSkillSlot(player, slot, gemItemId) {
   const index = Number(slot);
-  if (!Number.isInteger(index) || index < 0 || index > 3) {
-    return { ok: false, error: "The skill bar has four slots: Q, R, T, and G." };
+  if (!Number.isInteger(index) || index < 0 || index >= SKILL_KEYS.length) {
+    return { ok: false, error: "The skill bar has five slots: Q, R, T, G, and the right mouse button." };
   }
   const bar = normalizeSkillBar(player?.skillBar);
   if (!gemItemId) {
@@ -549,7 +553,7 @@ export function setSkillSlot(player, slot, gemItemId) {
   if (!spot) return { ok: false, error: "Socket that gem in gear you are wearing, then put it on the bar." };
   const def = defFor(spot.gem);
   if (!def || def.kind !== "skill") return { ok: false, error: "Support gems do not go on the bar. Link one to a skill gem." };
-  for (let i = 0; i < 4; i++) if (bar[i] === id) bar[i] = null;
+  for (let i = 0; i < SKILL_KEYS.length; i++) if (bar[i] === id) bar[i] = null;
   bar[index] = id;
   player.skillBar = bar;
   return { ok: true, skillBar: bar };
@@ -590,7 +594,7 @@ export function clearUnwornSkills(player) {
   const bar = normalizeSkillBar(player?.skillBar);
   const names = [];
   let changed = false;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < SKILL_KEYS.length; i++) {
     const uid = bar[i];
     if (!uid || findSocketed(player, uid)) continue;
     const def = defFor(findGemItem(player, uid));

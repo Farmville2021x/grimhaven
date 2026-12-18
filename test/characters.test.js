@@ -170,7 +170,7 @@ test("two characters on one account keep separate progress", async () => {
   assert.equal(savedAda.inventory.grid[0].qty, 90);
   assert.equal(savedAda.inventory.equipment.mainHand.itemId, "rusty_sword");
   assert.equal(savedAda.inventory.equipment.mainHand.sockets[0].gem.gemId, "heavy_cleave");
-  assert.deepEqual(savedAda.inventory.skillBar, [null, "cleave2", null, null]);
+  assert.deepEqual(savedAda.inventory.skillBar, [null, "cleave2", null, null, null]);
   assert.equal(savedAda.quests.normal.brams_lesson.status, "complete");
   assert.equal(savedAda.checkpoint.zoneId, "graveyard");
   assert.equal(savedCara.level, 3);
@@ -179,7 +179,7 @@ test("two characters on one account keep separate progress", async () => {
   assert.equal(savedCara.inventory.grid[0].qty, 5);
   assert.equal(savedCara.inventory.equipment.mainHand.itemId, "hunters_bow");
   assert.equal(savedCara.inventory.equipment.mainHand.sockets[0].gem.gemId, "split_shot");
-  assert.deepEqual(savedCara.inventory.skillBar, ["bolt1", null, null, null]);
+  assert.deepEqual(savedCara.inventory.skillBar, ["bolt1", null, null, null, null]);
   assert.equal(savedCara.quests.normal.brams_lesson, undefined);
 
   const returned = createWorld(defs);
@@ -188,11 +188,11 @@ test("two characters on one account keep separate progress", async () => {
   assert.equal(againAda.zoneId, "graveyard");
   assert.equal(againAda.level, 8);
   assert.equal(againAda.weaponId, "rusty_sword");
-  assert.deepEqual(againAda.skillBar, [null, "cleave2", null, null]);
+  assert.deepEqual(againAda.skillBar, [null, "cleave2", null, null, null]);
   assert.equal(againCara.zoneId, "crypt");
   assert.equal(againCara.level, 3);
   assert.equal(againCara.weaponId, "hunters_bow");
-  assert.deepEqual(againCara.skillBar, ["bolt1", null, null, null]);
+  assert.deepEqual(againCara.skillBar, ["bolt1", null, null, null, null]);
 
   const removed = await accounts.deleteCharacter(created.accountId, savedCara.id);
   assert.equal(removed.ok, true);

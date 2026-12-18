@@ -18,6 +18,8 @@ import {
   resetBowDraw,
   shouldResetBowDraw,
 } from "./orc-weapons.js";
+import { syncUniqueDraw } from "./uniques.js";
+import { bladeClipInfo, resolveBladeClip } from "./blade-skills.js";
 
 const TURN = 8.4;
 const TURN_ATTACK = 12;
@@ -42,6 +44,13 @@ export function stepActor(obj, spec, dt) {
   obj.rotation.x = 0;
   obj.rotation.z = spec.dead ? 1.15 : 0;
   obj.rotation.y = obj.userData.face;
+
+  // Bram and Mira blend Idle, Fidget, and Talk themselves.
+  // Facing still happens above. Their clips must not bob or restart here.
+  if (obj.userData.clipDriver === "town") {
+    obj.userData.gait = "idle";
+    return;
+  }
 
   if (obj.userData.kind === "bird") {
     stepBird(obj, spec, dt, speed);
@@ -72,6 +81,15 @@ export function stepActor(obj, spec, dt) {
     drive(obj, styleClip(obj, style, "idle") || rig.idle, dt, { rate: 0.6, fade: 0.2 });
     settleBow(obj);
     obj.userData.gait = "idle";
+    return;
+  }
+
+  // A blade skill plays its whole clip, then eases back into idle or run.
+  // Rigs without those clips keep the ordinary swing.
+  if (spec.skill && playBladeSkill(obj, spec.skill, style, dt)) {
+    plantLowerFoot(obj);
+    settleBow(obj);
+    obj.userData.gait = "attack";
     return;
   }
 
@@ -166,9 +184,73 @@ function impactWindow(obj, clipName, fallback) {
   return { from, to };
 }
 
+function handOff(actions, next, prev, fade) {
+  const held = prev && prev !== next && (prev.isRunning() || prev.isScheduled());
+  if (held) next.crossFadeFrom(prev, fade, false);
+  else next.fadeIn(fade);
+  for (const action of Object.values(actions)) {
+    if (action === next || action === prev) continue;
+    if (action.isRunning() || action.isScheduled()) action.fadeOut(fade);
+  }
+}
+
 function settleBow(obj) {
-  if (!obj.userData.weaponStyle) return;
-  if (shouldResetBowDraw(obj.userData.clip)) resetBowDraw(obj);
+  if (!obj.userData.weaponStyle && !obj.userData.uniqueDraw) return;
+  if (obj.userData.weaponStyle && shouldResetBowDraw(obj.userData.clip)) {
+    resetBowDraw(obj);
+    return;
+  }
+  if (obj.userData.uniqueDraw) syncUniqueDraw(obj);
+}
+
+function playBladeSkill(obj, skill, style, dt) {
+  const name = resolveBladeClip(obj.userData.actions, skill.gemId, skill.style || style);
+  if (!name) return false;
+  const info = bladeClipInfo(name);
+  const action = actionNamed(obj.userData.actions, name);
+  const duration = (action && action.getClip().duration) || info?.duration || 0;
+  if (!(duration > 0) || skill.elapsed > duration + 0.05) return false;
+  const restart = skill.gen !== obj.userData.seenSkill || obj.userData.clip !== name;
+  driveSkill(obj, name, dt, { fade: 0.14, restart, elapsed: skill.elapsed || 0 });
+  obj.userData.seenSkill = skill.gen;
+  return true;
+}
+
+// One shot of the authored clip. The last frame matches idle, so the
+// blend back does not snap the limbs.
+function driveSkill(obj, clipName, dt, opts) {
+  const mixer = obj.userData.mixer;
+  const actions = obj.userData.actions;
+  const next = actionNamed(actions, clipName);
+  if (!mixer || !next) {
+    if (mixer) mixer.update(dt);
+    return false;
+  }
+  const fade = opts.fade ?? 0.14;
+  next.enabled = true;
+  next.paused = false;
+  next.setLoop(THREE.LoopOnce, 1);
+  next.clampWhenFinished = true;
+  next.timeScale = 1;
+  if (opts.restart || obj.userData.clip !== clipName) {
+    const prev = obj.userData.action;
+    next.reset();
+    next.time = 0;
+    handOff(actions, next, prev, fade);
+    next.play();
+    obj.userData.action = next;
+    obj.userData.clip = clipName;
+    const dur = next.getClip().duration || 0;
+    const seek = Math.max(0, Math.min(dur, opts.elapsed || 0));
+    if (seek > 0) next.time = seek;
+  } else if (!next.isRunning()) {
+    next.play();
+  }
+  mixer.update(dt);
+  for (const action of Object.values(actions)) {
+    if (action !== next && action.getEffectiveWeight() <= 0.001) action.stop();
+  }
+  return true;
 }
 
 function drive(obj, clipName, dt, opts) {
@@ -191,14 +273,10 @@ function drive(obj, clipName, dt, opts) {
       if (opts.time != null) next.time = opts.time;
     }
     const prev = obj.userData.action;
-    if (prev && prev !== next && prev.isRunning()) next.crossFadeFrom(prev, fade, false);
-    else next.fadeIn(fade);
+    // One clip shows at a time. A finished skill stays paused, and a
+    // second clip left at full weight folds the body over.
+    handOff(actions, next, prev, fade);
     next.play();
-    // One clip shows at a time. A second clip left at full weight
-    // adds its rotation on top and folds the body over.
-    for (const action of Object.values(actions)) {
-      if (action !== next && action !== prev && action.isRunning()) action.fadeOut(fade);
-    }
     obj.userData.action = next;
     obj.userData.clip = clipName;
   } else if (!next.isRunning()) {

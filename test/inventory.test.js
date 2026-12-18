@@ -11,6 +11,7 @@ import {
   applyUnsocket,
   canPlace,
   describeItem,
+  gemPresentation,
   emptyEquipment,
   entryAt,
   equipMessage,
@@ -362,4 +363,39 @@ test("the live snapshot uses base ids, slots, and a colour for a gem", () => {
   assert.ok(live.equipment.body.sockets[1].gem.color);
   assert.equal(live.inventory[0].item.qty, 24);
   assert.equal(describeItem(live.equipment.body).lines.some((line) => line.includes("Armour 20")), true);
+});
+
+test("skill gems and support gems read as different kinds", () => {
+  const skill = normalizeItem({
+    uid: "cleave",
+    id: "gem_heavy_cleave",
+    name: "Heavy Cleave",
+    type: "gem",
+    gemKind: "skill",
+    color: "#d4553a",
+    description: "A slow overhead chop that hits hard in a wide arc.",
+  });
+  const support = normalizeItem({
+    uid: "touch",
+    id: "gem_ember_touch",
+    name: "Ember Touch",
+    type: "gem",
+    gemKind: "support",
+    color: "#7ec4ff",
+    description: "Supported hits leave a scorch.",
+  });
+  assert.equal(skill.gemKind, "skill");
+  assert.equal(skill.icon, "gem-skill");
+  assert.equal(support.gemKind, "support");
+  assert.equal(support.icon, "gem-support");
+  const skillTip = describeItem(skill);
+  const supportTip = describeItem(support);
+  assert.equal(skillTip.label, "Skill Gem");
+  assert.equal(skillTip.shape, "round");
+  assert.match(skillTip.role, /skill bar/);
+  assert.equal(skillTip.description, "A slow overhead chop that hits hard in a wide arc.");
+  assert.equal(supportTip.label, "Support Gem");
+  assert.equal(supportTip.shape, "diamond");
+  assert.match(supportTip.role, /Link it to a skill gem/);
+  assert.notEqual(gemPresentation("skill").shape, gemPresentation("support").shape);
 });
