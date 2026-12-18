@@ -177,10 +177,13 @@ test("a ground drop of a unique sends its model, and a normal drop does not", ()
   const world = createWorld(defs);
   const player = world.addPlayer("Ada");
   world.debug.enter(player.id, "graveyard");
-  const foe = world.debug.enemies().find((enemy) => !enemy.dead);
-  assert.ok(foe, "graveyard should have something to fell");
-  world.debug.hurtEnemy(foe.id, 99999, player.id);
-  const drop = world.debug.drops().find((row) => row && row.id);
+  let drop = null;
+  for (const foe of world.debug.enemies()) {
+    if (!foe || foe.dead || foe.noLoot) continue;
+    world.debug.hurtEnemy(foe.id, 99999, player.id);
+    drop = world.debug.drops().find((row) => row && row.id);
+    if (drop) break;
+  }
   assert.ok(drop, "the kill should leave a drop");
   drop.itemId = "crowfeather_bow";
   const row = world.snapshotFor(player.id).drops.find((entry) => entry.id === drop.id);
