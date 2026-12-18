@@ -1,10 +1,11 @@
-// Basic Swing, Heavy Cleave, Whirling Reap, Ram Charge, Rending Strike, and Riposte.
+// Basic Swing, Heavy Cleave, Whirling Reap, Ram Charge, Rending Strike, Riposte,
+// Dread Shout, Pyre Brand, and Judgment Leap.
 // The clip names and times match client/models/blade_skills.anim.json.
 // Play the whole clip. The swing is not cut down to the impact window.
 
-export const BLADE_GEMS = ["basic_swing", "heavy_cleave", "whirling_reap", "ram_charge", "rending_strike", "riposte"];
+export const BLADE_GEMS = ["basic_swing", "heavy_cleave", "whirling_reap", "ram_charge", "rending_strike", "riposte", "dread_shout", "pyre_brand", "judgment_leap"];
 
-const CAST_FX = new Set(["swing", "cleave", "spin", "fire", "dash", "cut", "guard"]);
+const CAST_FX = new Set(["swing", "cleave", "spin", "fire", "dash", "cut", "guard", "shout", "brand", "leap"]);
 
 const CLIPS = {
   Skill_sword_basic_swing: {
@@ -69,6 +70,34 @@ const CLIPS = {
     duration: 1.267,
     impactTime: 0.733,
     hitWindow: [0.526, 0.658],
+  },
+  Skill_sword_dread_shout: {
+    gem: "dread_shout",
+    style: "sword",
+    duration: 1.133,
+    impactTime: 0.4,
+    hitWindow: [0.324, 0.529],
+  },
+  Skill_dual_dread_shout: {
+    gem: "dread_shout",
+    style: "dual",
+    duration: 1.133,
+    impactTime: 0.4,
+    hitWindow: [0.324, 0.529],
+  },
+  Skill_sword_pyre_brand: {
+    gem: "pyre_brand",
+    style: "sword",
+    duration: 1.2,
+    impactTime: 0.467,
+    hitWindow: [0.333, 0.5],
+  },
+  Skill_sword_judgment_leap: {
+    gem: "judgment_leap",
+    style: "sword",
+    duration: 1.4,
+    impactTime: 0.7,
+    hitWindow: [0.476, 0.595],
   },
 };
 
