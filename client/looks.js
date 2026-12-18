@@ -18,11 +18,12 @@ export const CLASS_LOOKS = {
     height: 42,
     hide: ["1H_Axe", "1H_Axe_Offhand", "Barbarian_Round_Shield", "Mug"],
   },
+  // Same rig and fitted height as the orc Warrior. The file has baked weapons
+  // and no KayKit props, and it has no helm.
   ranger: {
     url: "/models/ranger.glb",
-    rig: "ranger",
-    height: 42,
-    hide: ["Knife", "Knife_Offhand", "2H_Crossbow", "Throwable"],
+    rig: "orc",
+    height: FIGHTER_HEIGHT * MODEL_SIZE.orc,
   },
   mage: {
     url: "/models/mage.glb",
