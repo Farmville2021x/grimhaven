@@ -16,6 +16,7 @@ import { buildMill } from "./mill.js";
 import { buildGallows } from "./gallows.js";
 import { buildPilgrim } from "./pilgrim.js";
 import { buildGibbet } from "./gibbet.js";
+import { dressChapel } from "./chapel.js";
 
 export function buildZoneMap(spec) {
   if (!spec) throw new Error("Missing zone.");
@@ -105,6 +106,7 @@ export function buildZoneMap(spec) {
   if (issues.length) {
     throw new Error(`Zone "${spec.id}" has unreachable ground: ${issues.join("; ")}`);
   }
+  if (spec.theme === "chapel") dressChapel(built, spec);
   return built;
 }
 

@@ -19,3 +19,5 @@ Gallows Road's leaning noose trees, perched crow, dead bramble, cracked mileston
 Pilgrim's Rest's crumbled wall, broken gate, collapsed shrine, dying fire, and grave marker are `node tools/art/pilgrim_pieces.mjs`. The same pieces are described for Blender in `tools/art/pieces_pilgrim.py`. Both paint from `kit_atlas.jpg`.
 
 Gibbet Fields' hanging cages, burnt barn, dead hedgerow thickets, tumbled field wall, and earthen ditch banks are `node tools/art/gibbet_pieces.mjs`. The same pieces are described for Blender in `tools/art/pieces_gibbet.py`. Both paint from `kit_atlas.jpg`.
+
+The Hanged Chapel's gothic wall bays, broken stained glass, solid cap, pews, altar, candelabra, hanging cage, rafter nooses, urns, and debris are `node tools/art/chapel_pieces.mjs`. The same pieces are described for Blender in `tools/art/pieces_chapel.py`. Both paint from `kit_atlas.jpg`. Faces and caps share one height, the same way the crypt and the mill do.
