@@ -123,10 +123,10 @@ export function mountTree({ send }) {
   }
 
   function colorOf(node) {
-    if (node.type === "keystone") return "#ffb020";
-    if (node.type === "notable") return "#4aa3ff";
-    if (node.type === "start") return "#c46bff";
-    return "#c8c2b4";
+    if (node.type === "keystone") return "#8b1e1e";
+    if (node.type === "notable") return "#b08d57";
+    if (node.type === "start") return "#6a3d8f";
+    return "#8a7f70";
   }
 
   function viewBounds() {
@@ -160,6 +160,36 @@ export function mountTree({ send }) {
     const box = viewBounds();
     const visible = [];
     for (const node of tree?.nodes || []) if (onScreen(node, box)) visible.push(node);
+    const medallion = tree?.medallion || 0;
+    if (medallion) {
+      ctx.beginPath();
+      ctx.arc(0, 0, medallion, 0, Math.PI * 2);
+      ctx.fillStyle = "#120e10";
+      ctx.fill();
+      ctx.lineWidth = 16;
+      ctx.strokeStyle = "#b08d57";
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, medallion - 26, 0, Math.PI * 2);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = "#6a3d8f";
+      ctx.stroke();
+    }
+    const arcOf = new Map();
+    for (const arc of tree?.arcs || []) arcOf.set([arc.a, arc.b].sort().join("|"), arc);
+    const trace = (node, other) => {
+      const arc = arcOf.get([node.id, other.id].sort().join("|"));
+      ctx.moveTo(node.x, node.y);
+      if (!arc) {
+        ctx.lineTo(other.x, other.y);
+        return;
+      }
+      const a0 = Math.atan2(node.y - arc.cy, node.x - arc.cx);
+      let sweep = Math.atan2(other.y - arc.cy, other.x - arc.cx) - a0;
+      while (sweep > Math.PI) sweep -= Math.PI * 2;
+      while (sweep < -Math.PI) sweep += Math.PI * 2;
+      ctx.arc(arc.cx, arc.cy, arc.r, a0, a0 + sweep, sweep < 0);
+    };
     ctx.lineWidth = 2 / Math.max(0.35, cam.z);
     ctx.beginPath();
     ctx.strokeStyle = "rgba(90, 74, 52, 0.7)";
@@ -169,8 +199,7 @@ export function mountTree({ send }) {
         const other = byId.get(id);
         if (!other) continue;
         if (owned.has(node.id) && owned.has(other.id)) continue;
-        ctx.moveTo(node.x, node.y);
-        ctx.lineTo(other.x, other.y);
+        trace(node, other);
       }
     }
     ctx.stroke();
@@ -182,13 +211,15 @@ export function mountTree({ send }) {
         if (id < node.id || !owned.has(id)) continue;
         const other = byId.get(id);
         if (!other) continue;
-        ctx.moveTo(node.x, node.y);
-        ctx.lineTo(other.x, other.y);
+        trace(node, other);
       }
     }
     ctx.stroke();
-    const buckets = { small: [], notable: [], keystone: [], start: [] };
-    for (const node of visible) (buckets[node.type] || buckets.small).push(node);
+    const buckets = { small: [], leaf: [], notable: [], keystone: [], start: [] };
+    for (const node of visible) {
+      if (node.type === "small" && node.edges.length <= 1) buckets.leaf.push(node);
+      else (buckets[node.type] || buckets.small).push(node);
+    }
     const paint = (list, radius, fillOwned) => {
       if (!list.length) return;
       ctx.beginPath();
@@ -202,12 +233,14 @@ export function mountTree({ send }) {
     };
     ctx.fillStyle = "#161210";
     paint(buckets.small, 4.2, false);
-    paint(buckets.notable, 8, false);
-    ctx.fillStyle = "#c8c2b4";
+    paint(buckets.leaf, 3.3, false);
+    paint(buckets.notable, 9, false);
+    ctx.fillStyle = "#8a7f70";
     paint(buckets.small, 4.2, true);
-    ctx.fillStyle = "#4aa3ff";
-    paint(buckets.notable, 8, true);
-    ctx.strokeStyle = "#c8c2b4";
+    paint(buckets.leaf, 3.3, true);
+    ctx.fillStyle = "#b08d57";
+    paint(buckets.notable, 9, true);
+    ctx.strokeStyle = "#8a7f70";
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     for (const node of buckets.small) if (!owned.has(node.id)) {
@@ -215,31 +248,51 @@ export function mountTree({ send }) {
       ctx.arc(node.x, node.y, 4.2, 0, Math.PI * 2);
     }
     ctx.stroke();
-    ctx.strokeStyle = "#4aa3ff";
     ctx.beginPath();
-    for (const node of buckets.notable) if (!owned.has(node.id)) {
-      ctx.moveTo(node.x + 8, node.y);
-      ctx.arc(node.x, node.y, 8, 0, Math.PI * 2);
+    for (const node of buckets.leaf) if (!owned.has(node.id)) {
+      ctx.moveTo(node.x + 3.3, node.y);
+      ctx.arc(node.x, node.y, 3.3, 0, Math.PI * 2);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = "#e6d7c3";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    for (const node of buckets.notable) {
+      ctx.moveTo(node.x + 9, node.y);
+      ctx.arc(node.x, node.y, 9, 0, Math.PI * 2);
     }
     ctx.stroke();
     for (const node of buckets.keystone) {
+      const arm = 15;
+      if (owned.has(node.id)) {
+        ctx.beginPath();
+        ctx.fillStyle = "rgba(139, 30, 30, 0.45)";
+        ctx.arc(node.x, node.y, 24, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.beginPath();
-      ctx.moveTo(node.x, node.y - 12);
-      ctx.lineTo(node.x + 12, node.y);
-      ctx.lineTo(node.x, node.y + 12);
-      ctx.lineTo(node.x - 12, node.y);
+      ctx.moveTo(node.x, node.y - arm);
+      ctx.lineTo(node.x + arm, node.y);
+      ctx.lineTo(node.x, node.y + arm);
+      ctx.lineTo(node.x - arm, node.y);
       ctx.closePath();
-      ctx.fillStyle = owned.has(node.id) ? "#ffb020" : "#161210";
-      ctx.strokeStyle = selected === node.id ? "#e6d7c3" : "#ffb020";
-      ctx.lineWidth = selected === node.id ? 3 : 1.6;
+      ctx.fillStyle = owned.has(node.id) ? "#8b1e1e" : "#161210";
+      ctx.strokeStyle = "#b08d57";
+      ctx.lineWidth = selected === node.id ? 3.2 : 2.2;
       ctx.fill();
       ctx.stroke();
     }
     for (const node of buckets.start) {
+      if (owned.has(node.id)) {
+        ctx.beginPath();
+        ctx.fillStyle = "rgba(106, 61, 143, 0.4)";
+        ctx.arc(node.x, node.y, 24, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.beginPath();
       ctx.arc(node.x, node.y, 16, 0, Math.PI * 2);
-      ctx.fillStyle = owned.has(node.id) ? "#c46bff" : "#161210";
-      ctx.strokeStyle = "#c46bff";
+      ctx.fillStyle = owned.has(node.id) ? "#6a3d8f" : "#161210";
+      ctx.strokeStyle = "#6a3d8f";
       ctx.lineWidth = 2;
       ctx.fill();
       ctx.stroke();

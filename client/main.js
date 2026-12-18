@@ -11,8 +11,9 @@ import { bootProgression } from "./login.js";
 import { mountQuests } from "./quests.js";
 import { mountVendor } from "./vendor-ui.js";
 import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
-import { buildGround, drawTitle, drawWorld, initRenderer, loadWorldModels, resizeRenderer } from "./render.js";
+import { buildGround, clearWorldFx, drawTitle, drawWorld, initRenderer, loadWorldModels, resizeRenderer } from "./render.js";
 import { mountFlasks } from "./flasks.js";
+import { isBladeGem } from "./blade-skills.js";
 import { playSkill } from "./gemfx.js";
 import { applyPendingCasts, noteMinionSwing, noteSkillCast } from "./skill-present.js";
 import { ATTACK_SHOW, advanceServerMove, noteServerMove } from "./motion.js";
@@ -87,6 +88,7 @@ const state = {
   projectiles: [],
   drops: [],
   particles: [],
+  bladeFx: [],
   hazards: [],
   keys: {},
   aim: Math.PI / 2,
@@ -94,6 +96,8 @@ const state = {
   mouseScreen: { x: 0, y: 0 },
   shake: 0,
   attackHeld: false,
+  mouseSkillHeld: false,
+  mouseSkillAt: 0,
   focusId: null,
   moveTo: null,
   interactEdge: false,
@@ -319,7 +323,7 @@ window.addEventListener("keyup", (ev) => {
   if (ev.code === "Space") state.attackHeld = false;
 });
 
-canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
+window.addEventListener("contextmenu", (ev) => ev.preventDefault());
 canvas.addEventListener("mousemove", (ev) => {
   state.mouse = worldFromEvent(ev);
   if (state.ghost.ready) state.aim = Math.atan2(state.mouse.y - state.ghost.y, state.mouse.x - state.ghost.x);
@@ -329,8 +333,10 @@ canvas.addEventListener("mousedown", (ev) => {
   const sp = pointerFromEvent(ev);
   const w = worldFromEvent(ev);
   if (ev.button === 2) {
-    state.attackHeld = true;
+    ev.preventDefault();
     state.focusId = null;
+    if (castMouseSkill(true)) state.attackHeld = false;
+    else state.attackHeld = true;
     sendInput();
     return;
   }
@@ -363,8 +369,27 @@ canvas.addEventListener("mousedown", (ev) => {
   sendInput();
 });
 window.addEventListener("mouseup", (ev) => {
-  if (ev.button === 2) state.attackHeld = false;
+  if (ev.button === 2) {
+    state.attackHeld = false;
+    state.mouseSkillHeld = false;
+  }
 });
+
+// Right mouse casts the gem in slot 4 when one is bound. Holding it tries again
+// as soon as the cooldown allows. An empty slot still swings the weapon.
+function castMouseSkill(force) {
+  const row = state.you?.skillBar?.[4];
+  if (!row?.gemId) {
+    state.mouseSkillHeld = false;
+    return false;
+  }
+  state.mouseSkillHeld = true;
+  const now = performance.now();
+  if (!force && now - state.mouseSkillAt < 140) return true;
+  state.mouseSkillAt = now;
+  skillHud.cast(4);
+  return true;
+}
 
 ui.loginForm.addEventListener("submit", (ev) => {
   ev.preventDefault();
@@ -484,10 +509,13 @@ function leaveWorldView() {
   state.projectiles = [];
   state.drops = [];
   state.particles = [];
+  state.bladeFx = [];
+  clearWorldFx();
   state.hazards = [];
   state.focusId = null;
   state.moveTo = null;
   state.attackHeld = false;
+  state.mouseSkillHeld = false;
   state.keys = {};
   ui.hud.classList.add("hidden");
   ui.death.classList.add("hidden");
@@ -522,11 +550,14 @@ function onMessage(msg) {
     state.projectiles = [];
     state.drops = [];
     state.particles = [];
+    state.bladeFx = [];
+    clearWorldFx();
     state.hazards = [];
     state.you = null;
     state.focusId = null;
     state.moveTo = null;
     state.attackHeld = false;
+    state.mouseSkillHeld = false;
     state.welcomed = true;
     if (msg.account) state.hasAccount = true;
     document.getElementById("btn-chars").classList.toggle("hidden", !state.hasAccount);
@@ -567,6 +598,8 @@ function applyState(msg) {
     state.drops = [];
     state.projectiles = [];
     state.hazards = [];
+    state.bladeFx = [];
+    clearWorldFx();
     state.minions.clear();
     state.focusId = null;
     state.moveTo = null;
@@ -684,16 +717,18 @@ function applyEvent(event) {
   }
   if (event.kind === "vendor" && event.open) skillHud.openShop();
   if (event.kind === "slash") {
-    state.particles.push({
-      kind: "slash",
-      x: event.x,
-      y: event.y,
-      angle: event.angle || 0,
-      life: 0.14,
-      max: 0.14,
-      color: event.hit ? "#fff0d0" : "#d8ccb4",
-    });
-    if (event.hit) spray(event.x, event.y, "#f0e2c4", 5, "spark");
+    if (!isBladeGem(event.gemId)) {
+      state.particles.push({
+        kind: "slash",
+        x: event.x,
+        y: event.y,
+        angle: event.angle || 0,
+        life: 0.14,
+        max: 0.14,
+        color: event.hit ? "#fff0d0" : "#d8ccb4",
+      });
+      if (event.hit) spray(event.x, event.y, "#f0e2c4", 5, "spark");
+    }
     if (!noteMinionSwing(state.minions, event)) armNearestSwing(event.x, event.y);
   }
   if (event.kind === "skillCast") noteSkillCast(state.players, event);
@@ -705,7 +740,7 @@ function applyEvent(event) {
     const necro = event.style === "necro";
     spray(event.x, event.y, necro ? "#9dffb8" : event.style === "bolt" ? "#c080ff" : "#d2c4ff", 10, necro ? "wisp" : "spark");
   }
-  if (event.kind === "explosion") {
+  if (event.kind === "explosion" && !isBladeGem(event.gemId)) {
     state.particles.push({
       kind: "ring",
       x: event.x,
@@ -811,6 +846,7 @@ function sendInput() {
   if (!state.ws || state.ws.readyState !== 1 || !state.welcomed) return;
   const typing = isTyping();
   const dead = !!(state.you && state.you.dead);
+  if (!typing && !dead && state.mouseSkillHeld) castMouseSkill(false);
   const move = screenKeys();
   const packet = {
     type: "input",
@@ -1158,6 +1194,7 @@ function frame(now) {
       drops: state.drops,
       hazards: state.hazards,
       particles: state.particles,
+      bladeFx: state.bladeFx,
       itemsById: state.itemsById,
       enemyDefs: state.enemyDefs,
       focusId: state.focusId,
@@ -1172,6 +1209,7 @@ function frame(now) {
       attackGen: state.attackGen || 0,
       zoneName: state.zoneName,
       checkpoint: state.checkpoint,
+      talkNpcId: vendorUi.isOpen() ? state.you?.vendor?.id || null : quests.isOpen() ? quests.npcId() : null,
     });
   }
   requestAnimationFrame(frame);
