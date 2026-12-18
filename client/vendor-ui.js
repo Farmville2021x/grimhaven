@@ -216,6 +216,7 @@ export function mountVendor({ getState, send }) {
       if (msg?.type === "state" && open && !getState()?.you?.vendor) open = false;
       if (msg?.type === "state" || msg?.type === "events") paint();
     },
+    isOpen: () => open && !root.classList.contains("vendor-hidden"),
   };
 }
 

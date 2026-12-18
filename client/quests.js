@@ -425,11 +425,14 @@ export function mountQuests({ send }) {
 
   chest.querySelector(".q-x").addEventListener("click", () => close());
 
+  let npcId = null;
+
   function hideTip() {
     tip.classList.add("q-hidden");
   }
 
   function close() {
+    npcId = null;
     root.classList.add("q-hidden");
     choices.innerHTML = "";
     grid.innerHTML = "";
@@ -591,6 +594,7 @@ export function mountQuests({ send }) {
 
   function show(dialogue) {
     if (!dialogue) return;
+    npcId = dialogue.npcId || null;
     hideTip();
     const entries = gemEntries(dialogue);
     if (entries.length) showReward(dialogue, entries);
@@ -629,5 +633,6 @@ export function mountQuests({ send }) {
     sync,
     close,
     isOpen: () => !root.classList.contains("q-hidden"),
+    npcId: () => npcId,
   };
 }

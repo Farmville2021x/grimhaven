@@ -1195,6 +1195,7 @@ function frame(now) {
       attackGen: state.attackGen || 0,
       zoneName: state.zoneName,
       checkpoint: state.checkpoint,
+      talkNpcId: vendorUi.isOpen() ? state.you?.vendor?.id || null : quests.isOpen() ? quests.npcId() : null,
     });
   }
   requestAnimationFrame(frame);
