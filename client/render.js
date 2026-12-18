@@ -23,6 +23,7 @@ import {
   keepClipExtras,
   resolveWeaponStyle,
 } from "./orc-weapons.js";
+import { tracksForRig } from "./rig-clips.js";
 
 const EYE = cameraEye();
 const BACK = new THREE.Vector3(EYE.x, EYE.y, EYE.z);
@@ -1283,11 +1284,8 @@ function holdPelvisOverFeet(track, clipName) {
 
 function stripAndBind(model, src) {
   const clips = (src.animations || []).map((clip) => {
-    const tracks = clip.tracks.filter((track) => {
-      const name = track.name;
-      if (name.startsWith("Pivot") || name.startsWith("rig.")) return false;
-      return true;
-    }).map((track) => holdPelvisOverFeet(track, clip.name));
+    const shared = !!(clip.userData && clip.userData.shared);
+    const tracks = tracksForRig(clip, { shared }).map((track) => holdPelvisOverFeet(track, clip.name));
     const next = new THREE.AnimationClip(clip.name, clip.duration, tracks);
     if (clip.userData) next.userData = { ...clip.userData };
     return next;

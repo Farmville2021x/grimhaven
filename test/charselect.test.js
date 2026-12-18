@@ -17,6 +17,7 @@ test("each class has a painted seal and the weapon style its model uses", () => 
     assert.ok(previewWeaponStyle(cls.id), cls.id);
   }
   assert.equal(previewWeaponStyle("knight"), "sword");
+  assert.equal(previewWeaponStyle("ranger"), "bow");
   assert.match(classIcon("unchosen"), /<svg/i);
 });
 
