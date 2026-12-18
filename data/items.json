@@ -221,6 +221,13 @@
       "description": "A blade that wants to burn. You can equip the sword and fight with it. Pyre Brand, burning hits, fire damage, and Whirling Reap are not in the game yet, so every special line is not active yet.",
       "equip": "weapon",
       "style": "sword",
+      "visual": {
+        "icon": "uniques/wrathbrand.png",
+        "equipped": "uniques/wrathbrand_equipped.glb",
+        "drop": "uniques/wrathbrand_drop.glb",
+        "hand": "right",
+        "glow": "wrathbrand_glow"
+      },
       "damage": 48,
       "cooldown": 0.4,
       "range": 56,
@@ -350,6 +357,14 @@
       "description": "A longbow fletched in black. The extra projectile damage works today. Ricochet Shot, critical hits, and Quarry Mark are not in the game yet, so those lines are not active.",
       "equip": "weapon",
       "style": "bow",
+      "visual": {
+        "icon": "uniques/crowfeather_bow.png",
+        "equipped": "uniques/crowfeather_bow_equipped.glb",
+        "drop": "uniques/crowfeather_bow_drop.glb",
+        "hand": "left",
+        "glow": "crowfeather_bow_glow",
+        "draw": "Draw"
+      },
       "damage": 26,
       "cooldown": 0.48,
       "range": 360,
@@ -755,6 +770,14 @@
       "power": "best",
       "baseName": "Crypt Phylactery",
       "description": "An off-hand lantern. There is no off-hand slot yet, so you can carry it and trade it, but you cannot equip it. None of its powers are active yet.",
+      "icon": "lantern",
+      "visual": {
+        "icon": "uniques/wardens_lantern.png",
+        "equipped": "uniques/wardens_lantern_equipped.glb",
+        "drop": "uniques/wardens_lantern_drop.glb",
+        "hand": "left",
+        "glow": "wardens_lantern_glow"
+      },
       "affixes": [
         {
           "id": "rise",

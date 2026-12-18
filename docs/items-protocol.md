@@ -24,6 +24,24 @@ Every item the server sends looks like this:
 | `sockets` | `{ gem: null }` or `{ gem: <item instance> }` for each hole. Empty when the base cannot have sockets. |
 | `links` | Groups of socket indexes that are linked, such as `[[0,1,2],[3,4]]`. A socket that is alone is left out. |
 | `charges`, `maxCharges` | On a flask only. How many sips are left, and how many it holds when full. A sip spends some charges. Kills put charges back. |
+| `visual` | Optional. Present only when that item has its own picture or 3D model. Absent on every other item. |
+
+## Unique pictures
+
+`visual` is optional. When it is missing, the pack keeps the old silhouette, a drop keeps the spinning gem, and a character keeps the weapon mesh built into the model.
+
+| Field | Meaning |
+| --- | --- |
+| `icon` | Picture in the pack, on the paper doll, and on the weapon button. A path under the icons folder, such as `uniques/wrathbrand.png`. |
+| `equipped` | Model worn in the hand. A path under the models folder. The client attaches it to the hand socket and hides the built-in weapon. |
+| `drop` | Model on the ground, in place of the spinning gem. The coloured beam and the name stay. |
+| `hand` | `right` or `left`. Which hand holds `equipped`. |
+| `glow` | Name of the material that pulses. |
+| `draw` | Name of a shape key. The client copies it from the character while that weapon's clips are playing. Only the Crowfeather Bow sets this today. |
+
+The same object is copied onto the item in `equipment` and `inventory`, and onto a ground drop. Each other player also gets it as `visual` for the weapon they are holding. `offHandVisual` is sent when the off-hand item has one. The Warden's Lantern carries an equipped model so the off-hand can show it later. It still cannot be equipped, because it has no off-hand slot.
+
+Paths in `data/items.json` are relative (`uniques/wrathbrand.png`). The client turns them into `/icons/...` and `/models/...`.
 
 Belts, amulets, rings, and flasks have no sockets. Two-handed weapons and body armour can have up to 6. One-handed weapons, off-hands, helmets, gloves, and boots can have up to 4. The item level lowers that cap. The count is at least 2 when the item can have sockets at all. Act 1 vendor stock never has a link longer than 4 sockets.
 
@@ -46,7 +64,7 @@ Armour trims a hit: `Armour / (Armour + 10 × hit)`, never more than 75%. Evasio
 
 Flasks are reusable. Each tier, from Small to Divine, has its own heal, charge pool, sip cost, and cooldown. A kill adds that flask's `chargesOnKill` back, up to `maxCharges`. Magic flasks roll at most one prefix and one suffix. A line with `active: false` is shown with the words "Not active yet" and does not change the fight. Unique flasks roll each number inside its min and max, the same way unique weapons do. Their heal follows the tier for the flask's item level, so a stronger monster's copy restores more. Nothing on a flask is bound.
 
-Keys 1, 2, 3, 4, and 5 drink `flask1` through `flask5`. Walking is WASD, the basic attack is Space, skill gems are Q, R, T, and G, loot is E, talk is F, the bag is I, and the passive tree is P.
+Keys 1, 2, 3, 4, and 5 drink `flask1` through `flask5`. Walking is WASD, the basic attack is Space, skill gems are Q, R, T, G, and the right mouse button, loot is E, talk is F, the bag is I, and the passive tree is P.
 
 ## Messages the browser sends
 

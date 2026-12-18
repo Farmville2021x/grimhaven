@@ -10,9 +10,12 @@ import { clone as cloneScene } from "three/addons/utils/SkeletonUtils.js";
 import { T } from "/shared/tiles.js";
 import { RARITY_COLORS } from "/shared/codex.js";
 import { stepActor } from "./animate.js";
+import { attachBladeClips, bladeClipFor, isBladeGem } from "./blade-skills.js";
+import { clearBladeFx, initBladeFx, spawnBladeFx, updateBladeFx } from "./bladefx.js";
 import { fitIdleBody } from "./fit-body.js";
 import { setupGear } from "./gear.js";
 import { SCALE, cameraEye, worldToScreen } from "./iso.js";
+import { SHADOW_MAP_SIZE, fitShadowCamera, snapShadowFocus } from "./shadow-fit.js";
 import { assetUrl } from "./asset-url.js";
 import { ACTORS, PROP_URLS, lookForEnemy, lookForNpc, modelUrls, resolveClassLook, titleModelUrls } from "./looks.js";
 import { measureStep } from "./motion.js";
@@ -24,6 +27,18 @@ import {
   keepClipExtras,
   resolveWeaponStyle,
 } from "./orc-weapons.js";
+import { tracksForRig } from "./rig-clips.js";
+import {
+  UNIQUE_DROP_SCALE,
+  applyGlowPulse,
+  attachUniqueModel,
+  collectGlow,
+  findHandSocket,
+  glowPhase,
+  normalizeVisual,
+  restoreBuiltInWeapons,
+  suppressBuiltInWeapons,
+} from "./uniques.js";
 
 const EYE = cameraEye();
 const BACK = new THREE.Vector3(EYE.x, EYE.y, EYE.z);
@@ -43,8 +58,13 @@ const TEX_URLS = {
   stone: "/textures/cobble.png",
   wall: "/textures/crypt.png",
   crypt: "/textures/crypt.png",
+  cryptFloor: "/textures/crypt_floor.png",
   wood: "/textures/wood.png",
   moss: "/textures/moss.png",
+  graveyard: "/textures/graveyard_earth.png",
+  cliff: "/textures/cliff.png",
+  moor: "/textures/moor.png",
+  millFlood: "/textures/mill_flood.png",
 };
 
 let renderer;
@@ -59,9 +79,13 @@ let actorGroup;
 let fxGroup;
 let hemi;
 let keyLight;
+let sunX = -70;
+let sunZ = -36;
+let camDist = 130;
 let playerLight;
 let extraLights = [];
 const templates = new Map();
+const uniqueWaiters = new Map();
 let maps = {};
 let barkMap = null;
 let mapRef = null;
@@ -75,6 +99,7 @@ const drops = new Map();
 const shots = new Map();
 const blobPool = [];
 const flames = [];
+const smokes = [];
 const ropes = [];
 const shrineGems = [];
 const warmSpots = [];
@@ -110,7 +135,7 @@ export function initRenderer(canvas) {
   keyLight = new THREE.DirectionalLight(0xffd2a4, 0.42);
   keyLight.position.set(-80, 140, -40);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(1024, 1024);
+  keyLight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
   keyLight.shadow.camera.near = 1;
   keyLight.shadow.camera.far = 420;
   keyLight.shadow.bias = -0.0004;
@@ -132,6 +157,7 @@ export function initRenderer(canvas) {
   actorGroup = new THREE.Group();
   fxGroup = new THREE.Group();
   worldGroup.add(terrainGroup, propGroup, actorGroup, fxGroup);
+  initBladeFx(fxGroup);
   scene.add(worldGroup);
 
   titleGroup = new THREE.Group();
@@ -190,6 +216,8 @@ export function drawTitle(time) {
   titleTime = time;
   if (titleFigure && titleFigure.userData.mixer) titleFigure.userData.mixer.update(dt);
   const bob = Math.sin(time * 0.6) * 10;
+  camDist = 130;
+  camera.far = 900;
   aimCamera(bob, 0, 0, time);
   renderer.render(scene, camera);
   clearLabels();
@@ -202,11 +230,35 @@ export function drawWorld(view) {
   const dt = view.frameDt > 0 ? view.frameDt : Math.min(0.05, Math.max(0, view.time - clockTime));
   clockTime = view.time;
   const focus = view.ghost && view.ghost.ready ? view.ghost : { x: view.camera.x, y: view.camera.y };
+  const kitTown = view.map && view.map.art === "kit";
+  const yard = view.map && view.map.art === "graveyard";
+  const road = view.map && view.map.art === "road";
+  const cryptZone = view.map && view.map.art === "crypt";
+  const barrow = view.map && view.map.art === "barrow";
+  const mill = view.map && view.map.art === "mill";
+  const gallows = view.map && view.map.art === "gallows";
+  // Front-left sun, so headstones, trunks, and the bridge face read instead of sitting in shadow.
+  sunX = kitTown || yard || road || cryptZone || barrow || mill || gallows ? -60 : -70;
+  sunZ = kitTown || yard || road || cryptZone || barrow || mill || gallows ? 40 : -36;
+  if (kitTown || yard || road || cryptZone || barrow || mill || gallows) {
+    const halfH = (camera.top - camera.bottom) / (2 * Math.max(0.01, camera.zoom));
+    const closer = halfH * 0.86;
+    // Town chapel spire is about 351. A pine is about 155. The mill wheel is about 122.
+    // A gallows tree is about 135, and it leans over the lane.
+    const roof = kitTown ? 351 : road ? 190 : gallows ? 176 : mill ? 170 : barrow ? 175 : cryptZone ? 140 : 160;
+    camDist = closer + roof * BACK.y + (kitTown ? 80 : 70);
+    camera.far = camDist + closer + (kitTown ? 240 : 220);
+  } else {
+    camDist = 130;
+    camera.far = 900;
+  }
   aimCamera(focus.x, focus.y, view.shake || 0, view.time);
   tuneMood(view);
   pulseShrines(view.time, view.checkpoint);
   syncActors(view, dt);
+  syncBladeFx(view, dt);
   syncDrops(view, dt);
+  pulseUniqueGlow(view.time);
   syncShots(view);
   syncFx(view);
   syncMarks(view);
@@ -226,55 +278,109 @@ function aimCamera(x, z, shake, time) {
   const jz = shake ? Math.cos(time * 38) * 3 * Math.min(1, shake / 0.18) : 0;
   const tx = x + jx;
   const tz = z + jz;
-  const dist = 130;
+  // Town roofs are tall. The old camera sat inside them, so the near plane
+  // cut the cones and gables open and you looked into the shell. Pull back
+  // along the same view axis (orthographic, so the ground does not move).
+  const dist = camDist;
   camera.position.set(tx + BACK.x * dist, BACK.y * dist, tz + BACK.z * dist);
   camera.up.set(0, 1, 0);
   camera.lookAt(tx, portrait.lift, tz);
   camera.zoom = portrait.zoom;
   camera.updateProjectionMatrix();
-  keyLight.position.set(tx - 70, 120, tz - 36);
+  keyLight.position.set(tx + sunX, 120, tz + sunZ);
   keyLight.target.position.set(tx, 0, tz);
   keyLight.target.updateMatrixWorld();
+  fitKeyShadow(tx, portrait.lift, tz);
+}
+
+const shadowRight = new THREE.Vector3();
+const shadowUp = new THREE.Vector3();
+const shadowDir = new THREE.Vector3();
+const shadowLook = new THREE.Vector3();
+
+function fitKeyShadow(lookX, lookY, lookZ) {
+  camera.updateMatrixWorld(true);
+  shadowRight.setFromMatrixColumn(camera.matrixWorld, 0);
+  shadowUp.setFromMatrixColumn(camera.matrixWorld, 1);
+  shadowDir.setFromMatrixColumn(camera.matrixWorld, 2).negate();
+  const zoom = camera.zoom || 1;
+  const halfW = (camera.right - camera.left) / (2 * zoom);
+  const halfH = (camera.top - camera.bottom) / (2 * zoom);
+  if (!(halfW > 1 && halfH > 1)) return;
+  const fit = fitShadowCamera({
+    focus: keyLight.target.position,
+    lightPosition: keyLight.position,
+    look: shadowLook.set(lookX, lookY, lookZ),
+    right: shadowRight,
+    up: shadowUp,
+    viewDir: shadowDir,
+    halfW,
+    halfH,
+    mapSize: keyLight.shadow.mapSize.x,
+  });
   const shadow = keyLight.shadow.camera;
-  shadow.left = -140;
-  shadow.right = 140;
-  shadow.top = 140;
-  shadow.bottom = -140;
+  shadow.left = fit.left;
+  shadow.right = fit.right;
+  shadow.top = fit.top;
+  shadow.bottom = fit.bottom;
+  shadow.near = fit.near;
+  shadow.far = fit.far;
   shadow.updateProjectionMatrix();
+  if (fit.pull) keyLight.position.addScaledVector(fit.axisZ, fit.pull);
+  snapShadowFocus(keyLight.position, keyLight.target.position, fit);
+  keyLight.target.updateMatrixWorld();
+  // Bias is in shadow-map units. Keep it about the same distance in the world
+  // when the fitted depth changes with the window.
+  keyLight.shadow.bias = -0.16 / Math.max(1, fit.far - fit.near);
 }
 
 function tuneMood(view) {
   const tile = tileUnder(view.map, view.camera.x, view.camera.y);
-  const crypt = tile === T.CRYPT;
-  const town = tile === T.STONE;
-  const fog = crypt ? 0x1a1824 : town ? 0x1c1612 : 0x243848;
-  hemi.intensity = crypt ? 0.45 : town ? 0.62 : 0.85;
-  hemi.color.set(crypt ? 0x8a84b0 : town ? 0xb09078 : 0xa4c4ec);
-  hemi.groundColor.set(town ? 0x4a3420 : 0x241c16);
-  keyLight.intensity = crypt ? 0.5 : town ? 0.55 : 1.05;
-  keyLight.color.set(crypt ? 0xd0c4e8 : town ? 0xffd0a4 : 0xb7d4f4);
-  scene.fog.density = crypt ? 0.0024 : town ? 0.00145 : 0.00105;
+  const cryptZone = view.map && view.map.art === "crypt";
+  const crypt = !cryptZone && tile === T.CRYPT;
+  const kit = view.map && view.map.art === "kit";
+  const yard = view.map && view.map.art === "graveyard";
+  const road = view.map && view.map.art === "road";
+  const barrow = view.map && view.map.art === "barrow";
+  const mill = view.map && view.map.art === "mill";
+  const gallows = view.map && view.map.art === "gallows";
+  const town = kit || tile === T.STONE;
+  // The graveyard is the first fight, so it stays a little brighter than the later wilds.
+  // The road is moonlit country: cool fog, and warm light only from fires and lanterns.
+  // The crypt is a cool slate hall. Braziers carry the warm pools.
+  // The downs are a darker slate moor. The shrine and a few torches are the warm notes.
+  // The mill hall is damp earth and timber. A dried riverbed runs under the fallen wheel.
+  // Gallows Road is dusk-wood: cool fog, a dark lane, warm lanterns.
+  const fog = gallows ? 0x1c2630 : mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x2a4150 : yard ? 0x31485a : crypt ? 0x1a1824 : town ? 0x2a1f18 : 0x243848;
+  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.05 : road ? 0.9 : yard ? 1.08 : crypt ? 0.45 : town ? 0.8 : 0.85;
+  hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xa8c2d6 : yard ? 0xb9d0e8 : crypt ? 0x8a84b0 : town ? 0xc4a888 : 0xa4c4ec);
+  hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x3a2c20 : barrow ? 0x2c2822 : cryptZone ? 0x3a3024 : road ? 0x2a261e : yard ? 0x3e3830 : town ? 0x5a4030 : crypt ? 0x2c261e : 0x3a3026);
+  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.18 : road ? 1.02 : yard ? 1.35 : crypt ? 0.5 : town ? 0.72 : 1.05;
+  keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xffe2c4 : barrow ? 0xd5e0ee : cryptZone ? 0xe4eaf6 : road ? 0xc5d4e8 : yard ? 0xd7e6f8 : crypt ? 0xd0c4e8 : town ? 0xffe0b8 : 0xb7d4f4);
+  scene.fog.density = gallows ? 0.00132 : mill ? 0.00048 : barrow ? 0.00215 : cryptZone ? 0.00072 : road ? 0.00108 : yard ? 0.00092 : crypt ? 0.0024 : town ? 0.0012 : 0.00105;
   scene.fog.color.set(fog);
   scene.background.set(fog);
   renderer.setClearColor(fog, 1);
   if (view.ghost && view.ghost.ready && !(view.you && view.you.dead)) {
     playerLight.position.set(view.ghost.x, 18, view.ghost.y);
-    playerLight.intensity = town ? 0 : crypt ? 280 : 420;
-    playerLight.distance = 80;
-    playerLight.color.set(town ? 0xffc090 : 0x9eb6dc);
+    playerLight.intensity = town ? 0 : gallows ? 150 : mill ? 130 : barrow ? 160 : cryptZone ? 210 : road ? 190 : yard ? 220 : crypt ? 280 : 420;
+    playerLight.distance = yard || road || cryptZone || barrow || mill || gallows ? 150 : 80;
+    playerLight.decay = yard || road || cryptZone || barrow || mill || gallows ? 1.35 : 2;
+    playerLight.color.set(town ? 0xffc090 : gallows ? 0xa9b7c6 : mill ? 0xe4d2b8 : barrow ? 0xa8b8cc : cryptZone ? 0xb9c6e2 : road ? 0xb7c6de : yard ? 0xc5d6ee : 0x9eb6dc);
     playerLight.visible = !town;
   } else {
     playerLight.visible = false;
   }
   let n = 0;
-  const add = (x, y, color, intensity, distance) => {
+  const add = (x, y, color, intensity, distance, decay, height) => {
     if (n >= extraLights.length) return;
     const light = extraLights[n++];
     light.visible = true;
-    light.position.set(x, 14, y);
+    light.position.set(x, height || 14, y);
     light.color.set(color);
     light.intensity = intensity;
     light.distance = distance;
+    light.decay = decay || 2;
   };
   if (view.checkpoint && view.checkpoint.active) {
     const flick = 0.85 + Math.sin(view.time * 3) * 0.15;
@@ -293,12 +399,25 @@ function tuneMood(view) {
     }
     lights.sort((a, b) => a.d - b.d);
     for (const entry of lights.slice(0, 12)) {
-      const flick = 0.78 + Math.sin(view.time * 14 + entry.spot.x) * 0.22;
       const fire = entry.spot.fire;
       const candle = entry.spot.candle;
+      if (entry.spot.shrine) {
+        add(entry.spot.x, entry.spot.z, 0x9fd4ff, 1500, 190, 1.45, 42);
+        continue;
+      }
+      const cozy = (kit || yard || road || cryptZone || barrow || mill || gallows) && (entry.spot.lantern || entry.spot.torch || fire);
+      if (cozy) {
+        const flick = 0.9 + Math.sin(view.time * 2.2 + entry.spot.x * 0.013) * 0.1;
+        const lantern = entry.spot.lantern && !fire;
+        const intensity = (lantern ? (gallows ? 3400 : mill ? 3600 : 2800) : 3200) * flick;
+        const color = lantern ? 0xffb46a : 0xff8a3c;
+        add(entry.spot.x, entry.spot.z, color, intensity, 220, 1.35, lantern ? 50 : 64);
+        continue;
+      }
+      const flick = 0.78 + Math.sin(view.time * 14 + entry.spot.x) * 0.22;
       const intensity = (fire ? 9000 : candle ? 2800 : 7600) * flick;
       const distance = fire ? 170 : candle ? 70 : 160;
-      add(entry.spot.x, entry.spot.z, fire ? 0xff5a28 : 0xffb060, intensity, distance);
+      add(entry.spot.x, entry.spot.z, fire ? 0xff5a28 : 0xffb060, intensity, distance, 2, 14);
     }
   }
   for (const pr of view.projectiles || []) {
@@ -319,6 +438,13 @@ function flickerFlames(time) {
   for (const flame of flames) {
     const s = 0.85 + Math.sin(time * 16 + flame.position.x) * 0.18;
     flame.scale.set(s, 1.05 + Math.sin(time * 22 + flame.position.z) * 0.2, s);
+  }
+  for (const puff of smokes) {
+    const t = (time * 0.18 + puff.userData.phase) % 1;
+    puff.position.y = puff.userData.base + t * 2.4;
+    puff.position.x = 4.5 + Math.sin(time * 0.7 + puff.userData.phase * 6) * 0.18;
+    puff.scale.setScalar(1.35 + t * 1.7);
+    puff.material.opacity = (1 - t) * 0.5;
   }
   for (const rope of ropes) {
     rope.rotation.z = Math.sin(time * 1.3 + rope.position.x * 0.02) * 0.12;
@@ -414,6 +540,103 @@ function placeMark(mesh, mark) {
   mesh.rotation.y = 0;
 }
 
+function smoothRiver(map) {
+  const raw = [];
+  for (let col = 0; col < map.cols; col++) {
+    let min = 1e9;
+    let max = -1;
+    for (let row = 0; row < map.rows; row++) {
+      if (map.tiles[row * map.cols + col] === T.WATER) {
+        if (row < min) min = row;
+        if (row > max) max = row;
+      }
+    }
+    raw[col] = min <= max ? { mid: (min + max) / 2, half: (max - min + 1) / 2 } : null;
+  }
+  const filled = raw.slice();
+  for (let col = 1; col < map.cols - 1; col++) {
+    if (filled[col]) continue;
+    let prev = col - 1;
+    while (prev >= 0 && !raw[prev]) prev -= 1;
+    let next = col + 1;
+    while (next < map.cols && !raw[next]) next += 1;
+    if (prev >= 0 && next < map.cols && next - prev < 14 && raw[prev] && raw[next]) {
+      const t = (col - prev) / (next - prev);
+      filled[col] = {
+        mid: raw[prev].mid + (raw[next].mid - raw[prev].mid) * t,
+        half: raw[prev].half + (raw[next].half - raw[prev].half) * t,
+      };
+    }
+  }
+  return filled.map((sample, col) => {
+    if (!sample) return null;
+    let mid = 0;
+    let half = 0;
+    let weight = 0;
+    for (let k = -7; k <= 7; k++) {
+      const other = filled[col + k];
+      if (!other) continue;
+      const w = Math.exp(-(k * k) / 20);
+      mid += other.mid * w;
+      half += other.half * w;
+      weight += w;
+    }
+    if (!weight) return null;
+    return { mid: mid / weight, half: half / weight };
+  });
+}
+
+function millNoise(ix, iy) {
+  const s = Math.sin(ix * 12.9898 + iy * 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+function millValue(x, y) {
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const fx = x - x0;
+  const fy = y - y0;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const a = millNoise(x0, y0);
+  const b = millNoise(x0 + 1, y0);
+  const c = millNoise(x0, y0 + 1);
+  const d = millNoise(x0 + 1, y0 + 1);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+
+let millWheel = null;
+
+function wheelPool(map, col, row) {
+  if (!millWheel || !map) return false;
+  const dx = (col + 0.5) * map.tileSize - millWheel.x;
+  const dz = (row + 0.5) * map.tileSize - millWheel.y;
+  const rx = 4.55 * 21;
+  const rz = 3.85 * 21;
+  return (dx * dx) / (rx * rx) + (dz * dz) / (rz * rz) <= 1.08;
+}
+
+function millRace(c, r) {
+  if (c < 66 || c > 94) return 0;
+  const mid = 43.05 + Math.sin((c - 77) * 0.07) * 0.9 + Math.sin(c * 0.14 + 0.4) * 0.38;
+  const half = 3.25 + Math.sin(c * 0.19 + 0.2) * 0.4;
+  const wobble = (millValue(c * 0.33 + 1.7, r * 0.19) - 0.5) * 0.75;
+  const edge = Math.abs(r - mid) - (half + wobble);
+  if (edge > 2.7) return 0;
+  const t = Math.max(0, Math.min(1, (2.7 - edge) / 2.7));
+  return t * t * (3 - 2 * t);
+}
+
+function onDeckCorner(map, col, row) {
+  for (const [dc, dr] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
+    const c = col + dc;
+    const r = row + dr;
+    if (c < 0 || r < 0 || c >= map.cols || r >= map.rows) continue;
+    if (map.tiles[r * map.cols + c] === T.BRIDGE) return true;
+  }
+  return false;
+}
+
 function buildTerrain(map) {
   while (terrainGroup.children.length) terrainGroup.remove(terrainGroup.children[0]);
   const wallTown = [];
@@ -421,18 +644,47 @@ function buildTerrain(map) {
   const wallWild = [];
   const positions = [];
   const blends = [];
+  const rivers = [];
   const indices = [];
   const water = [];
   const lookup = new Map();
   const ts = map.tileSize;
+  const road = map.art === "road";
+  const cryptZone = map.art === "crypt";
+  const millZone = map.art === "mill";
+  const gallowsZone = map.art === "gallows";
+  millWheel = millZone ? (map.props || []).find((prop) => prop.model === "mill_wheel_broken") : null;
+  const river = road ? smoothRiver(map) : null;
+  const floods = [];
   const vert = (c, r) => {
     const key = `${c},${r}`;
     const found = lookup.get(key);
     if (found != null) return found;
     const id = positions.length / 3;
     lookup.set(key, id);
-    positions.push(c * ts, 0.08, r * ts);
+    let y = gallowsZone ? 0.04 : 0.08;
+    let wet = 0;
+    let flood = 0;
+    if (millZone) {
+      flood = millRace(c, r);
+      y = 0.05 - flood * 0.08;
+    }
+    if (river) {
+      const sample = river[Math.max(0, Math.min(river.length - 1, Math.round(c)))];
+      if (sample && !onDeckCorner(map, c, r)) {
+        const edge = Math.abs(r - sample.mid) - (sample.half - 0.45);
+        if (edge < 1.7) {
+          const t = Math.max(0, Math.min(1, (1.7 - edge) / 1.7));
+          const shaped = t * t * (3 - 2 * t);
+          y = 0.08 - 0.82 * shaped;
+          wet = shaped;
+        }
+      }
+    }
+    positions.push(c * ts, y, r * ts);
     blends.push(...blendAt(map, c, r));
+    rivers.push(wet);
+    floods.push(flood);
     return id;
   };
   for (let row = 0; row < map.rows; row++) {
@@ -445,7 +697,7 @@ function buildTerrain(map) {
         const bucket = kind === "crypt" ? wallCrypt : kind === "town" ? wallTown : wallWild;
         bucket.push([x, z, wallRotation(col, row)]);
       }
-      if (tile === T.WATER) {
+      if (tile === T.WATER && !road) {
         water.push([x, z]);
         continue;
       }
@@ -460,18 +712,26 @@ function buildTerrain(map) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     geo.setAttribute("aBlend", new THREE.Float32BufferAttribute(blends, 4));
+    if (road) geo.setAttribute("aRiver", new THREE.Float32BufferAttribute(rivers, 1));
+    if (millZone) geo.setAttribute("aFlood", new THREE.Float32BufferAttribute(floods, 1));
     geo.setIndex(indices);
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, makeGroundMaterial());
+    const yard = map.art === "graveyard";
+    const barrowZone = map.art === "barrow";
+    const mode = yard ? "graveyard" : road ? "road" : cryptZone ? "crypt" : barrowZone ? "barrow" : millZone ? "mill" : gallowsZone ? "gallows" : map.art === "kit" ? "kit" : "";
+    const wheelProp = millZone ? (map.props || []).find((prop) => prop.model === "mill_wheel_broken") : null;
+    const mesh = new THREE.Mesh(geo, makeGroundMaterial(yard ? 28 : cryptZone ? 64 : map.art === "kit" ? 17 : 42, mode, wheelProp));
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     terrainGroup.add(mesh);
   }
   if (water.length) addTileLayer(water, 0x163040, null, 1.2, -1.1, false, 1);
-  if (!addWallLayer(wallTown, "wall")) addTileLayer(wallTown.map(([x, z]) => [x, z]), 0x8a8680, maps.crypt, 34, 17, true, 1);
-  if (!addWallLayer(wallCrypt, "wall")) addTileLayer(wallCrypt.map(([x, z]) => [x, z]), 0x6a6470, maps.crypt, 36, 18, true, 1);
-  if (!addWallLayer(wallWild, "wall_broken") && !addWallLayer(wallWild, "wall")) {
-    addTileLayer(wallWild.map(([x, z]) => [x, z]), 0x6a6860, maps.crypt, 28, 14, true, 1);
+  if (map.art !== "kit" && map.art !== "graveyard" && map.art !== "road" && map.art !== "crypt" && map.art !== "barrow" && map.art !== "mill" && map.art !== "gallows") {
+    if (!addWallLayer(wallTown, "wall")) addTileLayer(wallTown.map(([x, z]) => [x, z]), 0x8a8680, maps.crypt, 34, 17, true, 1);
+    if (!addWallLayer(wallCrypt, "wall")) addTileLayer(wallCrypt.map(([x, z]) => [x, z]), 0x6a6470, maps.crypt, 36, 18, true, 1);
+    if (!addWallLayer(wallWild, "wall_broken") && !addWallLayer(wallWild, "wall")) {
+      addTileLayer(wallWild.map(([x, z]) => [x, z]), 0x6a6860, maps.crypt, 28, 14, true, 1);
+    }
   }
 }
 
@@ -479,7 +739,20 @@ function cellBlend(tile, map, col, row) {
   if (tile === T.PATH) return [1, 0, 0, 0];
   if (tile === T.STONE || tile === T.WELL) return [0, 1, 0, 0];
   if (tile === T.CRYPT) return [0, 0, 1, 0];
-  if (tile === T.BRIDGE) return [0, 0, 0, 1];
+  if (tile === T.BRIDGE) {
+    if (map.art === "kit") return [1, 0, 0, 0];
+    if (map.art === "graveyard") return [0.2, 0.65, 0, 0];
+    if (map.art === "road") return [0, 1, 0, 0];
+    if (map.art === "crypt") return [0.55, 0.15, 0.3, 0];
+    if (map.art === "mill") return [0.15, 0.35, 0, 0.7];
+    return [0, 0, 0, 1];
+  }
+  if (map.art === "mill") {
+    if (tile === T.WALL && wheelPool(map, col, row)) return [0.08, 0.16, 0.2, 0];
+    if (tile === T.PATH) return [1, 0.08, 0, 0];
+    if (tile === T.STONE) return [0.12, 0.82, 0, 0];
+    if (tile === T.CRYPT) return [0.08, 0.16, 0.2, 0];
+  }
   if (tile === T.WALL) {
     const kind = wallKind(map, col, row);
     if (kind === "crypt") return [0, 0, 1, 0];
@@ -506,7 +779,13 @@ function blendAt(map, c, r) {
   return acc;
 }
 
-function makeGroundMaterial() {
+function makeGroundMaterial(stoneScale, mode, wheel) {
+  const yard = mode === "graveyard";
+  const road = mode === "road";
+  const cryptZone = mode === "crypt";
+  const barrow = mode === "barrow";
+  const mill = mode === "mill";
+  const gallows = mode === "gallows";
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, metalness: 0 });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uGrass = { value: maps.grass || null };
@@ -514,9 +793,29 @@ function makeGroundMaterial() {
     shader.uniforms.uStone = { value: maps.cobble || maps.stone || null };
     shader.uniforms.uCrypt = { value: maps.crypt || null };
     shader.uniforms.uWood = { value: maps.wood || null };
+    shader.uniforms.uGrave = { value: maps.graveyard || null };
+    shader.uniforms.uMud = { value: maps.mud || null };
+    shader.uniforms.uMoss = { value: maps.moss || null };
+    shader.uniforms.uCliff = { value: maps.cliff || null };
+    shader.uniforms.uCryptFloor = { value: maps.cryptFloor || maps.crypt || null };
+    shader.uniforms.uMoor = { value: maps.moor || maps.moss || null };
+    shader.uniforms.uMillFlood = { value: maps.millFlood || maps.mud || null };
+    shader.uniforms.uYard = { value: yard ? 1 : 0 };
+    shader.uniforms.uRoad = { value: road ? 1 : 0 };
+    shader.uniforms.uCryptZone = { value: cryptZone ? 1 : 0 };
+    shader.uniforms.uBarrow = { value: barrow ? 1 : 0 };
+    shader.uniforms.uMill = { value: mill ? 1 : 0 };
+    shader.uniforms.uGallows = { value: gallows ? 1 : 0 };
+    shader.uniforms.uWheel = { value: new THREE.Vector2(wheel ? wheel.x : 0, wheel ? wheel.y : 0) };
+    shader.uniforms.uWheelR = { value: new THREE.Vector2(4.55 * 21, 3.85 * 21) };
+    shader.uniforms.uStoneScale = { value: stoneScale || 42 };
+    const riverAttr = road ? "attribute float aRiver;\n" : "";
+    const floodAttr = mill ? "attribute float aFlood;\n" : "";
+    const riverVary = road ? "vRiver = aRiver;\n" : "vRiver = 0.0;\n";
+    const floodVary = mill ? "vFlood = aFlood;\n" : "vFlood = 0.0;\n";
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 aBlend;\nvarying vec4 vBlend;\nvarying vec2 vWorld;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBlend = aBlend;\nvWorld = (modelMatrix * vec4(position, 1.0)).xz;");
+      .replace("#include <common>", `#include <common>\nattribute vec4 aBlend;\n${riverAttr}${floodAttr}varying vec4 vBlend;\nvarying vec2 vWorld;\nvarying float vRiver;\nvarying float vFlood;`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvBlend = aBlend;\n${riverVary}${floodVary}vWorld = (modelMatrix * vec4(position, 1.0)).xz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
 uniform sampler2D uGrass;
@@ -524,20 +823,237 @@ uniform sampler2D uDirt;
 uniform sampler2D uStone;
 uniform sampler2D uCrypt;
 uniform sampler2D uWood;
+uniform sampler2D uGrave;
+uniform sampler2D uMud;
+uniform sampler2D uMoss;
+uniform sampler2D uCliff;
+uniform sampler2D uCryptFloor;
+uniform sampler2D uMoor;
+uniform sampler2D uMillFlood;
+uniform float uYard;
+uniform float uRoad;
+uniform float uCryptZone;
+uniform float uBarrow;
+uniform float uMill;
+uniform float uGallows;
+uniform vec2 uWheel;
+uniform vec2 uWheelR;
+uniform float uStoneScale;
 varying vec4 vBlend;
-varying vec2 vWorld;`)
+varying vec2 vWorld;
+varying float vRiver;
+varying float vFlood;
+float yardHash(vec2 p) {
+  p = fract(p * vec2(123.34, 345.45));
+  p += dot(p, p + 34.345);
+  return fract(p.x * p.y);
+}
+float yardNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = yardHash(i);
+  float b = yardHash(i + vec2(1.0, 0.0));
+  float c = yardHash(i + vec2(0.0, 1.0));
+  float d = yardHash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
 vec3 grass = texture2D(uGrass, vWorld / 70.0).rgb;
+vec2 macroUv = mat2(0.82, -0.57, 0.57, 0.82) * (vWorld / 600.0);
+float macro = texture2D(uGrass, macroUv).r;
+float shade = (macro - 0.5) * 0.24;
+grass *= (1.0 + shade) * mix(vec3(0.94, 0.98, 1.03), vec3(1.04, 1.0, 0.94), macro);
 vec3 dirt = texture2D(uDirt, vWorld / 52.0).rgb;
-vec3 stone = texture2D(uStone, vWorld / 42.0).rgb;
+vec3 stone = texture2D(uStone, vWorld / uStoneScale).rgb;
 vec3 cryptC = texture2D(uCrypt, vWorld / 46.0).rgb;
 vec3 wood = texture2D(uWood, vWorld / 36.0).rgb;
+vec3 ground = grass;
+vec3 path = dirt;
+if (uYard > 0.5) {
+  vec2 yardA = vWorld / 168.0;
+  vec2 yardB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 390.0);
+  vec2 yardC = mat2(-0.37, 0.93, -0.93, -0.37) * (vWorld / 96.0);
+  vec3 earth = texture2D(uGrave, yardA).rgb * 0.56
+    + texture2D(uGrave, yardB).rgb * 0.30
+    + texture2D(uGrave, yardC).rgb * 0.14;
+  float nWide = yardNoise(vWorld / 460.0);
+  float nMid = yardNoise(mat2(0.64, -0.77, 0.77, 0.64) * (vWorld / 190.0));
+  float nFine = yardNoise(vWorld / 78.0);
+  earth *= mix(vec3(0.90, 0.94, 1.02), vec3(1.05, 0.98, 0.90), smoothstep(0.32, 0.68, nWide));
+  earth *= 0.90 + (nMid - 0.5) * 0.07 + (nFine - 0.5) * 0.035;
+  float yardLum = dot(earth, vec3(0.30, 0.52, 0.18));
+  earth = mix(vec3(yardLum), earth, 0.62);
+  earth *= 0.80;
+  vec3 mud = texture2D(uMud, vWorld / 74.0).rgb;
+  float mudLum = dot(mud, vec3(0.30, 0.52, 0.18));
+  mud = mix(vec3(mudLum), mud, 0.72) * 0.78;
+  ground = earth;
+  path = mud;
+}
+if (uRoad > 0.5) {
+  vec2 gA = vWorld / 188.0;
+  vec2 gB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 430.0);
+  vec2 gC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 98.0);
+  vec3 meadow = texture2D(uGrass, gA).rgb * 0.46
+    + texture2D(uMoss, gB).rgb * 0.36
+    + texture2D(uGrass, gC).rgb * 0.18;
+  float rWide = yardNoise(vWorld / 510.0);
+  float rMid = yardNoise(mat2(0.62, -0.78, 0.78, 0.62) * (vWorld / 205.0));
+  float rFine = yardNoise(vWorld / 82.0);
+  meadow *= mix(vec3(0.86, 0.95, 1.04), vec3(1.02, 0.98, 0.90), smoothstep(0.28, 0.72, rWide));
+  meadow *= 0.86 + (rMid - 0.5) * 0.06 + (rFine - 0.5) * 0.028;
+  float gLum = dot(meadow, vec3(0.30, 0.52, 0.18));
+  meadow = mix(vec3(gLum), meadow, 0.58);
+  meadow *= 0.66;
+  vec2 mA = vWorld / 84.0;
+  vec2 mB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 230.0);
+  vec3 mud = texture2D(uMud, mA).rgb * 0.62 + texture2D(uMud, mB).rgb * 0.38;
+  float mLum = dot(mud, vec3(0.30, 0.52, 0.18));
+  mud = mix(vec3(mLum), mud, 0.9);
+  mud *= vec3(1.42, 0.94, 0.5);
+  mud *= 1.16;
+  ground = meadow;
+  path = mud;
+  vec2 sA = vWorld / 146.0;
+  vec2 sB = mat2(0.74, -0.67, 0.67, 0.74) * (vWorld / 340.0);
+  stone = texture2D(uCliff, sA).rgb * 0.62 + texture2D(uCliff, sB).rgb * 0.38;
+  float sLum = dot(stone, vec3(0.30, 0.52, 0.18));
+  stone = mix(vec3(sLum), stone, 0.40);
+  stone *= vec3(0.70, 0.76, 0.88);
+}
+if (uBarrow > 0.5) {
+  vec2 hA = vWorld / 86.0;
+  vec2 hB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 190.0);
+  vec2 hC = mat2(-0.40, 0.92, -0.92, -0.40) * (vWorld / 54.0);
+  vec3 heath = texture2D(uMoor, hA).rgb * 0.52
+    + texture2D(uMoor, hB).rgb * 0.30
+    + texture2D(uMoss, hC).rgb * 0.18;
+  float bWide = yardNoise(vWorld / 240.0);
+  float bMid = yardNoise(mat2(0.62, -0.78, 0.78, 0.62) * (vWorld / 96.0));
+  heath *= mix(vec3(0.72, 0.80, 0.78), vec3(1.08, 1.0, 0.86), smoothstep(0.28, 0.74, bWide));
+  heath *= 0.92 + (bMid - 0.5) * 0.28;
+  float hLum = dot(heath, vec3(0.30, 0.52, 0.18));
+  heath = mix(vec3(hLum), heath, 0.8);
+  heath *= vec3(0.62, 0.72, 0.64);
+  vec2 pA = vWorld / 70.0;
+  vec2 pB = mat2(0.84, -0.54, 0.54, 0.84) * (vWorld / 160.0);
+  vec3 peatTex = texture2D(uGrave, pA).rgb * 0.65 + texture2D(uGrave, pB).rgb * 0.35;
+  float pLum = dot(peatTex, vec3(0.30, 0.52, 0.18));
+  vec3 peat = vec3(0.40, 0.27, 0.15) * (0.78 + pLum * 1.35);
+  peat *= mix(0.86, 1.12, yardNoise(vWorld / 64.0));
+  ground = heath;
+  path = peat;
+}
+if (uGallows > 0.5) {
+  vec2 fA = vWorld / 168.0;
+  vec2 fB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 390.0);
+  vec2 fC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 92.0);
+  vec3 floorC = texture2D(uMoss, fA).rgb * 0.46
+    + texture2D(uGrave, fB).rgb * 0.36
+    + texture2D(uMoss, fC).rgb * 0.18;
+  float gWide = yardNoise(vWorld / 460.0);
+  float gMid = yardNoise(mat2(0.66, -0.75, 0.75, 0.66) * (vWorld / 170.0));
+  floorC *= mix(vec3(0.72, 0.82, 0.76), vec3(0.96, 0.9, 0.82), smoothstep(0.28, 0.74, gWide));
+  floorC *= 0.62 + (gMid - 0.5) * 0.05;
+  float fLum = dot(floorC, vec3(0.30, 0.52, 0.18));
+  floorC = mix(vec3(fLum), floorC, 0.42);
+  vec2 dA = vWorld / 78.0;
+  vec2 dB = mat2(0.84, -0.54, 0.54, 0.84) * (vWorld / 190.0);
+  vec3 mud = texture2D(uMud, dA).rgb * 0.62 + texture2D(uDirt, dB).rgb * 0.38;
+  float mLum = dot(mud, vec3(0.30, 0.52, 0.18));
+  mud = mix(vec3(mLum), mud, 0.5);
+  mud *= vec3(1.25, 0.92, 0.62);
+  float along = vWorld.x * 0.35 + vWorld.y * 0.94;
+  float across = -vWorld.x * 0.94 + vWorld.y * 0.35;
+  float rut = yardNoise(vec2(across / 26.0, along / 140.0));
+  float rutB = yardNoise(vec2(across / 15.0 + 4.0, along / 80.0));
+  mud = mix(mud, mud * vec3(0.55, 0.5, 0.44), smoothstep(0.42, 0.62, rut) * 0.7);
+  mud = mix(mud, mud * vec3(0.7, 0.64, 0.55), smoothstep(0.55, 0.75, rutB) * 0.45);
+  ground = floorC;
+  path = mud;
+}
 float mottle = texture2D(uGrass, vWorld / 150.0).r;
-vec3 col = mix(grass, dirt, smoothstep(0.34, 0.66, mottle) * 0.42);
-col = mix(col, dirt, smoothstep(0.15, 0.85, vBlend.x));
+vec3 col = (uYard > 0.5 || uRoad > 0.5 || uBarrow > 0.5 || uGallows > 0.5) ? ground : mix(ground, path, smoothstep(0.34, 0.66, mottle) * 0.42);
+float roadMask = vBlend.x;
+if (uGallows > 0.5) roadMask = clamp(vBlend.x + (yardNoise(vWorld / 120.0) - 0.5) * 0.55, 0.0, 1.0);
+col = mix(col, path, smoothstep(0.15, 0.85, roadMask));
 col = mix(col, stone, smoothstep(0.15, 0.85, vBlend.y));
 col = mix(col, cryptC, smoothstep(0.15, 0.85, vBlend.z));
 col = mix(col, wood, smoothstep(0.15, 0.85, vBlend.w));
+if (uRoad > 0.5) {
+  float rip = yardNoise(vWorld / 42.0);
+  float rip2 = yardNoise(mat2(0.86, -0.5, 0.5, 0.86) * (vWorld / 96.0));
+  vec3 deep = vec3(0.11, 0.22, 0.30);
+  deep += vec3(0.045, 0.07, 0.08) * (rip - 0.5) + vec3(0.02, 0.035, 0.04) * (rip2 - 0.5);
+  vec3 wetMud = path * vec3(0.62, 0.7, 0.74);
+  vec3 shore = mix(wetMud, deep, smoothstep(0.28, 0.78, vRiver));
+  col = mix(col, shore, smoothstep(0.04, 0.42, vRiver));
+}
+if (uCryptZone > 0.5) {
+  vec2 cA = vWorld / 220.0;
+  vec2 cB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 480.0);
+  vec2 cC = mat2(-0.46, 0.89, -0.89, -0.46) * (vWorld / 130.0);
+  vec3 flag = texture2D(uCryptFloor, cA).rgb * 0.58
+    + texture2D(uCryptFloor, cB).rgb * 0.27
+    + texture2D(uCryptFloor, cC).rgb * 0.15;
+  float cWide = yardNoise(vWorld / 540.0);
+  float cMid = yardNoise(mat2(0.66, -0.75, 0.75, 0.66) * (vWorld / 210.0));
+  flag *= mix(vec3(0.88, 0.92, 1.04), vec3(1.04, 0.98, 0.92), smoothstep(0.32, 0.7, cWide));
+  flag *= 0.9 + (cMid - 0.5) * 0.06;
+  float cLum = dot(flag, vec3(0.30, 0.52, 0.18));
+  flag = mix(vec3(cLum), flag, 0.72);
+  flag *= 1.08;
+  vec3 ring = flag * vec3(1.18, 1.06, 0.92);
+  col = mix(flag, ring, smoothstep(0.2, 0.75, vBlend.x));
+}
+if (uMill > 0.5) {
+  float nWide = yardNoise(vWorld / 260.0);
+  float nMid = yardNoise(mat2(0.7, -0.72, 0.72, 0.7) * (vWorld / 92.0));
+  vec2 mA = vWorld / 96.0;
+  vec2 mB = mat2(0.8, -0.6, 0.6, 0.8) * (vWorld / 230.0);
+  vec3 mud = texture2D(uMud, mA).rgb * 0.62 + texture2D(uMillFlood, mB).rgb * 0.38;
+  mud *= mix(vec3(1.2, 0.9, 0.62), vec3(0.95, 0.82, 0.66), smoothstep(0.3, 0.72, nWide));
+  mud *= 0.82 + (nMid - 0.5) * 0.08;
+  vec2 sA = vWorld / 170.0;
+  vec2 sB = mat2(0.82, -0.57, 0.57, 0.82) * (vWorld / 320.0);
+  vec3 flagM = texture2D(uCryptFloor, sA).rgb * 0.58 + texture2D(uMoss, sB).rgb * 0.42;
+  flagM *= vec3(0.78, 0.84, 0.72);
+  float stones = yardNoise(mat2(0.66, -0.75, 0.75, 0.66) * (vWorld / 54.0));
+  vec3 earth = mix(mud, flagM, smoothstep(0.42, 0.72, stones) * 0.72);
+  vec2 warp = vWorld + vec2(yardNoise(vWorld / 140.0) - 0.5, yardNoise(vWorld.yx / 120.0) - 0.5) * 48.0;
+  float along = warp.x * 0.55 + warp.y * 0.84;
+  float across = -warp.x * 0.84 + warp.y * 0.55;
+  vec3 plank = texture2D(uWood, vec2(along / 46.0, across / 20.0)).rgb;
+  plank *= vec3(1.05, 0.78, 0.5);
+  float board = yardNoise(vec2(along / 70.0, across / 18.0));
+  float plankMask = smoothstep(0.25, 0.75, vBlend.x) * smoothstep(0.34, 0.68, board);
+  earth = mix(earth, plank, plankMask * 0.85);
+  earth *= vec3(0.78, 0.7, 0.6);
+  float race = clamp(vFlood, 0.0, 1.0);
+  vec2 bedA = vWorld / 78.0;
+  vec2 bedB = mat2(0.84, -0.54, 0.54, 0.84) * (vWorld / 36.0);
+  vec3 silt = texture2D(uMud, bedA).rgb * 0.7 + texture2D(uMillFlood, bedB).rgb * 0.3;
+  silt *= vec3(1.45, 1.18, 0.78);
+  float crack = yardNoise(vWorld / 13.0);
+  float crackB = yardNoise(mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 8.5));
+  float fissure = smoothstep(0.47, 0.53, crack) * smoothstep(0.42, 0.58, crackB);
+  silt = mix(silt, silt * vec3(0.42, 0.36, 0.3), fissure * 0.7);
+  float peb = yardNoise(vWorld / 6.8 + vec2(2.0, 5.0));
+  float pebB = yardNoise(vWorld / 3.6);
+  float cobble = smoothstep(0.64, 0.8, peb) * smoothstep(0.35, 0.7, pebB);
+  vec3 cob = texture2D(uCryptFloor, vWorld / 34.0).rgb * vec3(0.9, 0.84, 0.72);
+  silt = mix(silt, cob, cobble * race * 0.6);
+  vec3 mossBed = texture2D(uMoss, vWorld / 52.0).rgb * vec3(0.62, 0.78, 0.52);
+  float bankMoss = smoothstep(0.12, 0.42, race) * (1.0 - smoothstep(0.58, 0.9, race));
+  vec3 bed = mix(silt, mossBed, bankMoss * 0.5);
+  bed *= 0.78 + (nMid - 0.5) * 0.06;
+  vec3 bankMud = earth * vec3(0.88, 0.92, 0.84);
+  float bank = smoothstep(0.04, 0.36, race);
+  float channel = smoothstep(0.28, 0.72, race);
+  col = mix(earth, mix(bankMud, bed, channel), bank);
+  col *= 0.96;
+}
 diffuseColor.rgb = col;`);
   };
   return mat;
@@ -611,9 +1127,14 @@ function buildProps(map) {
   if (!map) return;
   while (propGroup.children.length) propGroup.remove(propGroup.children[0]);
   flames.length = 0;
+  smokes.length = 0;
   ropes.length = 0;
   shrineGems.length = 0;
   warmSpots.length = 0;
+  if (map.art === "graveyard" || map.art === "road" || map.art === "crypt" || map.art === "barrow" || map.art === "mill" || map.art === "gallows") {
+    buildKitProps(map);
+    return;
+  }
   const ts = map.tileSize;
   const piles = {
     graveA: [],
@@ -680,6 +1201,20 @@ function buildProps(map) {
   lay("mausoleum", piles.crypt);
   for (const spot of piles.candle.concat(piles.skull)) warmSpots.push({ x: spot[0], z: spot[1], candle: true });
   for (const prop of map.props) {
+    if (prop.model) {
+      const drawn = placeKit(prop);
+      if (prop.light === "lantern" || prop.light === "torch") {
+        warmSpots.push({
+          x: prop.x,
+          z: prop.y,
+          lantern: prop.light === "lantern",
+          torch: prop.light === "torch",
+        });
+      }
+      if (!drawn && prop.kind === "sign") propGroup.add(makeSign(prop.x, prop.y));
+      else if (!drawn && prop.kind === "well") propGroup.add(makeWell(prop.x, prop.y));
+      continue;
+    }
     if (prop.kind === "torch") {
       warmSpots.push({ x: prop.x, z: prop.y, fire: false });
       if (!dropProp("torch", prop.x, prop.y, 22, 0.2)) propGroup.add(makeCampfire(prop.x, prop.y));
@@ -695,13 +1230,261 @@ function buildProps(map) {
     else if (prop.kind === "gibbet") propGroup.add(makeGibbet(prop.x, prop.y));
     else if (prop.kind === "shrine") propGroup.add(makeShrine(prop.x, prop.y));
   }
-  if (templates.get(PROP_URLS.pillar) && map.cols > 42 && map.rows > 36) {
+  if (map.art !== "kit" && templates.get(PROP_URLS.pillar) && map.cols > 42 && map.rows > 36) {
     const col = 40;
     const row = 34;
     const tile = map.tiles[row * map.cols + col];
     if (tile != null && tile !== T.WALL) dropProp("pillar", (col + 0.5) * ts, (row + 0.5) * ts, 46, 0.4);
   }
+  const waiting = [];
+  for (const prop of map.props || []) {
+    if (!prop.model) continue;
+    const url = envUrl(prop.model);
+    if (templates.has(url) || modelLoading.has(url) || waiting.includes(url)) continue;
+    waiting.push(url);
+  }
+  if (waiting.length) loadUrls(waiting, () => { if (mapRef === map) buildProps(map); });
   buildTitleBits();
+}
+
+function buildKitProps(map) {
+  const groups = new Map();
+  const mists = [];
+  for (const prop of map.props || []) {
+    if (prop.kind === "mist") {
+      mists.push(prop);
+      continue;
+    }
+    if (!prop.model) continue;
+    if (prop.light === "lantern" || prop.light === "torch" || prop.light === "shrine" || prop.light === "fire") {
+      warmSpots.push({
+        x: prop.x,
+        z: prop.y,
+        lantern: prop.light === "lantern",
+        torch: prop.light === "torch",
+        shrine: prop.light === "shrine",
+        fire: prop.light === "fire",
+      });
+    }
+    const list = groups.get(prop.model) || [];
+    list.push(prop);
+    groups.set(prop.model, list);
+  }
+  const waiting = [];
+  for (const [model, list] of groups) {
+    const url = envUrl(model);
+    const src = templates.get(url);
+    if (src) {
+      instanceKit(src, list);
+      continue;
+    }
+    if (!templates.has(url) && !modelLoading.has(url) && !waiting.includes(url)) waiting.push(url);
+  }
+  if (waiting.length) loadUrls(waiting, () => { if (mapRef === map) buildProps(map); });
+  if (mists.length) addMoorMist(mists);
+}
+
+function moorMistMaterial() {
+  if (moorMistMaterial.mat) return moorMistMaterial.mat;
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const g = canvas.getContext("2d");
+  const rad = g.createRadialGradient(64, 64, 8, 64, 64, 62);
+  rad.addColorStop(0, "rgba(198, 210, 220, 0.34)");
+  rad.addColorStop(0.45, "rgba(170, 186, 198, 0.16)");
+  rad.addColorStop(1, "rgba(150, 168, 182, 0)");
+  g.fillStyle = rad;
+  g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  moorMistMaterial.mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+    color: 0xc5d0dc,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+  });
+  return moorMistMaterial.mat;
+}
+
+function addMoorMist(mists) {
+  const mat = moorMistMaterial();
+  for (const prop of mists) {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(prop.w || 520, prop.h || 280), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(prop.x, prop.lift || 5, prop.y);
+    mesh.frustumCulled = false;
+    propGroup.add(mesh);
+  }
+}
+
+function instanceKit(src, list) {
+  if (!src.userData.roofsBright) {
+    brightenRoofs(src);
+    src.userData.roofsBright = true;
+  }
+  src.updateMatrixWorld(true);
+  const dummy = new THREE.Object3D();
+  const final = new THREE.Matrix4();
+  const meshes = [];
+  src.traverse((child) => {
+    if (child.isMesh) meshes.push(child);
+  });
+  for (const mesh of meshes) {
+    const prev = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    const mat = standardFrom(prev, mesh);
+    const inst = new THREE.InstancedMesh(mesh.geometry, mat, list.length);
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    inst.frustumCulled = false;
+    const local = mesh.matrixWorld.clone();
+    list.forEach((prop, i) => {
+      dummy.position.set(prop.x, prop.lift || 0, prop.y);
+      dummy.rotation.set(0, prop.yaw || 0, 0);
+      dummy.scale.setScalar(21 * (prop.scale || 1));
+      dummy.updateMatrix();
+      final.multiplyMatrices(dummy.matrix, local);
+      inst.setMatrixAt(i, final);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    propGroup.add(inst);
+  }
+}
+
+const ENV_ROOT = "/models/env/";
+
+function envUrl(name) {
+  return `${ENV_ROOT}${name}.glb`;
+}
+
+function placeKit(prop) {
+  const src = templates.get(envUrl(prop.model));
+  if (!src) return false;
+  // Geometry is shared by every copy, so the roof paint runs once.
+  if (!src.userData.roofsBright) {
+    brightenRoofs(src);
+    src.userData.roofsBright = true;
+  }
+  const obj = src.clone(true);
+  adoptMaps(obj);
+  const wrap = new THREE.Group();
+  wrap.add(obj);
+  wrap.scale.setScalar(21 * (prop.scale || 1));
+  wrap.rotation.y = prop.yaw || 0;
+  wrap.position.set(prop.x, 0, prop.y);
+  wrap.traverse((child) => {
+    child.frustumCulled = false;
+    if (child.isMesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+    }
+  });
+  if (prop.smoke) addChimneySmoke(wrap);
+  propGroup.add(wrap);
+  return true;
+}
+
+// Slate and thatch were painted very dark, then multiplied by shadow vertex
+// colours, so cones and house roofs went flat black and read as holes.
+// Lift that paint, tip the roof normals up so they catch the sun, and keep
+// the material opaque. There is no roof-hiding: every roof stays visible.
+function roofKind(u, v) {
+  if (u < 0.27 && v > 0.22 && v < 0.53) return "slate";
+  if (u > 0.73 && v < 0.28) return "thatch";
+  // The cone lip sits on the stone cell and was left nearly black.
+  if (u >= 0.24 && u < 0.52 && v > 0.2 && v < 0.42) return "lip";
+  return "";
+}
+
+function brightenRoofs(root) {
+  const slate = new THREE.Color(0.64, 0.68, 0.74);
+  const thatch = new THREE.Color(0.66, 0.54, 0.38);
+  const rim = new THREE.Color(0.9, 0.93, 0.96);
+  root.traverse((child) => {
+    if (!child.isMesh || !child.geometry) return;
+    const geo = child.geometry;
+    const uv = geo.getAttribute("uv");
+    const col = geo.getAttribute("color");
+    const nrm = geo.getAttribute("normal");
+    const pos = geo.getAttribute("position");
+    if (!uv || !col || !nrm || !pos) return;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    const span = Math.max(0.001, maxY - minY);
+    let changed = false;
+    for (let i = 0; i < pos.count; i++) {
+      const kind = roofKind(uv.getX(i), uv.getY(i));
+      if (!kind) continue;
+      const height = (pos.getY(i) - minY) / span;
+      if (kind === "lip" && height < 0.55) continue;
+      changed = true;
+      const paint = kind === "thatch" ? "thatch" : "slate";
+      const color = new THREE.Color(col.getX(i), col.getY(i), col.getZ(i));
+      const lum = (color.r + color.g + color.b) / 3;
+      const target = paint === "slate" ? slate : thatch;
+      const floor = paint === "slate" ? 0.82 : 0.58;
+      if (lum < floor) color.multiplyScalar(floor / Math.max(0.08, lum));
+      color.lerp(target, paint === "slate" ? 0.55 : 0.22);
+      if (height > 0.62) color.lerp(rim, (height - 0.62) * (paint === "slate" ? 0.85 : 0.35));
+      col.setXYZ(i, Math.min(1, color.r), Math.min(1, color.g), Math.min(1, color.b));
+      if (paint === "slate") {
+        const nx = nrm.getX(i);
+        const ny = Math.max(nrm.getY(i), 0.62);
+        const nz = nrm.getZ(i);
+        const len = Math.hypot(nx, ny, nz) || 1;
+        nrm.setXYZ(i, nx / len, ny / len, nz / len);
+      }
+    }
+    if (changed) {
+      col.needsUpdate = true;
+      nrm.needsUpdate = true;
+    }
+    const mat = child.material;
+    if (!mat) return;
+    const list = Array.isArray(mat) ? mat : [mat];
+    for (const one of list) {
+      one.transparent = false;
+      one.opacity = 1;
+      one.alphaTest = 0;
+      one.depthWrite = true;
+      one.side = THREE.DoubleSide;
+    }
+  });
+}
+
+function chimneySmokeMaterial() {
+  if (chimneySmokeMaterial.mat) return chimneySmokeMaterial.mat;
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const g = canvas.getContext("2d");
+  const rad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  rad.addColorStop(0, "rgba(236, 228, 216, 0.6)");
+  rad.addColorStop(0.45, "rgba(186, 176, 164, 0.22)");
+  rad.addColorStop(1, "rgba(160, 150, 140, 0)");
+  g.fillStyle = rad;
+  g.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(canvas);
+  chimneySmokeMaterial.mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  return chimneySmokeMaterial.mat;
+}
+
+function addChimneySmoke(wrap) {
+  for (let i = 0; i < 4; i++) {
+    const puff = new THREE.Sprite(chimneySmokeMaterial().clone());
+    puff.position.set(4.5, 10.6, 0.6);
+    puff.userData.base = 10.6;
+    puff.userData.phase = i * 0.25;
+    puff.scale.setScalar(1.5);
+    wrap.add(puff);
+    smokes.push(puff);
+  }
 }
 
 function lay(name, places) {
@@ -1096,6 +1879,7 @@ function syncActors(view, dt) {
         windupMax: spec.windupMax,
         dead: spec.dead,
         teleport: measured.teleport,
+        skill: spec.skill || null,
       },
       dt,
     );
@@ -1122,6 +1906,8 @@ function syncActors(view, dt) {
       existing.userData.attackCursor = 0;
       existing.userData.attackClip = null;
     }
+    const visuals = uniqueVisuals(player, view, self);
+    const uniqueKey = `${visuals.main?.equippedUrl || ""}|${visuals.off?.equippedUrl || ""}`;
     touch(
       key,
       () => (look ? spawnFromLook(look, style) : null),
@@ -1137,8 +1923,11 @@ function syncActors(view, dt) {
         dead: !!player.dead,
         intent: self ? !!view.selfIntent : true,
         flash: player.flash || 0,
+        skill: bladeSkillSpec(player),
       },
     );
+    const actor = actors.get(key);
+    if (actor) ensureActorUnique(actor, visuals, uniqueKey);
   }
   const stand = view.ghost && view.ghost.ready ? view.ghost : view.you;
   for (const npc of view.map.npcs) {
@@ -1252,7 +2041,36 @@ function spawnFromLook(look, style) {
   wrap.userData.modelYaw = look.yaw || 0;
   wrap.userData.kind = look.kind || null;
   wrap.userData.clipDriver = look.town ? "town" : null;
+  if (bladeClips && bladeClips.length) attachBladeClips(wrap, bladeClips);
   return wrap;
+}
+
+function bladeSkillSpec(player) {
+  const cast = player && player.skillCast;
+  if (!cast || !isBladeGem(cast.gemId)) return null;
+  const info = bladeClipFor(cast.gemId, cast.style || player.style || "sword");
+  if (!info) return null;
+  const elapsed = (performance.now() - cast.startedAt) / 1000;
+  if (!(elapsed >= 0) || elapsed > info.duration + 0.25) return null;
+  return {
+    gemId: cast.gemId,
+    style: cast.style || player.style || "sword",
+    elapsed,
+    gen: cast.gen || 1,
+  };
+}
+
+function syncBladeFx(view, dt) {
+  const queue = view.bladeFx;
+  if (queue && queue.length) {
+    for (const spec of queue) spawnBladeFx(spec);
+    queue.length = 0;
+  }
+  updateBladeFx(dt, (id) => actors.get("p:" + id));
+}
+
+export function clearWorldFx() {
+  clearBladeFx();
 }
 
 export function setGearSlot(actor, slot, equipped) {
@@ -1290,11 +2108,8 @@ function holdPelvisOverFeet(track, clipName) {
 
 function stripAndBind(model, src) {
   const clips = (src.animations || []).map((clip) => {
-    const tracks = clip.tracks.filter((track) => {
-      const name = track.name;
-      if (name.startsWith("Pivot") || name.startsWith("rig.")) return false;
-      return true;
-    }).map((track) => holdPelvisOverFeet(track, clip.name));
+    const shared = !!(clip.userData && clip.userData.shared);
+    const tracks = tracksForRig(clip, { shared }).map((track) => holdPelvisOverFeet(track, clip.name));
     const next = new THREE.AnimationClip(clip.name, clip.duration, tracks);
     if (clip.userData) next.userData = { ...clip.userData };
     return next;
@@ -1310,18 +2125,153 @@ function gradeMeshes(root) {
   return adoptMaps(root);
 }
 
-function attachWeapon(model, kind, tint) {
-  if (!kind || kind === "club") {
-    const hand = model.getObjectByName("hand_R");
-    if (kind === "club" && hand) {
-      const club = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.1, 6), toonMat(0x4a3424, tiled(maps.wood, 1), 0.15));
-      club.position.set(0, 0.45, 0);
-      hand.add(club);
+function uniqueVisuals(player, view, self) {
+  const catalog = (view && view.itemsById) || {};
+  const you = self ? view.you : null;
+  const weaponId = player.weaponId || (you && you.weaponId) || "";
+  const mainRaw = player.visual || (you && you.equipment && you.equipment.mainHand && you.equipment.mainHand.visual) || (catalog[weaponId] && catalog[weaponId].visual) || null;
+  const offItem = you && you.equipment ? you.equipment.offHand : null;
+  const offId = offItem ? offItem.baseId || offItem.itemId : "";
+  const offRaw = player.offHandVisual || (offItem && offItem.visual) || (catalog[offId] && catalog[offId].visual) || null;
+  return {
+    main: normalizeVisual(mainRaw),
+    off: normalizeVisual(offRaw),
+  };
+}
+
+function equippedParts(actor, visuals) {
+  const parts = [];
+  for (const row of [visuals.main, visuals.off]) {
+    if (!row || !row.equippedUrl) continue;
+    const hand = row.hand === "left" ? "left" : "right";
+    if (!findHandSocket(actor, hand)) continue;
+    parts.push({ ...row, hand });
+  }
+  return parts;
+}
+
+function ensureActorUnique(actor, visuals, uniqueKey) {
+  const data = actor.userData;
+  if (data.uniqueKey === uniqueKey) {
+    if (uniqueKey && data.bakedWeapons && data.uniqueStyle !== data.weaponStyle) {
+      const extra = suppressBuiltInWeapons(actor);
+      if (extra.length) data.uniqueHold = (data.uniqueHold || []).concat(extra);
+      data.uniqueStyle = data.weaponStyle;
     }
     return;
   }
-  const right = model.getObjectByName("hand_R");
-  const left = model.getObjectByName("hand_L");
+  clearActorUnique(actor);
+  data.uniqueKey = uniqueKey;
+  const parts = equippedParts(actor, visuals);
+  if (!parts.length) return;
+  data.uniqueHold = suppressBuiltInWeapons(actor);
+  data.uniqueDraw = parts.map((row) => row.draw).find(Boolean) || "";
+  data.uniqueStyle = data.weaponStyle || null;
+  data.uniqueToken = (data.uniqueToken || 0) + 1;
+  const token = data.uniqueToken;
+  data.glow = [];
+  for (const row of parts) {
+    loadUniqueTemplate(row.equippedUrl, (src) => {
+      if (data.uniqueToken !== token) return;
+      const clone = cloneUnique(src);
+      if (!attachUniqueModel(actor, clone, row.hand)) return;
+      data.glow = (data.glow || []).concat(collectGlow(clone, row.glow, glowPhase(row.equipped)));
+    });
+  }
+}
+
+function clearActorUnique(actor) {
+  const data = actor.userData;
+  const hadUnique = !!(data.uniqueKey || (data.uniqueHold && data.uniqueHold.length) || data.uniqueDraw);
+  data.uniqueToken = (data.uniqueToken || 0) + 1;
+  const attached = [];
+  actor.traverse((obj) => {
+    if (obj.userData && obj.userData.uniqueModel) attached.push(obj);
+  });
+  for (const obj of attached) {
+    if (obj.parent) obj.parent.remove(obj);
+  }
+  restoreBuiltInWeapons(data.uniqueHold);
+  data.uniqueHold = null;
+  data.glow = [];
+  data.uniqueDraw = "";
+  data.uniqueStyle = null;
+  if (hadUnique && data.bakedWeapons) applyWeaponStyle(actor, data.weaponStyle || "axe");
+}
+
+function cloneUnique(src) {
+  const clone = src.clone(true);
+  clone.traverse((obj) => {
+    if (!obj.isMesh || !obj.material) return;
+    if (Array.isArray(obj.material)) obj.material = obj.material.map((mat) => mat.clone());
+    else obj.material = obj.material.clone();
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+  });
+  clone.userData.uniqueModel = true;
+  return clone;
+}
+
+function loadUniqueTemplate(url, onReady, onFail) {
+  if (!url) return;
+  if (templates.has(url)) {
+    const src = templates.get(url);
+    if (src) onReady(src);
+    else if (onFail) onFail();
+    return;
+  }
+  let waiters = uniqueWaiters.get(url);
+  if (waiters) {
+    waiters.push({ onReady, onFail });
+    return;
+  }
+  waiters = [{ onReady, onFail }];
+  uniqueWaiters.set(url, waiters);
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  loader.load(
+    assetUrl(url),
+    (gltf) => {
+      gltf.scene.animations = gltf.animations;
+      templates.set(url, gltf.scene);
+      finishUniqueLoad(url);
+    },
+    undefined,
+    () => {
+      templates.set(url, null);
+      finishUniqueLoad(url);
+    },
+  );
+}
+
+function finishUniqueLoad(url) {
+  const waiters = uniqueWaiters.get(url) || [];
+  uniqueWaiters.delete(url);
+  const src = templates.get(url);
+  for (const waiter of waiters) {
+    if (src) waiter.onReady(src);
+    else if (waiter.onFail) waiter.onFail();
+  }
+}
+
+function pulseUniqueGlow(time) {
+  for (const obj of actors.values()) applyGlowPulse(obj.userData.glow, time);
+  for (const obj of drops.values()) applyGlowPulse(obj.userData.glow, time);
+}
+
+function attachWeapon(model, kind, tint) {
+  // hand_R_socket on the orc, handslot.r / hand.r on the KayKit rigs.
+  // hand_R is only the last resort, for the older procedural knight.
+  const right = findHandSocket(model, "right");
+  const left = findHandSocket(model, "left");
+  if (!kind || kind === "club") {
+    if (kind === "club" && right) {
+      const club = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.1, 6), toonMat(0x4a3424, tiled(maps.wood, 1), 0.15));
+      club.position.set(0, 0.45, 0);
+      right.add(club);
+    }
+    return;
+  }
   const put = (hand, obj) => {
     if (!hand) return;
     obj.position.set(0.02, 0.06, 0.04);
@@ -1388,13 +2338,18 @@ function syncDrops(view, dt) {
     seen.add(drop.id);
     let obj = drops.get(drop.id);
     if (!obj) {
-      obj = makeDrop(drop);
+      obj = makeDrop(drop, view);
       fxGroup.add(obj);
       drops.set(drop.id, obj);
     }
     obj.position.set(drop.x, 0, drop.y);
-    obj.userData.gem.rotation.y += dt * 2.2;
-    obj.userData.gem.position.y = 6 + Math.sin(view.time * 3 + drop.x) * 0.8;
+    if (obj.userData.customDrop) {
+      obj.userData.gem.rotation.y = 0;
+      obj.userData.gem.position.y = 0;
+    } else {
+      obj.userData.gem.rotation.y += dt * 2.2;
+      obj.userData.gem.position.y = 6 + Math.sin(view.time * 3 + drop.x) * 0.8;
+    }
   }
   for (const [id, obj] of drops) {
     if (seen.has(id)) continue;
@@ -1403,7 +2358,7 @@ function syncDrops(view, dt) {
   }
 }
 
-function makeDrop(drop) {
+function makeDrop(drop, view) {
   const tier = drop.veryRare ? "unique" : drop.rarity;
   const spec = BEAM[tier] || BEAM.common;
   const color = new THREE.Color(RARITY_COLORS[drop.rarity] || "#ffffff");
@@ -1413,14 +2368,43 @@ function makeDrop(drop) {
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: tier === "common" ? 0.4 : 0.78, side: THREE.DoubleSide, depthWrite: false }),
   );
   beam.position.y = spec.h / 2;
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(3.2, 0), new THREE.MeshBasicMaterial({ color }));
-  gem.position.y = 7;
   const pool = new THREE.Mesh(new THREE.CircleGeometry(7, 14), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.4, depthWrite: false }));
   pool.rotation.x = -Math.PI / 2;
   pool.position.y = 0.4;
+  const catalog = view && view.itemsById ? view.itemsById[drop.itemId] : null;
+  const visual = normalizeVisual(drop.visual || (catalog && catalog.visual));
+  g.userData.glow = [];
+  if (visual && visual.dropUrl) {
+    const holder = new THREE.Group();
+    g.add(beam, holder, pool);
+    g.userData.gem = holder;
+    g.userData.customDrop = true;
+    loadUniqueTemplate(visual.dropUrl, (src) => {
+      if (!holder.parent) return;
+      const clone = cloneUnique(src);
+      clone.scale.setScalar(UNIQUE_DROP_SCALE);
+      holder.add(clone);
+      g.userData.glow = collectGlow(clone, visual.glow, glowPhase(drop.id || visual.drop));
+    }, () => {
+      if (!holder.parent || holder.children.length) return;
+      holder.add(makeDropGem(color, drop.gemKind));
+      g.userData.customDrop = false;
+    });
+    return g;
+  }
+  const gem = makeDropGem(color, drop.gemKind);
+  gem.position.y = 7;
   g.add(beam, gem, pool);
   g.userData.gem = gem;
+  g.userData.customDrop = false;
   return g;
+}
+
+function makeDropGem(color, gemKind) {
+  const geo = gemKind === "skill"
+    ? new THREE.SphereGeometry(3.3, 16, 12)
+    : new THREE.OctahedronGeometry(3.2, 0);
+  return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color }));
 }
 
 function syncShots(view) {
@@ -1563,7 +2547,9 @@ function paintLabels(view) {
     const color = RARITY_COLORS[drop.rarity] || "#fff";
     const def = view.itemsById[drop.itemId];
     const label = def ? def.name : drop.name || drop.itemId;
-    const lines = [label, ...(drop.rolls || []).map((roll) => roll.text).filter(Boolean)];
+    const gemKind = drop.gemKind || def?.gemKind;
+    const gemLine = gemKind === "support" ? "Support Gem" : gemKind === "skill" ? "Skill Gem" : "";
+    const lines = [label, ...(gemLine ? [gemLine] : []), ...(drop.rolls || []).map((roll) => roll.text).filter(Boolean)];
     const stagger = (hash(Math.round(drop.x), Math.round(drop.y) + label.length) % 4) * 16;
     put(drop.x, drop.y, 36 + stagger + (lines.length - 1) * 12, (x, y) => {
       ctx.font = "13px Georgia, serif";
@@ -1577,7 +2563,8 @@ function paintLabels(view) {
       ctx.fillRect(x - w / 2 - 4, y - 13, w + 8, height);
       lines.forEach((line, index) => {
         ctx.font = index === 0 ? "13px Georgia, serif" : "11px Georgia, serif";
-        ctx.fillStyle = index === 0 ? color : "#f0e2c8";
+        const gemTone = line === "Support Gem" ? "#d5dde6" : line === "Skill Gem" ? "#f0d090" : "";
+        ctx.fillStyle = index === 0 ? color : (gemTone || "#f0e2c8");
         ctx.fillText(line, x, y + index * 13);
       });
       ctx.font = "13px Georgia, serif";
@@ -1751,9 +2738,32 @@ let worldModelsStarted = false;
 
 // The town, its monsters, and the other classes. Called once play begins,
 // so the character book does not download them all up front.
+let bladeClips = null;
+let bladeLoading = false;
+
+function loadBladeAnims() {
+  if (bladeClips || bladeLoading) return;
+  bladeLoading = true;
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  loader.load(
+    assetUrl("/models/blade_skills_orc.glb"),
+    (gltf) => {
+      keepClipExtras(gltf);
+      bladeClips = gltf.animations || [];
+      for (const obj of actors.values()) attachBladeClips(obj, bladeClips);
+    },
+    undefined,
+    () => {
+      bladeClips = [];
+    },
+  );
+}
+
 export function loadWorldModels() {
   if (worldModelsStarted) return;
   worldModelsStarted = true;
+  loadBladeAnims();
   loadUrls(modelUrls(), () => {
     if (mapRef) {
       buildTerrain(mapRef);
@@ -1827,6 +2837,10 @@ function standardFrom(prev, mesh) {
     roughness: THREE.MathUtils.clamp(prev && prev.roughness != null ? prev.roughness : 0.82, 0.62, 0.94),
     metalness: Math.min(prev && prev.metalness != null ? prev.metalness : 0, 0.08),
     side: THREE.DoubleSide,
+    transparent: false,
+    opacity: 1,
+    alphaTest: 0,
+    depthWrite: true,
     emissive: prev && prev.emissive ? prev.emissive.clone() : new THREE.Color(0x000000),
     emissiveMap: prev && prev.emissiveMap ? prev.emissiveMap : null,
     emissiveIntensity: prev && prev.emissiveIntensity ? Math.min(prev.emissiveIntensity, 0.6) : 0,

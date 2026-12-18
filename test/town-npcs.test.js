@@ -18,7 +18,8 @@ import {
 import { buildTown } from "../server/map.js";
 import { loadDefs } from "../server/defs.js";
 import { placeTownVendor } from "../server/vendor.js";
-import { isSolid } from "../shared/tiles.js";
+import { blockedCircle } from "../shared/move.js";
+import { T, isSolid } from "../shared/tiles.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -116,7 +117,7 @@ test("fidgets are staggered, play once, and talk crossfades over them", () => {
   assert.equal(step.fade, FIDGET_FADE);
 });
 
-test("Mira stands on her stall tile in Grimhaven and is not placed twice", () => {
+test("Mira stands in front of a market stall in Grimhaven and is not placed twice", () => {
   const map = buildTown();
   const mira = map.npcs.find((npc) => npc.id === "mira");
   const bram = map.npcs.find((npc) => npc.id === "bram");
@@ -126,11 +127,36 @@ test("Mira stands on her stall tile in Grimhaven and is not placed twice", () =>
   assert.equal(mira.title, "Provisioner");
   assert.equal(mira.role, "vendor");
   assert.equal(mira.act, 1);
-  assert.equal(mira.x, 9.5 * map.tileSize);
-  assert.equal(mira.y, 11.5 * map.tileSize);
   const col = Math.floor(mira.x / map.tileSize);
   const row = Math.floor(mira.y / map.tileSize);
+  assert.equal(map.tiles[row * map.cols + col], T.STONE);
   assert.equal(isSolid(map.tiles[row * map.cols + col]), false);
+  assert.equal(blockedCircle(map, mira.x, mira.y, 12), false);
+  const stalls = map.props.filter((prop) => prop.model === "market_stall");
+  assert.ok(stalls.length >= 1);
+  const nearest = Math.min(...stalls.map((stall) => Math.hypot(stall.x - mira.x, stall.y - mira.y)));
+  // In front of the stall body, on the cobbles, not inside the counter.
+  assert.ok(nearest > 40 && nearest < 100, `stall distance ${nearest}`);
+  const seen = new Set();
+  const queue = [[Math.round(map.spawn.x), Math.round(map.spawn.y)]];
+  seen.add(`${queue[0][0]},${queue[0][1]}`);
+  let reached = false;
+  while (queue.length && !reached) {
+    const [x, y] = queue.pop();
+    if (Math.hypot(x - mira.x, y - mira.y) < 28) {
+      reached = true;
+      break;
+    }
+    for (const [dx, dy] of [[16, 0], [-16, 0], [0, 16], [0, -16]]) {
+      const nx = x + dx;
+      const ny = y + dy;
+      const key = `${nx},${ny}`;
+      if (seen.has(key) || blockedCircle(map, nx, ny, 10)) continue;
+      seen.add(key);
+      queue.push([nx, ny]);
+    }
+  }
+  assert.equal(reached, true);
 
   const defs = loadDefs(root);
   placeTownVendor(map, { kind: "town", act: 1 }, defs.vendors);

@@ -166,6 +166,27 @@ function validate(defs) {
     if (item.bound === true || item.soulbound === true) {
       errors.push(`Item "${item.id}" is marked bound. Grimhaven items stay tradeable. Remove bound.`);
     }
+    if (item.visual != null) {
+      const visual = item.visual;
+      if (!visual || typeof visual !== "object" || Array.isArray(visual)) {
+        errors.push(`Item "${item.id}" has a visual field that is not an object.`);
+      } else {
+        for (const key of ["icon", "equipped", "drop", "glow", "draw"]) {
+          if (visual[key] != null && (typeof visual[key] !== "string" || !String(visual[key]).trim())) {
+            errors.push(`Item "${item.id}" visual.${key} must be a non-empty string.`);
+          }
+        }
+        if (visual.hand != null && visual.hand !== "left" && visual.hand !== "right") {
+          errors.push(`Item "${item.id}" visual.hand must be "left" or "right".`);
+        }
+        if (visual.equipped && visual.hand !== "left" && visual.hand !== "right") {
+          errors.push(`Item "${item.id}" has an equipped model and needs visual.hand set to "left" or "right".`);
+        }
+        if (!visual.icon && !visual.equipped && !visual.drop) {
+          errors.push(`Item "${item.id}" visual needs an icon, an equipped model, or a drop model.`);
+        }
+      }
+    }
     if (item.equip === "weapon") {
       if (!STYLE_ORDER.includes(item.style)) {
         errors.push(`Weapon "${item.id}" needs a style. Use one of: ${STYLE_ORDER.join(", ")}.`);

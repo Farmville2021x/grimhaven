@@ -1,6 +1,37 @@
 // Turns a prepared skill into hits, projectiles, minions, and pending effects.
 // The world passes an api. This file does not import the world.
 
+function casterId(api) {
+  return api?.ownerId || api?.player?.id || null;
+}
+
+function gemIdOf(plan) {
+  return plan?.def?.id || null;
+}
+
+const BATCH2 = new Set(["ram_charge", "rending_strike", "riposte"]);
+
+// A linked fire, cold, or lightning support repaints the swing.
+// Damage, mana, and cooldowns stay on the numbers already in the gem.
+function effectColor(plan, fallback) {
+  if (!BATCH2.has(plan?.def?.id)) return fallback;
+  if ((plan.mods?.fireMore || 0) > 0 || plan.shape?.burn) return "#ff6a28";
+  if ((plan.mods?.coldMore || 0) > 0) return "#9fd4ff";
+  if ((plan.mods?.lightningMore || 0) > 0) return "#f4e27a";
+  return fallback;
+}
+
+// id and gemId tell the client which character cast which skill.
+// Damage, range, and every other field stay as they were.
+function skillEvent(api, plan, fields) {
+  api.event({
+    kind: "skill",
+    id: casterId(api),
+    gemId: gemIdOf(plan),
+    ...fields,
+  });
+}
+
 function angleDiff(a, b) {
   let d = Math.abs(a - b) % (Math.PI * 2);
   if (d > Math.PI) d = Math.PI * 2 - d;
@@ -72,7 +103,7 @@ function jumpFrom(plan, from, api, amount, jumps) {
     }
     if (!next) break;
     seen.add(next.id);
-    api.event({ kind: "skill", fx: "chain", x: current.x, y: current.y, x2: next.x, y2: next.y, color: plan.color });
+    skillEvent(api, plan, { fx: "chain", x: current.x, y: current.y, x2: next.x, y2: next.y, color: plan.color });
     strike(plan, next, api, Math.max(1, Math.round(amount)), "chain");
     current = next;
     left -= 1;
@@ -101,17 +132,25 @@ function melee(plan, api, angle) {
     hits += 1;
   }
   const fiery = (plan.mods.fireMore || 0) > 0 || plan.shape.burn;
-  api.event({
-    kind: "skill",
+  skillEvent(api, plan, {
     fx: fiery ? "fire" : plan.fx,
     x: api.player.x,
     y: api.player.y,
     angle,
     radius: range,
     arc,
-    color: fiery ? "#ff6a28" : plan.color,
+    color: fiery ? "#ff6a28" : effectColor(plan, plan.color),
   });
-  api.event({ kind: "slash", x: api.player.x, y: api.player.y, angle, style: "sword", hit: hits > 0 });
+  api.event({
+    kind: "slash",
+    id: casterId(api),
+    gemId: gemIdOf(plan),
+    x: api.player.x,
+    y: api.player.y,
+    angle,
+    style: "sword",
+    hit: hits > 0,
+  });
 }
 
 function shoot(plan, api, angle, origin) {
@@ -142,15 +181,20 @@ function shoot(plan, api, angle, origin) {
       shockAmount: plan.mods.shockAmount || 0,
     });
   }
-  api.event({ kind: "skill", fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: plan.color, count });
+  skillEvent(api, plan, { fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: plan.color, count });
 }
 
-function nova(plan, api, x, y, radius) {
+function nova(plan, api, x, y, radius, extra) {
   for (const enemy of enemiesIn(api, x, y, radius)) {
     strike(plan, enemy, api, damageOf(plan, enemy, api), "spell");
   }
-  api.event({ kind: "skill", fx: plan.fx, x, y, radius, color: plan.color });
-  api.event({ kind: "explosion", x, y, radius, style: "magic" });
+  skillEvent(api, plan, { fx: plan.fx, x, y, radius, color: plan.color, ...(extra || {}) });
+  const boom = { kind: "explosion", x, y, radius, style: "magic" };
+  if (plan?.def?.id === "ram_charge") {
+    boom.id = casterId(api);
+    boom.gemId = gemIdOf(plan);
+  }
+  api.event(boom);
 }
 
 function dash(plan, api, angle) {
@@ -166,9 +210,12 @@ function dash(plan, api, angle) {
   }
   if (plan.shape.invuln) api.player.tumbleUntil = api.clock + plan.shape.invuln;
   if ((plan.shape.radius || 0) > 0 && (plan.shape.damage || 0) > 0) {
-    nova(plan, api, api.player.x, api.player.y, plan.shape.radius);
+    nova(plan, api, api.player.x, api.player.y, plan.shape.radius, {
+      angle: back,
+      color: effectColor(plan, plan.color),
+    });
   } else {
-    api.event({ kind: "skill", fx: plan.fx, x: api.player.x, y: api.player.y, angle: back, color: plan.color });
+    skillEvent(api, plan, { fx: plan.fx, x: api.player.x, y: api.player.y, angle: back, color: plan.color });
   }
 }
 
@@ -193,7 +240,7 @@ function blink(plan, api, angle) {
     api.move(api.player.x + Math.cos(angle) * Math.min(80, plan.shape.range || 80), api.player.y + Math.sin(angle) * Math.min(80, plan.shape.range || 80));
   }
   if (plan.shape.smoke) nova({ ...plan, shape: { ...plan.shape, damage: 0.2 } }, api, api.player.x, api.player.y, plan.shape.smoke);
-  else api.event({ kind: "skill", fx: plan.fx, x: api.player.x, y: api.player.y, color: plan.color });
+  else skillEvent(api, plan, { fx: plan.fx, x: api.player.x, y: api.player.y, color: plan.color });
 }
 
 function leap(plan, api) {
@@ -216,10 +263,10 @@ function chainSkill(plan, api, angle) {
     }
   }
   if (!first) {
-    api.event({ kind: "skill", fx: "chain", x: api.player.x, y: api.player.y, x2: ax, y2: ay, color: plan.color });
+    skillEvent(api, plan, { fx: "chain", x: api.player.x, y: api.player.y, x2: ax, y2: ay, color: plan.color });
     return;
   }
-  api.event({ kind: "skill", fx: "chain", x: api.player.x, y: api.player.y, x2: first.x, y2: first.y, color: plan.color });
+  skillEvent(api, plan, { fx: "chain", x: api.player.x, y: api.player.y, x2: first.x, y2: first.y, color: plan.color });
   const hits = plan.shape.jumps || 4;
   strike(plan, first, api, damageOf(plan, first, api), "chain");
   jumpFrom(plan, first, api, damageOf(plan, first, api) * 0.85, Math.max(0, hits - 1));
@@ -270,7 +317,7 @@ export function performSkill(plan, angle, api) {
       angle,
       plan,
     });
-    api.event({ kind: "skill", fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: plan.color });
+    skillEvent(api, plan, { fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: plan.color });
   } else if (kind === "curse") curse(plan, api, angle);
   if (plan.shape.burnGround) {
     queue(api, {
@@ -317,13 +364,13 @@ function summon(plan, api) {
     });
   }
   api.event({ kind: "summon", x: api.player.x, y: api.player.y, ownerId: api.ownerId });
-  api.event({ kind: "skill", fx: "summon", x: api.player.x, y: api.player.y, color: plan.color });
+  skillEvent(api, plan, { fx: "summon", x: api.player.x, y: api.player.y, color: plan.color });
 }
 
 function detonate(plan, api) {
   const list = api.minions();
   if (!list.length) {
-    api.event({ kind: "skill", fx: "boom", x: api.player.x, y: api.player.y, radius: 20, color: plan.color });
+    skillEvent(api, plan, { fx: "boom", x: api.player.x, y: api.player.y, radius: 20, color: plan.color });
     api.say("You have no skeleton to detonate.");
     return;
   }
@@ -351,7 +398,15 @@ function guard(plan, api) {
     reduction,
     riposte: plan.shape.riposte ? 1 : 0,
   };
-  api.event({ kind: "skill", fx: "guard", x: api.player.x, y: api.player.y, radius: 28, color: plan.color });
+  const guardEvent = {
+    fx: "guard",
+    x: api.player.x,
+    y: api.player.y,
+    radius: 28,
+    color: effectColor(plan, plan.color),
+  };
+  if (plan.def?.id === "riposte") guardEvent.angle = api.player.facing;
+  skillEvent(api, plan, guardEvent);
 }
 
 function buff(plan, api) {
@@ -365,7 +420,7 @@ function buff(plan, api) {
   if (plan.shape.minions) {
     for (const minion of api.minions()) minion.commandUntil = api.clock + duration;
   }
-  api.event({ kind: "skill", fx: plan.fx || "buff", x: api.player.x, y: api.player.y, radius: 32, color: plan.color });
+  skillEvent(api, plan, { fx: plan.fx || "buff", x: api.player.x, y: api.player.y, radius: 32, color: plan.color });
 }
 
 function shout(plan, api) {
@@ -394,7 +449,7 @@ function curse(plan, api, angle) {
   }
   const dps = Math.max(1, Math.round(api.baseDamage() * (plan.shape.damage || 0.4) * plan.damageMul / 3));
   api.dot(best, { kind: "rot", dps, duration: (plan.shape.duration || 6) * (plan.durationScale || 1), ownerId: api.ownerId, spread: plan.mods.curseSpread ? (plan.shape.radius || 70) : 0 });
-  api.event({ kind: "skill", fx: "curse", x: best.x, y: best.y, radius: 26, color: plan.color });
+  skillEvent(api, plan, { fx: "curse", x: best.x, y: best.y, radius: 26, color: plan.color });
 }
 
 export function tickGemEffects(player, dt, api) {
@@ -410,7 +465,7 @@ export function tickGemEffects(player, dt, api) {
       for (const enemy of enemiesIn(api, effect.x, effect.y, effect.radius || 40)) {
         strike(effect.plan, enemy, api, damageOf(effect.plan, enemy, api), "spell");
       }
-      api.event({ kind: "skill", fx: effect.plan.fx || "rain", x: effect.x, y: effect.y, radius: effect.radius, color: effect.plan.color });
+      skillEvent(api, effect.plan, { fx: effect.plan.fx || "rain", x: effect.x, y: effect.y, radius: effect.radius, color: effect.plan.color });
       effect.hits -= 1;
       if (effect.hits > 0) {
         effect.t = effect.every || 0.8;
@@ -433,7 +488,7 @@ export function tickGemEffects(player, dt, api) {
         }
         const x2 = player.x + Math.cos(effect.angle) * reach;
         const y2 = player.y + Math.sin(effect.angle) * reach;
-        api.event({ kind: "skill", fx: "beam", x: player.x, y: player.y, x2, y2, color: effect.plan.color });
+        skillEvent(api, effect.plan, { fx: "beam", x: player.x, y: player.y, x2, y2, color: effect.plan.color });
       } else {
         melee(effect.plan, api, effect.angle);
       }
@@ -464,5 +519,5 @@ export function noteDotOnKill(enemy, api) {
     if (other.id === enemy.id) continue;
     api.dot(other, { kind: "rot", dps: rot.dps, duration: 4, ownerId: rot.ownerId, spread: 0 });
   }
-  api.event({ kind: "skill", fx: "curse", x: enemy.x, y: enemy.y, radius: rot.spread, color: "#6a9848" });
+  api.event({ kind: "skill", id: rot.ownerId || null, gemId: null, fx: "curse", x: enemy.x, y: enemy.y, radius: rot.spread, color: "#6a9848" });
 }
