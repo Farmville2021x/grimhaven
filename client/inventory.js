@@ -3,7 +3,8 @@
 // so the fighter in the world changes weapon. Armour waits for the Loot agent.
 // Switch client/inventory-source.js to "live" when their snapshot arrives.
 
-import { iconMarkup } from "./inventory-icons.js";
+import { assetUrl } from "./asset-url.js";
+import { gemArtMarkup, iconMarkup } from "./inventory-icons.js";
 import {
   EQUIPMENT_SLOTS,
   GRID_COLS,
@@ -122,6 +123,7 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
   root.className = "grim-inventory hidden";
   root.setAttribute("aria-label", "Inventory");
   root.innerHTML = `
+    <img class="grim-inv-frame" alt="" draggable="false" src="${assetUrl("/textures/inventory-frame.png")}" />
     <div class="grim-inv-shell">
       <div class="grim-corners" aria-hidden="true">
         <svg class="c tl" viewBox="0 0 64 64"><path d="M6 58V10h8v40h40v8z" fill="#8a7044"/><path d="M14 50V18h6v26h26v6z" fill="#c4a46a"/><path d="M8 22c10 2 16 8 18 18" fill="none" stroke="#e0c080" stroke-width="2"/></svg>
@@ -383,6 +385,26 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     el.appendChild(renderItem(item, "slot", { slot: id }));
   }
 
+  function fillArt(el, item) {
+    el.replaceChildren();
+    const fallback = () => {
+      el.innerHTML = item?.gem
+        ? gemArtMarkup(item.gemKind, item.color)
+        : iconMarkup(item?.icon, item?.flask, item?.color);
+    };
+    if (item?.iconUrl) {
+      const img = document.createElement("img");
+      img.className = "grim-icon";
+      img.alt = "";
+      img.draggable = false;
+      img.src = item.iconUrl;
+      img.addEventListener("error", fallback);
+      el.appendChild(img);
+      return;
+    }
+    fallback();
+  }
+
   function renderItem(item, kind, extra) {
     const el = document.createElement("div");
     el.className = "grim-item";
@@ -394,6 +416,7 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     if (item.flask) el.dataset.flask = item.flask;
     if (item.gem) {
       el.dataset.gem = "1";
+      el.dataset.gemKind = item.gemKind === "support" ? "support" : "skill";
       const tint = boneTint(item.color);
       if (tint) el.style.setProperty("--gem-tint", tint);
     }
@@ -409,7 +432,7 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     }
     const art = document.createElement("div");
     art.className = "grim-art";
-    art.innerHTML = iconMarkup(item.icon, item.flask, item.color);
+    fillArt(art, item);
     el.appendChild(art);
     const sockets = socketLayer(item, false);
     if (sockets) {
@@ -510,7 +533,7 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     ghost.style.top = `${ev.clientY}px`;
     ghost.style.borderColor = item.gem ? (item.color || "#d23a3a") : rarityStyle(item.rarity).color;
     ghost.style.color = item.gem ? (boneTint(item.color) || "#c8bfb2") : "#c8bfb2";
-    ghost.innerHTML = iconMarkup(item.icon);
+    fillArt(ghost, item);
     if (item.gem) {
       root.classList.add("gem-drag");
       for (const el of slotEls.values()) el.classList.remove("grim-slot-ok", "grim-slot-no");
@@ -756,6 +779,18 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     tier.textContent = info.label;
     tier.style.color = info.color;
     tip.append(name, tier);
+    if (info.shape) {
+      const mark = document.createElement("div");
+      mark.className = `grim-tip-gem ${info.shape}`;
+      mark.innerHTML = gemArtMarkup(info.gemKind, info.color);
+      tip.appendChild(mark);
+    }
+    if (info.role) {
+      const role = document.createElement("p");
+      role.className = "grim-tip-role";
+      role.textContent = info.role;
+      tip.appendChild(role);
+    }
     if (info.baseName) {
       const base = document.createElement("div");
       base.className = "grim-tip-base";
@@ -823,13 +858,17 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
       line.setAttribute("y1", String(bar.a.row + 0.5));
       line.setAttribute("x2", String(bar.b.col + 0.5));
       line.setAttribute("y2", String(bar.b.row + 0.5));
+      const gemA = item.sockets?.[bar.a.index]?.gem;
+      const gemB = item.sockets?.[bar.b.index]?.gem;
+      if (gemA?.gemKind === "support" || gemB?.gemKind === "support") line.setAttribute("class", "is-support");
       svg.appendChild(line);
     }
     layer.appendChild(svg);
     for (const sock of layout) {
       const dot = document.createElement("button");
       dot.type = "button";
-      dot.className = "grim-socket" + (sock.gem ? " filled" : "");
+      const gemKind = sock.gem?.gemKind === "support" ? "support" : sock.gem ? "skill" : "";
+      dot.className = "grim-socket" + (sock.gem ? ` filled is-${gemKind}` : "");
       dot.dataset.socketIndex = String(sock.index);
       dot.dataset.hostUid = item.uid;
       dot.style.left = `${((sock.col + 0.5) / cols) * 100}%`;

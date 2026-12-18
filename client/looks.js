@@ -4,6 +4,11 @@
 
 export const ORC_URL = "/models/orc_warrior.glb";
 export const PLATE_URL = "/models/kaykit_knight.glb";
+export const SKELETON_WARRIOR_URL = "/models/skeleton_warrior.glb";
+export const NECRO_CLIPS_URL = "/models/necro_skill_clips.glb";
+export const SPAWN_FX_URL = "/models/fx_skeleton_spawn.glb";
+export const BONE_VOLLEY_URL = "/models/fx_bone_volley.glb";
+export const NECRO_FX_URLS = [NECRO_CLIPS_URL, SPAWN_FX_URL, BONE_VOLLEY_URL];
 const FIGHTER_HEIGHT = 42;
 // The orc is broad, so 0.9 puts the top of his helm a little under the plate knight.
 export const MODEL_SIZE = { orc: 0.9 };
@@ -18,11 +23,12 @@ export const CLASS_LOOKS = {
     height: 42,
     hide: ["1H_Axe", "1H_Axe_Offhand", "Barbarian_Round_Shield", "Mug"],
   },
+  // Same rig and fitted height as the orc Warrior. The file has baked weapons
+  // and no KayKit props, and it has no helm.
   ranger: {
     url: "/models/ranger.glb",
-    rig: "ranger",
-    height: 42,
-    hide: ["Knife", "Knife_Offhand", "2H_Crossbow", "Throwable"],
+    rig: "orc",
+    height: FIGHTER_HEIGHT * MODEL_SIZE.orc,
   },
   mage: {
     url: "/models/mage.glb",
@@ -46,9 +52,27 @@ export const ACTORS = {
   hound: { url: "/models/hound.glb", rig: "rat", height: 22, fit: "max", kind: "rat", yaw: Math.PI },
   warden: { url: "/models/crypt_warden.glb", rig: "warden", height: 74 },
   skeleton: { url: "/models/skeleton.glb", rig: "skeleton", height: 40 },
+  skeletonWarrior: { url: SKELETON_WARRIOR_URL, rig: "skeletonWarrior", height: 40, kind: "skeletonWarrior" },
   reaver: CLASS_LOOKS.reaver,
   mage: CLASS_LOOKS.mage,
 };
+
+// Bram is 1.92 m in the Blender file and stands about 40 units tall here.
+// Mira is 1.75 m, so 36.5 keeps that same proportion.
+// Both rigs face glTF +Z. yaw 0 lets the town facing point that nose
+// toward the player instead of turning them around.
+export const TOWN_NPC_LOOKS = {
+  bram: { url: "/models/npc_bram.glb", height: 40, yaw: 0, town: true },
+  mira: { url: "/models/npc_mira.glb", height: 36.5, yaw: 0, town: true },
+};
+
+// A named townsperson uses their own model. Everyone else still wears
+// the older quartermaster until a model is made for them.
+export function lookForNpc(npc) {
+  const row = npc && TOWN_NPC_LOOKS[npc.id];
+  if (row) return { ...row, key: `npc:${npc.id}` };
+  return { ...ACTORS.bram, key: `npc:${ACTORS.bram.url}` };
+}
 
 export const PROP_URLS = {
   wall: "/models/wall.glb",
@@ -142,7 +166,17 @@ export function modelUrls() {
     if (row.fallback) urls.add(row.fallback);
   }
   for (const row of Object.values(ACTORS)) if (row.url) urls.add(row.url);
+  for (const url of NECRO_FX_URLS) urls.add(url);
+  for (const row of Object.values(TOWN_NPC_LOOKS)) if (row.url) urls.add(row.url);
   return [...urls];
+}
+
+// Summoned skeleton warriors use the new rig. Archers and golems stay on the
+// KayKit skeleton until they have a model of their own. kind tells them apart.
+export function lookForMinion(kind) {
+  if (kind === "archer") return { ...ACTORS.skeleton, key: `${ACTORS.skeleton.url}:archer` };
+  if (kind === "golem") return { ...ACTORS.skeleton, key: `${ACTORS.skeleton.url}:golem` };
+  return { ...ACTORS.skeletonWarrior, key: SKELETON_WARRIOR_URL };
 }
 
 // stateOf(url) is "ready", "missing", or "loading".

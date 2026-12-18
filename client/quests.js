@@ -52,16 +52,22 @@ const SLOT_MARK = `url("data:image/svg+xml,${encodeURIComponent(
 
 function gemSvg(info) {
   const stops = GEM_STOPS[info.color] || GEM_STOPS.blue;
-  const [hi, mid, deep, shade] = info.support
-    ? [stops[0], stops[0], stops[1], stops[2]]
-    : stops;
-  return `<svg viewBox="0 0 32 40" aria-hidden="true">
-    <polygon points="16,1.5 27,12 23,37 9,37 5,12" fill="${mid}"/>
-    <polygon points="16,1.5 5,12 9,37 16,33" fill="${shade}"/>
-    <polygon points="16,1.5 27,12 23,37 16,33" fill="${deep}"/>
-    <polygon points="16,5 22,13 16,34 10,13" fill="${hi}" opacity="0.9"/>
-    <polygon points="14,7 18,13 16,18 12,13" fill="#fff8ea" opacity="0.7"/>
-    ${info.support ? `<circle cx="16" cy="35.5" r="2.3" fill="#f0d78a" stroke="#6a4e20" stroke-width="0.4"/>` : ""}
+  const [hi, mid, deep, shade] = stops;
+  if (info.support) {
+    return `<svg viewBox="0 0 32 32" aria-hidden="true">
+      <polygon points="16,2 30,16 16,30 2,16" fill="${shade}"/>
+      <polygon points="16,5 27,16 16,27 5,16" fill="${mid}"/>
+      <polygon points="16,5 27,16 16,16" fill="${hi}" opacity="0.85"/>
+      <polygon points="16,16 5,16 16,27" fill="${deep}" opacity="0.9"/>
+      <polygon points="16,9 20,16 16,15 12,16" fill="#fff8ea" opacity="0.75"/>
+    </svg>`;
+  }
+  return `<svg viewBox="0 0 32 32" aria-hidden="true">
+    <circle cx="16" cy="16" r="14" fill="${shade}"/>
+    <circle cx="16" cy="16" r="12" fill="${mid}"/>
+    <circle cx="16" cy="16" r="12" fill="${deep}" opacity="0.35"/>
+    <ellipse cx="12" cy="11" rx="4.2" ry="2.4" fill="${hi}" opacity="0.85"/>
+    <ellipse cx="16" cy="19" rx="6" ry="3" fill="${shade}" opacity="0.28"/>
   </svg>`;
 }
 
@@ -419,11 +425,14 @@ export function mountQuests({ send }) {
 
   chest.querySelector(".q-x").addEventListener("click", () => close());
 
+  let npcId = null;
+
   function hideTip() {
     tip.classList.add("q-hidden");
   }
 
   function close() {
+    npcId = null;
     root.classList.add("q-hidden");
     choices.innerHTML = "";
     grid.innerHTML = "";
@@ -585,6 +594,7 @@ export function mountQuests({ send }) {
 
   function show(dialogue) {
     if (!dialogue) return;
+    npcId = dialogue.npcId || null;
     hideTip();
     const entries = gemEntries(dialogue);
     if (entries.length) showReward(dialogue, entries);
@@ -623,5 +633,6 @@ export function mountQuests({ send }) {
     sync,
     close,
     isOpen: () => !root.classList.contains("q-hidden"),
+    npcId: () => npcId,
   };
 }

@@ -31,6 +31,19 @@ test("when the orc file is present both class ids wear it", () => {
   assert.equal(resolveClassLook("reaver", state).url, "/models/reaver.glb");
 });
 
+test("the ranger uses the orc rig, the orc height, and no KayKit hide list", () => {
+  assert.equal(CLASS_LOOKS.ranger.url, "/models/ranger.glb");
+  assert.equal(CLASS_LOOKS.ranger.rig, "orc");
+  assert.equal(CLASS_LOOKS.ranger.height, CLASS_LOOKS.knight.height);
+  assert.equal(CLASS_LOOKS.ranger.hide, undefined);
+  assert.equal(CLASS_LOOKS.ranger.fallback, undefined);
+  const look = resolveClassLook("ranger", () => "ready");
+  assert.equal(look.rig, "orc");
+  assert.equal(look.url, "/models/ranger.glb");
+  assert.equal(look.height, CLASS_LOOKS.knight.height);
+  assert.equal(look.hide, undefined);
+});
+
 test("a class screen asks for the one model on screen", () => {
   const waiting = () => "loading";
   assert.deepEqual(classModelRequest("reaver", waiting), ["/models/reaver.glb"]);
