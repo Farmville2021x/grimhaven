@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import http from "node:http";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "url";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { startServer } from "../server/index.js";
-import { resolveAssetVersion } from "../server/http.js";
+import { assetFingerprint, resolveAssetVersion } from "../server/http.js";
 
 function get(port, urlPath, headers = {}) {
   return new Promise((resolve, reject) => {
@@ -43,6 +44,71 @@ test("asset version prefers a git commit, then the package version", () => {
     "0.1.0",
   );
 });
+
+function unpackedTree(name, mtime) {
+  const dir = mkdtempSync(path.join(tmpdir(), `grim-asset-${name}-`));
+  mkdirSync(path.join(dir, "client", "models"), { recursive: true });
+  writeFileSync(path.join(dir, "package.json"), JSON.stringify({ version: "0.1.0" }));
+  writeFileSync(path.join(dir, "client", "main.js"), "export const build = 1;\n");
+  writeFileSync(path.join(dir, "client", "models", "ranger.glb"), Buffer.alloc(64, 7));
+  const when = new Date(mtime);
+  for (const rel of ["package.json", "client/main.js", "client/models/ranger.glb"]) {
+    utimesSync(path.join(dir, rel), when, when);
+  }
+  return dir;
+}
+
+test("a tree with no .git and no deploy sha gets a fresh fingerprint", () => {
+  const older = unpackedTree("a", "2024-01-01T00:00:00Z");
+  const same = unpackedTree("b", "2024-01-01T00:00:00Z");
+  const newer = unpackedTree("c", "2024-06-01T00:00:00Z");
+  try {
+    assert.equal(existsDir(path.join(older, ".git")), false);
+    const version = (root) => resolveAssetVersion({
+      env: {},
+      root,
+      exec: () => { throw new Error("no git"); },
+      readPackage: () => ({ version: "0.1.0" }),
+    });
+    const first = version(older);
+    const again = version(older);
+    assert.equal(first, again);
+    assert.equal(version(same), first);
+    assert.match(first, /^[0-9a-f]{12}$/);
+    assert.notEqual(first, "0.1.0");
+    assert.equal(assetFingerprint(older), first);
+    const moved = version(newer);
+    assert.match(moved, /^[0-9a-f]{12}$/);
+    assert.notEqual(moved, first);
+
+    const grown = path.join(newer, "client", "models", "ranger.glb");
+    writeFileSync(grown, Buffer.alloc(128, 7));
+    utimesSync(grown, new Date("2024-06-01T00:00:00Z"), new Date("2024-06-01T00:00:00Z"));
+    assert.notEqual(version(newer), moved);
+
+    assert.equal(
+      resolveAssetVersion({
+        env: { RENDER_GIT_COMMIT: "abc1234def567890" },
+        root: older,
+        exec: () => { throw new Error("git should not run"); },
+        readPackage: () => ({ version: "0.1.0" }),
+      }),
+      "abc1234def56",
+    );
+  } finally {
+    rmSync(older, { recursive: true, force: true });
+    rmSync(same, { recursive: true, force: true });
+    rmSync(newer, { recursive: true, force: true });
+  }
+});
+
+function existsDir(dir) {
+  try {
+    return statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
 
 test("cache headers, compression, and /healthz", async () => {
   const server = await startServer({ port: 0, databaseUrl: "" });
