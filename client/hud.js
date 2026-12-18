@@ -35,7 +35,7 @@ const LIQUID = {
 
 const DRAGON_FRAME = assetUrl("/textures/dragon-orb-frame.png");
 
-export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
+export function mountHud({ send, getAim, onInventory, onMenu, onTree, musicVolume, onMusicVolume }) {
   const root = document.createElement("div");
   root.id = "grim-console";
   root.innerHTML = `
@@ -135,7 +135,7 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
     toolButton("bag", "Inventory (I)", bagIcon(), () => onInventory?.()),
     toolButton("tree", "Passive tree (P)", treeIcon(), () => onTree?.()),
   );
-  mountSound(tools);
+  mountSound(tools, { musicVolume, onMusicVolume });
 
   const picker = document.createElement("div");
   picker.className = "grim-skill-picker hidden";
@@ -859,21 +859,45 @@ function toolButton(name, title, icon, onClick) {
   return btn;
 }
 
-function mountSound(tools) {
+function mountSound(tools, { musicVolume = 0.5, onMusicVolume } = {}) {
   const mute = document.getElementById("btn-mute");
   if (!mute) return;
   mute.classList.add("grim-tool", "grim-tool-sound");
   mute.tabIndex = -1;
-  mute.title = "Sound on";
-  mute.setAttribute("aria-label", "Sound on");
+  mute.title = "Sound and music on";
+  mute.setAttribute("aria-label", "Sound and music on");
   mute.innerHTML = speakerIcon(false);
-  mute.addEventListener("click", () => {
+
+  const music = document.createElement("label");
+  music.className = "grim-music";
+  music.title = "Music volume";
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.id = "music-volume";
+  slider.min = "0";
+  slider.max = "100";
+  slider.step = "1";
+  const start = Math.min(1, Math.max(0, Number(musicVolume) || 0));
+  slider.value = String(Math.round(start * 100));
+  slider.setAttribute("aria-label", "Music volume");
+  slider.tabIndex = -1;
+  slider.addEventListener("input", () => {
+    onMusicVolume?.(Number(slider.value) / 100);
+  });
+  slider.addEventListener("pointerup", () => slider.blur());
+  slider.addEventListener("change", () => slider.blur());
+  slider.addEventListener("keydown", (ev) => ev.stopPropagation());
+  music.appendChild(slider);
+
+  const paint = () => {
     const off = mute.dataset.muted === "1";
-    mute.title = off ? "Sound off" : "Sound on";
+    mute.title = off ? "Sound and music off" : "Sound and music on";
     mute.setAttribute("aria-label", mute.title);
     mute.innerHTML = speakerIcon(off);
-  });
-  tools.appendChild(mute);
+    music.classList.toggle("is-muted", off);
+  };
+  mute.addEventListener("click", paint);
+  tools.append(mute, music);
 }
 
 function menuIcon() {

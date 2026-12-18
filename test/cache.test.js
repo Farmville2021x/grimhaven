@@ -108,6 +108,33 @@ test("cache headers, compression, and /healthz", async () => {
     assert.equal(font.status, 200);
     assert.match(font.headers["cache-control"], /immutable/);
 
+    const loginFile = readFileSync(path.join(root, "client/assets/music/login.ogg"));
+    const townFile = readFileSync(path.join(root, "client/assets/music/town.mp3"));
+    assert.equal(loginFile.subarray(0, 4).toString(), "OggS");
+    const musicRedirect = await get(port, "/assets/music/login.ogg");
+    assert.equal(musicRedirect.status, 302);
+    assert.equal(musicRedirect.headers.location, `/v/${version}/assets/music/login.ogg`);
+
+    const oggPath = `/v/${version}/assets/music/login.ogg`;
+    const ogg = await get(port, oggPath, { "accept-encoding": "gzip, br", range: "bytes=0-1023" });
+    assert.equal(ogg.status, 206);
+    assert.match(ogg.headers["content-type"], /^audio\/ogg/);
+    assert.equal(ogg.headers["content-encoding"], undefined);
+    assert.match(ogg.headers["accept-ranges"] || "", /bytes/);
+    assert.equal(ogg.headers["content-range"], `bytes 0-1023/${loginFile.length}`);
+    assert.equal(ogg.body.length, 1024);
+    assert.equal(ogg.body.equals(loginFile.subarray(0, 1024)), true);
+    assert.match(ogg.headers["cache-control"], /immutable/);
+    const oggAgain = await get(port, oggPath, { "if-none-match": ogg.headers.etag });
+    assert.equal(oggAgain.status, 304);
+
+    const mp3 = await get(port, `/v/${version}/assets/music/town.mp3`, { "accept-encoding": "gzip" });
+    assert.equal(mp3.status, 200);
+    assert.match(mp3.headers["content-type"], /^audio\/mpeg/);
+    assert.equal(mp3.headers["content-encoding"], undefined);
+    assert.equal(mp3.body.length, townFile.length);
+    assert.equal(mp3.body.equals(townFile), true);
+
     const three = await get(port, `/v/${version}/vendor/three/build/three.module.js`, { "accept-encoding": "br" });
     assert.equal(three.status, 200);
     assert.match(three.headers["cache-control"], /immutable/);

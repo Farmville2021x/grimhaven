@@ -5,6 +5,7 @@ import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange } from "/shared/balance.js
 import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS } from "/shared/codex.js";
 import { isSafePosition, moveToward, tryMove } from "/shared/move.js";
 import { createAudio } from "./audio.js";
+import { resolveMusicTrack } from "./music.js";
 import { mountHud } from "./hud.js";
 import { attachInventory } from "./inventory.js";
 import { bootProgression } from "./login.js";
@@ -24,6 +25,7 @@ import { mountSkillBar } from "./skillbar.js";
 const canvas = document.getElementById("view");
 initRenderer(canvas);
 const audio = createAudio();
+const musicMemory = { boss: false };
 let inventoryPanel;
 
 const vendorUi = mountVendor({
@@ -144,6 +146,30 @@ resize();
 function isTyping() {
   const el = document.activeElement;
   return !!(el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA"));
+}
+
+function menuOpen() {
+  const body = document.body;
+  if (body && (body.dataset.grimMenu === "1" || body.dataset.grimClass === "1")) return true;
+  const legacy = document.getElementById("login");
+  return !!(legacy && !legacy.classList.contains("hidden"));
+}
+
+function syncMusic() {
+  const x = state.ghost.ready ? state.ghost.x : state.you?.x || 0;
+  const y = state.ghost.ready ? state.ghost.y : state.you?.y || 0;
+  const bosses = [];
+  for (const enemy of state.enemies.values()) if (enemy.boss) bosses.push(enemy);
+  audio.cue(resolveMusicTrack({
+    menu: menuOpen(),
+    welcomed: !!state.welcomed,
+    zoneKind: state.map?.kind || "",
+    zoneId: state.zoneId || state.map?.id || "",
+    bosses,
+    focusId: state.focusId,
+    x,
+    y,
+  }, musicMemory));
 }
 
 function pointerFromEvent(ev) {
@@ -429,7 +455,7 @@ document.getElementById("respawn-btn").addEventListener("click", () => {
 ui.mute.addEventListener("click", () => {
   const muted = audio.toggle();
   ui.mute.dataset.muted = muted ? "1" : "0";
-  ui.mute.title = muted ? "Sound off" : "Sound on";
+  ui.mute.title = muted ? "Sound and music off" : "Sound and music on";
   ui.mute.setAttribute("aria-label", ui.mute.title);
 });
 
@@ -460,6 +486,8 @@ const grimHud = mountHud({
   onTree: () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "p", bubbles: true }));
   },
+  musicVolume: audio.musicVolume,
+  onMusicVolume: (value) => audio.setMusicVolume(value),
 });
 
 function connect(payload) {
@@ -1167,6 +1195,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  syncMusic();
   if (state.ghost && state.ghost.ready) {
     window.__grim = {
       x: state.ghost.x,
@@ -1228,3 +1257,4 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 onNet = bootProgression({ state, connect, ui, unlock: () => audio.unlock() });
+syncMusic();
