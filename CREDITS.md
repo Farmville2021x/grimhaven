@@ -6,6 +6,8 @@ The Knight class, and a class named Warrior if that name arrives later, asks for
 
 The Ranger asks for `client/models/ranger.glb`. The base body, face, and hair are from Quaternius's Universal Base Characters. The clips are the same KayKit Character Animations set as the orc Warrior, on that skeleton with human limb lengths. There is no helm.
 
+The Reaver asks for `client/models/reaver_hooded.glb`, on the same skeleton as the orc warrior. Idle, walk, run, the sword set, the magic set, the necro set, Hit, and Death were retargeted from Quaternius's Universal Animation Library. The other combat and cast clips were retargeted from KayKit Character Animations. The mesh, the painted textures, the bow attacks, and the axe and dual-dagger clips were made for Grimhaven. Old Tom still wears `client/models/reaver.glb`.
+
 Quartermaster Bram and Mira, the Provisioner, are original figures modeled in Blender for Grimhaven. Nothing in those two files comes from another pack. `client/models/npc_bram.glb` and `client/models/npc_mira.glb` are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 | What you see | File | Author | License | Source |
@@ -22,7 +24,8 @@ Quartermaster Bram and Mira, the Provisioner, are original figures modeled in Bl
 | Bram, the quartermaster, when a townsperson does not have their own model yet | `client/models/bram.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
 | Grave rats | `client/models/grave_rat.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
 | Hounds and wolves | `client/models/hound.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
-| Reaver | `client/models/reaver.glb` | Kay Lousberg (KayKit), Barbarian from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
+| Reaver | `client/models/reaver_hooded.glb` | Reaver mesh, hand-painted textures, bow attacks, and the Warrior-derived axe and dual-dagger clips are original Grimhaven work. Idle, walk, run, sword, magic, necro, Hit, and Death were retargeted onto Orc_Rig from the Universal Animation Library [Standard] by Quaternius. Secondary combat and cast clips were retargeted onto Orc_Rig from KayKit Character Animations by Kay Lousberg | CC0 1.0 | https://quaternius.com/packs/universalanimationlibrary.html and https://kaylousberg.itch.io/kaykit-character-animations |
+| Old Tom | `client/models/reaver.glb` | Kay Lousberg (KayKit), Barbarian from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
 | Ranger | `client/models/ranger.glb` | Universal Base Characters [Standard] by Quaternius (base body, face, and hair). Animation clips from KayKit Character Animations by Kay Lousberg, the same set as the orc Warrior | CC0 1.0 | https://quaternius.com/packs/universalbasecharacters.html and https://kaylousberg.itch.io/kaykit-character-animations |
 | Mage | `client/models/mage.glb` | Kay Lousberg (KayKit), Mage from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
 | Necromancer | `client/models/necromancer.glb` | Kay Lousberg (KayKit), Skeleton Mage | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 |

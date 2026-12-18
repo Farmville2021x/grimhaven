@@ -3,6 +3,7 @@
 // does the opposite. A model with no helm (the ranger) has no helm entry, so
 // setGearSlot("helm", ...) returns false and leaves every other piece alone.
 // A piece with no patch, such as the ranger's belt, still shows and hides.
+// The hooded reaver's cloak is Armor_Cloak, slot "cloak", hiding Body_Under_Cloak.
 // Nothing in data/items.json fills these slots yet, so a new fighter wears the full set.
 
 function gearSlotOf(obj) {
