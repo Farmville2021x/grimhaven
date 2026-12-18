@@ -1,400 +1,402 @@
 {
-  "fps": 30,
-  "note": "Durations are base speed (timeScale 1). Scale playback with action.timeScale = baseDuration / wantedDuration; impact time scales with it. Attacks are authored to read at timeScale 0.6-2.0. Weapon-set clips are retargeted from CC0 KayKit Character Animations (see CREDITS.md).",
-  "attackTimeScaleRange": [
-    0.6,
-    2.0
-  ],
-  "clips": {
-    "Idle": {
-      "duration": 2.4,
-      "loop": true,
-      "style": "axe"
-    },
-    "Walk": {
-      "duration": 1.067,
-      "loop": true,
-      "groundSpeed_mps": 0.7,
-      "style": "axe"
-    },
-    "Run": {
-      "duration": 0.667,
-      "loop": true,
-      "groundSpeed_mps": 2.21,
-      "style": "axe"
-    },
-    "Attack": {
-      "duration": 1.333,
-      "loop": false,
-      "impact": 0.58,
-      "impactTime": 0.773,
-      "style": "axe"
-    },
-    "Attack_heavy": {
-      "duration": 1.4,
-      "loop": false,
-      "impact": 0.5,
-      "impactTime": 0.7,
-      "skillEffect": "heavy",
-      "source": "data/enemies.json L6/L8/L28 (windup 0.62-0.7 s); server/behaviors.js L630",
-      "style": "axe"
-    },
-    "Attack_sweep": {
-      "duration": 1.4,
-      "loop": false,
-      "impact": 0.5,
-      "impactTime": 0.7,
-      "skillEffect": "sweep",
-      "source": "data/enemies.json L25/L31/L99 (windup 0.6-0.8 s, arc 1.8-2.4); server/behaviors.js L645",
-      "style": "axe"
-    },
-    "Attack_slam": {
-      "duration": 1.5,
-      "loop": false,
-      "impact": 0.45,
-      "impactTime": 0.675,
-      "skillEffect": "slam",
-      "source": "data/enemies.json L16 (windup 0.6 s, radius 70); server/behaviors.js L641",
-      "style": "axe"
-    },
-    "Attack_spin": {
-      "duration": 1.6,
-      "loop": false,
-      "impact": 0.5,
-      "impactTime": 0.8,
-      "hitWindow": [
-        0.44,
-        0.78
-      ],
-      "skillEffect": "spin",
-      "source": "data/enemies.json L37 (windup 0.7 s, radius 52); server/behaviors.js L641",
-      "style": "axe"
-    },
-    "Attack_leap": {
-      "duration": 1.6,
-      "loop": false,
-      "impact": 0.62,
-      "impactTime": 0.992,
-      "skillEffect": "leap",
-      "source": "data/enemies.json L7/L30/L34 (windup 0.4-0.6 s); server/behaviors.js L445/L576",
-      "style": "axe"
-    },
-    "Hit": {
-      "duration": 0.6,
-      "loop": false,
-      "style": "shared"
-    },
-    "Death": {
-      "duration": 2.0,
-      "loop": false,
-      "holdLastFrame": true,
-      "style": "shared"
-    },
-    "Idle_sword": {
-      "duration": 2.2,
-      "loop": true,
-      "style": "sword",
-      "source": "KayKit Character Animations (CC0): Idle_A[0-33]"
-    },
-    "Walk_sword": {
-      "duration": 1.4,
-      "loop": true,
-      "style": "sword",
-      "source": "KayKit Character Animations (CC0): Walking_A[0-33]"
-    },
-    "Run_sword": {
-      "duration": 0.833,
-      "loop": true,
-      "style": "sword",
-      "source": "KayKit Character Animations (CC0): Running_A[0-25]"
-    },
-    "Attack_sword": {
-      "duration": 1.133,
-      "loop": false,
-      "impact": 0.51,
-      "impactTime": 0.578,
-      "style": "sword",
-      "source": "KayKit Character Animations (CC0): Melee_1H_Attack_Chop[0-33]"
-    },
-    "Attack_sword_slash": {
-      "duration": 1.133,
-      "loop": false,
-      "impact": 0.43,
-      "impactTime": 0.487,
-      "style": "sword",
-      "source": "KayKit Character Animations (CC0): Melee_1H_Attack_Slice_Horizontal[0-33]"
-    },
-    "Attack_sword_thrust": {
-      "duration": 1.067,
-      "loop": false,
-      "impact": 0.48,
-      "impactTime": 0.512,
-      "style": "sword",
-      "source": "KayKit Character Animations (CC0): Melee_1H_Attack_Stab[0-39]"
-    },
-    "Idle_dual": {
-      "duration": 2.2,
-      "loop": true,
-      "style": "dual",
-      "source": "KayKit Character Animations (CC0): Melee_Unarmed_Idle[0-33]"
-    },
-    "Walk_dual": {
-      "duration": 1.4,
-      "loop": true,
-      "style": "dual",
-      "source": "KayKit Character Animations (CC0): Walking_A[0-33]"
-    },
-    "Run_dual": {
-      "duration": 0.833,
-      "loop": true,
-      "style": "dual",
-      "source": "KayKit Character Animations (CC0): Running_A[0-25]"
-    },
-    "Attack_dual": {
-      "duration": 1.267,
-      "loop": false,
-      "impact": 0.3,
-      "impactTime": 0.38,
-      "impacts": [
-        0.3,
-        0.67
-      ],
-      "style": "dual",
-      "source": "KayKit Character Animations (CC0): Melee_1H_Attack_Chop[0-33] + Melee_1H_Attack_Chop[0-33] mirrored"
-    },
-    "Attack_dual_flurry": {
-      "duration": 1.8,
-      "loop": false,
-      "impact": 0.19,
-      "impactTime": 0.342,
-      "impacts": [
-        0.19,
-        0.37,
-        0.58,
-        0.79
-      ],
-      "style": "dual",
-      "source": "KayKit Character Animations (CC0): Melee_1H_Attack_Slice_Horizontal[0-33] + Melee_1H_Attack_Slice_Horizontal[0-33] mirrored + Melee_1H_Attack_Chop[0-33] + Melee_1H_Attack_Chop[0-33] mirrored"
-    },
-    "Idle_bow": {
-      "duration": 2.667,
-      "loop": true,
-      "style": "bow",
-      "source": "KayKit Character Animations (CC0): Ranged_Bow_Idle[0-48]"
-    },
-    "Walk_bow": {
-      "duration": 1.4,
-      "loop": true,
-      "style": "bow",
-      "source": "KayKit Character Animations (CC0): Walking_A[0-33]"
-    },
-    "Run_bow": {
-      "duration": 0.833,
-      "loop": true,
-      "style": "bow",
-      "source": "KayKit Character Animations (CC0): Running_HoldingBow[0-25]"
-    },
-    "Attack_bow": {
-      "duration": 1.4,
-      "loop": false,
-      "impact": 0.5,
-      "impactTime": 0.7,
-      "releaseIsImpact": true,
-      "style": "bow",
-      "source": "KayKit Character Animations (CC0): Ranged_Bow_Draw[6-41] + Ranged_Bow_Release[0-41]"
-    },
-    "Attack_bow_multishot": {
-      "duration": 1.4,
-      "loop": false,
-      "impact": 0.5,
-      "impactTime": 0.7,
-      "releaseIsImpact": true,
-      "style": "bow",
-      "source": "KayKit Character Animations (CC0): Ranged_Bow_Draw[6-41] + Ranged_Bow_Release[0-41]"
-    },
-    "Idle_magic": {
-      "duration": 2.2,
-      "loop": true,
-      "style": "magic",
-      "source": "KayKit Character Animations (CC0): Melee_2H_Idle[0-33]"
-    },
-    "Walk_magic": {
-      "duration": 1.4,
-      "loop": true,
-      "style": "magic",
-      "source": "KayKit Character Animations (CC0): Walking_A[0-33]"
-    },
-    "Run_magic": {
-      "duration": 0.833,
-      "loop": true,
-      "style": "magic",
-      "source": "KayKit Character Animations (CC0): Running_A[0-25]"
-    },
-    "Cast_magic": {
-      "duration": 1.267,
-      "loop": false,
-      "impact": 0.47,
-      "impactTime": 0.595,
-      "releaseIsImpact": true,
-      "style": "magic",
-      "source": "KayKit Character Animations (CC0): Ranged_Magic_Spellcasting[0-21] + Ranged_Magic_Shoot[0-29]"
-    },
-    "Attack_magic_bash": {
-      "duration": 1.233,
-      "loop": false,
-      "impact": 0.45,
-      "impactTime": 0.555,
-      "style": "magic",
-      "source": "KayKit Character Animations (CC0): Melee_2H_Attack_Chop[0-50]"
-    },
-    "Channel_magic": {
-      "duration": 1.4,
-      "loop": true,
-      "channel": true,
-      "style": "magic",
-      "source": "KayKit Character Animations (CC0): Ranged_Magic_Spellcasting[0-21]"
-    },
-    "Idle_necro": {
-      "duration": 2.2,
-      "loop": true,
-      "style": "necro",
-      "source": "KayKit Character Animations (CC0): Idle_A[0-33]"
-    },
-    "Walk_necro": {
-      "duration": 1.4,
-      "loop": true,
-      "style": "necro",
-      "source": "KayKit Character Animations (CC0): Walking_A[0-33]"
-    },
-    "Run_necro": {
-      "duration": 0.833,
-      "loop": true,
-      "style": "necro",
-      "source": "KayKit Character Animations (CC0): Running_A[0-25]"
-    },
-    "Cast_necro": {
-      "duration": 1.433,
-      "loop": false,
-      "impact": 0.33,
-      "impactTime": 0.473,
-      "releaseIsImpact": true,
-      "style": "necro",
-      "source": "KayKit Character Animations (CC0): Ranged_Magic_Raise[0-64]"
-    },
-    "Summon_necro": {
-      "duration": 1.8,
-      "loop": false,
-      "impact": 0.67,
-      "impactTime": 1.206,
-      "releaseIsImpact": true,
-      "style": "necro",
-      "source": "KayKit Character Animations (CC0): Ranged_Magic_Summon[0-130]"
-    }
+ "fps": 30,
+ "note": "Durations are base speed (timeScale 1). Scale playback with action.timeScale = baseDuration / wantedDuration; impact time scales with it. Attacks are authored to read at timeScale 0.6-2.0. Weapon-set clips are retargeted from CC0 KayKit Character Animations (see CREDITS.md). Dec 17 low-hip axe rework: all 10 axe-set clips (Idle, Walk, Run, Attack, Attack_heavy, Attack_sweep, Attack_slam, Attack_spin, Attack_leap, Hit) rebuilt with the two-handed axe carried low and wide across the waist (Swamp Orc reference), arms hanging outside the chest plate, and straight wrists (max wrist bend <=32 deg, was 80-175 deg) via a clean overhand grip. Clip names, durations, sets and impact unchanged. Dec 17 raised underhand axe rework: all 10 axe-set clips (Idle, Walk, Run, Attack, Attack_heavy, Attack_sweep, Attack_slam, Attack_spin, Attack_leap, Hit) rebuilt with the two-handed axe carried raised and tilted diagonally (right hand overhand near the right hip, haft angling up-and-left across the front, axe head up to his left), left hand underhand under the shaft throughout; Idle_magic free left arm lowered from in front of the face to a relaxed hang at his side. Clip names, durations, sets and impact unchanged.",
+ "attackTimeScaleRange": [
+  0.6,
+  2.0
+ ],
+ "clips": {
+  "Idle": {
+   "duration": 2.4,
+   "loop": true,
+   "style": "axe"
   },
-  "sets": {
-    "axe": {
-      "idle": "Idle",
-      "walk": "Walk",
-      "run": "Run",
-      "attacks": [
-        "Attack",
-        "Attack_heavy",
-        "Attack_sweep",
-        "Attack_slam",
-        "Attack_spin",
-        "Attack_leap"
-      ],
-      "casts": [],
-      "hit": "Hit",
-      "death": "Death",
-      "weaponMeshes": {
-        "Weapon_Axe": "hand_R_socket"
-      }
-    },
-    "sword": {
-      "idle": "Idle_sword",
-      "walk": "Walk_sword",
-      "run": "Run_sword",
-      "attacks": [
-        "Attack_sword",
-        "Attack_sword_slash",
-        "Attack_sword_thrust"
-      ],
-      "casts": [],
-      "hit": "Hit",
-      "death": "Death",
-      "weaponMeshes": {
-        "Weapon_Sword": "hand_R_socket"
-      }
-    },
-    "dual": {
-      "idle": "Idle_dual",
-      "walk": "Walk_dual",
-      "run": "Run_dual",
-      "attacks": [
-        "Attack_dual",
-        "Attack_dual_flurry"
-      ],
-      "casts": [],
-      "hit": "Hit",
-      "death": "Death",
-      "weaponMeshes": {
-        "Weapon_DaggerR": "hand_R_socket",
-        "Weapon_DaggerL": "hand_L_socket"
-      }
-    },
-    "bow": {
-      "idle": "Idle_bow",
-      "walk": "Walk_bow",
-      "run": "Run_bow",
-      "attacks": [
-        "Attack_bow",
-        "Attack_bow_multishot"
-      ],
-      "casts": [],
-      "hit": "Hit",
-      "death": "Death",
-      "weaponMeshes": {
-        "Weapon_Bow": "hand_L_socket"
-      }
-    },
-    "magic": {
-      "idle": "Idle_magic",
-      "walk": "Walk_magic",
-      "run": "Run_magic",
-      "attacks": [
-        "Attack_magic_bash"
-      ],
-      "casts": [
-        "Cast_magic",
-        "Channel_magic"
-      ],
-      "hit": "Hit",
-      "death": "Death",
-      "weaponMeshes": {
-        "Weapon_Staff": "hand_R_socket"
-      }
-    },
-    "necro": {
-      "idle": "Idle_necro",
-      "walk": "Walk_necro",
-      "run": "Run_necro",
-      "attacks": [],
-      "casts": [
-        "Cast_necro",
-        "Summon_necro"
-      ],
-      "hit": "Hit",
-      "death": "Death",
-      "weaponMeshes": {
-        "Weapon_Wand": "hand_R_socket"
-      }
-    }
+  "Walk": {
+   "duration": 1.067,
+   "loop": true,
+   "groundSpeed_mps": 0.7,
+   "style": "axe"
   },
-  "weaponMeshNote": "The GLB contains every Weapon_* mesh; show only the equipped style's meshes (all others visible=false). The bow string bends via the Weapon_Bow morph target \"Draw\", animated inside Attack_bow / Attack_bow_multishot.",
-  "morphTargets": {
-    "Weapon_Bow": {
-      "Draw": "0 = string at rest, 1 = full draw; keyed only in the *_bow clips"
-    }
+  "Run": {
+   "duration": 0.667,
+   "loop": true,
+   "groundSpeed_mps": 2.21,
+   "style": "axe"
+  },
+  "Attack": {
+   "duration": 1.333,
+   "loop": false,
+   "impact": 0.58,
+   "impactTime": 0.773,
+   "style": "axe"
+  },
+  "Attack_heavy": {
+   "duration": 1.4,
+   "loop": false,
+   "impact": 0.5,
+   "impactTime": 0.7,
+   "skillEffect": "heavy",
+   "source": "data/enemies.json L6/L8/L28 (windup 0.62-0.7 s); server/behaviors.js L630",
+   "style": "axe"
+  },
+  "Attack_sweep": {
+   "duration": 1.4,
+   "loop": false,
+   "impact": 0.5,
+   "impactTime": 0.7,
+   "skillEffect": "sweep",
+   "source": "data/enemies.json L25/L31/L99 (windup 0.6-0.8 s, arc 1.8-2.4); server/behaviors.js L645",
+   "style": "axe"
+  },
+  "Attack_slam": {
+   "duration": 1.5,
+   "loop": false,
+   "impact": 0.45,
+   "impactTime": 0.675,
+   "skillEffect": "slam",
+   "source": "data/enemies.json L16 (windup 0.6 s, radius 70); server/behaviors.js L641",
+   "style": "axe"
+  },
+  "Attack_spin": {
+   "duration": 1.6,
+   "loop": false,
+   "impact": 0.5,
+   "impactTime": 0.8,
+   "hitWindow": [
+    0.44,
+    0.78
+   ],
+   "skillEffect": "spin",
+   "source": "data/enemies.json L37 (windup 0.7 s, radius 52); server/behaviors.js L641",
+   "style": "axe"
+  },
+  "Attack_leap": {
+   "duration": 1.6,
+   "loop": false,
+   "impact": 0.62,
+   "impactTime": 0.992,
+   "skillEffect": "leap",
+   "source": "data/enemies.json L7/L30/L34 (windup 0.4-0.6 s); server/behaviors.js L445/L576",
+   "style": "axe"
+  },
+  "Hit": {
+   "duration": 0.6,
+   "loop": false,
+   "style": "shared"
+  },
+  "Death": {
+   "duration": 2.0,
+   "loop": false,
+   "holdLastFrame": true,
+   "style": "shared"
+  },
+  "Idle_sword": {
+   "duration": 2.2,
+   "loop": true,
+   "style": "sword",
+   "source": "KayKit Character Animations (CC0): Idle_A[0-33]"
+  },
+  "Walk_sword": {
+   "duration": 1.4,
+   "loop": true,
+   "style": "sword",
+   "source": "KayKit Character Animations (CC0): Walking_A[0-33]"
+  },
+  "Run_sword": {
+   "duration": 0.833,
+   "loop": true,
+   "style": "sword",
+   "source": "KayKit Character Animations (CC0): Running_A[0-25]"
+  },
+  "Attack_sword": {
+   "duration": 1.133,
+   "loop": false,
+   "impact": 0.51,
+   "impactTime": 0.578,
+   "style": "sword",
+   "source": "KayKit Character Animations (CC0): Melee_1H_Attack_Chop[0-33]"
+  },
+  "Attack_sword_slash": {
+   "duration": 1.133,
+   "loop": false,
+   "impact": 0.43,
+   "impactTime": 0.487,
+   "style": "sword",
+   "source": "KayKit Character Animations (CC0): Melee_1H_Attack_Slice_Horizontal[0-33]"
+  },
+  "Attack_sword_thrust": {
+   "duration": 1.067,
+   "loop": false,
+   "impact": 0.48,
+   "impactTime": 0.512,
+   "style": "sword",
+   "source": "KayKit Character Animations (CC0): Melee_1H_Attack_Stab[0-39]"
+  },
+  "Idle_dual": {
+   "duration": 2.2,
+   "loop": true,
+   "style": "dual",
+   "source": "KayKit Character Animations (CC0): Melee_Unarmed_Idle[0-33]"
+  },
+  "Walk_dual": {
+   "duration": 1.4,
+   "loop": true,
+   "style": "dual",
+   "source": "KayKit Character Animations (CC0): Walking_A[0-33]"
+  },
+  "Run_dual": {
+   "duration": 0.833,
+   "loop": true,
+   "style": "dual",
+   "source": "KayKit Character Animations (CC0): Running_A[0-25]"
+  },
+  "Attack_dual": {
+   "duration": 1.267,
+   "loop": false,
+   "impact": 0.3,
+   "impactTime": 0.38,
+   "impacts": [
+    0.3,
+    0.67
+   ],
+   "style": "dual",
+   "source": "KayKit Character Animations (CC0): Melee_1H_Attack_Chop[0-33] + Melee_1H_Attack_Chop[0-33] mirrored"
+  },
+  "Attack_dual_flurry": {
+   "duration": 1.8,
+   "loop": false,
+   "impact": 0.19,
+   "impactTime": 0.342,
+   "impacts": [
+    0.19,
+    0.37,
+    0.58,
+    0.79
+   ],
+   "style": "dual",
+   "source": "KayKit Character Animations (CC0): Melee_1H_Attack_Slice_Horizontal[0-33] + Melee_1H_Attack_Slice_Horizontal[0-33] mirrored + Melee_1H_Attack_Chop[0-33] + Melee_1H_Attack_Chop[0-33] mirrored"
+  },
+  "Idle_bow": {
+   "duration": 2.667,
+   "loop": true,
+   "style": "bow",
+   "source": "KayKit Character Animations (CC0): Ranged_Bow_Idle[0-48]"
+  },
+  "Walk_bow": {
+   "duration": 1.4,
+   "loop": true,
+   "style": "bow",
+   "source": "KayKit Character Animations (CC0): Walking_A[0-33]"
+  },
+  "Run_bow": {
+   "duration": 0.833,
+   "loop": true,
+   "style": "bow",
+   "source": "KayKit Character Animations (CC0): Running_HoldingBow[0-25]"
+  },
+  "Attack_bow": {
+   "duration": 1.4,
+   "loop": false,
+   "impact": 0.5,
+   "impactTime": 0.7,
+   "releaseIsImpact": true,
+   "style": "bow",
+   "source": "KayKit Character Animations (CC0): Ranged_Bow_Draw[6-41] + Ranged_Bow_Release[0-41]"
+  },
+  "Attack_bow_multishot": {
+   "duration": 1.4,
+   "loop": false,
+   "impact": 0.5,
+   "impactTime": 0.7,
+   "releaseIsImpact": true,
+   "style": "bow",
+   "source": "KayKit Character Animations (CC0): Ranged_Bow_Draw[6-41] + Ranged_Bow_Release[0-41]"
+  },
+  "Idle_magic": {
+   "duration": 2.2,
+   "loop": true,
+   "style": "magic",
+   "source": "KayKit Character Animations (CC0): Melee_2H_Idle[0-33]"
+  },
+  "Walk_magic": {
+   "duration": 1.4,
+   "loop": true,
+   "style": "magic",
+   "source": "KayKit Character Animations (CC0): Walking_A[0-33]"
+  },
+  "Run_magic": {
+   "duration": 0.833,
+   "loop": true,
+   "style": "magic",
+   "source": "KayKit Character Animations (CC0): Running_A[0-25]"
+  },
+  "Cast_magic": {
+   "duration": 1.267,
+   "loop": false,
+   "impact": 0.47,
+   "impactTime": 0.595,
+   "releaseIsImpact": true,
+   "style": "magic",
+   "source": "KayKit Character Animations (CC0): Ranged_Magic_Spellcasting[0-21] + Ranged_Magic_Shoot[0-29]"
+  },
+  "Attack_magic_bash": {
+   "duration": 1.233,
+   "loop": false,
+   "impact": 0.45,
+   "impactTime": 0.555,
+   "style": "magic",
+   "source": "KayKit Character Animations (CC0): Melee_2H_Attack_Chop[0-50]"
+  },
+  "Channel_magic": {
+   "duration": 1.4,
+   "loop": true,
+   "channel": true,
+   "style": "magic",
+   "source": "KayKit Character Animations (CC0): Ranged_Magic_Spellcasting[0-21]"
+  },
+  "Idle_necro": {
+   "duration": 2.2,
+   "loop": true,
+   "style": "necro",
+   "source": "KayKit Character Animations (CC0): Idle_A[0-33]"
+  },
+  "Walk_necro": {
+   "duration": 1.4,
+   "loop": true,
+   "style": "necro",
+   "source": "KayKit Character Animations (CC0): Walking_A[0-33]"
+  },
+  "Run_necro": {
+   "duration": 0.833,
+   "loop": true,
+   "style": "necro",
+   "source": "KayKit Character Animations (CC0): Running_A[0-25]"
+  },
+  "Cast_necro": {
+   "duration": 1.433,
+   "loop": false,
+   "impact": 0.33,
+   "impactTime": 0.473,
+   "releaseIsImpact": true,
+   "style": "necro",
+   "source": "KayKit Character Animations (CC0): Ranged_Magic_Raise[0-64]"
+  },
+  "Summon_necro": {
+   "duration": 1.8,
+   "loop": false,
+   "impact": 0.67,
+   "impactTime": 1.206,
+   "releaseIsImpact": true,
+   "style": "necro",
+   "source": "KayKit Character Animations (CC0): Ranged_Magic_Summon[0-130]"
   }
+ },
+ "sets": {
+  "axe": {
+   "idle": "Idle",
+   "walk": "Walk",
+   "run": "Run",
+   "attacks": [
+    "Attack",
+    "Attack_heavy",
+    "Attack_sweep",
+    "Attack_slam",
+    "Attack_spin",
+    "Attack_leap"
+   ],
+   "casts": [],
+   "hit": "Hit",
+   "death": "Death",
+   "weaponMeshes": {
+    "Weapon_Axe": "hand_R_socket"
+   }
+  },
+  "sword": {
+   "idle": "Idle_sword",
+   "walk": "Walk_sword",
+   "run": "Run_sword",
+   "attacks": [
+    "Attack_sword",
+    "Attack_sword_slash",
+    "Attack_sword_thrust"
+   ],
+   "casts": [],
+   "hit": "Hit",
+   "death": "Death",
+   "weaponMeshes": {
+    "Weapon_Sword": "hand_R_socket"
+   }
+  },
+  "dual": {
+   "idle": "Idle_dual",
+   "walk": "Walk_dual",
+   "run": "Run_dual",
+   "attacks": [
+    "Attack_dual",
+    "Attack_dual_flurry"
+   ],
+   "casts": [],
+   "hit": "Hit",
+   "death": "Death",
+   "weaponMeshes": {
+    "Weapon_DaggerR": "hand_R_socket",
+    "Weapon_DaggerL": "hand_L_socket"
+   }
+  },
+  "bow": {
+   "idle": "Idle_bow",
+   "walk": "Walk_bow",
+   "run": "Run_bow",
+   "attacks": [
+    "Attack_bow",
+    "Attack_bow_multishot"
+   ],
+   "casts": [],
+   "hit": "Hit",
+   "death": "Death",
+   "weaponMeshes": {
+    "Weapon_Bow": "hand_L_socket"
+   }
+  },
+  "magic": {
+   "idle": "Idle_magic",
+   "walk": "Walk_magic",
+   "run": "Run_magic",
+   "attacks": [
+    "Attack_magic_bash"
+   ],
+   "casts": [
+    "Cast_magic",
+    "Channel_magic"
+   ],
+   "hit": "Hit",
+   "death": "Death",
+   "weaponMeshes": {
+    "Weapon_Staff": "hand_R_socket"
+   }
+  },
+  "necro": {
+   "idle": "Idle_necro",
+   "walk": "Walk_necro",
+   "run": "Run_necro",
+   "attacks": [],
+   "casts": [
+    "Cast_necro",
+    "Summon_necro"
+   ],
+   "hit": "Hit",
+   "death": "Death",
+   "weaponMeshes": {
+    "Weapon_Wand": "hand_R_socket"
+   }
+  }
+ },
+ "weaponMeshNote": "The GLB contains every Weapon_* mesh; show only the equipped style's meshes (all others visible=false). The bow string bends via the Weapon_Bow morph target \"Draw\", animated inside Attack_bow / Attack_bow_multishot.",
+ "morphTargets": {
+  "Weapon_Bow": {
+   "Draw": "0 = string at rest, 1 = full draw; keyed only in the *_bow clips"
+  }
+ },
+ "polish": "v5 natural-movement pass (scripts/polish.py): breathing idles, IK foot-roll gait with pendulum arm swing, hip-lead/coil/settle attacks, ripple hit, heavy death. Frame counts and impact fractions unchanged.",
+ "declip": "Dec 17 declip pass: weightfix.py (waist/thigh-top->pelvis, cloth centre seams, tasset tips, mirrored left pauldron) + declip.py arm/weapon collision solve against the real deformed body. Clip names, durations, sets and impact unchanged."
 }

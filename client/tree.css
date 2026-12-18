@@ -19,10 +19,10 @@
   --parchment: #e6d7c3;
   --muted: #b4a38d;
   --blood: #8e2f2f;
-  --common: #c8c2b4;
-  --rare: #4aa3ff;
-  --epic: #c46bff;
-  --legend: #ffb020;
+  --common: #8a7f70;
+  --rare: #b08d57;
+  --epic: #6a3d8f;
+  --legend: #8b1e1e;
   position: fixed;
   inset: 0;
   z-index: 40;

@@ -156,8 +156,8 @@ test("casting spends mana and the linked support changes the swing", () => {
   assert.equal(world.socketGem(player.id, { from: "touch", item: host.uid, socketIndex: 1 }).ok, true);
   assert.equal(world.setSkillSlot(player.id, { slot: 0, gemItemId: "cleave" }).ok, true);
   const bar = buildSkillBar(player, { style: "sword", damage: 8 }, 0);
-  assert.equal(bar.length, 4);
-  assert.deepEqual(bar.map((row) => row.key), ["Q", "R", "T", "G"]);
+  assert.equal(bar.length, 5);
+  assert.deepEqual(bar.map((row) => row.key), ["Q", "R", "T", "G", "RMB"]);
   assert.equal(bar[0].gemId, "heavy_cleave");
   assert.equal(bar[0].icon, "gems/heavy_cleave");
   assert.equal(bar[1].icon, null);
@@ -213,7 +213,7 @@ test("the skill bar and gem level are saved", async () => {
   const blob = world.exportCharacter(player.id);
   await accounts.save(blob);
   const loaded = await accounts.login("Gem_bar_1", "secret12");
-  assert.deepEqual(loaded.character.inventory.skillBar, [null, "cleave2", null, null]);
+  assert.deepEqual(loaded.character.inventory.skillBar, [null, "cleave2", null, null, null]);
   const savedGem = loaded.character.inventory.equipment.mainHand.sockets[0].gem;
   assert.equal(savedGem.gemId, "heavy_cleave");
   assert.equal(savedGem.quality, 5);
