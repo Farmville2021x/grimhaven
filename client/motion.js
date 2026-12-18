@@ -48,7 +48,9 @@ export const RIGS = {
   mage: { ...HUMANOID, attack: { clip: "2H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
   bandit: { ...HUMANOID, attack: { clip: "Dualwield_Melee_Attack_Chop", from: 0.15, to: 0.62 } },
   necro: { ...HUMANOID, attack: { clip: "1H_Melee_Attack_Chop", from: 0.18, to: 0.62 } },
-  warden: { ...HUMANOID, walk: 1.15, run: 2.6, attack: { clip: "1H_Melee_Attack_Chop", from: 0.2, to: 0.7 } },
+  warden: { ...HUMANOID, walk: 2.35, run: 5.46, attack: { clip: "1H_Melee_Attack_Chop", from: 0.2, to: 0.7 } },
+  oldTom: { ...HUMANOID, walk: 1.04, run: 2.52, attack: { clip: "2H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
+  gallows: { ...HUMANOID, walk: 2.13, run: 4.96, attack: { clip: "Dualwield_Melee_Attack_Chop", from: 0.15, to: 0.62 } },
   skeleton: { ...HUMANOID, walk: 1.15, run: 2.6, attack: { clip: "1H_Melee_Attack_Chop", from: 0.18, to: 0.62 } },
   rat: {
     walk: 1.6,

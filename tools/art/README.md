@@ -21,3 +21,5 @@ Pilgrim's Rest's crumbled wall, broken gate, collapsed shrine, dying fire, and g
 Gibbet Fields' hanging cages, burnt barn, dead hedgerow thickets, tumbled field wall, and earthen ditch banks are `node tools/art/gibbet_pieces.mjs`. The same pieces are described for Blender in `tools/art/pieces_gibbet.py`. Both paint from `kit_atlas.jpg`.
 
 The Hanged Chapel's gothic wall bays, broken stained glass, solid cap, pews, altar, candelabra, hanging cage, rafter nooses, urns, and debris are `node tools/art/chapel_pieces.mjs`. The same pieces are described for Blender in `tools/art/pieces_chapel.py`. Both paint from `kit_atlas.jpg`. Faces and caps share one height, the same way the crypt and the mill do.
+
+The Crypt Warden, Old Tom, and the Gallows Knight are original rigged figures. `blender --background --python tools/art/bosses/build.py -- all` sculpts them, bakes the painted sheet, and writes meshopt glbs to `client/models/`. The game plays `Idle`, `Walking_A`, `Running_A`, and the attack clip already named on that boss's rig.

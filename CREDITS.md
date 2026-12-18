@@ -16,7 +16,9 @@ The Knight class, and a class named Warrior if that name arrives later, asks for
 | Mage | `client/models/mage.glb` | Kay Lousberg (KayKit), Mage from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
 | Necromancer | `client/models/necromancer.glb` | Kay Lousberg (KayKit), Skeleton Mage | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 |
 | Road bandits and other living fighters | `client/models/bandit.glb` | Kay Lousberg (KayKit), Hooded Rogue | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
-| Crypt Warden | `client/models/crypt_warden.glb` | Kay Lousberg (KayKit), Skeleton Warrior | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 |
+| Crypt Warden | `client/models/crypt_warden.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/art/bosses/` |
+| Old Tom the Gravedigger | `client/models/old_tom.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/art/bosses/` |
+| The Gallows Knight | `client/models/gallows_knight.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/art/bosses/` |
 | Skeletons, including the ones you summon | `client/models/skeleton.glb` | Kay Lousberg (KayKit), Skeleton Minion | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 |
 | Town and crypt walls, outside Grimhaven | `client/models/wall.glb`, `client/models/wall_broken.glb` | Kay Lousberg (KayKit), Dungeon Remastered | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0 |
 | Grimhaven town: houses, inn, chapel, south gate, stone wall, well, stalls, lanterns, torches, banner, sign, barrels, crates, and the trees and bushes in the square. One shared painted sheet covers every piece. | `client/models/env/*.glb` and `client/models/env/kit_atlas.jpg` | Original work made for Grimhaven | CC0 1.0 | `tools/art/` |
