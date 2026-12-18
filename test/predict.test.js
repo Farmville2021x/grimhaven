@@ -10,7 +10,7 @@ import {
   stepPrediction,
 } from "../client/predict.js";
 import { T, TILE_SIZE } from "../shared/tiles.js";
-import { moveToward, tryMove } from "../shared/move.js";
+import { blockedCircle, moveToward, tryMove } from "../shared/move.js";
 
 function field(solidCol) {
   const cols = 80;
@@ -436,4 +436,225 @@ test("the camera follows smoothly and a zone snap lands in one step", () => {
   for (let t = 0; t < 0.5; t += dt60) a += Math.min(1, dt60 * 8);
   for (let t = 0; t < 0.5; t += dt144) b += Math.min(1, dt144 * 8);
   assert.ok(Math.abs(a - b) < 0.15);
+});
+
+// South edge of the wall is y=832. A radius of 10 is free below 822 and
+// buried at 822.25 — the live slide that pushed the ghost into the solid.
+function southWall() {
+  const cols = 80;
+  const rows = 40;
+  const tiles = new Array(cols * rows).fill(T.GRASS);
+  const wallRow = 26;
+  for (let col = 0; col < cols; col++) tiles[wallRow * cols + col] = T.WALL;
+  return { tiles, cols, rows, tileSize: TILE_SIZE };
+}
+
+function runContact(opts) {
+  const hz = opts.hz;
+  const rttMs = opts.rttMs;
+  const pace = opts.pace ?? 172;
+  const seconds = opts.seconds ?? 2.2;
+  const releaseMs = opts.releaseMs ?? null;
+  const radius = 10;
+  const map = opts.map;
+  const origin = opts.origin;
+  const mode = opts.mode ?? "wasd";
+  const dir = opts.dir || { dx: 1, dy: 0 };
+  const target = opts.target || null;
+  const dtMs = 1000 / hz;
+  const tickMs = 1000 / 30;
+  const oneWayMs = rttMs / 2;
+  const server = { x: origin.x, y: origin.y, radius };
+  const ghost = { x: origin.x, y: origin.y, speed: 0, angle: 0 };
+  const memory = createPredictMemory();
+  let you = { x: origin.x, y: origin.y };
+  noteServerSample(memory, you.x, you.y, 0, pace);
+
+  let sendAt = tickMs;
+  let tickIndex = 0;
+  const inputs = [];
+  const snaps = [];
+  let arrived = null;
+  let inside = 0;
+  let frozen = 0;
+  let releaseJump = 0;
+  let maxLag = 0;
+  let peakBack = 0;
+  let reversals = 0;
+  let travelSign = 0;
+
+  const frames = Math.round((seconds * 1000) / dtMs);
+  for (let n = 1; n <= frames; n++) {
+    const now = n * dtMs;
+    while (sendAt <= now) {
+      const up = releaseMs == null || sendAt < releaseMs;
+      inputs.push({
+        at: sendAt + oneWayMs,
+        dx: up && mode === "wasd" ? dir.dx : 0,
+        dy: up && mode === "wasd" ? dir.dy : 0,
+        moveTo: up && mode === "moveto" ? target : null,
+      });
+      sendAt += tickMs;
+    }
+    while (tickIndex * tickMs <= now + 1e-4) {
+      const serverTime = tickIndex * tickMs;
+      while (inputs.length && inputs[0].at <= serverTime + 1e-4) arrived = inputs.shift();
+      if (arrived && serverTime + 1e-4 >= arrived.at) {
+        const step = tickMs / 1000;
+        if (arrived.dx || arrived.dy) {
+          const len = Math.hypot(arrived.dx, arrived.dy) || 1;
+          tryMove(server, (arrived.dx / len) * pace * step, (arrived.dy / len) * pace * step, map);
+        } else if (arrived.moveTo) {
+          const dist = Math.hypot(arrived.moveTo.x - server.x, arrived.moveTo.y - server.y);
+          if (dist > 6) moveToward(server, arrived.moveTo.x, arrived.moveTo.y, pace, step, map, 1);
+        }
+      }
+      snaps.push({ at: serverTime + oneWayMs, x: server.x, y: server.y });
+      tickIndex += 1;
+    }
+    while (snaps.length && snaps[0].at <= now + 1e-4) {
+      const snap = snaps.shift();
+      you = { x: snap.x, y: snap.y };
+      noteServerSample(memory, you.x, you.y, snap.at, pace);
+    }
+
+    const beforeX = ghost.x;
+    const beforeY = ghost.y;
+    const released = releaseMs != null && now >= releaseMs;
+    const intent = released
+      ? { kind: "idle" }
+      : mode === "moveto"
+        ? { kind: "moveto", tx: target.x, ty: target.y, arrive: 8 }
+        : { kind: "wasd", dx: dir.dx, dy: dir.dy };
+    stepPrediction(ghost, you, dtMs / 1000, {
+      map,
+      radius,
+      pace,
+      speedScale: 1,
+      intent,
+      memory,
+    });
+
+    if (blockedCircle(map, ghost.x, ghost.y, radius)) inside += 1;
+    const jump = Math.hypot(ghost.x - beforeX, ghost.y - beforeY);
+    if (released && jump > releaseJump) releaseJump = jump;
+    const along = (ghost.x - beforeX) * Math.sign(dir.dx || 0) + (ghost.y - beforeY) * Math.sign(dir.dy || 0);
+    const back = -((ghost.x - beforeX) * (dir.dx > 0 ? 1 : 0));
+    if (back > peakBack) peakBack = back;
+    const sign = along > 0.2 ? 1 : along < -0.2 ? -1 : 0;
+    if (sign && travelSign && sign !== travelSign) reversals += 1;
+    if (sign) travelSign = sign;
+    const lag = Math.hypot(ghost.x - server.x, ghost.y - server.y);
+    if (!released && now > 400 && lag > maxLag) maxLag = lag;
+    const serverTravel = Math.hypot(server.x - origin.x, server.y - origin.y);
+    const orderLeft = mode === "moveto" && target ? Math.hypot(target.x - ghost.x, target.y - ghost.y) > 24 : true;
+    if (!released && now > 450 && serverTravel > 36 && orderLeft && jump < 0.05) frozen += 1;
+  }
+
+  return { ghost, server, you, inside, frozen, releaseJump, maxLag, peakBack, reversals };
+}
+
+test("sliding along a wall never enters it, freezes, or leaps on release", () => {
+  const map = southWall();
+  const origin = { x: 716.42, y: 821.58 };
+  assert.equal(blockedCircle(map, origin.x, origin.y, 10), false);
+  assert.equal(blockedCircle(map, origin.x, 822.25, 10), true);
+
+  for (const hz of RATES) {
+    for (const rttMs of [80, 120, 160]) {
+      const wasd = runContact({
+        hz,
+        rttMs,
+        map,
+        origin,
+        mode: "wasd",
+        dir: { dx: 1, dy: 1 },
+        seconds: 2.2,
+        releaseMs: 1500,
+      });
+      const wasdLabel = `WASD S+D ${hz}Hz ${rttMs}ms`;
+      assert.equal(wasd.inside, 0, `${wasdLabel} entered the wall`);
+      assert.equal(wasd.frozen, 0, `${wasdLabel} froze on ${wasd.frozen} frames`);
+      assert.ok(wasd.releaseJump <= 10, `${wasdLabel} leapt ${wasd.releaseJump.toFixed(2)} on release`);
+      assert.ok(wasd.maxLag < 80, `${wasdLabel} lagged ${wasd.maxLag.toFixed(1)}`);
+      assert.ok(wasd.ghost.x > origin.x + 120, `${wasdLabel} did not slide`);
+      assert.equal(blockedCircle(map, wasd.ghost.x, wasd.ghost.y, 10), false);
+
+      const click = runContact({
+        hz,
+        rttMs,
+        map,
+        origin,
+        mode: "moveto",
+        dir: { dx: 1, dy: 1 },
+        target: { x: origin.x + 520, y: origin.y + 90 },
+        seconds: 2.2,
+        releaseMs: 1500,
+      });
+      const clickLabel = `click ${hz}Hz ${rttMs}ms`;
+      assert.equal(click.inside, 0, `${clickLabel} entered the wall`);
+      assert.equal(click.frozen, 0, `${clickLabel} froze on ${click.frozen} frames`);
+      assert.ok(click.releaseJump <= 10, `${clickLabel} leapt ${click.releaseJump.toFixed(2)} on release`);
+      assert.ok(click.maxLag < 90, `${clickLabel} lagged ${click.maxLag.toFixed(1)}`);
+      assert.ok(click.ghost.x > origin.x + 120, `${clickLabel} did not slide`);
+      assert.equal(blockedCircle(map, click.ghost.x, click.ghost.y, 10), false);
+
+      const along = runContact({
+        hz,
+        rttMs,
+        map,
+        origin,
+        mode: "moveto",
+        dir: { dx: 1, dy: 0 },
+        target: { x: origin.x + 520, y: origin.y },
+        seconds: 2.2,
+        releaseMs: 1500,
+      });
+      const alongLabel = `click along ${hz}Hz ${rttMs}ms`;
+      assert.equal(along.inside, 0, `${alongLabel} entered the wall`);
+      assert.equal(along.frozen, 0, `${alongLabel} froze on ${along.frozen} frames`);
+      assert.ok(along.releaseJump <= 10, `${alongLabel} leapt ${along.releaseJump.toFixed(2)} on release`);
+    }
+  }
+});
+
+test("pressing straight into a wall does not shudder", () => {
+  const map = field(16);
+  for (const hz of RATES) {
+    for (const rttMs of [80, 120, 160]) {
+      for (const originX of [480, 500]) {
+        const hit = runContact({
+          hz,
+          rttMs,
+          map,
+          origin: { x: originX, y: 400 },
+          mode: "wasd",
+          dir: { dx: 1, dy: 0 },
+          seconds: 1.6,
+        });
+        const label = `wall ${hz}Hz ${rttMs}ms from ${originX}`;
+        assert.equal(hit.inside, 0, `${label} entered the wall`);
+        assert.equal(hit.reversals, 0, `${label} reversed ${hit.reversals} times`);
+        assert.ok(hit.peakBack < 0.35, `${label} stepped back ${hit.peakBack.toFixed(2)}`);
+        assert.ok(Math.abs(hit.ghost.x - hit.server.x) < 12, `${label} rested ${Math.abs(hit.ghost.x - hit.server.x).toFixed(1)} apart`);
+      }
+    }
+  }
+});
+
+test("a ghost buried in a wall is lifted out toward the server", () => {
+  const map = southWall();
+  const ghost = { x: 716.42, y: 822.25, speed: 0, angle: 0 };
+  const server = { x: 700, y: 821.58 };
+  assert.equal(blockedCircle(map, ghost.x, ghost.y, 10), true);
+  stepPrediction(ghost, server, 1 / 60, {
+    map,
+    radius: 10,
+    pace: 172,
+    intent: { kind: "wasd", dx: 1, dy: 1 },
+    memory: createPredictMemory(),
+  });
+  assert.equal(blockedCircle(map, ghost.x, ghost.y, 10), false);
+  assert.ok(ghost.y < 822, `still buried at y=${ghost.y.toFixed(2)}`);
+  assert.ok(Math.hypot(ghost.x - server.x, ghost.y - server.y) < 40);
 });

@@ -1143,10 +1143,11 @@ function updateParticles(dt) {
 }
 
 function updateCamera(dt) {
-  if (!state.ghost.ready || !state.map) return;
+  if (!state.ghost.ready || !state.map) return false;
   const snap = !!state.snapCamera;
   state.snapCamera = false;
   stepCamera(state.camera, state.ghost, dt, snap);
+  return snap;
 }
 
 let last = performance.now();
@@ -1170,7 +1171,7 @@ function frame(now) {
     predict(dt);
     easeEntities(dt);
     updateParticles(dt);
-    updateCamera(dt);
+    const snapCamera = updateCamera(dt);
     drawWorld({
       dpr: state.dpr,
       viewW: state.viewW,
@@ -1202,6 +1203,7 @@ function frame(now) {
       cursor: state.mouse,
       moveTo: state.moveTo,
       shake: state.shake || 0,
+      snapCamera,
       selfIntent: wasdDown() || !!state.moveTo || !!(state.focusId && state.enemies.has(state.focusId)),
       aim: state.aim,
       attackGen: state.attackGen || 0,

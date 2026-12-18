@@ -85,6 +85,10 @@ let keyLight;
 let sunX = -70;
 let sunZ = -36;
 let camDist = 130;
+// The 3D view used to lock onto the raw drawn position, so a one-unit
+// reconciliation moved the whole picture. This follows that position.
+let viewFocus = null;
+let viewFocusMap = null;
 let playerLight;
 let extraLights = [];
 const templates = new Map();
@@ -226,13 +230,42 @@ export function drawTitle(time) {
   clearLabels();
 }
 
+// Critically damped exponential follow: no overshoot, about 22/sec, so a
+// sprint lags by only a few units. A zone change or a real teleport snaps.
+const VIEW_FOLLOW = 22;
+const VIEW_SNAP = 180;
+
+function followDrawn(x, y, dt, mapId, snap) {
+  const zoneChanged = viewFocusMap != null && mapId != null && mapId !== viewFocusMap;
+  const dx = viewFocus ? x - viewFocus.x : 0;
+  const dy = viewFocus ? y - viewFocus.y : 0;
+  const far = viewFocus ? Math.hypot(dx, dy) > VIEW_SNAP : true;
+  if (!viewFocus || snap || zoneChanged || far || !(dt > 0)) {
+    viewFocus = { x, y };
+    viewFocusMap = mapId ?? viewFocusMap;
+    return viewFocus;
+  }
+  const k = 1 - Math.exp(-VIEW_FOLLOW * dt);
+  viewFocus.x += dx * k;
+  viewFocus.y += dy * k;
+  viewFocusMap = mapId ?? viewFocusMap;
+  return viewFocus;
+}
+
 export function drawWorld(view) {
   if (!renderer) return;
   titleGroup.visible = false;
   worldGroup.visible = true;
   const dt = view.frameDt > 0 ? view.frameDt : Math.min(0.05, Math.max(0, view.time - clockTime));
   clockTime = view.time;
-  const focus = view.ghost && view.ghost.ready ? view.ghost : { x: view.camera.x, y: view.camera.y };
+  const raw = view.ghost && view.ghost.ready ? view.ghost : view.camera;
+  const focus = followDrawn(raw.x, raw.y, dt, view.map && view.map.id, !!view.snapCamera);
+  // Labels and clicks read view.camera. Keep them on the picture, not on
+  // the slower stepCamera lag and not on the raw ghost.
+  if (view.camera) {
+    view.camera.x = focus.x;
+    view.camera.y = focus.y;
+  }
   const kitTown = view.map && view.map.art === "kit";
   const yard = view.map && view.map.art === "graveyard";
   const road = view.map && view.map.art === "road";
@@ -2120,6 +2153,8 @@ function syncBladeFx(view, dt) {
 
 export function clearWorldFx() {
   clearBladeFx();
+  viewFocus = null;
+  viewFocusMap = null;
 }
 
 export function setGearSlot(actor, slot, equipped) {

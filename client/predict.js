@@ -1,7 +1,7 @@
 // Local footsteps, then a correction if the server disagrees.
 // The server still owns the real position. This only decides what to draw.
 
-import { moveToward, tryMove } from "../shared/move.js";
+import { blockedCircle, moveToward, tryMove } from "../shared/move.js";
 
 // Steady walking leaves the drawn character ahead of the last snapshot by
 // about speed * RTT: the keypress is still on the way, and the snapshot is
@@ -15,6 +15,9 @@ import { moveToward, tryMove } from "../shared/move.js";
 //
 // A normal lead is left alone. Only the part that cannot be delay is eased,
 // and every ease is on the clock so 60Hz and 144Hz pull the same amount.
+// Every ease also stops at a wall. A diagonal heading along a solid makes
+// the sideways part of the error point into that solid; applying it buried
+// the body, and from inside a wall it could not take another step.
 
 // Seconds of lead that still count as latency, plus a few units of slack.
 // 200ms RTT, one input tick, and one snapshot tick fit under half a second.
@@ -105,9 +108,67 @@ function smooth(rate, dt) {
   return 1 - Math.exp(-rate * dt);
 }
 
-function pullToward(ghost, x, y, amount) {
-  ghost.x += (x - ghost.x) * amount;
-  ghost.y += (y - ghost.y) * amount;
+// A correction may close a long gap, but one frame must not leap. 520
+// units/sec stays under 10 units at 60Hz and matches a 144Hz display.
+function maxCorrection(dt) {
+  if (!(dt > 0)) return 0;
+  return 520 * dt;
+}
+
+function buried(map, x, y, radius) {
+  return !!(map && radius > 0 && blockedCircle(map, x, y, radius));
+}
+
+// The server position is on walkable ground. Step from a buried ghost
+// toward it and stop on the first free point, so the body leaves the
+// wall instead of jumping the whole gap.
+function extractToward(ghost, x, y, map, radius) {
+  if (!buried(map, ghost.x, ghost.y, radius)) return false;
+  if (!map || !(radius > 0) || buried(map, x, y, radius)) {
+    ghost.x = x;
+    ghost.y = y;
+    return true;
+  }
+  const x0 = ghost.x;
+  const y0 = ghost.y;
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 14; i++) {
+    const mid = (lo + hi) / 2;
+    const px = x0 + (x - x0) * mid;
+    const py = y0 + (y - y0) * mid;
+    if (buried(map, px, py, radius)) lo = mid;
+    else hi = mid;
+  }
+  ghost.x = x0 + (x - x0) * hi;
+  ghost.y = y0 + (y - y0) * hi;
+  if (buried(map, ghost.x, ghost.y, radius)) {
+    ghost.x = x;
+    ghost.y = y;
+  }
+  return true;
+}
+
+// Move toward a point, but never through a wall. A buried body is lifted
+// out toward the server first; tryMove cannot leave a solid it starts in.
+function shiftToward(ghost, x, y, dist, map, radius) {
+  const dx = x - ghost.x;
+  const dy = y - ghost.y;
+  const err = Math.hypot(dx, dy);
+  if (!(dist > 0) || !(err > 0)) return;
+  if (extractToward(ghost, x, y, map, radius)) return;
+  const scale = Math.min(1, dist / err);
+  const mx = dx * scale;
+  const my = dy * scale;
+  if (!map || !(radius > 0)) {
+    ghost.x += mx;
+    ghost.y += my;
+    return;
+  }
+  const body = { x: ghost.x, y: ghost.y, radius };
+  tryMove(body, mx, my, map);
+  ghost.x = body.x;
+  ghost.y = body.y;
 }
 
 // Move the ghost for one displayed frame, then ease it toward `server`
@@ -139,7 +200,14 @@ export function stepPrediction(ghost, server, dt, opts) {
     return { snapped: true, arrived: false, error: 0 };
   }
 
+  // A lateral nudge can leave the body inside a wall. tryMove then fails
+  // in every direction and the ghost freezes while the server walks off.
+  // The server point is walkable, so climb back out along that line first.
+  extractToward(ghost, server.x, server.y, map, radius);
+
   const body = { x: ghost.x, y: ghost.y, radius };
+  const moveX = body.x;
+  const moveY = body.y;
   let moving = false;
   let arrived = false;
   let dirX = 0;
@@ -179,7 +247,7 @@ export function stepPrediction(ghost, server, dt, opts) {
     }
   }
 
-  const moved = Math.hypot(body.x - stepX, body.y - stepY);
+  const moved = Math.hypot(body.x - moveX, body.y - moveY);
   const commanded = pace * speedScale * dt;
   // The shared tiles stopped this step. The snapshot is behind by a normal
   // lead and will arrive at the same wall. Pulling now would bounce off it.
@@ -201,6 +269,8 @@ export function stepPrediction(ghost, server, dt, opts) {
     pace,
     speedScale,
     memory,
+    map,
+    radius,
   });
 
   const dx = ghost.x - stepX;
@@ -220,7 +290,7 @@ export function stepPrediction(ghost, server, dt, opts) {
 }
 
 function reconcile(ghost, server, dt, ctx) {
-  const { moving, blocked, dirX, dirY, pace, speedScale, memory } = ctx;
+  const { moving, blocked, dirX, dirY, pace, speedScale, memory, map, radius } = ctx;
   let dx = server.x - ghost.x;
   let dy = server.y - ghost.y;
   let err = Math.hypot(dx, dy);
@@ -229,24 +299,48 @@ function reconcile(ghost, server, dt, ctx) {
     ghost.y = server.y;
     return true;
   }
+  if (extractToward(ghost, server.x, server.y, map, radius)) {
+    dx = server.x - ghost.x;
+    dy = server.y - ghost.y;
+    err = Math.hypot(dx, dy);
+  }
   if (!(err > 0)) return false;
 
   const cap = maxLead(pace, speedScale);
   const serverSpeed = Math.hypot(memory.vx || 0, memory.vy || 0);
+  // Positive when the snapshot is travelling further from the drawn body.
+  const away = (memory.vx || 0) * dx + (memory.vy || 0) * dy;
 
   if (!moving) {
     // The snapshot is still walking to the spot where the key came up.
     // Hold. Rewinding to the stale point, then following the snapshot
     // forward, is a stumble at the end of every move.
-    const closing = memory.vx * (ghost.x - server.x) + memory.vy * (ghost.y - server.y);
+    const closing = -away;
     if (serverSpeed > 30 && closing > 0 && err <= cap) return false;
-    pullToward(ghost, server.x, server.y, smooth(12, dt));
+    shiftToward(ghost, server.x, server.y, Math.min(err * smooth(12, dt), maxCorrection(dt)), map, radius);
     return false;
   }
 
   if (blocked) {
-    if ((memory.still || 0) >= 2 && err > 0.75 && err <= cap) {
-      pullToward(ghost, server.x, server.y, smooth(8, dt));
+    // "Still" is also true for the moment after a key goes down, before
+    // the server has taken a step. Reeling the body back then, and walking
+    // into the wall again, is a two-unit shudder. Only a server that was
+    // moving and then stopped is an obstacle. The last step that fits
+    // leaves the coarser tick a few units short of the same wall; that
+    // gap is contact, not a disagreement, and pulling it shudders too.
+    const stoppedHere = memory.seenMoving && (memory.still || 0) >= 2;
+    const contactGap = pace * speedScale / 30 + 4;
+    const leftBehind = err > Math.min(cap, 140);
+    const trappedAway = serverSpeed > 30 && away > 0;
+    if (stoppedHere && err > contactGap && !trappedAway) {
+      shiftToward(ghost, server.x, server.y, Math.min(err * smooth(8, dt), maxCorrection(dt)), map, radius);
+    } else if (trappedAway && (leftBehind || err > contactGap)) {
+      // The tiles have the body, and the server is walking off. Ease
+      // toward it instead of waiting for the 640-unit warp snap. A gap
+      // inside the latency budget keeps only a little extra pace.
+      const surplus = leftBehind ? err - Math.min(cap, 96) : err;
+      const follow = Math.max(pace * speedScale * dt * 1.35, surplus * smooth(8, dt));
+      shiftToward(ghost, server.x, server.y, Math.min(err, follow, maxCorrection(dt)), map, radius);
     }
     return false;
   }
@@ -258,11 +352,18 @@ function reconcile(ghost, server, dt, ctx) {
     const lateral = Math.hypot(latX, latY);
     if (lateral > 3) {
       const fix = smooth(6, dt);
-      ghost.x += latX * fix;
-      ghost.y += latY * fix;
-      dx = server.x - ghost.x;
-      dy = server.y - ghost.y;
-      err = Math.hypot(dx, dy);
+      const mx = latX * fix;
+      const my = latY * fix;
+      // A diagonal heading along a wall makes this "sideways" vector
+      // point straight into the solid. Skip the whole nudge. Applying
+      // the free axis would drag the body back along the wall.
+      const intoWall = map && radius > 0 && blockedCircle(map, ghost.x + mx, ghost.y + my, radius);
+      if (!intoWall) {
+        shiftToward(ghost, ghost.x + mx, ghost.y + my, Math.hypot(mx, my), map, radius);
+        dx = server.x - ghost.x;
+        dy = server.y - ghost.y;
+        err = Math.hypot(dx, dy);
+      }
     }
   }
 
@@ -275,8 +376,7 @@ function reconcile(ghost, server, dt, ctx) {
   const surplus = stopped ? err : err - cap;
   if (!(surplus > 0.05) || !(err > 0)) return false;
   const pull = Math.min(err, surplus * smooth(stopped ? 12 : 8, dt));
-  ghost.x += (dx / err) * pull;
-  ghost.y += (dy / err) * pull;
+  shiftToward(ghost, server.x, server.y, pull, map, radius);
   return false;
 }
 
