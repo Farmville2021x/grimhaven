@@ -8,4 +8,4 @@ Scale is 1 metre = 21 game units. Models are Y-up, with the origin at the base c
 
 The stone bridge on the North Road is the one piece built without Blender. `node tools/art/bridge_stone.mjs` writes `client/models/env/bridge_stone.glb` and paints it from the same sheet.
 
-The crypt bone niche, iron grate, and brazier are built the same way. `node tools/art/crypt_props.mjs` writes those three files. `crypt_floor.png` comes from `tools/art/paint.py`.
+The crypt bone niche, iron grate, and brazier are built the same way. `node tools/art/crypt_props.mjs` writes those three files. `node tools/art/crypt_mass.mjs` writes the continuous wall faces and the stone cap. `crypt_floor.png` comes from `tools/art/paint.py`.

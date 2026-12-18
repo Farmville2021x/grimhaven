@@ -134,9 +134,19 @@ test("the crypt is a carved catacomb with an open round hall", () => {
     if (map.tiles[i] !== T.WALL) continue;
     assert.equal(covered[i], 1, `solid tile ${i % map.cols},${(i / map.cols) | 0} has no piece`);
   }
-  for (const model of ["crypt_wall", "crypt_pillar", "sarcophagus", "bone_niche", "crypt_brazier", "rubble_edge", "shrine", "exit_arch"]) {
+  for (const model of ["crypt_face", "crypt_corner", "crypt_cap", "crypt_pillar", "sarcophagus", "bone_niche", "crypt_brazier", "rubble_edge", "shrine", "exit_arch"]) {
     assert.equal(used.has(model), true, model);
   }
+  assert.equal(map.props.some((prop) => prop.model === "crypt_wall"), false, "freestanding wall strips are gone");
+  const capModels = new Set(["crypt_cap", "crypt_cap_b", "crypt_cap_c"]);
+  let capTiles = 0;
+  let wallTiles = 0;
+  for (const prop of map.props) {
+    if (!capModels.has(prop.model)) continue;
+    for (const block of prop.blocks || []) capTiles += block.w * block.h;
+  }
+  for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === T.WALL) wallTiles += 1;
+  assert.ok(capTiles > wallTiles * 0.55, "the solid rock is one cap, not rows of walls");
   assert.ok(map.props.filter((prop) => prop.model === "sarcophagus").length >= 6);
   assert.ok(map.props.filter((prop) => prop.model === "bone_niche").length >= 6);
   assert.ok(map.props.filter((prop) => prop.model === "crypt_brazier").length >= 8);

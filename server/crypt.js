@@ -13,6 +13,13 @@ import { T, TILE_SIZE, isSolid } from "../shared/tiles.js";
 const M = 21;
 
 export const CRYPT_MODELS = [
+  "crypt_face",
+  "crypt_face_b",
+  "crypt_face_moss",
+  "crypt_corner",
+  "crypt_cap",
+  "crypt_cap_b",
+  "crypt_cap_c",
   "crypt_wall",
   "crypt_arch",
   "crypt_pillar",
@@ -592,51 +599,131 @@ export function buildCrypt(spec) {
     }
   }
 
-  const order = [];
-  for (let i = 0; i < tiles.length; i++) {
-    if (tiles[i] !== T.WALL || taken[i]) continue;
-    order.push(i);
-  }
-  order.sort((a, b) => dist[a] - dist[b] || (hash(a, 3) % 997) - (hash(b, 3) % 997));
-
-  for (const index of order) {
-    if (taken[index] || dist[index] > 2) continue;
-    const col = index % cols;
-    const row = (index / cols) | 0;
-    const h = hash(col, row);
-    const dirs = openDirs(col, row);
-    if (!dirs.length) continue;
-    if ((dirs.length >= 2 || h % 4 === 0) && (placeFacing("rubble_edge", col, row, 5, 2) || placeFacing("rubble_edge", col, row, 4, 2))) continue;
-    if (h % 9 === 0 && placeFacing("crypt_arch", col, row, 4, 2)) continue;
-    if (h % 7 === 0 && placeFacing("crypt_pillar", col, row, 2, 2)) continue;
-    if (h % 6 === 0 && placeFacing("roots_edge", col, row, 5, 3)) continue;
-    if (placeFacing("crypt_wall", col, row, 5, 2)) continue;
-    if (placeFacing("crypt_wall", col, row, 4, 2)) continue;
-    placeFacing("rubble_edge", col, row, 4, 2);
-  }
-
-  function tryBulk(model, col, row, w, h, yaw) {
-    const covers = () => taken[idx(col, row)] === 1;
-    if (put(model, col, row, w, h, yaw, false) && covers()) return true;
-    if (put(model, col - Math.max(0, w - 1), row, w, h, yaw, false) && covers()) return true;
-    if (put(model, col, row - Math.max(0, h - 1), w, h, yaw, false) && covers()) return true;
-    return covers();
+  // One carved face on each tile that touches the floor, and one solid cap
+  // on everything behind it. The caps share a height with the faces, so the
+  // rock reads as a single mass instead of rows of walls with slits between them.
+  function stampMass(model, col, row, w, h, yaw) {
+    if (col < 0 || row < 0 || col + w > cols || row + h > rows) return false;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = idx(col + x, row + y);
+        if (taken[i] || tiles[i] !== T.WALL) return false;
+      }
+    }
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) taken[idx(col + x, row + y)] = 1;
+    }
+    props.push({
+      model,
+      x: (col + w / 2) * TILE_SIZE,
+      y: (row + h / 2) * TILE_SIZE,
+      yaw,
+      scale: 1,
+      overhang: true,
+      blocks: [{ col, row, w, h }],
+    });
+    return true;
   }
 
-  for (const index of order) {
-    if (taken[index]) continue;
-    const col = index % cols;
-    const row = (index / cols) | 0;
-    const h = hash(col, row);
-    const yaw = ((h % 7) - 3) * 0.02;
-    if (tryBulk("crypt_wall", col, row, 5, 2, yaw) || tryBulk("crypt_wall", col, row, 2, 5, yaw + Math.PI / 2)) continue;
-    if (tryBulk("crypt_wall", col, row, 4, 2, yaw) || tryBulk("crypt_wall", col, row, 2, 4, yaw + Math.PI / 2)) continue;
-    if (dist[index] >= 2 && (tryBulk("roots_edge", col, row, 5, 3, yaw) || tryBulk("rubble_edge", col, row, 5, 2, yaw))) continue;
-    if (tryBulk("rubble_edge", col, row, 4, 2, yaw) || tryBulk("rubble_edge", col, row, 2, 4, yaw + Math.PI / 2)) continue;
-    if (tryBulk("rock_a", col, row, 2, 2, yaw)) continue;
-    if (tryBulk("rock_b", col, row, 2, 1, yaw) || tryBulk("rock_b", col, row, 1, 2, yaw)) continue;
-    if (!put("rock_c", col, row, 1, 1, yaw, false)) {
-      throw new Error(`Crypt left a bare wall at ${col},${row}.`);
+  // Low dressing must not punch a hole in the wall. The stone fills those
+  // tiles, and coffins, niches, and braziers sit out in front of it.
+  function floorStep(col, row) {
+    for (const [dc, dr] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const tile = at(col + dc, row + dr);
+      if (tile != null && !isSolid(tile)) return [dc, dr];
+    }
+    return [0, 0];
+  }
+  for (const prop of props) {
+    const dress = prop.model === "sarcophagus" || prop.model === "bone_niche" || prop.model === "crypt_brazier" || prop.model === "crypt_pillar";
+    if (!dress || !prop.blocks || !prop.blocks.length) continue;
+    const block = prop.blocks[0];
+    const step = floorStep(block.col + Math.floor(block.w / 2), block.row + Math.floor(block.h / 2));
+    for (const piece of prop.blocks) {
+      for (let y = 0; y < piece.h; y++) {
+        for (let x = 0; x < piece.w; x++) taken[idx(piece.col + x, piece.row + y)] = 0;
+      }
+    }
+    const nudge = prop.model === "crypt_pillar" ? 0.55 : 0.8;
+    prop.x += step[0] * TILE_SIZE * nudge;
+    prop.y += step[1] * TILE_SIZE * nudge;
+    prop.overhang = true;
+    prop.blocks = [];
+  }
+
+  function cornerYaw(dirs) {
+    const has = (dc, dr) => dirs.some((dir) => dir.dc === dc && dir.dr === dr);
+    if (has(0, 1) && has(1, 0)) return 0;
+    if (has(1, 0) && has(0, -1)) return Math.PI / 2;
+    if (has(0, -1) && has(-1, 0)) return Math.PI;
+    if (has(-1, 0) && has(0, 1)) return -Math.PI / 2;
+    return Math.atan2(dirs[0].dc, dirs[0].dr);
+  }
+
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      if (taken[idx(col, row)] || tiles[idx(col, row)] !== T.WALL) continue;
+      const dirs = openDirs(col, row);
+      if (dirs.length < 2) continue;
+      const perpendicular = dirs.some((a) => dirs.some((b) => a.dc * b.dc + a.dr * b.dr === 0));
+      if (!perpendicular) continue;
+      stampMass("crypt_corner", col, row, 1, 1, cornerYaw(dirs));
+    }
+  }
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      if (taken[idx(col, row)] || tiles[idx(col, row)] !== T.WALL) continue;
+      const dirs = openDirs(col, row);
+      if (!dirs.length) continue;
+      const h = hash(col, row);
+      const model = h % 11 === 0 ? "crypt_face_moss" : h % 2 ? "crypt_face" : "crypt_face_b";
+      stampMass(model, col, row, 1, 1, Math.atan2(dirs[0].dc, dirs[0].dr));
+    }
+  }
+
+  function stampCap(model, col, row, n) {
+    return stampMass(model, col, row, n, n, 0);
+  }
+  for (let row = 0; row < rows; row += 4) {
+    for (let col = 0; col < cols; col += 4) stampCap("crypt_cap", col, row, 4);
+  }
+  for (let row = 0; row < rows; row += 2) {
+    for (let col = 0; col < cols; col += 2) stampCap("crypt_cap_b", col, row, 2);
+  }
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      if (taken[idx(col, row)] || tiles[idx(col, row)] !== T.WALL) continue;
+      if (!stampCap("crypt_cap_c", col, row, 1)) throw new Error(`Crypt left a bare wall at ${col},${row}.`);
+    }
+  }
+
+  let rubble = 0;
+  for (let row = 3; row < rows - 3 && rubble < 6; row++) {
+    for (let col = 3; col < cols - 3 && rubble < 6; col++) {
+      if (isSolid(tiles[idx(col, row)]) || inFight(col, row)) continue;
+      if (hash(col, row) % 29 !== 0) continue;
+      const dirs = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ].filter(([dc, dr]) => at(col + dc, row + dr) === T.WALL);
+      if (dirs.length < 2) continue;
+      props.push({
+        model: "rubble_edge",
+        x: (col + 0.5) * TILE_SIZE,
+        y: (row + 0.5) * TILE_SIZE,
+        yaw: Math.atan2(dirs[0][0], dirs[0][1]),
+        scale: 0.28,
+        overhang: true,
+        blocks: [],
+      });
+      rubble += 1;
     }
   }
 
