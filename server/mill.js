@@ -511,6 +511,9 @@ export function buildMill(spec) {
     { col: 81, row: 46, model: "rock_a", yaw: 0.4, scale: 0.4 },
     { col: 76, row: 40, model: "rock_a", yaw: 0.9, scale: 0.36 },
     { col: 73, row: 44, model: "mill_beam", yaw: -0.55, scale: 0.78 },
+    { col: 84, row: 40, model: "rock_a", yaw: 0.2, scale: 0.34 },
+    { col: 70, row: 45, model: "rock_a", yaw: 1.1, scale: 0.32 },
+    { col: 88, row: 46, model: "mill_beam", yaw: 0.15, scale: 0.8 },
   ];
   for (const piece of seat) dress(piece.model, piece.col, piece.row, piece.yaw, piece.scale);
   const gears = [
