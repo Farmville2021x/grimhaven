@@ -17,3 +17,5 @@ The Drowned Mill walls, collapsed wheel, posts, gears, sacks, and beams are `nod
 Gallows Road's leaning noose trees, perched crow, dead bramble, cracked milestone, and the long mossy banks are `node tools/art/gallows_pieces.mjs`. The same pieces are described for Blender in `tools/art/pieces_gallows.py`. Both paint from `kit_atlas.jpg`.
 
 Pilgrim's Rest's crumbled wall, broken gate, collapsed shrine, dying fire, and grave marker are `node tools/art/pilgrim_pieces.mjs`. The same pieces are described for Blender in `tools/art/pieces_pilgrim.py`. Both paint from `kit_atlas.jpg`.
+
+Gibbet Fields' hanging cages, burnt barn, dead hedgerow, tumbled field wall, and ditch bank are `node tools/art/gibbet_pieces.mjs`. The same pieces are described for Blender in `tools/art/pieces_gibbet.py`. Both paint from `kit_atlas.jpg`.
