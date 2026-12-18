@@ -1,0 +1,488 @@
+// Blade skills: the server names the caster, the orc plays the whole clip,
+// and the painted swings replace the white sparks.
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { stepActor } from "../client/animate.js";
+import {
+  attachBladeClips,
+  bladeClipFor,
+  bladeClipName,
+  bladeClipTable,
+  isBladeCast,
+  resolveBladeClip,
+} from "../client/blade-skills.js";
+import { bladeFxActive, clearBladeFx, initBladeFx, spawnBladeFx, updateBladeFx } from "../client/bladefx.js";
+import { playSkill } from "../client/gemfx.js";
+import { keepClipExtras } from "../client/orc-weapons.js";
+import { createGemItem } from "../server/gems.js";
+import { loadDefs } from "../server/defs.js";
+import { createWorld } from "../server/world.js";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function stubImages() {
+  globalThis.self = globalThis;
+  function fakeEl() {
+    const listeners = {};
+    const el = {
+      style: {},
+      width: 4,
+      height: 4,
+      addEventListener(type, fn) {
+        (listeners[type] ||= []).push(fn);
+      },
+      removeEventListener() {},
+      setAttribute() {},
+      set src(value) {
+        this._src = value;
+        queueMicrotask(() => {
+          for (const fn of listeners.load || []) fn.call(el);
+        });
+      },
+      get src() {
+        return this._src || "";
+      },
+    };
+    return el;
+  }
+  globalThis.document = { createElementNS: () => fakeEl() };
+  globalThis.Image = class {
+    constructor() {
+      this.height = 1;
+      this.width = 1;
+    }
+    set src(_value) {
+      queueMicrotask(() => this.onload && this.onload());
+    }
+  };
+}
+
+function glbJson(file) {
+  const data = fs.readFileSync(file);
+  assert.equal(data.subarray(0, 4).toString(), "glTF");
+  const jsonLength = data.readUInt32LE(12);
+  return JSON.parse(data.subarray(20, 20 + jsonLength).toString("utf8"));
+}
+
+async function loadGltf(file) {
+  const buf = fs.readFileSync(file);
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  const gltf = await new Promise((resolve, reject) => {
+    loader.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), "", resolve, reject);
+  });
+  keepClipExtras(gltf);
+  return gltf;
+}
+
+function bindClips(model, srcClips) {
+  const clips = srcClips.map((clip) => {
+    const tracks = clip.tracks.filter((track) => !track.name.startsWith("Pivot") && !track.name.startsWith("rig."));
+    const next = new THREE.AnimationClip(clip.name, clip.duration, tracks);
+    if (clip.userData) next.userData = { ...clip.userData };
+    return next;
+  });
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = {};
+  for (const clip of clips) actions[clip.name] = mixer.clipAction(clip);
+  model.userData.mixer = mixer;
+  model.userData.actions = actions;
+  return actions;
+}
+
+function wrapModel(model, actions, rig, style) {
+  const wrap = new THREE.Group();
+  wrap.add(model);
+  wrap.userData.mixer = model.userData.mixer;
+  wrap.userData.actions = actions;
+  wrap.userData.rig = rig;
+  wrap.userData.weaponStyle = style;
+  wrap.userData.attackCursor = 0;
+  wrap.userData.bob = model;
+  wrap.userData.modelScale = model.scale.x || 1;
+  wrap.userData.modelYaw = 0;
+  wrap.userData.clip = model.userData.clip || null;
+  return wrap;
+}
+
+function quatOf(clip, trackName, time) {
+  const track = clip.tracks.find((row) => row.name === trackName);
+  assert.ok(track, trackName);
+  let index = 0;
+  while (index < track.times.length - 1 && track.times[index + 1] <= time + 1e-4) index += 1;
+  return new THREE.Quaternion().fromArray(track.values, index * 4);
+}
+
+test("the blade clip table matches the anim file and the glb", async () => {
+  const anim = JSON.parse(fs.readFileSync(path.join(root, "client/models/blade_skills.anim.json"), "utf8"));
+  const table = bladeClipTable();
+  assert.deepEqual(Object.keys(table).sort(), Object.keys(anim.clips).sort());
+  for (const [name, meta] of Object.entries(anim.clips)) {
+    assert.equal(table[name].duration, meta.duration, name);
+    assert.equal(table[name].impactTime, meta.impactTime, name);
+    assert.deepEqual(table[name].hitWindow, meta.hitWindow, name);
+    assert.equal(table[name].gem, meta.gem, name);
+    assert.equal(table[name].style, meta.style, name);
+  }
+
+  const doc = glbJson(path.join(root, "client/models/blade_skills_orc.glb"));
+  assert.equal(doc.skins.length, 1);
+  assert.equal(doc.skins[0].name, "Orc_Rig");
+  assert.equal(doc.skins[0].joints.length, 25);
+  const clips = Object.fromEntries(doc.animations.map((clip) => [clip.name, clip]));
+  assert.equal(Object.keys(clips).length, 5);
+  for (const [name, meta] of Object.entries(anim.clips)) {
+    assert.equal(clips[name].extras.impactTime, meta.impactTime, name);
+    assert.deepEqual(clips[name].extras.hitWindow, meta.hitWindow, name);
+  }
+
+  stubImages();
+  const gltf = await loadGltf(path.join(root, "client/models/blade_skills_orc.glb"));
+  for (const clip of gltf.animations) {
+    const meta = anim.clips[clip.name];
+    assert.ok(Math.abs(clip.duration - meta.duration) < 0.02, `${clip.name} duration ${clip.duration}`);
+    assert.equal(clip.userData.impactTime, meta.impactTime);
+  }
+});
+
+test("clip choice follows the weapon, with a sword fallback", () => {
+  assert.equal(bladeClipName("basic_swing", "sword"), "Skill_sword_basic_swing");
+  assert.equal(bladeClipName("basic_swing", "dual"), "Skill_dual_basic_swing");
+  assert.equal(bladeClipName("basic_swing", "axe"), "Skill_sword_basic_swing");
+  assert.equal(bladeClipName("heavy_cleave", "dual"), "Skill_sword_heavy_cleave");
+  assert.equal(bladeClipName("whirling_reap", "dual"), "Skill_dual_whirling_reap");
+  assert.equal(bladeClipName("ram_charge", "sword"), null);
+  assert.equal(isBladeCast({ kind: "skill", gemId: "basic_swing", fx: "swing" }), true);
+  assert.equal(isBladeCast({ kind: "skill", gemId: "heavy_cleave", fx: "fire" }), true);
+  assert.equal(isBladeCast({ kind: "skill", gemId: "basic_swing", fx: "chain" }), false);
+  assert.equal(isBladeCast({ kind: "skill", gemId: "ram_charge", fx: "dash" }), false);
+
+  const actions = {
+    Skill_sword_basic_swing: {},
+    Skill_sword_heavy_cleave: {},
+    Skill_sword_whirling_reap: {},
+  };
+  assert.equal(resolveBladeClip(actions, "basic_swing", "dual"), "Skill_sword_basic_swing");
+  assert.equal(resolveBladeClip(actions, "heavy_cleave", "sword"), "Skill_sword_heavy_cleave");
+  assert.equal(resolveBladeClip(actions, "whirling_reap", "dual"), "Skill_sword_whirling_reap");
+  actions.Skill_dual_whirling_reap = {};
+  assert.equal(resolveBladeClip(actions, "whirling_reap", "dual"), "Skill_dual_whirling_reap");
+  assert.equal(bladeClipFor("basic_swing", "sword").impactTime, 0.3);
+});
+
+test("an orc plays the whole skill clip and blends back to idle", async () => {
+  stubImages();
+  const orc = await loadGltf(path.join(root, "client/models/orc_warrior.glb"));
+  const skills = await loadGltf(path.join(root, "client/models/blade_skills_orc.glb"));
+  const model = orc.scene;
+  const actions = bindClips(model, orc.animations);
+  const wrap = wrapModel(model, actions, "orc", "sword");
+  assert.equal(attachBladeClips(wrap, skills.animations), true);
+  assert.ok(actions.Skill_sword_basic_swing);
+  assert.ok(actions.Skill_dual_basic_swing);
+  assert.ok(actions.Skill_sword_heavy_cleave);
+  assert.ok(actions.Skill_sword_whirling_reap);
+  assert.ok(actions.Skill_dual_whirling_reap);
+
+  const idle = actions.Idle_sword.getClip();
+  const skill = actions.Skill_sword_basic_swing.getClip();
+  for (const bone of ["hand_R", "upperarm_R", "spine1", "root"]) {
+    const endPose = quatOf(skill, `${bone}.quaternion`, skill.duration);
+    const idlePose = quatOf(idle, `${bone}.quaternion`, 0);
+    const gap = endPose.angleTo(idlePose);
+    assert.ok(gap < 0.2, `${bone} end pose is ${gap.toFixed(3)} rad from idle`);
+  }
+
+  const dt = 1 / 60;
+  const pose = { time: 1, speed: 0, aim: 0.4, attacking: false, dead: false };
+  for (let i = 0; i < 8; i++) stepActor(wrap, pose, dt);
+  assert.equal(wrap.userData.clip, "Idle_sword");
+
+  let elapsed = 0;
+  stepActor(wrap, { ...pose, skill: { gemId: "basic_swing", style: "sword", elapsed, gen: 1 } }, dt);
+  const swing = actions.Skill_sword_basic_swing;
+  assert.equal(wrap.userData.clip, "Skill_sword_basic_swing");
+  assert.equal(wrap.userData.gait, "attack");
+  assert.equal(swing.timeScale, 1);
+  assert.equal(swing.loop, THREE.LoopOnce);
+  assert.equal(swing.clampWhenFinished, true);
+  assert.ok(swing.time < 0.08, `opened at ${swing.time}, not in the middle of the clip`);
+
+  while (elapsed < skill.duration - dt) {
+    elapsed += dt;
+    stepActor(wrap, { ...pose, skill: { gemId: "basic_swing", style: "sword", elapsed, gen: 1 } }, dt);
+  }
+  assert.equal(wrap.userData.clip, "Skill_sword_basic_swing");
+  assert.ok(swing.time > skill.duration - 0.08, `stopped early at ${swing.time} of ${skill.duration}`);
+  assert.ok(swing.getEffectiveWeight() > 0.9);
+  const hand = model.getObjectByName("hand_R");
+  const played = hand.quaternion.clone();
+  assert.ok(played.angleTo(quatOf(skill, "hand_R.quaternion", skill.duration)) < 0.08);
+
+  stepActor(wrap, { ...pose, skill: { gemId: "basic_swing", style: "sword", elapsed: skill.duration + 0.2, gen: 1 } }, dt);
+  assert.equal(wrap.userData.clip, "Idle_sword");
+  for (let i = 0; i < 18; i++) stepActor(wrap, pose, dt);
+  assert.equal(wrap.userData.clip, "Idle_sword");
+  assert.equal(wrap.userData.gait, "idle");
+  const idleNow = actions.Idle_sword;
+  assert.ok(hand.quaternion.angleTo(quatOf(idle, "hand_R.quaternion", idleNow.time)) < 0.2);
+  assert.equal(Number.isFinite(hand.quaternion.x), true);
+
+  wrap.userData.weaponStyle = "dual";
+  wrap.userData.seenSkill = 0;
+  stepActor(wrap, { ...pose, skill: { gemId: "basic_swing", style: "dual", elapsed: 0, gen: 2 } }, dt);
+  assert.equal(wrap.userData.clip, "Skill_dual_basic_swing");
+
+  wrap.userData.seenSkill = 0;
+  stepActor(wrap, { ...pose, skill: { gemId: "heavy_cleave", style: "dual", elapsed: 0, gen: 3 } }, dt);
+  assert.equal(wrap.userData.clip, "Skill_sword_heavy_cleave");
+
+  const whirl = actions.Skill_sword_whirling_reap;
+  const whirlClip = whirl.getClip();
+  wrap.userData.weaponStyle = "sword";
+  wrap.userData.seenSkill = 0;
+  const rootBone = model.getObjectByName("root");
+  stepActor(wrap, { ...pose, skill: { gemId: "whirling_reap", style: "sword", elapsed: 0, gen: 4 } }, dt);
+  const startYaw = rootBone.quaternion.clone();
+  let spun = 0;
+  elapsed = dt;
+  while (elapsed < 0.7) {
+    elapsed += dt;
+    stepActor(wrap, { ...pose, skill: { gemId: "whirling_reap", style: "sword", elapsed, gen: 4 } }, dt);
+    spun = Math.max(spun, startYaw.angleTo(rootBone.quaternion));
+  }
+  assert.ok(spun > 1.2, `whirl only turned ${spun.toFixed(2)} rad`);
+  while (elapsed < whirlClip.duration - dt) {
+    elapsed += dt;
+    stepActor(wrap, { ...pose, skill: { gemId: "whirling_reap", style: "sword", elapsed, gen: 4 } }, dt);
+  }
+  assert.ok(whirl.time > whirlClip.duration - 0.08);
+  assert.ok(startYaw.angleTo(rootBone.quaternion) < 0.35, "whirl should finish where it began");
+});
+
+test("a KayKit stand-in ignores the orc clips and keeps its pose", async () => {
+  const hips = new THREE.Bone();
+  hips.name = "hips";
+  const idleClip = new THREE.AnimationClip("Idle", 1, [
+    new THREE.QuaternionKeyframeTrack("hips.quaternion", [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+  ]);
+  const model = new THREE.Group();
+  model.add(hips);
+  const actions = bindClips(model, [idleClip]);
+  const wrap = wrapModel(model, actions, "kaykitKnight", null);
+  assert.equal(attachBladeClips(wrap, [{ name: "Skill_sword_basic_swing", tracks: [] }]), false);
+  assert.equal(actions.Skill_sword_basic_swing, undefined);
+
+  const dt = 1 / 60;
+  assert.doesNotThrow(() => {
+    stepActor(wrap, {
+      time: 1,
+      speed: 0,
+      aim: 0.2,
+      attacking: false,
+      dead: false,
+      skill: { gemId: "heavy_cleave", style: "sword", elapsed: 0.2, gen: 1 },
+    }, dt);
+  });
+  assert.equal(wrap.userData.clip, "Idle");
+  assert.equal(wrap.userData.gait, "idle");
+  assert.ok(hips.quaternion.angleTo(new THREE.Quaternion()) < 0.05);
+
+  assert.doesNotThrow(() => {
+    stepActor(wrap, {
+      time: 1,
+      speed: 120,
+      aim: 0.2,
+      moveAngle: 0.2,
+      attacking: true,
+      attackRestart: true,
+      attackLeft: 0.4,
+      dead: false,
+      skill: { gemId: "whirling_reap", style: "dual", elapsed: 0, gen: 2 },
+    }, dt);
+  });
+  assert.equal(Number.isFinite(hips.quaternion.x), true);
+});
+
+test("blade casts name the caster and still hit", () => {
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada");
+  world.chooseClass(player.id, "knight");
+  player.level = 8;
+  player.mana = 80;
+  world.debug.enter(player.id, "graveyard");
+  const rat = world.debug.zone("graveyard").enemies().find((enemy) => enemy.kind === "grave_rat" && !enemy.dead);
+  rat.maxHp = 100000;
+  rat.hp = rat.maxHp;
+  world.debug.place(player.id, rat.x - 28, rat.y);
+
+  const host = player.equipment.mainHand;
+  const casts = [
+    ["basic_swing", "swing"],
+    ["heavy_cleave", "cleave"],
+    ["whirling_reap", "spin"],
+    ["ram_charge", "dash"],
+  ];
+  casts.forEach(([gemId, fx], index) => {
+    const gem = createGemItem(gemId, { uid: gemId });
+    const packX = index;
+    const packY = 4;
+    gem.x = packX;
+    gem.y = packY;
+    player.inventory.push(gem);
+    const socket = host.sockets.findIndex((row) => row && !row.gem);
+    assert.equal(world.socketGem(player.id, { from: gem.uid, item: host.uid, socketIndex: socket }).ok, true, gemId);
+    world.debug.place(player.id, rat.x - 28, rat.y);
+    player.facing = 0;
+    const before = rat.hp;
+    world.consumeEvents();
+    const cast = world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y });
+    assert.equal(cast.ok, true, gemId);
+    const events = world.consumeEvents();
+    const skill = events.find((event) => event.kind === "skill" && event.gemId === gemId);
+    assert.ok(skill, gemId);
+    assert.equal(skill.id, player.id);
+    assert.equal(skill.fx, fx, gemId);
+    if (gemId !== "ram_charge") {
+      const slash = events.find((event) => event.kind === "slash");
+      assert.equal(slash.gemId, gemId);
+      assert.equal(slash.id, player.id);
+      assert.equal(slash.style, "sword");
+      assert.ok(rat.hp < before, `${gemId} should still deal damage`);
+    }
+    rat.hp = rat.maxHp;
+    assert.equal(world.unsocketGem(player.id, { item: host.uid, socketIndex: socket, x: packX, y: packY }).ok, true, gemId);
+  });
+});
+
+test("ember touch keeps the cleave gem id and still burns", () => {
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada");
+  world.chooseClass(player.id, "knight");
+  player.mana = 40;
+  const cleave = createGemItem("heavy_cleave", { uid: "cleave" });
+  const touch = createGemItem("ember_touch", { uid: "touch" });
+  cleave.x = 0;
+  cleave.y = 4;
+  touch.x = 1;
+  touch.y = 4;
+  player.inventory.push(cleave, touch);
+  const host = player.equipment.mainHand;
+  host.links = [[0, 1]];
+  assert.equal(world.socketGem(player.id, { from: "cleave", item: host.uid, socketIndex: 0 }).ok, true);
+  assert.equal(world.socketGem(player.id, { from: "touch", item: host.uid, socketIndex: 1 }).ok, true);
+  world.debug.enter(player.id, "graveyard");
+  const rat = world.debug.zone("graveyard").enemies().find((enemy) => enemy.kind === "grave_rat" && !enemy.dead);
+  rat.maxHp = 100000;
+  rat.hp = rat.maxHp;
+  world.debug.place(player.id, rat.x - 28, rat.y);
+  player.facing = 0;
+  world.consumeEvents();
+  const cast = world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y });
+  assert.equal(cast.ok, true);
+  const skill = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "heavy_cleave");
+  assert.equal(skill.id, player.id);
+  assert.equal(skill.fx, "fire");
+  assert.ok(rat.hp < rat.maxHp || rat.burnUntil > 0);
+});
+
+test("the client remembers the caster and skips the white sparks", () => {
+  const ada = { style: "dual" };
+  const state = { particles: [], players: new Map([["ada", ada]]) };
+  const handled = playSkill(state, {
+    kind: "skill",
+    fx: "swing",
+    gemId: "basic_swing",
+    id: "ada",
+    x: 10,
+    y: 20,
+    angle: 0.5,
+    color: "#fff",
+  });
+  assert.equal(handled, true);
+  assert.equal(state.particles.length, 0);
+  assert.equal(state.bladeFx.length, 1);
+  assert.equal(state.bladeFx[0].style, "dual");
+  assert.equal(state.bladeFx[0].gemId, "basic_swing");
+  assert.equal(ada.skillCast.gemId, "basic_swing");
+  assert.equal(ada.skillCast.gen, 1);
+
+  playSkill(state, { kind: "skill", fx: "chain", gemId: "basic_swing", id: "ada", x: 1, y: 2, x2: 3, y2: 4, color: "#fff" });
+  assert.equal(state.bladeFx.length, 1);
+  assert.equal(ada.skillCast.gen, 1);
+  assert.ok(state.particles.length > 0);
+
+  const before = state.particles.length;
+  playSkill(state, { kind: "skill", fx: "dash", gemId: "ram_charge", id: "ada", x: 1, y: 2, color: "#e0a050" });
+  assert.ok(state.particles.length > before);
+  assert.equal(state.bladeFx.length, 1);
+});
+
+test("painted swings appear on the impact and reuse their meshes", () => {
+  const group = new THREE.Group();
+  const textures = {};
+  for (const name of ["slash", "spark", "dust", "ring", "crack"]) textures[name] = new THREE.Texture();
+  initBladeFx(group, { textures });
+  assert.equal(group.children.length, 6);
+
+  const basic = spawnBladeFx({ gemId: "basic_swing", style: "sword", x: 4, y: 8, angle: 0.2, id: "ada", fx: "swing" });
+  assert.equal(basic.arc.visible, false);
+  assert.equal(basic.sparks.visible, false);
+  updateBladeFx(0.05, () => null);
+  assert.equal(basic.arc.visible, false);
+  updateBladeFx(0.27, () => null);
+  assert.equal(basic.arc.visible, true);
+  assert.equal(basic.sparks.visible, true);
+  assert.ok(basic.arc.material.opacity > 0.2);
+  const arcMaterial = basic.arc.material;
+  const sparkMaterial = basic.sparks.material;
+  const arcGeo = basic.arc.geometry;
+
+  clearBladeFx();
+  assert.equal(bladeFxActive(), 0);
+  assert.equal(basic.group.visible, false);
+
+  const again = spawnBladeFx({ gemId: "basic_swing", style: "dual", x: 1, y: 1, angle: 1, id: "ada", fx: "swing" });
+  assert.equal(again.group.uuid, basic.group.uuid);
+  assert.equal(again.arc.material, arcMaterial);
+  assert.equal(again.sparks.material, sparkMaterial);
+  assert.equal(again.arc.geometry, arcGeo);
+
+  const cleave = spawnBladeFx({ gemId: "heavy_cleave", style: "sword", x: 3, y: 3, angle: 0, id: "bea", fx: "cleave" });
+  assert.notEqual(cleave.group.uuid, basic.group.uuid);
+  assert.equal(cleave.crack.visible, false);
+  assert.equal(cleave.arc.geometry === arcGeo, false);
+  updateBladeFx(0.41, () => ({ position: { x: 12, z: 9 }, rotation: { y: 0.4 } }));
+  assert.equal(cleave.crack.visible, true);
+  assert.equal(cleave.sparks.visible, true);
+  assert.ok(cleave.dust.some((puff) => puff.visible));
+  assert.equal(cleave.group.position.x, 12);
+  assert.equal(cleave.group.position.z, 9);
+  assert.equal(cleave.group.rotation.y, 0.4);
+
+  const whirl = spawnBladeFx({ gemId: "whirling_reap", style: "dual", x: 0, y: 0, angle: 0, id: "cara", fx: "spin" });
+  assert.equal(whirl.ring.visible, false);
+  updateBladeFx(0.3, () => null);
+  assert.equal(whirl.ring.visible, true);
+  assert.equal(whirl.ground.visible, true);
+  assert.equal(whirl.sparks.visible, true);
+  const spun = whirl.ring.rotation.y;
+  updateBladeFx(0.05, () => null);
+  assert.ok(whirl.ring.rotation.y > spun);
+
+  const before = group.children.length;
+  for (let i = 0; i < 10; i++) spawnBladeFx({ gemId: "basic_swing", style: "sword", x: i, y: 0, angle: 0, fx: "swing" });
+  assert.equal(group.children.length, before);
+  assert.ok(bladeFxActive() <= 6);
+
+  updateBladeFx(3, () => null);
+  assert.equal(bladeFxActive(), 0);
+  for (const child of group.children) assert.equal(child.visible, false);
+});

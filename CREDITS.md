@@ -12,6 +12,8 @@ Quartermaster Bram and Mira, the Provisioner, are original figures modeled in Bl
 | --- | --- | --- | --- | --- |
 | Knight and Warrior, whichever weapon they hold | `client/models/orc_warrior.glb` | Orc, armor, and axe made for Grimhaven in Blender. Sword, dual-dagger, bow, staff, and wand motion retargeted from KayKit Character Animations by Kay Lousberg | CC0 1.0 | `assets-src/orc_warrior/CREDITS.md` and https://kaylousberg.itch.io/kaykit-character-animations |
 | Wrathbrand, the Crowfeather Bow, and The Warden's Lantern. The model in the hand, the model on the ground, and the inventory picture. | `client/models/uniques/`, `client/icons/uniques/` | Original hand-painted work made for Grimhaven in Blender | CC0 1.0 | Grimhaven original |
+| Basic Swing, Heavy Cleave, and Whirling Reap on that same orc | `client/models/blade_skills_orc.glb` | Original motion made for Grimhaven. The first and last frame of each clip is the orc's Idle_sword or Idle_dual pose, and those idle poses were retargeted from KayKit Character Animations by Kay Lousberg | CC0 1.0 | `client/models/blade_skills.anim.json` and `assets-src/orc_warrior/CREDITS.md` |
+| The slash, spark, dust, ground ring, and impact crack on those three swings | `client/textures/fx_slash_trail.png`, `fx_spark.png`, `fx_dust_puff.png`, `fx_ground_ring.png`, `fx_impact_crack.png` | Original work made for Grimhaven | CC0 1.0 | Painted for Basic Swing, Heavy Cleave, and Whirling Reap |
 | Knight and Warrior, when the orc file is not here yet. The cape was recolored blue for this game. | `client/models/kaykit_knight.glb` | Kay Lousberg (KayKit), Knight from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
 | Quartermaster Bram in the town square | `client/models/npc_bram.glb` | Original 3D model made in Blender for Grimhaven | CC0 1.0 | Project original |
 | Mira, Provisioner, in the town square | `client/models/npc_mira.glb` | Original 3D model made in Blender for Grimhaven | CC0 1.0 | Project original |
@@ -71,7 +73,7 @@ The life globe, the mana globe, and the bottom trays are original drawings in `c
 
 The item pictures in the inventory (sword, armour, helm, gloves, boots, ring, amulet, shield, flask, coins, gems, and the rest) are silhouettes from [game-icons.net](https://game-icons.net), by Lorc and Delapouite, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). They are stored in `client/inventory-icons.js`. The belt is an original drawing in that same file, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), because the licensed belt shrank into an unreadable mark.
 
-Skill gems, support gems, and their flashes are drawn in the page (`client/skillbar.js` and `client/gemfx.js`). Those shapes are original and released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Skill gems, support gems, and their flashes are drawn in the page (`client/skillbar.js` and `client/gemfx.js`). Those shapes are original and released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Basic Swing, Heavy Cleave, and Whirling Reap use the painted pictures listed above instead of those sparks.
 
 The quest reward chest, its brass frame, the empty-slot mark, and the gem crystals are drawn with CSS and SVG in `client/quests.js`. That drawing is original and released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 

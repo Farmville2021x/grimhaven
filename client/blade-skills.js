@@ -1,0 +1,121 @@
+// Basic Swing, Heavy Cleave, and Whirling Reap.
+// The clip names and times match client/models/blade_skills.anim.json.
+// Play the whole clip. The swing is not cut down to the impact window.
+
+export const BLADE_GEMS = ["basic_swing", "heavy_cleave", "whirling_reap"];
+
+const CAST_FX = new Set(["swing", "cleave", "spin", "fire"]);
+
+const CLIPS = {
+  Skill_sword_basic_swing: {
+    gem: "basic_swing",
+    style: "sword",
+    duration: 0.867,
+    impactTime: 0.3,
+    hitWindow: [0.308, 0.423],
+  },
+  Skill_dual_basic_swing: {
+    gem: "basic_swing",
+    style: "dual",
+    duration: 0.8,
+    impactTime: 0.267,
+    hitWindow: [0.292, 0.417],
+  },
+  Skill_sword_heavy_cleave: {
+    gem: "heavy_cleave",
+    style: "sword",
+    duration: 1.267,
+    impactTime: 0.4,
+    hitWindow: [0.289, 0.368],
+  },
+  Skill_sword_whirling_reap: {
+    gem: "whirling_reap",
+    style: "sword",
+    duration: 1.4,
+    impactTime: 0.367,
+    hitWindow: [0.19, 0.524],
+  },
+  Skill_dual_whirling_reap: {
+    gem: "whirling_reap",
+    style: "dual",
+    duration: 1.4,
+    impactTime: 0.367,
+    hitWindow: [0.19, 0.524],
+  },
+};
+
+const ORC_MARKERS = ["root", "pelvis", "spine1", "hand_R", "hand_L"];
+
+export function isBladeGem(gemId) {
+  return gemId === "basic_swing" || gemId === "heavy_cleave" || gemId === "whirling_reap";
+}
+
+// The cast itself, not a later chain or beam that borrowed the same gem.
+export function isBladeCast(event) {
+  if (!event || event.kind !== "skill" || !isBladeGem(event.gemId)) return false;
+  return CAST_FX.has(event.fx || "swing");
+}
+
+export function bladeClipName(gemId, style) {
+  if (!isBladeGem(gemId)) return null;
+  if (gemId === "heavy_cleave") return "Skill_sword_heavy_cleave";
+  const hand = style === "dual" ? "dual" : "sword";
+  return `Skill_${hand}_${gemId}`;
+}
+
+export function bladeClipInfo(name) {
+  const row = CLIPS[name];
+  if (!row) return null;
+  return { name, ...row, hitWindow: row.hitWindow.slice() };
+}
+
+export function bladeClipFor(gemId, style) {
+  return bladeClipInfo(bladeClipName(gemId, style));
+}
+
+function findAction(actions, name) {
+  if (!actions || !name) return null;
+  if (actions[name]) return actions[name];
+  const want = name.toLowerCase();
+  for (const [key, action] of Object.entries(actions)) {
+    if (key.toLowerCase() === want) return action;
+  }
+  return null;
+}
+
+// Sword clip when the style clip was not bound. Heavy Cleave is sword only.
+export function resolveBladeClip(actions, gemId, style) {
+  const primary = bladeClipName(gemId, style);
+  if (primary && findAction(actions, primary)) return primary;
+  const sword = gemId === "heavy_cleave" ? primary : `Skill_sword_${gemId}`;
+  if (sword && sword !== primary && findAction(actions, sword)) return sword;
+  return null;
+}
+
+export function isOrcRig(root) {
+  if (!root || typeof root.getObjectByName !== "function") return false;
+  return ORC_MARKERS.every((name) => root.getObjectByName(name));
+}
+
+// Bind the shared skill clips onto one orc. KayKit and other rigs are left alone.
+export function attachBladeClips(wrap, clips) {
+  if (!wrap || !clips || !clips.length) return false;
+  if (wrap.userData.rig !== "orc") return false;
+  const model = wrap.userData.bob;
+  const mixer = wrap.userData.mixer;
+  const actions = wrap.userData.actions;
+  if (!mixer || !actions || !isOrcRig(model)) return false;
+  let added = 0;
+  for (const clip of clips) {
+    if (!clip || !clip.name || !clip.name.startsWith("Skill_")) continue;
+    if (findAction(actions, clip.name)) continue;
+    actions[clip.name] = mixer.clipAction(clip);
+    added += 1;
+  }
+  if (added > 0) wrap.userData.bladeReady = true;
+  return added > 0 || !!wrap.userData.bladeReady;
+}
+
+export function bladeClipTable() {
+  return CLIPS;
+}

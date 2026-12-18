@@ -10,6 +10,8 @@ import { clone as cloneScene } from "three/addons/utils/SkeletonUtils.js";
 import { T } from "/shared/tiles.js";
 import { RARITY_COLORS } from "/shared/codex.js";
 import { stepActor } from "./animate.js";
+import { attachBladeClips, bladeClipFor, isBladeGem } from "./blade-skills.js";
+import { clearBladeFx, initBladeFx, spawnBladeFx, updateBladeFx } from "./bladefx.js";
 import { fitIdleBody } from "./fit-body.js";
 import { setupGear } from "./gear.js";
 import { SCALE, cameraEye, worldToScreen } from "./iso.js";
@@ -155,6 +157,7 @@ export function initRenderer(canvas) {
   actorGroup = new THREE.Group();
   fxGroup = new THREE.Group();
   worldGroup.add(terrainGroup, propGroup, actorGroup, fxGroup);
+  initBladeFx(fxGroup);
   scene.add(worldGroup);
 
   titleGroup = new THREE.Group();
@@ -253,6 +256,7 @@ export function drawWorld(view) {
   tuneMood(view);
   pulseShrines(view.time, view.checkpoint);
   syncActors(view, dt);
+  syncBladeFx(view, dt);
   syncDrops(view, dt);
   pulseUniqueGlow(view.time);
   syncShots(view);
@@ -1875,6 +1879,7 @@ function syncActors(view, dt) {
         windupMax: spec.windupMax,
         dead: spec.dead,
         teleport: measured.teleport,
+        skill: spec.skill || null,
       },
       dt,
     );
@@ -1918,6 +1923,7 @@ function syncActors(view, dt) {
         dead: !!player.dead,
         intent: self ? !!view.selfIntent : true,
         flash: player.flash || 0,
+        skill: bladeSkillSpec(player),
       },
     );
     const actor = actors.get(key);
@@ -2035,7 +2041,36 @@ function spawnFromLook(look, style) {
   wrap.userData.modelYaw = look.yaw || 0;
   wrap.userData.kind = look.kind || null;
   wrap.userData.clipDriver = look.town ? "town" : null;
+  if (bladeClips && bladeClips.length) attachBladeClips(wrap, bladeClips);
   return wrap;
+}
+
+function bladeSkillSpec(player) {
+  const cast = player && player.skillCast;
+  if (!cast || !isBladeGem(cast.gemId)) return null;
+  const info = bladeClipFor(cast.gemId, cast.style || player.style || "sword");
+  if (!info) return null;
+  const elapsed = (performance.now() - cast.startedAt) / 1000;
+  if (!(elapsed >= 0) || elapsed > info.duration + 0.25) return null;
+  return {
+    gemId: cast.gemId,
+    style: cast.style || player.style || "sword",
+    elapsed,
+    gen: cast.gen || 1,
+  };
+}
+
+function syncBladeFx(view, dt) {
+  const queue = view.bladeFx;
+  if (queue && queue.length) {
+    for (const spec of queue) spawnBladeFx(spec);
+    queue.length = 0;
+  }
+  updateBladeFx(dt, (id) => actors.get("p:" + id));
+}
+
+export function clearWorldFx() {
+  clearBladeFx();
 }
 
 export function setGearSlot(actor, slot, equipped) {
@@ -2703,9 +2738,32 @@ let worldModelsStarted = false;
 
 // The town, its monsters, and the other classes. Called once play begins,
 // so the character book does not download them all up front.
+let bladeClips = null;
+let bladeLoading = false;
+
+function loadBladeAnims() {
+  if (bladeClips || bladeLoading) return;
+  bladeLoading = true;
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  loader.load(
+    assetUrl("/models/blade_skills_orc.glb"),
+    (gltf) => {
+      keepClipExtras(gltf);
+      bladeClips = gltf.animations || [];
+      for (const obj of actors.values()) attachBladeClips(obj, bladeClips);
+    },
+    undefined,
+    () => {
+      bladeClips = [];
+    },
+  );
+}
+
 export function loadWorldModels() {
   if (worldModelsStarted) return;
   worldModelsStarted = true;
+  loadBladeAnims();
   loadUrls(modelUrls(), () => {
     if (mapRef) {
       buildTerrain(mapRef);

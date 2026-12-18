@@ -11,8 +11,9 @@ import { bootProgression } from "./login.js";
 import { mountQuests } from "./quests.js";
 import { mountVendor } from "./vendor-ui.js";
 import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
-import { buildGround, drawTitle, drawWorld, initRenderer, loadWorldModels, resizeRenderer } from "./render.js";
+import { buildGround, clearWorldFx, drawTitle, drawWorld, initRenderer, loadWorldModels, resizeRenderer } from "./render.js";
 import { mountFlasks } from "./flasks.js";
+import { isBladeGem } from "./blade-skills.js";
 import { playSkill } from "./gemfx.js";
 import { ATTACK_SHOW, advanceServerMove, noteServerMove } from "./motion.js";
 import { mountSkillBar } from "./skillbar.js";
@@ -86,6 +87,7 @@ const state = {
   projectiles: [],
   drops: [],
   particles: [],
+  bladeFx: [],
   hazards: [],
   keys: {},
   aim: Math.PI / 2,
@@ -506,6 +508,8 @@ function leaveWorldView() {
   state.projectiles = [];
   state.drops = [];
   state.particles = [];
+  state.bladeFx = [];
+  clearWorldFx();
   state.hazards = [];
   state.focusId = null;
   state.moveTo = null;
@@ -545,6 +549,8 @@ function onMessage(msg) {
     state.projectiles = [];
     state.drops = [];
     state.particles = [];
+    state.bladeFx = [];
+    clearWorldFx();
     state.hazards = [];
     state.you = null;
     state.focusId = null;
@@ -591,6 +597,8 @@ function applyState(msg) {
     state.drops = [];
     state.projectiles = [];
     state.hazards = [];
+    state.bladeFx = [];
+    clearWorldFx();
     state.minions.clear();
     state.focusId = null;
     state.moveTo = null;
@@ -707,16 +715,18 @@ function applyEvent(event) {
   }
   if (event.kind === "vendor" && event.open) skillHud.openShop();
   if (event.kind === "slash") {
-    state.particles.push({
-      kind: "slash",
-      x: event.x,
-      y: event.y,
-      angle: event.angle || 0,
-      life: 0.14,
-      max: 0.14,
-      color: event.hit ? "#fff0d0" : "#d8ccb4",
-    });
-    if (event.hit) spray(event.x, event.y, "#f0e2c4", 5, "spark");
+    if (!isBladeGem(event.gemId)) {
+      state.particles.push({
+        kind: "slash",
+        x: event.x,
+        y: event.y,
+        angle: event.angle || 0,
+        life: 0.14,
+        max: 0.14,
+        color: event.hit ? "#fff0d0" : "#d8ccb4",
+      });
+      if (event.hit) spray(event.x, event.y, "#f0e2c4", 5, "spark");
+    }
     armNearestSwing(event.x, event.y);
   }
   if (event.kind === "hit") {
@@ -1181,6 +1191,7 @@ function frame(now) {
       drops: state.drops,
       hazards: state.hazards,
       particles: state.particles,
+      bladeFx: state.bladeFx,
       itemsById: state.itemsById,
       enemyDefs: state.enemyDefs,
       focusId: state.focusId,
