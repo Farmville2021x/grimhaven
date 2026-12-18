@@ -2144,6 +2144,7 @@ function spawnFromLook(look, style) {
   // MODEL_SIZE.orc (0.9). Weapons stick out past that body, so they are
   // left out of the fit. A second procedural weapon is not added on top.
   if (look.fit === "max") fitMax(model, look.height || 20);
+  else if (look.fit === "feet") fitFeet(model, look.height || 42);
   else if (baked) fitIdleBody(model, look.height || 42, clipFor(style, "idle"));
   else fitHeight(model, look.height || 42);
   if (baked) applyWeaponStyle(wrap, style);
@@ -2761,6 +2762,20 @@ function adoptMaps(root) {
     mats.push(...next);
   });
   return mats;
+}
+
+// Bosses are built with their feet on the origin. Centering the whole weapon
+// span would slide that origin off the hitbox, so only the sole is dropped to y=0.
+function fitFeet(obj, height) {
+  obj.scale.setScalar(1);
+  obj.position.set(0, 0, 0);
+  obj.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(obj);
+  const h = Math.max(0.001, box.max.y - box.min.y);
+  const s = height / h;
+  obj.scale.setScalar(s);
+  obj.position.set(0, -box.min.y * s, 0);
+  obj.userData.baseY = obj.position.y;
 }
 
 function fitHeight(obj, height) {

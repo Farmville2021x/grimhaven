@@ -44,7 +44,9 @@ export const ACTORS = {
   },
   rat: { url: "/models/grave_rat.glb", rig: "rat", height: 13, fit: "max", kind: "rat", yaw: Math.PI },
   hound: { url: "/models/hound.glb", rig: "rat", height: 22, fit: "max", kind: "rat", yaw: Math.PI },
-  warden: { url: "/models/crypt_warden.glb", rig: "warden", height: 74 },
+  warden: { url: "/models/crypt_warden.glb", rig: "warden", height: 74, fit: "feet" },
+  oldTom: { url: "/models/old_tom.glb", rig: "oldTom", height: 70, fit: "feet" },
+  gallows: { url: "/models/gallows_knight.glb", rig: "gallows", height: 56, fit: "feet" },
   skeleton: { url: "/models/skeleton.glb", rig: "skeleton", height: 40 },
   reaver: CLASS_LOOKS.reaver,
   mage: CLASS_LOOKS.mage,
@@ -82,7 +84,6 @@ const BANDITS = new Set([
   "bandit",
   "grave_robber",
   "deserter_bowman",
-  "gallows_knight",
   "court_husk",
   "ashen_crossbowman",
   "cult_miner",
@@ -170,7 +171,8 @@ export function resolveClassLook(classId, stateOf) {
 
 export function lookForEnemy(kind) {
   if (kind === "crypt_warden") return { ...ACTORS.warden, key: ACTORS.warden.url };
-  if (kind === "old_tom") return { ...ACTORS.reaver, height: 70, key: "old_tom" };
+  if (kind === "old_tom") return { ...ACTORS.oldTom, key: ACTORS.oldTom.url };
+  if (kind === "gallows_knight") return { ...ACTORS.gallows, key: ACTORS.gallows.url };
   if (kind === "gallows_crow") return { procedural: "bird", key: "bird" };
   if (kind === "twisted_treant" || kind === "root_horror") return { procedural: "tree", key: "tree" };
   if (kind === "stone_gargoyle") return { procedural: "pillar", key: "pillar" };
