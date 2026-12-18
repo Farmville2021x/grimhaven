@@ -15,6 +15,8 @@ import { buildGround, clearWorldFx, drawTitle, drawWorld, initRenderer, loadWorl
 import { mountFlasks } from "./flasks.js";
 import { isBladeGem } from "./blade-skills.js";
 import { playSkill } from "./gemfx.js";
+import { armSkillCast, flushPendingSkills, tickSkillCasts } from "./skill-clips.js";
+import { queueSpellFx, spellGem } from "./skillfx.js";
 import { ATTACK_SHOW, advanceServerMove, noteServerMove } from "./motion.js";
 import { mountSkillBar } from "./skillbar.js";
 
@@ -104,6 +106,9 @@ const state = {
   ghost: { x: 0, y: 0, ready: false },
   camera: { x: 0, y: 0 },
   localAnim: 0,
+  localSkillGem: null,
+  localSkillLeft: 0,
+  localSkillGen: 0,
   soundAt: 0,
   showMinimap: true,
   showBag: false,
@@ -676,6 +681,7 @@ function applyState(msg) {
   state.projectiles = msg.projectiles.map((pr) => ({ ...pr, at: now }));
   state.drops = msg.drops;
   state.hazards = msg.hazards || [];
+  flushPendingSkills(state);
   updateHud();
 }
 
@@ -710,7 +716,9 @@ function applyEvent(event) {
       audio.hurt();
     } else if (event.kind === "dmg") audio.hit();
   }
-  if (playSkill(state, event)) {
+  if (event.kind === "skill") armSkillCast(state, event);
+  const spellFx = spellGem(event.gemId) && queueSpellFx(event);
+  if (!spellFx && playSkill(state, event)) {
     /* skill flashes are drawn with the other particles */
   }
   if (event.kind === "vendor" && event.open) skillHud.openShop();
@@ -729,7 +737,7 @@ function applyEvent(event) {
     }
     armNearestSwing(event.x, event.y);
   }
-  if (event.kind === "hit") {
+  if (event.kind === "hit" && !spellFx) {
     const color = event.style === "magic" ? "#d8c8ff" : event.style === "necro" ? "#b8ffc8" : event.style === "bolt" ? "#d0a0ff" : "#f4e6c8";
     spray(event.x, event.y, color, 8, "spark");
   }
@@ -737,7 +745,7 @@ function applyEvent(event) {
     const necro = event.style === "necro";
     spray(event.x, event.y, necro ? "#9dffb8" : event.style === "bolt" ? "#c080ff" : "#d2c4ff", 10, necro ? "wisp" : "spark");
   }
-  if (event.kind === "explosion" && !isBladeGem(event.gemId)) {
+  if (event.kind === "explosion" && !spellFx && !isBladeGem(event.gemId)) {
     state.particles.push({
       kind: "ring",
       x: event.x,
@@ -1141,6 +1149,7 @@ function updateParticles(dt) {
   if (state.particles.length > 420) state.particles.splice(0, state.particles.length - 420);
   if (state.shake > 0) state.shake -= dt;
   if (state.localAnim > 0) state.localAnim -= dt;
+  tickSkillCasts(state, dt);
 }
 
 function updateCamera(dt) {
@@ -1196,6 +1205,9 @@ function frame(now) {
       enemyDefs: state.enemyDefs,
       focusId: state.focusId,
       localAnim: state.localAnim,
+      localSkillGem: state.localSkillGem,
+      localSkillLeft: state.localSkillLeft,
+      localSkillGen: state.localSkillGen || 0,
       you: state.you,
       showMinimap: state.showMinimap,
       cursor: state.mouse,
