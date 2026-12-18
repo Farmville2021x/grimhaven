@@ -18,6 +18,20 @@
       "gem": "basic_swing",
       "idle": "Idle_dual"
     },
+    "Skill_dual_rending_strike": {
+      "frames": 30,
+      "duration": 1.0,
+      "loop": false,
+      "impact": 0.333,
+      "impactTime": 0.333,
+      "hitWindow": [
+        0.3,
+        0.5
+      ],
+      "style": "dual",
+      "gem": "rending_strike",
+      "idle": "Idle_dual"
+    },
     "Skill_dual_whirling_reap": {
       "frames": 42,
       "duration": 1.4,
@@ -58,6 +72,48 @@
       ],
       "style": "sword",
       "gem": "heavy_cleave",
+      "idle": "Idle_sword"
+    },
+    "Skill_sword_ram_charge": {
+      "frames": 36,
+      "duration": 1.2,
+      "loop": false,
+      "impact": 0.472,
+      "impactTime": 0.567,
+      "hitWindow": [
+        0.333,
+        0.556
+      ],
+      "style": "sword",
+      "gem": "ram_charge",
+      "idle": "Idle_sword"
+    },
+    "Skill_sword_rending_strike": {
+      "frames": 32,
+      "duration": 1.067,
+      "loop": false,
+      "impact": 0.344,
+      "impactTime": 0.367,
+      "hitWindow": [
+        0.312,
+        0.469
+      ],
+      "style": "sword",
+      "gem": "rending_strike",
+      "idle": "Idle_sword"
+    },
+    "Skill_sword_riposte": {
+      "frames": 38,
+      "duration": 1.267,
+      "loop": false,
+      "impact": 0.579,
+      "impactTime": 0.733,
+      "hitWindow": [
+        0.526,
+        0.658
+      ],
+      "style": "sword",
+      "gem": "riposte",
       "idle": "Idle_sword"
     },
     "Skill_sword_whirling_reap": {

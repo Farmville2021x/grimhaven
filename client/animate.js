@@ -176,6 +176,16 @@ function impactWindow(obj, clipName, fallback) {
   return { from, to };
 }
 
+function handOff(actions, next, prev, fade) {
+  const held = prev && prev !== next && (prev.isRunning() || prev.isScheduled());
+  if (held) next.crossFadeFrom(prev, fade, false);
+  else next.fadeIn(fade);
+  for (const action of Object.values(actions)) {
+    if (action === next || action === prev) continue;
+    if (action.isRunning() || action.isScheduled()) action.fadeOut(fade);
+  }
+}
+
 function settleBow(obj) {
   if (!obj.userData.weaponStyle) return;
   if (shouldResetBowDraw(obj.userData.clip)) resetBowDraw(obj);
@@ -214,12 +224,8 @@ function driveSkill(obj, clipName, dt, opts) {
     const prev = obj.userData.action;
     next.reset();
     next.time = 0;
-    if (prev && prev !== next && prev.isRunning()) next.crossFadeFrom(prev, fade, false);
-    else next.fadeIn(fade);
+    handOff(actions, next, prev, fade);
     next.play();
-    for (const action of Object.values(actions)) {
-      if (action !== next && action !== prev && action.isRunning()) action.fadeOut(fade);
-    }
     obj.userData.action = next;
     obj.userData.clip = clipName;
     const dur = next.getClip().duration || 0;
@@ -255,14 +261,10 @@ function drive(obj, clipName, dt, opts) {
       if (opts.time != null) next.time = opts.time;
     }
     const prev = obj.userData.action;
-    if (prev && prev !== next && prev.isRunning()) next.crossFadeFrom(prev, fade, false);
-    else next.fadeIn(fade);
+    // One clip shows at a time. A finished skill stays paused, and a
+    // second clip left at full weight folds the body over.
+    handOff(actions, next, prev, fade);
     next.play();
-    // One clip shows at a time. A second clip left at full weight
-    // adds its rotation on top and folds the body over.
-    for (const action of Object.values(actions)) {
-      if (action !== next && action !== prev && action.isRunning()) action.fadeOut(fade);
-    }
     obj.userData.action = next;
     obj.userData.clip = clipName;
   } else if (!next.isRunning()) {

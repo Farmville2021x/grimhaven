@@ -712,7 +712,7 @@ function applyEvent(event) {
     const necro = event.style === "necro";
     spray(event.x, event.y, necro ? "#9dffb8" : event.style === "bolt" ? "#c080ff" : "#d2c4ff", 10, necro ? "wisp" : "spark");
   }
-  if (event.kind === "explosion") {
+  if (event.kind === "explosion" && !isBladeGem(event.gemId)) {
     state.particles.push({
       kind: "ring",
       x: event.x,

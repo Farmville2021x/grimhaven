@@ -1,10 +1,10 @@
-// Basic Swing, Heavy Cleave, and Whirling Reap.
+// Basic Swing, Heavy Cleave, Whirling Reap, Ram Charge, Rending Strike, and Riposte.
 // The clip names and times match client/models/blade_skills.anim.json.
 // Play the whole clip. The swing is not cut down to the impact window.
 
-export const BLADE_GEMS = ["basic_swing", "heavy_cleave", "whirling_reap"];
+export const BLADE_GEMS = ["basic_swing", "heavy_cleave", "whirling_reap", "ram_charge", "rending_strike", "riposte"];
 
-const CAST_FX = new Set(["swing", "cleave", "spin", "fire"]);
+const CAST_FX = new Set(["swing", "cleave", "spin", "fire", "dash", "cut", "guard"]);
 
 const CLIPS = {
   Skill_sword_basic_swing: {
@@ -35,6 +35,13 @@ const CLIPS = {
     impactTime: 0.367,
     hitWindow: [0.19, 0.524],
   },
+  Skill_dual_rending_strike: {
+    gem: "rending_strike",
+    style: "dual",
+    duration: 1.0,
+    impactTime: 0.333,
+    hitWindow: [0.3, 0.5],
+  },
   Skill_dual_whirling_reap: {
     gem: "whirling_reap",
     style: "dual",
@@ -42,12 +49,33 @@ const CLIPS = {
     impactTime: 0.367,
     hitWindow: [0.19, 0.524],
   },
+  Skill_sword_ram_charge: {
+    gem: "ram_charge",
+    style: "sword",
+    duration: 1.2,
+    impactTime: 0.567,
+    hitWindow: [0.333, 0.556],
+  },
+  Skill_sword_rending_strike: {
+    gem: "rending_strike",
+    style: "sword",
+    duration: 1.067,
+    impactTime: 0.367,
+    hitWindow: [0.312, 0.469],
+  },
+  Skill_sword_riposte: {
+    gem: "riposte",
+    style: "sword",
+    duration: 1.267,
+    impactTime: 0.733,
+    hitWindow: [0.526, 0.658],
+  },
 };
 
 const ORC_MARKERS = ["root", "pelvis", "spine1", "hand_R", "hand_L"];
 
 export function isBladeGem(gemId) {
-  return gemId === "basic_swing" || gemId === "heavy_cleave" || gemId === "whirling_reap";
+  return BLADE_GEMS.includes(gemId);
 }
 
 // The cast itself, not a later chain or beam that borrowed the same gem.
@@ -60,7 +88,10 @@ export function bladeClipName(gemId, style) {
   if (!isBladeGem(gemId)) return null;
   if (gemId === "heavy_cleave") return "Skill_sword_heavy_cleave";
   const hand = style === "dual" ? "dual" : "sword";
-  return `Skill_${hand}_${gemId}`;
+  const named = `Skill_${hand}_${gemId}`;
+  if (CLIPS[named]) return named;
+  const sword = `Skill_sword_${gemId}`;
+  return CLIPS[sword] ? sword : null;
 }
 
 export function bladeClipInfo(name) {
