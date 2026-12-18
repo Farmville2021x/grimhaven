@@ -17,7 +17,11 @@ The Knight class, and a class named Warrior if that name arrives later, asks for
 | Necromancer | `client/models/necromancer.glb` | Kay Lousberg (KayKit), Skeleton Mage | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 |
 | Road bandits and other living fighters | `client/models/bandit.glb` | Kay Lousberg (KayKit), Hooded Rogue | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
 | Crypt Warden | `client/models/crypt_warden.glb` | Kay Lousberg (KayKit), Skeleton Warrior | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 |
-| Skeletons, including the ones you summon | `client/models/skeleton.glb` | Kay Lousberg (KayKit), Skeleton Minion | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 |
+| Enemy skeletons, and summoned archers or golems until they have their own model | `client/models/skeleton.glb` | Kay Lousberg (KayKit), Skeleton Minion | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 |
+| Summoned skeleton warriors | `client/models/skeleton_warrior.glb` | Original work made for Grimhaven | CC0 1.0 | Spawn, idle, walk, attack, and death, painted and rigged for this game |
+| Call Skeleton, the ground breaking open | `client/models/fx_skeleton_spawn.glb`, `client/textures/fx_spawn_crack.png`, `client/textures/fx_spawn_burst_4x4.png`, `client/textures/fx_spawn_wisp.png` | Original work made for Grimhaven | CC0 1.0 | Crack, bone-chip sheet, and the green wisps |
+| Bone Volley | `client/models/fx_bone_volley.glb`, `client/textures/fx_bone_trail.webp`, `client/textures/fx_necro_glow.webp`, `client/textures/fx_bone_impact_4x4.webp` | Original work made for Grimhaven | CC0 1.0 | Spinning bone shard, trail, glow, and the impact sheet. The png copies of those three pictures sit in the same folder |
+| Calling a skeleton, and throwing Bone Volley | `client/models/necro_skill_clips.glb` | Original work made for Grimhaven | CC0 1.0 | `Skill_necro_call_skeleton` and `Skill_necro_bone_volley`, keyed on the orc's 25-bone rig. They start and end on Idle_necro |
 | Town and crypt walls | `client/models/wall.glb`, `client/models/wall_broken.glb` | Kay Lousberg (KayKit), Dungeon Remastered | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0 |
 | Torches, banners, barrels, chests, pillars, rubble, columns, crates, tables | `client/models/torch.glb` and the other dungeon prop files beside it | Kay Lousberg (KayKit), Dungeon Remastered | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0 |
 | Gravestones, crooked fences, dead trees, the mausoleum, coffins, and candles | `client/models/grave_a.glb`, `grave_b.glb`, `gravestone.glb`, `fence.glb`, `fence_broken.glb`, `fence_pillar.glb`, `mausoleum.glb`, `tree_dead_small.glb`, `tree_dead_medium.glb`, `tree_dead_large.glb`, `coffin.glb`, `candles.glb`, `skull_candle.glb` | Kay Lousberg (KayKit), Halloween Bits | CC0 1.0 | https://kaylousberg.itch.io/halloween-bits and https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0 |
@@ -42,7 +46,7 @@ KayKit's library is CC0: https://kaylousberg.itch.io/kaykit-adventurers
 
 Poly Haven's library is CC0: https://polyhaven.com/license
 
-The standing trees, gravestones, well, stall, banner, sign, campfire, golden arches, the birds, swords, and summoned skeletons are shapes made in `client/render.js`, with the painted pictures above on the surfaces that need them. That original geometry is released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The standing trees, gravestones, well, stall, banner, sign, campfire, golden arches, the birds, and swords are shapes made in `client/render.js`, with the painted pictures above on the surfaces that need them. A summoned skeleton uses those shapes only when `skeleton_warrior.glb` has not loaded yet. That original geometry is released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 The inventory frame and the statue reliefs behind the paper doll are original drawings in `client/inventory.css` and `client/inventory.js`, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 

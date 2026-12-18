@@ -1017,6 +1017,7 @@ export function createWorld(defs) {
           shock: spec.shock || 0,
           shockAmount: spec.shockAmount || 0,
           color: spec.color || "",
+          fx: spec.fx || "",
           hitIds: null,
         });
       },
@@ -1050,6 +1051,7 @@ export function createWorld(defs) {
           explodeDamage: spec.explodeDamage || 0,
           explodeRadius: spec.explodeRadius || 46,
           color: spec.color || "#c8e0c0",
+          kind: spec.kind === "archer" || spec.kind === "golem" ? spec.kind : "skeleton",
         });
       },
       killMinion: (m) => finishMinion(m, true),
@@ -1257,7 +1259,17 @@ export function createWorld(defs) {
       for (const e of enemies) updateEnemy(e, dt);
       for (const m of minions) updateMinion(m, dt);
       for (const pr of projectiles) updateProjectile(pr, dt);
-      for (let i = minions.length - 1; i >= 0; i--) if (minions[i].dead) minions.splice(i, 1);
+      for (let i = minions.length - 1; i >= 0; i--) {
+        const minion = minions[i];
+        if (!minion.dead) continue;
+        // The skeleton warrior's Death clip is 1.2 s and holds the bone pile.
+        // A corpse does not fight, block, or count toward the summon cap.
+        if (minion.corpseUntil == null) {
+          const hold = (minion.kind || "skeleton") === "skeleton" ? 1.25 : 0;
+          minion.corpseUntil = clock + hold;
+        }
+        if (minion.corpseUntil <= clock) minions.splice(i, 1);
+      }
       for (let i = projectiles.length - 1; i >= 0; i--) if (projectiles[i].dead) projectiles.splice(i, 1);
       for (let i = enemies.length - 1; i >= 0; i--) {
         const enemy = enemies[i];
@@ -1683,6 +1695,7 @@ export function createWorld(defs) {
       attackRange: 26,
       facing: p.facing,
       dead: false,
+      kind: "skeleton",
     });
     pushEvent({ kind: "summon", x, y, ownerId: p.id });
   }
@@ -1833,6 +1846,7 @@ export function createWorld(defs) {
   }
 
   function updateMinion(m, dt) {
+    if (m.dead) return;
     const owner = players.get(m.ownerId);
     if (!owner || owner.dead) {
       m.dead = true;
@@ -1877,7 +1891,7 @@ export function createWorld(defs) {
         const hit = Math.max(1, Math.round(m.damage * (0.9 + Math.random() * 0.2)));
         damageEnemy(foe, hit, owner.id, { fromMinion: true, style: "necro", kind: "melee", fromX: m.x, fromY: m.y, minion: m });
         m.attackCd = 0.55 * haste;
-        pushEvent({ kind: "slash", x: m.x, y: m.y, angle: m.facing, style: "necro", hit: true });
+        pushEvent({ kind: "slash", x: m.x, y: m.y, angle: m.facing, style: "necro", hit: true, minionId: m.id });
       }
     } else if (Math.hypot(owner.x - m.x, owner.y - m.y) > 36) {
       moveToward(m, owner.x, owner.y, m.speed * 0.95, dt, map);
@@ -3161,7 +3175,7 @@ export function createWorld(defs) {
           lit: e.lit ? 1 : 0,
         })),
       minions: minions
-        .filter((m) => !m.dead)
+        .filter((m) => !m.dead || (m.corpseUntil || 0) > clock)
         .map((m) => ({
           id: m.id,
           ownerId: m.ownerId,
@@ -3171,6 +3185,8 @@ export function createWorld(defs) {
           maxHp: m.maxHp,
           facing: r(m.facing || 0),
           radius: m.radius,
+          kind: m.kind || "skeleton",
+          dead: m.dead ? 1 : 0,
         })),
       projectiles: projectiles
         .filter((pr) => !pr.dead)
@@ -3183,6 +3199,7 @@ export function createWorld(defs) {
           style: pr.style,
           team: pr.team,
           ...(pr.color ? { color: pr.color } : {}),
+          ...(pr.fx ? { fx: pr.fx } : {}),
         })),
       drops: drops.map((d) => ({
         id: d.id,

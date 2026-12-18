@@ -4,6 +4,11 @@
 
 export const ORC_URL = "/models/orc_warrior.glb";
 export const PLATE_URL = "/models/kaykit_knight.glb";
+export const SKELETON_WARRIOR_URL = "/models/skeleton_warrior.glb";
+export const NECRO_CLIPS_URL = "/models/necro_skill_clips.glb";
+export const SPAWN_FX_URL = "/models/fx_skeleton_spawn.glb";
+export const BONE_VOLLEY_URL = "/models/fx_bone_volley.glb";
+export const NECRO_FX_URLS = [NECRO_CLIPS_URL, SPAWN_FX_URL, BONE_VOLLEY_URL];
 const FIGHTER_HEIGHT = 42;
 // The orc is broad, so 0.9 puts the top of his helm a little under the plate knight.
 export const MODEL_SIZE = { orc: 0.9 };
@@ -46,6 +51,7 @@ export const ACTORS = {
   hound: { url: "/models/hound.glb", rig: "rat", height: 22, fit: "max", kind: "rat", yaw: Math.PI },
   warden: { url: "/models/crypt_warden.glb", rig: "warden", height: 74 },
   skeleton: { url: "/models/skeleton.glb", rig: "skeleton", height: 40 },
+  skeletonWarrior: { url: SKELETON_WARRIOR_URL, rig: "skeletonWarrior", height: 40, kind: "skeletonWarrior" },
   reaver: CLASS_LOOKS.reaver,
   mage: CLASS_LOOKS.mage,
 };
@@ -142,7 +148,16 @@ export function modelUrls() {
     if (row.fallback) urls.add(row.fallback);
   }
   for (const row of Object.values(ACTORS)) if (row.url) urls.add(row.url);
+  for (const url of NECRO_FX_URLS) urls.add(url);
   return [...urls];
+}
+
+// Summoned skeleton warriors use the new rig. Archers and golems stay on the
+// KayKit skeleton until they have a model of their own. kind tells them apart.
+export function lookForMinion(kind) {
+  if (kind === "archer") return { ...ACTORS.skeleton, key: `${ACTORS.skeleton.url}:archer` };
+  if (kind === "golem") return { ...ACTORS.skeleton, key: `${ACTORS.skeleton.url}:golem` };
+  return { ...ACTORS.skeletonWarrior, key: SKELETON_WARRIOR_URL };
 }
 
 // stateOf(url) is "ready", "missing", or "loading".
