@@ -15,6 +15,7 @@ import { buildBarrow } from "./barrow.js";
 import { buildMill } from "./mill.js";
 import { buildGallows } from "./gallows.js";
 import { buildPilgrim } from "./pilgrim.js";
+import { buildGibbet } from "./gibbet.js";
 
 export function buildZoneMap(spec) {
   if (!spec) throw new Error("Missing zone.");
@@ -69,6 +70,14 @@ export function buildZoneMap(spec) {
   }
   if (spec.theme === "pilgrim") {
     const built = buildPilgrim(spec);
+    const issues = auditReachability(built);
+    if (issues.length) {
+      throw new Error(`Zone "${spec.id}" has unreachable ground: ${issues.join("; ")}`);
+    }
+    return built;
+  }
+  if (spec.theme === "gibbet") {
+    const built = buildGibbet(spec);
     const issues = auditReachability(built);
     if (issues.length) {
       throw new Error(`Zone "${spec.id}" has unreachable ground: ${issues.join("; ")}`);
