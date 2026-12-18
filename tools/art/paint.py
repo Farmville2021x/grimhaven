@@ -327,6 +327,55 @@ P = {
  'cliff':  [(0, hexc('2b2f38')), (0.35, hexc('474d58')), (0.65, hexc('646a72')), (0.88, hexc('848a8c')), (1, hexc('9aa09c'))],
 }
 
+def crypt_floor(n, seed):
+    """Dark flagstone for the crypt. Joints are soft, stones are irregular, and nothing repeats as a pale grid."""
+    r = rng(seed)
+    cells, cy = 8, 7
+    gx, gy = np.meshgrid(np.arange(cells), np.arange(cy))
+    px = (gx + 0.5 + r.uniform(-0.92, 0.92, gx.shape) * 0.5) / cells * n
+    py = (gy + 0.5 + r.uniform(-0.92, 0.92, gy.shape) * 0.5) / cy * n
+    px = (px + (gy % 2) * (n / cells * 0.42)).ravel() % n
+    py = py.ravel() % n
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    wx = (fbm(n, n / 5.5, seed + 4) - 0.5) * 36
+    wy = (fbm(n, n / 5.5, seed + 6) - 0.5) * 36
+    sx = (xx + wx) % n
+    sy = (yy + wy) % n
+    F1 = np.full((n, n), 1e9, np.float32)
+    F2 = np.full((n, n), 1e9, np.float32)
+    ID = np.zeros((n, n), np.int32)
+    for i in range(len(px)):
+        dx = np.abs(sx - px[i]); dx = np.minimum(dx, n - dx)
+        dy = np.abs(sy - py[i]); dy = np.minimum(dy, n - dy)
+        d = np.sqrt(dx * dx + dy * dy)
+        closer = d < F1
+        F2 = np.where(closer, F1, np.minimum(F2, d))
+        ID = np.where(closer, i, ID)
+        F1 = np.where(closer, d, F1)
+    cell = n / cells
+    edge = np.clip((F2 - F1) / (cell * 0.2), 0, 1)
+    edge = blur(edge, 2.1)
+    tone = r.uniform(0.28, 0.62, int(ID.max()) + 1)[ID]
+    fine = fbm(n, n / 16, seed + 8)
+    t = 0.16 + 0.5 * tone * (0.62 + 0.38 * edge) + 0.1 * (fine - 0.5)
+    t = np.clip(t + 0.06 * light(blur(edge, 1.4), 1.1), 0, 1)
+    stops = [
+        (0, hexc('16141e')),
+        (0.4, hexc('262433')),
+        (0.7, hexc('343246')),
+        (0.88, hexc('403e52')),
+        (1, hexc('4a4658')),
+    ]
+    rgb = ramp(t, stops)
+    moss_amt = np.clip((1 - edge) * (0.35 + 0.65 * fbm(n, n / 10, seed + 11)) * 0.72, 0, 0.48)
+    moss_col = ramp(fbm(n, n / 12, seed + 13), [(0, hexc('1c2820')), (1, hexc('314232'))])
+    rgb = rgb * (1 - moss_amt[..., None]) + moss_col * moss_amt[..., None]
+    low = blur(rgb, n / 9)
+    rgb = rgb - low * 0.65 + low.mean(axis=(0, 1)) * 0.65
+    rgb *= 0.9
+    return posterize_soft(np.clip(rgb, 0, 255), 12, 0.22)
+
+
 def ground_set(n=512):
     out = {}
     gr = turf(n, 11, P['grass'])
@@ -339,6 +388,7 @@ def ground_set(n=512):
     out['mud.png'] = earth(n, 31, P['mud'], hexc('544a40'), 0.1, 0.5)
     out['cobble.png'] = stone_blocks(n, 41, 7, P['cobble'], hexc('2e2820'), 0.16, 1.0, moss=0.12)
     out['crypt.png'] = stone_blocks(n, 51, 4, P['crypt'], hexc('1c1822'), 0.08, 0.9, moss=0.06, cracks=0.0)
+    out['crypt_floor.png'] = crypt_floor(n, 151)
     out['wood.png'] = planks(n, 61, 5, P['wood'], hexc('1c130e'))
     out['moss.png'] = turf(n, 71, P['moss'], clump=6, blade=0.5)
     out['graveyard_earth.png'] = graveyard_soil(n, 82)

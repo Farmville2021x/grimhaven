@@ -7,3 +7,5 @@ The scripts still write a fresh kit into `models/` and `textures/` next to their
 Scale is 1 metre = 21 game units. Models are Y-up, with the origin at the base centre. `kit_atlas.jpg` has to stay beside the `.glb` files, because each file points at that name.
 
 The stone bridge on the North Road is the one piece built without Blender. `node tools/art/bridge_stone.mjs` writes `client/models/env/bridge_stone.glb` and paints it from the same sheet.
+
+The crypt bone niche, iron grate, and brazier are built the same way. `node tools/art/crypt_props.mjs` writes those three files. `crypt_floor.png` comes from `tools/art/paint.py`.
