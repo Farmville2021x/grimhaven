@@ -44,11 +44,11 @@ export const RIGS = {
     attack: { clip: "Attack", from: 0.08, to: 0.42 },
   },
   orc: ORC_RIG,
-  // The ranger plays these same clips. Human limb lengths live on the mesh.
+  // Ranger and mage play these same clips. Their proportions live on the mesh.
   ranger: ORC_RIG,
+  mage: ORC_RIG,
   kaykitKnight: { ...HUMANOID, attack: { clip: "1H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
   reaver: { ...HUMANOID, attack: { clip: "2H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
-  mage: { ...HUMANOID, attack: { clip: "2H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
   bandit: { ...HUMANOID, attack: { clip: "Dualwield_Melee_Attack_Chop", from: 0.15, to: 0.62 } },
   necro: { ...HUMANOID, attack: { clip: "1H_Melee_Attack_Chop", from: 0.18, to: 0.62 } },
   warden: { ...HUMANOID, walk: 1.15, run: 2.6, attack: { clip: "1H_Melee_Attack_Chop", from: 0.2, to: 0.7 } },

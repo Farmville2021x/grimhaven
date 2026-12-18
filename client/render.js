@@ -17,7 +17,7 @@ import { setupGear } from "./gear.js";
 import { SCALE, cameraEye, worldToScreen } from "./iso.js";
 import { SHADOW_MAP_SIZE, fitShadowCamera, snapShadowFocus } from "./shadow-fit.js";
 import { assetUrl } from "./asset-url.js";
-import { ACTORS, BONE_VOLLEY_URL, NECRO_CLIPS_URL, PROP_URLS, SPAWN_FX_URL, lookForEnemy, lookForMinion, lookForNpc, modelUrls, resolveClassLook, titleModelUrls } from "./looks.js";
+import { ACTORS, BONE_VOLLEY_URL, NECRO_CLIPS_URL, PROP_URLS, SPAWN_FX_URL, lookForEnemy, lookForMinion, lookForNpc, modelUrls, resolveClassLook, styleForLook, titleModelUrls } from "./looks.js";
 import { createNecroFx } from "./necro-fx.js";
 import { measureStep } from "./motion.js";
 import { stepTownNpc, townNpcAim } from "./npc-anim.js";
@@ -1907,7 +1907,7 @@ function syncActors(view, dt) {
     const skillGem = skillLeft > 0 ? (self ? view.localSkillGem : player.skillGem) : null;
     const classId = self ? (view.you && view.you.classId) || player.classId || null : player.classId || null;
     const look = resolveClassLook(classId, modelState);
-    const style = player.style || (self && view.you && view.you.style) || "sword";
+    const style = styleForLook(look, player.style || (self && view.you && view.you.style)) || "sword";
     const key = "p:" + player.id;
     let existing = actors.get(key);
     if (existing && look && existing.userData.lookKey !== look.key) {
@@ -2065,14 +2065,15 @@ function spawnFromLook(look, style) {
   const mats = adoptMaps(model);
   const setSlot = setupGear(model);
   const baked = hasBakedWeapon(model);
+  const held = styleForLook(look, style);
   // The orc's height in looks.js is already the fighter height times
   // MODEL_SIZE.orc (0.9). Weapons stick out past that body, so they are
   // left out of the fit. A second procedural weapon is not added on top.
   if (look.fit === "max") fitMax(model, look.height || 20);
-  else if (baked) fitIdleBody(model, look.height || 42, clipFor(style, "idle"));
+  else if (baked) fitIdleBody(model, look.height || 42, clipFor(held, "idle"));
   else if (look.rig === "skeletonWarrior") fitIdleBody(model, look.height || 40, "Idle");
   else fitHeight(model, look.height || 42);
-  if (baked) applyWeaponStyle(wrap, style);
+  if (baked) applyWeaponStyle(wrap, held);
   wrap.userData.mixer = model.userData.mixer || null;
   wrap.userData.actions = model.userData.actions || null;
   wrap.userData.action = model.userData.action || null;
@@ -2082,7 +2083,7 @@ function spawnFromLook(look, style) {
   wrap.userData.setGearSlot = setSlot;
   wrap.userData.bakedWeapons = baked;
   wrap.userData.orcSkeleton = orcSkeleton;
-  wrap.userData.weaponStyle = baked ? resolveWeaponStyle(style) : null;
+  wrap.userData.weaponStyle = baked ? resolveWeaponStyle(held) : null;
   wrap.userData.attackCursor = 0;
   wrap.userData.lookKey = look.key || look.url;
   wrap.userData.mats = mats;

@@ -30,11 +30,13 @@ export const CLASS_LOOKS = {
     rig: "orc",
     height: FIGHTER_HEIGHT * MODEL_SIZE.orc,
   },
+  // Same skeleton, clips, and fitted height as the orc Warrior. The staff
+  // is what shows when nothing else is in the hand.
   mage: {
     url: "/models/mage.glb",
-    rig: "mage",
-    height: 42,
-    hide: ["Spellbook", "Spellbook_open", "1H_Wand"],
+    rig: "orc",
+    height: FIGHTER_HEIGHT * MODEL_SIZE.orc,
+    weaponStyle: "magic",
   },
   necromancer: { url: "/models/necromancer.glb", rig: "necro", height: 42 },
 };
@@ -179,6 +181,15 @@ export function lookForMinion(kind) {
   return { ...ACTORS.skeletonWarrior, key: SKELETON_WARRIOR_URL };
 }
 
+// A weapon already in the hand wins. When there is none, a look can name
+// the one it wears (the mage's staff). Anything else stays unset, and the
+// orc code treats that as the axe.
+export function styleForLook(look, style) {
+  if (style) return style;
+  if (look && look.weaponStyle) return look.weaponStyle;
+  return null;
+}
+
 // stateOf(url) is "ready", "missing", or "loading".
 export function resolveClassLook(classId, stateOf) {
   const row = classId && CLASS_LOOKS[classId];
@@ -189,7 +200,14 @@ export function resolveClassLook(classId, stateOf) {
     if (fallback === "loading") return null;
   }
   if (state === "ready" || !row.fallback) {
-    return { url: row.url, rig: row.rig, height: row.height, hide: row.hide, key: `${classId}:${row.url}` };
+    return {
+      url: row.url,
+      rig: row.rig,
+      height: row.height,
+      hide: row.hide,
+      weaponStyle: row.weaponStyle,
+      key: `${classId}:${row.url}`,
+    };
   }
   if (state === "loading") return null;
   return {

@@ -6,6 +6,8 @@ The Knight class, and a class named Warrior if that name arrives later, asks for
 
 The Ranger asks for `client/models/ranger.glb`. The base body, face, and hair are from Quaternius's Universal Base Characters. The clips are the same KayKit Character Animations set as the orc Warrior, on that skeleton with human limb lengths. There is no helm.
 
+The Mage asks for `client/models/mage.glb`. The figure, the robes, the weapons, and the hand-painted textures were made in Blender for Grimhaven. The clips are the same KayKit Character Animations set as the orc Warrior, on that skeleton.
+
 Quartermaster Bram and Mira, the Provisioner, are original figures modeled in Blender for Grimhaven. Nothing in those two files comes from another pack. `client/models/npc_bram.glb` and `client/models/npc_mira.glb` are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 | What you see | File | Author | License | Source |
@@ -24,7 +26,7 @@ Quartermaster Bram and Mira, the Provisioner, are original figures modeled in Bl
 | Hounds and wolves | `client/models/hound.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
 | Reaver | `client/models/reaver.glb` | Kay Lousberg (KayKit), Barbarian from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
 | Ranger | `client/models/ranger.glb` | Universal Base Characters [Standard] by Quaternius (base body, face, and hair). Animation clips from KayKit Character Animations by Kay Lousberg, the same set as the orc Warrior | CC0 1.0 | https://quaternius.com/packs/universalbasecharacters.html and https://kaylousberg.itch.io/kaykit-character-animations |
-| Mage | `client/models/mage.glb` | Kay Lousberg (KayKit), Mage from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
+| Mage | `client/models/mage.glb` | Original model and hand-painted textures made in Blender for Grimhaven. Animation clips from KayKit Character Animations by Kay Lousberg, the same set as the orc Warrior | CC0 1.0 | Grimhaven original. Motion: https://kaylousberg.itch.io/kaykit-character-animations |
 | Necromancer | `client/models/necromancer.glb` | Kay Lousberg (KayKit), Skeleton Mage | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 |
 | Road bandits and other living fighters | `client/models/bandit.glb` | Kay Lousberg (KayKit), Hooded Rogue | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
 | Crypt Warden | `client/models/crypt_warden.glb` | Kay Lousberg (KayKit), Skeleton Warrior | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 |

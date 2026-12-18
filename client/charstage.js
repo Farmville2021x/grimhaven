@@ -7,9 +7,10 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { clone as cloneScene } from "three/addons/utils/SkeletonUtils.js";
 import { fitIdleBody } from "./fit-body.js";
+import { setupGear } from "./gear.js";
 import { previewWeaponStyle } from "./charicons.js";
 import { assetUrl } from "./asset-url.js";
-import { classModelRequest, PROP_URLS, resolveClassLook } from "./looks.js";
+import { classModelRequest, PROP_URLS, resolveClassLook, styleForLook } from "./looks.js";
 import { RIGS } from "./motion.js";
 import { applyWeaponStyle, clipFor, hasBakedWeapon, keepClipExtras } from "./orc-weapons.js";
 import { tracksForRig } from "./rig-clips.js";
@@ -431,11 +432,13 @@ function buildFigure(src, look, style) {
   const model = skinned || (src.animations && src.animations.length) ? cloneScene(src) : src.clone(true);
   if (src.animations && src.animations.length) bindClips(model, src);
   hideNodes(model, look.hide);
+  const held = styleForLook(look, style) || "sword";
   const baked = hasBakedWeapon(model);
-  if (baked) applyWeaponStyle(model, style || "sword");
+  setupGear(model);
+  if (baked) applyWeaponStyle(model, held);
   paintMeshes(model);
   const height = ((look.height || 42) / 42) * FIGURE_HEIGHT;
-  const preferred = baked ? clipFor(style || "sword", "idle") : (RIGS[look.rig] && RIGS[look.rig].idle) || "Idle";
+  const preferred = baked ? clipFor(held, "idle") : (RIGS[look.rig] && RIGS[look.rig].idle) || "Idle";
   if (baked) fitIdleBody(model, height, preferred);
   else {
     playNamed(model, preferred);
