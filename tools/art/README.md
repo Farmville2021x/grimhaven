@@ -15,3 +15,5 @@ The Barrow Downs heather is `node tools/art/moor_ground.mjs`. It writes `client/
 The Drowned Mill walls, collapsed wheel, posts, gears, sacks, and beams are `node tools/art/mill_pieces.mjs`. The dried-bed picture is `node tools/art/mill_flood.mjs`, which writes `client/textures/mill_flood.png`. The rubble pile is the kit piece `mill_wheel_broken.glb`.
 
 Gallows Road's leaning noose trees, perched crow, dead bramble, cracked milestone, and the long mossy banks are `node tools/art/gallows_pieces.mjs`. The same pieces are described for Blender in `tools/art/pieces_gallows.py`. Both paint from `kit_atlas.jpg`.
+
+Pilgrim's Rest's crumbled wall, broken gate, collapsed shrine, dying fire, and grave marker are `node tools/art/pilgrim_pieces.mjs`. The same pieces are described for Blender in `tools/art/pieces_pilgrim.py`. Both paint from `kit_atlas.jpg`.
