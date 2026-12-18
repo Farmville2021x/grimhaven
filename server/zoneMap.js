@@ -11,6 +11,7 @@ import { buildTown } from "./map.js";
 import { buildGraveyard } from "./graveyard.js";
 import { buildNorthRoad } from "./northroad.js";
 import { buildCrypt } from "./crypt.js";
+import { buildBarrow } from "./barrow.js";
 
 export function buildZoneMap(spec) {
   if (!spec) throw new Error("Missing zone.");
@@ -33,6 +34,14 @@ export function buildZoneMap(spec) {
   }
   if (spec.theme === "crypt") {
     const built = buildCrypt(spec);
+    const issues = auditReachability(built);
+    if (issues.length) {
+      throw new Error(`Zone "${spec.id}" has unreachable ground: ${issues.join("; ")}`);
+    }
+    return built;
+  }
+  if (spec.theme === "barrow") {
+    const built = buildBarrow(spec);
     const issues = auditReachability(built);
     if (issues.length) {
       throw new Error(`Zone "${spec.id}" has unreachable ground: ${issues.join("; ")}`);
@@ -159,43 +168,6 @@ const RECIPES = {
       ["S", "A"], ["A", "B"], ["B", "D"], ["D", "E"], ["E", "F"], ["F", "G"], ["G", "I"],
       ["I", "J"], ["J", "K"], ["K", "M"], ["M", "N"], ["N", "O"], ["O", "X"],
       ["B", "C"], ["G", "H"], ["K", "L"],
-    ],
-  },
-  barrow: {
-    shape: "Rolling mounds split by narrow ravines",
-    fill: T.WALL,
-    floor: T.GRASS,
-    link: T.PATH,
-    linkWidth: 2,
-    room: [12, 10],
-    bends: 1,
-    mounds: true,
-    graves: true,
-    start: "S",
-    end: "X",
-    nodes: [
-      room("S", 0.08, 0.5, { pack: false, w: 12, h: 12 }),
-      room("A", 0.22, 0.32),
-      room("B", 0.12, 0.16, { w: 10, h: 8 }),
-      room("C", 0.36, 0.2),
-      room("D", 0.5, 0.32),
-      room("E", 0.66, 0.16, { w: 10, h: 8 }),
-      room("F", 0.38, 0.46),
-      room("G", 0.24, 0.62),
-      room("H", 0.1, 0.78, { w: 10, h: 8 }),
-      room("I", 0.36, 0.76),
-      room("J", 0.52, 0.64),
-      room("K", 0.66, 0.5),
-      room("L", 0.8, 0.32),
-      room("M", 0.9, 0.18, { w: 10, h: 8 }),
-      room("N", 0.8, 0.58),
-      room("O", 0.68, 0.76),
-      room("P", 0.86, 0.8),
-      room("X", 0.92, 0.5, { pack: false, w: 12, h: 12 }),
-    ],
-    links: [
-      ["S", "A"], ["A", "C"], ["C", "D"], ["D", "F"], ["F", "G"], ["G", "I"], ["I", "J"], ["J", "K"], ["K", "N"], ["N", "X"],
-      ["A", "B"], ["C", "E"], ["G", "H"], ["K", "L"], ["L", "M"], ["J", "O"], ["O", "P"],
     ],
   },
   gallows: {
