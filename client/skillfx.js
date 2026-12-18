@@ -226,6 +226,11 @@ function aimPoint(event, y) {
   );
 }
 
+function casterOf(event) {
+  if (!event) return null;
+  return event.casterId != null ? event.casterId : event.id;
+}
+
 function placeCast(group, event, actor) {
   if (event.gemId === "basic_bolt") {
     const tip = wandTip(actor) || aimPoint(event, 22);
@@ -330,7 +335,7 @@ function stepBurst(burst, dt, actorById) {
   if (t >= 1) return false;
   const fade = 1 - t;
   if (burst.kind === "charge" || burst.kind === "flash") {
-    const actor = actorById && burst.event.casterId != null ? actorById(burst.event.casterId) : null;
+    const actor = actorById && casterOf(burst.event) != null ? actorById(casterOf(burst.event)) : null;
     placeCast(burst.group, burst.event, actor);
     burst.group.scale.setScalar(burst.kind === "charge" ? 0.55 + t * 0.9 : 0.4 + t * 1.1);
     fadeMeshes(burst.group, fade);
@@ -370,7 +375,7 @@ export function tickSpellFx(dt, parent, actorById) {
   if (!parent) return;
   while (castQueue.length) {
     const event = castQueue.shift();
-    const actor = actorById && event.casterId != null ? actorById(event.casterId) : null;
+    const actor = actorById && casterOf(event) != null ? actorById(casterOf(event)) : null;
     const burst = spawnCast(event, parent, actor);
     if (burst) liveBursts.push(burst);
   }

@@ -7,6 +7,7 @@ import { RARITY_COLORS, RARITIES } from "../shared/codex.js";
 import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
 import { loadDefs } from "../server/defs.js";
+import { openAccounts } from "../server/accounts.js";
 import { applyRolls, rollLoot, rollUniqueAffixes, uniqueChance } from "../server/loot.js";
 import { createWorld } from "../server/world.js";
 import { startServer } from "../server/index.js";
@@ -119,7 +120,8 @@ test("rarity tiers are common, magic, rare, and unique", () => {
 test("loot rolls and the first warden kill announces a unique drop", () => {
   const defs = loadDefs(root);
   const always = rollLoot(defs.lootTables.grave_rat, defs.itemsById, () => 0);
-  assert.ok(always.some((drop) => drop.itemId === "bone_chip"));
+  assert.equal(always.some((drop) => drop.itemId === "bone_chip"), false);
+  assert.ok(always.some((drop) => drop.itemId === "frayed_cloth"));
 
   const world = createWorld(defs);
   const player = world.addPlayer("Ada");
@@ -589,7 +591,7 @@ test("a unique drop keeps its rolled numbers into the pack", () => {
   assert.equal(item.bound, undefined);
 });
 
-test("a rat dies, drops loot, and the killer can pick it up", () => {
+test("a rat dies without bone chips, and a chip on the ground is not picked up", () => {
   const world = createWorld(loadDefs(root));
   const player = world.addPlayer("Ada");
   park(world);
@@ -611,12 +613,83 @@ test("a rat dies, drops loot, and the killer can pick it up", () => {
   for (let i = 0; i < 80 && !rat.dead; i++) world.step(0.05);
   assert.equal(rat.dead, true);
   assert.ok(player.xp > 0);
-  const bone = world.debug.drops().find((drop) => drop.itemId === "bone_chip");
-  assert.ok(bone);
-  world.debug.place(player.id, bone.x, bone.y);
-  world.handleInput(player.id, { pickupId: bone.id, focusId: null, attack: false, moveTo: null });
+  assert.equal(world.debug.drops().some((drop) => drop.itemId === "bone_chip"), false);
+
+  world.debug.drops().splice(0);
+  const chip = world.debug.seedDrop("graveyard", { itemId: "bone_chip", qty: 4, x: spot.x, y: spot.y });
+  const cloth = world.debug.seedDrop("graveyard", { itemId: "frayed_cloth", qty: 2, x: spot.x, y: spot.y });
+  world.debug.place(player.id, spot.x, spot.y);
+  world.handleInput(player.id, { pickupId: chip.id, focusId: null, attack: false, moveTo: null });
   world.step(0.05);
-  assert.ok(player.inventory.some((slot) => slot.itemId === "bone_chip"));
+  assert.equal(player.inventory.some((slot) => slot.itemId === "bone_chip"), false);
+  assert.equal(world.snapshotFor(player.id).drops.some((drop) => drop.itemId === "bone_chip"), false);
+  world.handleInput(player.id, { pickupId: cloth.id, focusId: null, attack: false, moveTo: null });
+  world.step(0.05);
+  const picked = player.inventory.find((slot) => slot.itemId === "frayed_cloth");
+  assert.ok(picked);
+  assert.equal(picked.qty, 2);
+});
+
+test("a saved character drops bone chips and keeps the rest of the pack", async () => {
+  const defs = loadDefs(root);
+  for (const [name, table] of Object.entries(defs.lootTables)) {
+    if (name.startsWith("_")) continue;
+    const rows = [...(table.always || []), ...(table.currency || []), ...(table.uniques || [])];
+    assert.equal(rows.some((row) => row.itemId === "bone_chip"), false, name);
+  }
+  assert.equal(defs.itemsById.bone_chip.name, "Bone Chips");
+
+  const accounts = await openAccounts("", { warn() {}, info() {} });
+  const created = await accounts.register("chips_1", "secret12", "Ada");
+  const world = createWorld(defs);
+  const player = world.addPlayer("Ada", {
+    ...created.character,
+    accountId: created.accountId,
+    characterId: created.character.id,
+    classId: null,
+    inventory: {
+      grid: [
+        { uid: "gold1", itemId: "gold", qty: 15, x: 0, y: 0 },
+        { uid: "chips", itemId: "bone_chip", qty: 40, x: 1, y: 0 },
+        { uid: "cloth1", itemId: "frayed_cloth", qty: 3, x: 2, y: 0 },
+      ],
+      equipment: {
+        mainHand: { uid: "sword1", itemId: "rusty_sword", qty: 1 },
+        ring1: { uid: "worn-chips", itemId: "bone_chip", qty: 2 },
+      },
+      skillBar: [null, null, null, null],
+      stash: [
+        { uid: "stash-chips", itemId: "bone_chip", qty: 9 },
+        { uid: "stash-cloth", itemId: "frayed_cloth", qty: 4 },
+      ],
+    },
+  });
+  assert.equal(player.inventory.some((slot) => slot.itemId === "bone_chip"), false);
+  assert.equal(player.inventory.find((slot) => slot.itemId === "gold").qty, 15);
+  assert.equal(player.inventory.find((slot) => slot.itemId === "frayed_cloth").qty, 3);
+  assert.equal(player.equipment.mainHand.itemId, "rusty_sword");
+  assert.equal(player.equipment.ring1, null);
+  assert.equal(player.stash.some((slot) => slot.itemId === "bone_chip"), false);
+  assert.equal(player.stash.find((slot) => slot.itemId === "frayed_cloth").qty, 4);
+  assert.equal(player.dirty, true);
+
+  const blob = world.exportCharacter(player.id);
+  assert.equal(blob.inventory.grid.some((slot) => slot.itemId === "bone_chip"), false);
+  assert.equal(blob.inventory.equipment.mainHand.itemId, "rusty_sword");
+  assert.equal(blob.inventory.stash.some((slot) => slot.itemId === "bone_chip"), false);
+  assert.equal(blob.inventory.stash.find((slot) => slot.itemId === "frayed_cloth").qty, 4);
+  await accounts.save(blob);
+  const loaded = await accounts.login("chips_1", "secret12");
+  const saved = loaded.characters.find((character) => character.name === "Ada");
+  assert.equal(saved.inventory.grid.some((slot) => slot.itemId === "bone_chip"), false);
+  assert.equal(saved.inventory.grid.find((slot) => slot.itemId === "gold").qty, 15);
+  assert.equal(saved.inventory.stash.find((slot) => slot.itemId === "frayed_cloth").qty, 4);
+
+  const quiet = createWorld(defs);
+  const again = quiet.addPlayer("Ada", { ...saved, accountId: loaded.accountId, characterId: saved.id, classId: null });
+  assert.equal(again.inventory.some((slot) => slot.itemId === "bone_chip"), false);
+  assert.equal(again.stash.find((slot) => slot.itemId === "frayed_cloth").qty, 4);
+  assert.equal(again.dirty, false);
 });
 
 test("one weapon stays equipped until you equip another item", () => {

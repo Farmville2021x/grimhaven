@@ -189,11 +189,12 @@ function startSkill(state, ent, gemId) {
 // If that player has not been drawn yet, the cast waits for the next snapshot.
 export function armSkillCast(state, event) {
   const gemId = event && event.gemId;
-  if (!skillClipInfo(gemId) || event.casterId == null || !state) return false;
-  const ent = state.players && state.players.get(event.casterId);
+  const casterId = event && event.casterId != null ? event.casterId : event && event.id;
+  if (!skillClipInfo(gemId) || casterId == null || !state) return false;
+  const ent = state.players && state.players.get(casterId);
   if (!ent) {
     if (!state.pendingSkills) state.pendingSkills = [];
-    state.pendingSkills.push({ id: event.casterId, gemId, at: nowMs() });
+    state.pendingSkills.push({ id: casterId, gemId, at: nowMs() });
     return false;
   }
   startSkill(state, ent, gemId);

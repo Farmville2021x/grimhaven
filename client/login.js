@@ -1,6 +1,7 @@
 // Login, the character book, and the first class choice.
 // Builds its own screens so the game page underneath can be restyled freely.
 
+import { assetUrl } from "./asset-url.js";
 import { classIcon } from "./charicons.js";
 import { mountCharStage } from "./charstage.js";
 import { mountTree } from "./tree.js";
@@ -15,11 +16,14 @@ export function bootProgression({ state, connect, ui, unlock }) {
   const login = mountLogin({
     onSubmit(payload) {
       unlock?.();
-      if (state.ws && state.ws.readyState === 1 && !state.welcomed && !state.onRoster) {
-        state.ws.send(JSON.stringify(payload));
+      const live = state.ws && state.ws.readyState === 1 && !state.welcomed && !state.onRoster;
+      if (live) state.ws.send(JSON.stringify(payload));
+      else connect(payload);
+      if (!state.ws) {
+        login.showError("The link broke. Try again.");
         return;
       }
-      connect(payload);
+      login.watch(state.ws);
     },
   });
   const classes = mountClasses((classId) => {
@@ -153,34 +157,78 @@ function mountLogin({ onSubmit }) {
   const root = document.createElement("section");
   root.id = "grim-login";
   root.innerHTML = `
-    <div class="grim-panel">
-      <p class="grim-kicker">A small multiplayer world</p>
-      <h1>GRIMHAVEN</h1>
-      <p class="grim-lede">The gate remembers the account. After you enter, choose which life walks through.</p>
-      <form class="grim-form">
-        <label for="grim-user">Account name</label>
-        <input id="grim-user" maxlength="16" autocomplete="username" />
-        <label for="grim-pass">Password</label>
-        <input id="grim-pass" type="password" maxlength="72" autocomplete="current-password" />
-        <p class="grim-error"></p>
-        <div class="grim-row">
-          <button type="submit">Log in</button>
-          <button type="button" data-act="register">Create account</button>
+    <div class="grim-login-frame">
+      <img class="grim-login-frame-art" alt="" width="768" height="870" draggable="false" />
+      <div class="grim-panel">
+        <p class="grim-kicker">A small multiplayer world</p>
+        <h1>GRIMHAVEN</h1>
+        <p class="grim-lede">The gate remembers the account. After you enter, choose which life walks through.</p>
+        <div class="grim-tabs" role="tablist" aria-label="Account">
+          <button type="button" class="grim-tab is-active" role="tab" id="grim-tab-login" aria-selected="true" aria-controls="grim-account-form" data-mode="login" tabindex="0">Sign In</button>
+          <button type="button" class="grim-tab" role="tab" id="grim-tab-register" aria-selected="false" aria-controls="grim-account-form" data-mode="register" tabindex="-1">Create Account</button>
         </div>
-        <label for="grim-session">Name for one night</label>
-        <input id="grim-session" maxlength="16" autocomplete="nickname" placeholder="Wanderer" />
-        <button type="button" class="grim-ghost" data-act="guest">Play this session only</button>
-      </form>
-      <p class="grim-fine">An account holds up to six characters. Each one keeps a level, a class, a tree, and a pack. Without a database, the server remembers them only until it restarts.</p>
+        <form class="grim-form" id="grim-account-form">
+          <label for="grim-user">Account name</label>
+          <input id="grim-user" maxlength="16" autocomplete="username" />
+          <label for="grim-pass">Password</label>
+          <input id="grim-pass" type="password" maxlength="72" autocomplete="current-password" />
+          <p class="grim-error" role="alert"></p>
+          <button type="submit" class="grim-submit">Sign In</button>
+          <label for="grim-session">Name for one night</label>
+          <input id="grim-session" maxlength="16" autocomplete="nickname" placeholder="Wanderer" />
+          <button type="button" class="grim-ghost" data-act="guest">Play this session only</button>
+        </form>
+        <p class="grim-fine">An account holds up to six characters. Each one keeps a level, a class, a tree, and a pack. Without a database, the server remembers them only until it restarts.</p>
+      </div>
     </div>`;
+  const art = root.querySelector(".grim-login-frame-art");
+  art.src = assetUrl("/textures/login-frame.png");
   document.body.appendChild(root);
   const form = root.querySelector("form");
   const user = root.querySelector("#grim-user");
   const pass = root.querySelector("#grim-pass");
   const session = root.querySelector("#grim-session");
   const error = root.querySelector(".grim-error");
+  const submit = root.querySelector(".grim-submit");
+  const guest = root.querySelector("[data-act=guest]");
+  const tabs = [...root.querySelectorAll(".grim-tab")];
+  const watched = new WeakSet();
+  let mode = "login";
+  let pending = false;
   user.value = localStorage.getItem("grimhaven-user") || "";
   session.value = localStorage.getItem("grimhaven-name") || "";
+
+  function setMode(next) {
+    mode = next === "register" ? "register" : "login";
+    for (const tab of tabs) {
+      const on = tab.dataset.mode === mode;
+      tab.classList.toggle("is-active", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+      tab.tabIndex = on ? 0 : -1;
+    }
+    pass.autocomplete = mode === "register" ? "new-password" : "current-password";
+    if (!pending) submit.textContent = mode === "register" ? "Create Account" : "Sign In";
+    error.textContent = "";
+  }
+
+  function setBusy(on, kind) {
+    pending = on;
+    submit.disabled = on;
+    guest.disabled = on;
+    for (const tab of tabs) tab.disabled = on;
+    root.setAttribute("aria-busy", on ? "true" : "false");
+    submit.classList.toggle("is-busy", on && kind !== "join");
+    guest.classList.toggle("is-busy", on && kind === "join");
+    guest.textContent = on && kind === "join" ? "Opening…" : "Play this session only";
+    if (on && kind === "register") submit.textContent = "Creating…";
+    else if (on && kind === "login") submit.textContent = "Entering…";
+    else submit.textContent = mode === "register" ? "Create Account" : "Sign In";
+  }
+
+  function showError(text) {
+    setBusy(false);
+    error.textContent = text || "";
+  }
 
   function payload(type) {
     error.textContent = "";
@@ -192,18 +240,57 @@ function mountLogin({ onSubmit }) {
     return { type, username, password: pass.value };
   }
 
+  function start(type) {
+    if (pending) return;
+    setBusy(true, type);
+    onSubmit(payload(type));
+  }
+
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
-    onSubmit(payload("login"));
+    start(mode);
   });
-  root.querySelector("[data-act=register]").addEventListener("click", () => onSubmit(payload("register")));
-  root.querySelector("[data-act=guest]").addEventListener("click", () => onSubmit(payload("join")));
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => {
+      if (pending) return;
+      setMode(tab.dataset.mode);
+    });
+  }
+  root.querySelector(".grim-tabs").addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft") return;
+    ev.preventDefault();
+    if (pending) return;
+    setMode(mode === "login" ? "register" : "login");
+    const active = root.querySelector(".grim-tab.is-active");
+    if (active) active.focus();
+  });
+  guest.addEventListener("click", () => start("join"));
 
   return {
-    showError(text) { error.textContent = text || ""; },
-    hide() { root.classList.add("grim-hidden"); },
-    show() { root.classList.remove("grim-hidden"); },
+    showError,
+    hide() {
+      root.classList.add("grim-hidden");
+      setBusy(false);
+    },
+    show() {
+      root.classList.remove("grim-hidden");
+      setMode("login");
+      setBusy(false);
+      error.textContent = "";
+    },
     isHidden() { return root.classList.contains("grim-hidden"); },
+    watch(ws) {
+      if (!ws || watched.has(ws)) return;
+      watched.add(ws);
+      ws.addEventListener("close", () => {
+        if (!pending) return;
+        if (root.classList.contains("grim-hidden")) {
+          setBusy(false);
+          return;
+        }
+        showError("The link broke. Try again.");
+      });
+    },
   };
 }
 

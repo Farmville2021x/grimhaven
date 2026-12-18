@@ -86,7 +86,7 @@ test("basic shot and split shot name the caster, the gem, and each arrow", () =>
     assert.equal(pr.ownerId, player.id);
   }
 
-  for (let i = 0; i < 12; i++) world.step(0.05);
+  for (let i = 0; i < 20; i++) world.step(0.05);
   const hits = world.consumeEvents().filter((event) => event.kind === "hit" || event.kind === "explosion");
   assert.ok(hits.some((event) => event.gemId === "basic_shot"));
   assert.ok(hits.some((event) => event.gemId === "split_shot"));

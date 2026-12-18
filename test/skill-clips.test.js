@@ -143,13 +143,13 @@ test("a KayKit figure plays its own attack while the orc plays the skill clip", 
   };
   try {
     const root = new THREE.Group();
-    const clip = new THREE.AnimationClip("1H_Ranged_Shoot", 0.8, [
+    const clip = new THREE.AnimationClip("1H_Melee_Attack_Chop", 0.8, [
       new THREE.QuaternionKeyframeTrack(".quaternion", [0, 0.8], [0, 0, 0, 1, 0, 0, 0, 1]),
     ]);
     const mixer = new THREE.AnimationMixer(root);
     root.userData.mixer = mixer;
-    root.userData.actions = { "1H_Ranged_Shoot": mixer.clipAction(clip) };
-    root.userData.rig = "ranger";
+    root.userData.actions = { "1H_Melee_Attack_Chop": mixer.clipAction(clip) };
+    root.userData.rig = "kaykitKnight";
     root.userData.weaponStyle = null;
     root.userData.orcSkeleton = false;
     root.userData.bob = root;
@@ -166,7 +166,7 @@ test("a KayKit figure plays its own attack while the orc plays the skill clip", 
       skillRestart: true,
       dead: false,
     }, 1 / 60);
-    assert.equal(root.userData.clip, "1H_Ranged_Shoot");
+    assert.equal(root.userData.clip, "1H_Melee_Attack_Chop");
     assert.equal(root.userData.gait, "attack");
 
     stubImages();

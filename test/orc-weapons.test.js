@@ -166,3 +166,30 @@ test("weapon meshes stay out of the fit, and armor slots still toggle", () => {
   assert.equal(chest.visible, true);
   assert.equal(patch.visible, false);
 });
+
+test("a rig with no helm still toggles the armor it has", () => {
+  const model = node("root", {}, [
+    node("Armor_Belt", { userData: { slot: "belt" } }),
+    node("Armor_Chest", { userData: { slot: "chest", hidesBody: "Body_Under_Chest" } }),
+    node("Body_Under_Chest", { userData: { bodyPart: "chest" } }),
+    node("Armor_Boots", { userData: { slot: "boots", hidesBody: "Body_Under_Boots" } }),
+    node("Body_Cloak", { userData: { slot: "base" } }),
+    node("Weapon_Bow", { userData: { slot: "weapon_bow" } }),
+  ]);
+  const setSlot = setupGear(model);
+  const belt = model.children.find((child) => child.name === "Armor_Belt");
+  const boots = model.children.find((child) => child.name === "Armor_Boots");
+  const cloak = model.children.find((child) => child.name === "Body_Cloak");
+  const bow = model.children.find((child) => child.name === "Weapon_Bow");
+  assert.equal(setSlot("helm", false), false);
+  assert.equal(setSlot("helm", true), false);
+  assert.equal(belt.visible, true);
+  assert.equal(setSlot("belt", false), true);
+  assert.equal(belt.visible, false);
+  assert.equal(setSlot("boots", false), true);
+  assert.equal(boots.visible, false);
+  assert.equal(cloak.visible, true);
+  assert.equal(bow.visible, true);
+  assert.equal(model.userData.gearSlots.helm, undefined);
+  assert.equal(model.userData.gearSlots.belt.patch, null);
+});

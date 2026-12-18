@@ -1,0 +1,356 @@
+/* Account sign-in card. Scoped to #grim-login so the character book,
+   the 3D graveyard, and the in-game canvas keep their own paint.
+   Cinzel and Source Serif 4 come from the self-hosted faces in charselect.css. */
+
+#grim-login {
+  padding: 8px 12px;
+  background: #06070c url("/v/__ASSET_VERSION__/textures/login-backdrop.jpg") center / cover no-repeat;
+}
+
+#grim-login.grim-hidden { display: none !important; }
+
+#grim-login::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 42%, rgba(0, 0, 0, 0.06) 0%, rgba(4, 6, 12, 0.18) 40%, rgba(0, 0, 0, 0.5) 74%, rgba(0, 0, 0, 0.74) 100%);
+}
+
+#grim-login .grim-login-frame {
+  container: loginframe / inline-size;
+  position: relative;
+  z-index: 1;
+  aspect-ratio: 768 / 870;
+  width: min(760px, calc(100vw - 48px), calc((100dvh - 36px) * 768 / 870));
+  flex: 0 0 auto;
+}
+
+#grim-login .grim-login-frame-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 18px 40px rgba(0, 0, 0, 0.85));
+}
+
+#grim-login .grim-panel {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  max-width: none;
+  height: auto;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  /* Percent padding is of the card width. 18.6% of width is ~16.4% of the
+     frame height, below the dragon crest (which ends near 12.6%). */
+  padding: 18.6% 11.5% 14%;
+  color: #f3e6d4;
+}
+
+#grim-login .grim-kicker {
+  margin: 0;
+  font-family: Cinzel, Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(10px, 2.15cqi, 12px);
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  text-align: center;
+  color: #e4c48a;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+#grim-login h1 {
+  margin: 3px 0 6px;
+  padding-left: 0.14em;
+  text-align: center;
+  font-family: Cinzel, Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(28px, 6.5cqi, 44px);
+  letter-spacing: 0.14em;
+  line-height: 1.05;
+  background: linear-gradient(185deg, #fff6d4 0%, #f0d48a 32%, #c48a32 68%, #ffe7ad 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 rgba(40, 22, 6, 0.85)) drop-shadow(0 0 14px rgba(224, 168, 64, 0.45));
+}
+
+#grim-login .grim-lede,
+#grim-login .grim-fine,
+#grim-login .grim-form label,
+#grim-login .grim-error {
+  font-family: "Source Serif 4", Georgia, "Palatino Linotype", Palatino, serif;
+}
+
+#grim-login .grim-lede {
+  margin: 0 0 10px;
+  text-align: center;
+  color: #eadcc8;
+  font-size: clamp(13px, 2.7cqi, 16px);
+  line-height: 1.35;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+  text-wrap: balance;
+}
+
+#grim-login .grim-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 0 0 10px;
+  padding: 3px;
+  background: linear-gradient(180deg, #161310 0%, #090807 100%);
+  border: 1px solid #6e5732;
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.8),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.55),
+    0 1px 0 rgba(214, 176, 104, 0.28);
+}
+
+#grim-login .grim-tab {
+  font-family: Cinzel, Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(11px, 2.45cqi, 14px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #d9c49a;
+  background: linear-gradient(180deg, #463e36 0%, #241e1a 52%, #14110f 100%);
+  border: 1px solid #3d342c;
+  padding: 8px 4px;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 176, 0.2),
+    inset 0 -3px 5px rgba(0, 0, 0, 0.55);
+}
+
+#grim-login .grim-tab:hover:not(:disabled):not(.is-active) {
+  color: #f3e2c0;
+  border-color: #8a6c3e;
+}
+
+#grim-login .grim-tab.is-active {
+  color: #2c1c08;
+  background:
+    linear-gradient(180deg, rgba(255, 248, 224, 0.72), transparent 42%),
+    linear-gradient(180deg, #f8e4ae 0%, #e2b65c 46%, #b48634 100%);
+  border-color: #f6e4b0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 252, 236, 0.95),
+    inset 0 -2px 4px rgba(120, 72, 18, 0.35),
+    0 0 14px rgba(224, 176, 80, 0.4);
+}
+
+#grim-login .grim-tab:disabled {
+  cursor: progress;
+}
+
+#grim-login .grim-tab.is-active:disabled {
+  filter: saturate(0.8) brightness(0.9);
+}
+
+#grim-login .grim-form {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(5px, 1.05cqi, 8px);
+}
+
+#grim-login .grim-form label {
+  margin-top: 2px;
+  font-weight: 600;
+  font-size: clamp(12px, 2.35cqi, 14px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ecd7b2;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.7);
+}
+
+#grim-login .grim-form input {
+  font-family: "Source Serif 4", Georgia, serif;
+  font-size: clamp(14px, 2.8cqi, 16px);
+  color: #f6ead8;
+  background: linear-gradient(180deg, #050403 0%, #14110e 100%);
+  border: 1px solid #8a6a3c;
+  border-radius: 2px;
+  padding: 9px 12px;
+  outline: none;
+  box-shadow:
+    inset 0 3px 8px rgba(0, 0, 0, 0.85),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.5),
+    0 1px 0 rgba(212, 175, 110, 0.2);
+}
+
+#grim-login .grim-form input::placeholder { color: #8d7d68; }
+
+#grim-login .grim-form input:focus {
+  border-color: #e8c27a;
+  box-shadow:
+    inset 0 3px 8px rgba(0, 0, 0, 0.85),
+    0 0 0 1px rgba(232, 180, 90, 0.55),
+    0 0 16px rgba(224, 150, 48, 0.4);
+}
+
+#grim-login .grim-form input:-webkit-autofill {
+  -webkit-text-fill-color: #f6ead8;
+  caret-color: #f6ead8;
+  transition: background-color 9999s ease-out;
+  box-shadow: inset 0 0 0 1000px #100e0c, 0 0 0 1px #8a6a3c;
+}
+
+#grim-login .grim-error {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #ffe4dc;
+  text-align: center;
+  font-size: clamp(13px, 2.5cqi, 15px);
+  line-height: 1.35;
+}
+
+#grim-login .grim-error:empty {
+  display: none;
+}
+
+#grim-login .grim-error:not(:empty) {
+  padding: 7px 10px;
+  color: #fff6ee;
+  background: linear-gradient(180deg, #a33a30 0%, #6e1e1a 100%);
+  border-color: #f0b0a4;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 220, 200, 0.28),
+    inset 0 0 12px rgba(0, 0, 0, 0.28),
+    0 0 12px rgba(176, 40, 28, 0.32);
+}
+
+#grim-login .grim-submit,
+#grim-login .grim-ghost {
+  font-family: Cinzel, Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+#grim-login .grim-submit {
+  margin-top: 2px;
+  padding: 11px 12px;
+  font-size: clamp(13px, 2.7cqi, 16px);
+  color: #2a120c;
+  border: 1px solid #f0d2a4;
+  background:
+    linear-gradient(180deg, rgba(255, 244, 214, 0.78) 0%, rgba(255, 214, 150, 0) 34%),
+    linear-gradient(180deg, #e8b45c 0%, #c4622e 26%, #8a241c 62%, #b5522c 82%, #d4a04c 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 200, 0.92),
+    inset 0 -8px 12px rgba(70, 12, 8, 0.42),
+    0 1px 0 rgba(255, 210, 150, 0.35),
+    0 8px 16px rgba(0, 0, 0, 0.45);
+}
+
+#grim-login .grim-submit:hover:not(:disabled) {
+  color: #1c0c08;
+  border-color: #fff0c8;
+  background:
+    linear-gradient(180deg, rgba(255, 250, 230, 0.88) 0%, rgba(255, 220, 160, 0) 38%),
+    linear-gradient(180deg, #f6cc74 0%, #d47034 24%, #a62e24 58%, #c85a30 80%, #e8b85c 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 224, 1),
+    inset 0 -6px 10px rgba(90, 16, 8, 0.32),
+    0 0 18px rgba(196, 72, 36, 0.4),
+    0 8px 16px rgba(0, 0, 0, 0.45);
+}
+
+#grim-login .grim-submit:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+#grim-login .grim-ghost {
+  display: block;
+  width: 100%;
+  margin-top: 2px;
+  padding: 9px 12px;
+  font-size: clamp(11px, 2.35cqi, 14px);
+  color: #ead8b8;
+  background: linear-gradient(180deg, #3e3832 0%, #1c1815 100%);
+  border: 1px solid #6a5434;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 220, 170, 0.22),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.5);
+}
+
+#grim-login .grim-ghost:hover:not(:disabled) {
+  color: #fff6e4;
+  border-color: #d4b06a;
+  background: linear-gradient(180deg, #4e463e 0%, #26211c 100%);
+}
+
+#grim-login .grim-submit:disabled,
+#grim-login .grim-ghost:disabled {
+  cursor: progress;
+  filter: saturate(0.55) brightness(0.78);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+#grim-login button:focus-visible,
+#grim-login input:focus-visible {
+  outline: 2px solid #f0d48a;
+  outline-offset: 2px;
+}
+
+#grim-login .grim-fine {
+  margin: clamp(8px, 1.6cqi, 16px) 0 0;
+  color: #e7d5be;
+  font-size: clamp(12px, 2.3cqi, 14px);
+  line-height: 1.4;
+  text-align: center;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+  text-wrap: balance;
+}
+
+@media (max-height: 820px) {
+  #grim-login .grim-panel { padding: 17.2% 11% 13.4%; }
+  #grim-login h1 { margin: 0 0 2px; font-size: clamp(26px, 5.4cqi, 34px); }
+  #grim-login .grim-lede { margin-bottom: 4px; font-size: 13px; line-height: 1.28; }
+  #grim-login .grim-tabs { margin-bottom: 4px; }
+  #grim-login .grim-tab { padding: 6px 4px; }
+  #grim-login .grim-form { gap: 3px; }
+  #grim-login .grim-form label { margin-top: 0; font-size: 11px; }
+  #grim-login .grim-form input { padding: 6px 10px; }
+  #grim-login .grim-submit { padding: 7px 10px; }
+  #grim-login .grim-ghost { padding: 6px 10px; }
+  #grim-login .grim-fine { margin-top: 5px; font-size: 12px; line-height: 1.3; }
+}
+
+@media (max-height: 740px) {
+  #grim-login .grim-panel { padding: 16.6% 10.8% 12.4%; }
+  #grim-login .grim-kicker { font-size: 10px; letter-spacing: 0.2em; }
+  #grim-login h1 { font-size: 28px; letter-spacing: 0.1em; margin: 0; }
+  #grim-login .grim-lede { font-size: 12px; line-height: 1.25; margin-bottom: 3px; }
+  #grim-login .grim-form { gap: 2px; }
+  #grim-login .grim-form input { padding: 5px 10px; }
+  #grim-login .grim-submit,
+  #grim-login .grim-ghost { padding: 6px 8px; }
+  #grim-login .grim-fine { font-size: 11px; line-height: 1.25; margin-top: 4px; }
+}
+
+@media (max-height: 640px) {
+  #grim-login { padding: 4px 8px; }
+  #grim-login .grim-login-frame {
+    width: min(760px, calc(100vw - 24px), calc((100dvh - 12px) * 768 / 870));
+  }
+  #grim-login .grim-panel { padding: 16.2% 10.5% 11.4%; }
+  #grim-login h1 { font-size: 24px; }
+  #grim-login .grim-form label { font-size: 10px; }
+}
