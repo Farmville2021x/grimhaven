@@ -3,7 +3,6 @@
 
 import { attackStopRange, DROP_LOCK_MS, inAttackRange, levelDamageMult, maxHpFor, maxManaFor, PLAYER_RADIUS, PLAYER_SPEED, TALK_RANGE, xpToNext, PICKUP_RANGE } from "../shared/balance.js";
 import { angleDiff, angleTo, blockedCircle, hasLineOfSight, isSafePosition, moveToward, tryMove } from "../shared/move.js";
-import { actionLockDuration, isMovementSkill } from "../shared/actionlock.js";
 import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
 import { applyRolls, rollLoot } from "./loot.js";
@@ -1137,8 +1136,7 @@ export function createWorld(defs) {
     const aim = clampAim(p, msg, plan.shape.range || plan.shape.distance || 220);
     p.facing = aim.angle;
     performSkill(plan, aim.angle, gemApi(p, aim));
-    if (isMovementSkill(plan.shape?.kind)) p.actionLock = 0;
-    else p.actionLock = Math.max(p.actionLock || 0, actionLockDuration(plan.cooldown));
+    p.actionLock = 0;
     touch(p);
     return { ok: true, mana: paid.cost };
   }
@@ -1351,9 +1349,9 @@ export function createWorld(defs) {
     const inp = p.input;
     const weapon = tuneWeapon(p, currentWeapon(p));
     const wasd = !!(inp.up || inp.down || inp.left || inp.right);
-    armActionLock(p, weapon, wasd);
     const pace = PLAYER_SPEED * moveMult(p);
-    const speedScale = ((p.actionLock > 0 || p.casting > 0) ? 0 : 1) * statusSpeed(p);
+    // Attack speed still gates the next swing. Feet keep moving through the swing.
+    const speedScale = statusSpeed(p);
     const beforeX = p.x;
     const beforeY = p.y;
     const focus = !wasd && inp.focusId ? livingEnemy(inp.focusId) : null;
@@ -1560,32 +1558,6 @@ export function createWorld(defs) {
     return clock - p.lastAttackAt + 1e-4 >= attackInterval(p, weapon);
   }
 
-  function swingLockSeconds(p, weapon) {
-    if (!weapon) return 0;
-    if (weapon.style === "magic") return actionLockDuration((weapon.castTime ?? 0.2) * haste(p, weapon));
-    return actionLockDuration(attackInterval(p, weapon));
-  }
-
-  // Plant before this tick's step when a swing is about to fire, so the
-  // body does not slide through the first frame of the attack.
-  // A queued swing must not plant the feet while a focused foe is still
-  // out of range: that leftover queue used to freeze the chase forever.
-  function armActionLock(p, weapon, wasd) {
-    if (!weapon || p.casting > 0 || p.actionLock > 0 || !attackReady(p, weapon)) return;
-    if (isSafePosition(map, p.x, p.y)) return;
-    const inp = p.input;
-    const wantsSwing = !!(inp.attack || p.attackQueued);
-    if (!wasd && inp.focusId) {
-      const foe = livingEnemy(inp.focusId);
-      if (!foe) return;
-      const dist = Math.hypot(foe.x - p.x, foe.y - p.y);
-      if (!inAttackRange(weapon, dist, foe.radius)) return;
-    } else if (wasd || wantsSwing) {
-      if (!wantsSwing) return;
-    } else return;
-    p.actionLock = swingLockSeconds(p, weapon);
-  }
-
   function beginAttack(p, weapon, angle) {
     if (!attackReady(p, weapon)) return false;
     // Remember this moment. The next swing waits out the current interval.
@@ -1602,7 +1574,7 @@ export function createWorld(defs) {
     }
 
     p.facing = angle;
-    p.actionLock = Math.max(p.actionLock || 0, swingLockSeconds(p, weapon));
+    p.actionLock = 0;
     p.swings += 1;
     p.swing = 0.12;
 

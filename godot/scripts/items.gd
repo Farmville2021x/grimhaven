@@ -117,11 +117,17 @@ static func visual_of(item: Dictionary) -> Dictionary:
 static func icon_path(item: Dictionary) -> String:
 	var visual := visual_of(item)
 	var icon := str(visual.get("icon", ""))
-	if icon == "":
-		return ""
-	if icon.begins_with("res://"):
-		return icon
-	return "res://assets/icons/" + icon.trim_prefix("/")
+	if icon != "":
+		if icon.begins_with("res://"):
+			return icon
+		if icon.begins_with("uniques/") or icon.ends_with(".png") or icon.ends_with(".svg"):
+			return "res://assets/icons/" + icon.trim_prefix("/")
+	var glyph := silhouette(item)
+	if glyph == "skill":
+		glyph = "gem"
+	elif glyph == "support":
+		glyph = "gem-support"
+	return "res://assets/icons/items/%s.png" % glyph
 
 
 static func silhouette(item: Dictionary) -> String:
@@ -130,8 +136,26 @@ static func silhouette(item: Dictionary) -> String:
 	var row := catalog_row(item)
 	var equip := str(row.get("equip", item.get("equip", "")))
 	var style := str(row.get("style", item.get("style", "")))
-	if style != "":
-		return style
+	if style == "bow":
+		return "bow"
+	if style == "magic":
+		return "staff"
+	if style == "necro":
+		return "charm"
+	if style == "dual":
+		return "daggers"
+	if style == "sword":
+		return "sword"
+	if str(item.get("baseId", "")) == "gold" or str(row.get("currency", "")) != "":
+		return "coin"
+	if equip == "weapon":
+		return "sword"
+	if equip == "offhand" or equip == "shield" or equip == "quiver":
+		return "shield" if str(row.get("offhand", item.get("offhand", ""))) in ["shield", "buckler"] else "lantern"
+	if equip == "helmet" or equip == "helm":
+		return "helmet"
+	if equip == "body" or equip == "armour" or equip == "armor" or equip == "chest":
+		return "body"
 	if equip != "":
 		return equip
 	if str(item.get("flask", "")) != "" or int(item.get("maxCharges", 0)) > 0:

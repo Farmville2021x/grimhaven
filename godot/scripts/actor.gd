@@ -218,8 +218,9 @@ func set_feet(x: float, y: float, facing: float) -> void:
 	_facing_target = facing
 
 
-func play_pose(moving: bool, attacking: bool, dead: bool) -> void:
+func play_pose(moving: bool, attacking: bool, dead: bool, restart: bool = false) -> void:
 	_dead = dead
+	var was_attacking := _attacking
 	_attacking = attacking and not dead
 	if dead:
 		hide_life()
@@ -232,7 +233,7 @@ func play_pose(moving: bool, attacking: bool, dead: bool) -> void:
 		return
 	if attacking:
 		_gait = "attack"
-		_play_named(_clip_attack if _clip_attack != "" else _pick_attack(), false, 1.0, 0.1)
+		_play_named(_clip_attack if _clip_attack != "" else _pick_attack(), false, 1.0, 0.1, restart or not was_attacking)
 		return
 	var speed := _speed_override if _speed_override >= 0.0 else _speed
 	if speed <= 1.0 and moving:
@@ -354,7 +355,7 @@ func _process(dt: float) -> void:
 	if not _local and _blend < 1.0:
 		_blend = minf(1.0, _blend + dt / 0.05)
 		global_position = _from.lerp(_to, _blend)
-	_facing = lerp_angle(_facing, _facing_target, 1.0 - exp(-10.0 * dt))
+	_facing = damp_angle(_facing, _facing_target, 12.0 if _attacking else 8.4, dt)
 	rotation.y = yaw_for_facing(_facing, model_yaw)
 	if _visual:
 		_visual.position = Vector3.ZERO
@@ -365,8 +366,12 @@ func _process(dt: float) -> void:
 		_anim.active = _near or _local
 	if not _near and not _local:
 		return
-	if _skill_hold <= 0.0 and not _dead and not _attacking:
-		_drive_locomotion(_speed_override if _speed_override >= 0.0 else _speed)
+	if _skill_hold <= 0.0 and not _dead:
+		if _attacking:
+			if _anim and not _anim.is_playing():
+				_drive_locomotion(_speed_override if _speed_override >= 0.0 else _speed)
+		else:
+			_drive_locomotion(_speed_override if _speed_override >= 0.0 else _speed)
 	if _glow.size() > 0:
 		GrimUniques.apply_glow(_glow, Time.get_ticks_msec() / 1000.0)
 	if _draw_name != "":
@@ -431,16 +436,19 @@ func _cached_pose(pose: String) -> String:
 	return _pick_pose(pose)
 
 
-func _play_named(chosen: String, looping: bool, rate: float, fade: float) -> void:
+func _play_named(chosen: String, looping: bool, rate: float, fade: float, restart: bool = false) -> void:
 	if _anim == null or chosen == "":
 		return
 	if absf(rate - _rate_applied) > 0.02:
 		_anim.speed_scale = rate
 		_rate_applied = rate
-	if chosen == _clip and _anim.is_playing():
+	if chosen == _clip and _anim.is_playing() and not restart:
 		return
-	if chosen == _clip and looping:
-		_anim.play(chosen, fade)
+	if chosen == _clip and looping and not restart:
+		if not _anim.is_playing():
+			_anim.play(chosen, fade)
+		return
+	if chosen == _clip and not looping and not restart:
 		return
 	_clip = chosen
 	_anim.play(chosen, fade)
@@ -637,6 +645,16 @@ func _first_exact_contains(needles: Array) -> String:
 
 # Gameplay angle 0 looks east (+X). Imported glTF rigs face +Z at yaw 0.
 # Same conversion as client/animate.js: PI/2 - angle + modelYaw.
+static func damp_angle(current: float, target: float, rate: float, dt: float) -> float:
+	if dt <= 0.0:
+		return current
+	var diff := wrapf(target - current, -PI, PI)
+	var step := maxf(0.0, rate) * dt
+	if absf(diff) <= step:
+		return target
+	return current + signf(diff) * step
+
+
 static func yaw_for_facing(facing: float, model_yaw: float = 0.0) -> float:
 	return PI * 0.5 - facing + model_yaw
 

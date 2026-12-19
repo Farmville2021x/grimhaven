@@ -2,7 +2,6 @@
 // The server (server/world.js) decides movement results, hits, and loot.
 
 import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange, inAttackRange } from "/shared/balance.js";
-import { actionLockDuration, isMovementSkill } from "/shared/actionlock.js";
 import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS } from "/shared/codex.js";
 import { isSafePosition } from "/shared/move.js";
 import { createPredictMemory, noteServerSample, reconcileActionLock, resetPredictMemory, stepCamera, stepPrediction } from "./predict.js";
@@ -50,14 +49,8 @@ const skillHud = mountSkillBar({
   },
   onCast(row) {
     if (!row || !row.gemId || row.usable === false) return;
-    if (isMovementSkill(row.tags)) {
-      state.actionLock = 0;
-      state.lockPending = false;
-      return;
-    }
-    const seconds = (row.cooldownMs || 400) / 1000;
-    state.actionLock = Math.max(state.actionLock || 0, actionLockDuration(seconds));
-    state.lockPending = true;
+    state.actionLock = 0;
+    state.lockPending = false;
   },
 });
 
@@ -1083,14 +1076,13 @@ function predict(dt) {
     focusInRange = inAttackRange(weapon, dist, foe.radius || 0);
   }
   const swinging = !typing && !you.dead && !inTown && state.attackCd <= 0 && (state.attackHeld || focusInRange);
-  if (swinging && state.actionLock <= 0) {
-    state.actionLock = actionLockDuration(you.cooldown || 0.46);
+  if (swinging) {
     state.attackCd = you.cooldown || 0.46;
-    state.lockPending = true;
   }
-  if (state.actionLock <= 0) state.lockPending = false;
-  const planted = state.actionLock > 0 || you.castingTime > 0;
-  const speedScale = planted ? 0 : 1;
+  state.actionLock = 0;
+  state.lockPending = false;
+  const planted = false;
+  const speedScale = 1;
   const pace = PLAYER_SPEED * (you.moveSpeed || 1);
   const move = typing ? { dx: 0, dy: 0 } : screenKeys();
   let intent;

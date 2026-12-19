@@ -30,15 +30,13 @@ func _ready() -> void:
 	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_frame.stretch_mode = TextureRect.STRETCH_SCALE
-	if ResourceLoader.exists("res://assets/textures/inventory-frame.png"):
-		_frame.texture = load("res://assets/textures/inventory-frame.png")
+	_frame.texture = _ui_tex("inventory-frame.png")
 	add_child(_frame)
 
 	_shell = PanelContainer.new()
 	_shell.mouse_filter = Control.MOUSE_FILTER_STOP
 	var iron := StyleBoxTexture.new()
-	if ResourceLoader.exists("res://assets/textures/ui-dark-iron.png"):
-		iron.texture = load("res://assets/textures/ui-dark-iron.png")
+	iron.texture = _ui_tex("ui-dark-iron.png")
 	iron.content_margin_left = 56
 	iron.content_margin_right = 56
 	iron.content_margin_top = 78
@@ -233,6 +231,8 @@ func _slot_button(slot: String, size: Vector2) -> Button:
 	var btn := Button.new()
 	btn.custom_minimum_size = size
 	btn.clip_text = true
+	btn.expand_icon = true
+	btn.focus_mode = Control.FOCUS_NONE
 	GameData.style_button(btn)
 	btn.pressed.connect(func(): _click_slot(slot))
 	btn.gui_input.connect(func(event): _slot_gui(slot, event))
@@ -262,8 +262,11 @@ func _paint_pack() -> void:
 	_pack.add_child(bg)
 	for y in GrimItems.GRID_ROWS:
 		for x in GrimItems.GRID_COLS:
-			var well := ColorRect.new()
-			well.color = Color(0.16, 0.12, 0.09, 0.55)
+			var well := TextureRect.new()
+			well.texture = _ui_tex("ui-dark-iron.png")
+			well.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			well.stretch_mode = TextureRect.STRETCH_SCALE
+			well.modulate = Color(0.55, 0.48, 0.38, 0.92)
 			well.position = Vector2(x * (cell + gap), y * (cell + gap))
 			well.size = Vector2(cell, cell)
 			well.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -280,6 +283,7 @@ func _paint_pack() -> void:
 		btn.position = Vector2(int(entry.get("x", 0)) * (cell + gap), int(entry.get("y", 0)) * (cell + gap))
 		btn.custom_minimum_size = Vector2(w * cell + (w - 1) * gap, h * cell + (h - 1) * gap)
 		btn.size = btn.custom_minimum_size
+		btn.focus_mode = Control.FOCUS_NONE
 		GameData.style_button(btn)
 		_paint_button(btn, item, "")
 		var uid := GrimItems.uid_of(item)
@@ -293,19 +297,106 @@ func _paint_pack() -> void:
 func _paint_button(btn: Button, item: Dictionary, empty_label: String) -> void:
 	btn.icon = null
 	btn.expand_icon = true
+	btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+	_clear_marks(btn)
 	if item.is_empty():
-		btn.text = empty_label
-		btn.modulate = Color(1, 1, 1, 0.7)
+		btn.text = ""
+		btn.modulate = Color.WHITE
+		_style_slot_box(btn, Color("#6a5430"), true)
+		var mark := TextureRect.new()
+		mark.name = "Watermark"
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		mark.texture = GameData.slot_icon(_slot_of(btn))
+		mark.modulate = Color(0.78, 0.7, 0.52, 0.28)
+		mark.set_anchors_preset(Control.PRESET_FULL_RECT)
+		mark.offset_left = 6
+		mark.offset_top = 6
+		mark.offset_right = -6
+		mark.offset_bottom = -6
+		btn.add_child(mark)
+		btn.tooltip_text = empty_label
 		return
 	btn.modulate = Color.WHITE
+	var rarity := str(item.get("rarity", "common"))
+	_style_slot_box(btn, GameData.rarity_color(rarity), false)
 	var tex := GameData.item_icon(item)
 	if tex:
 		btn.icon = tex
-		btn.text = "" if int(item.get("qty", 1)) <= 1 else str(item.get("qty"))
+		btn.text = ""
 	else:
 		var name := str(item.get("name", GrimItems.silhouette(item)))
 		btn.text = name if name.length() <= 12 else name.substr(0, 11)
-	btn.add_theme_color_override("font_color", GameData.rarity_color(str(item.get("rarity", "common"))))
+	btn.add_theme_color_override("font_color", GameData.rarity_color(rarity))
+	var qty := int(item.get("qty", 1))
+	if qty > 1:
+		_corner_label(btn, str(qty), false)
+	var sockets: Array = item.get("sockets", [])
+	if sockets.size() > 0:
+		_corner_label(btn, str(sockets.size()), true)
+
+
+func _slot_of(btn: Button) -> String:
+	for slot in _slots.keys():
+		if _slots[slot] == btn:
+			return str(slot)
+	return ""
+
+
+func _clear_marks(btn: Button) -> void:
+	for child in btn.get_children():
+		if str(child.name) in ["Watermark", "Qty", "Sockets"]:
+			btn.remove_child(child)
+			child.free()
+
+
+func _corner_label(btn: Button, text: String, sockets: bool) -> void:
+	var label := Label.new()
+	label.name = "Sockets" if sockets else "Qty"
+	label.text = text
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	GameData.apply_font(label, 11)
+	label.modulate = Color("#f0d78a") if sockets else Color("#f6e2a8")
+	label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT if not sockets else Control.PRESET_TOP_RIGHT)
+	label.offset_left = -28
+	label.offset_right = -3
+	label.offset_top = 2 if sockets else -16
+	label.offset_bottom = 16 if sockets else -2
+	btn.add_child(label)
+
+
+func _style_slot_box(btn: Button, border: Color, empty: bool) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.07, 0.05, 0.04, 0.88) if empty else Color(0.1, 0.07, 0.05, 0.92)
+	box.border_color = border
+	box.set_border_width_all(2 if not empty else 1)
+	box.set_corner_radius_all(2)
+	box.content_margin_left = 3
+	box.content_margin_right = 3
+	box.content_margin_top = 3
+	box.content_margin_bottom = 3
+	btn.add_theme_stylebox_override("normal", box)
+	var hover := box.duplicate() as StyleBoxFlat
+	hover.border_color = Color("#f0d090")
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("pressed", box)
+	btn.add_theme_stylebox_override("focus", hover)
+
+
+func _ui_tex(name: String) -> Texture2D:
+	for path in ["res://ui/%s" % name, "res://assets/textures/%s" % name]:
+		if ResourceLoader.exists(path):
+			var loaded = load(path)
+			if loaded is Texture2D:
+				return loaded
+		if FileAccess.file_exists(path):
+			var image := Image.new()
+			if image.load(path) == OK:
+				return ImageTexture.create_from_image(image)
+	return null
 
 
 func _click_pack_item(uid: String, x: int, y: int) -> void:
