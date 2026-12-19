@@ -91,7 +91,8 @@ export function defaultSlot(def, equipment) {
 export function createInstance(def, opts = {}) {
   const size = footprint(def);
   const rolls = Array.isArray(opts.rolls) && opts.rolls.length ? opts.rolls : null;
-  const affixes = Array.isArray(opts.affixes) ? opts.affixes : affixesFromRolls(rolls);
+  const affixes =
+    Array.isArray(opts.affixes) && opts.affixes.length ? opts.affixes : affixesFromRolls(rolls);
   const item = {
     uid: String(opts.uid || "").slice(0, 24),
     baseId: def.id,
@@ -145,7 +146,9 @@ export function normalizeItem(item, def) {
   item.h = item.h || size.h;
   item.hands = item.hands || def.hands || 1;
   item.qty = item.qty || 1;
-  if (!Array.isArray(item.affixes)) item.affixes = affixesFromRolls(item.rolls);
+  if (!Array.isArray(item.affixes) || (!item.affixes.length && item.rolls?.length)) {
+    item.affixes = affixesFromRolls(item.rolls);
+  }
   const visual = itemVisual(def);
   if (visual) item.visual = visual;
   else delete item.visual;
@@ -561,7 +564,7 @@ function gemFields(item) {
   };
 }
 
-function affixesFromRolls(rolls) {
+export function affixesFromRolls(rolls) {
   if (!rolls?.length) return [];
   return rolls.map((roll) => ({
     id: roll.id,

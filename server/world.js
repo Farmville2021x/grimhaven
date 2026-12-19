@@ -17,8 +17,10 @@ import {
   townPlaza,
 } from "./townPortal.js";
 import { applyRolls, rollLoot } from "./loot.js";
+import { fillMissingAffixes } from "./itemgen.js";
 import {
   addItem,
+  affixesFromRolls,
   applyGearToWeapon,
   emptyEquipment,
   equipmentView,
@@ -2575,6 +2577,7 @@ export function createWorld(defs) {
         rarityBonus: (lootRarity && lootRarity[rarity]) || (lootRarity && lootRarity.common) || null,
         monsterLevel: e.level || 1,
         potions,
+        gearAffixes,
       });
       spawnDrops(e.x, e.y, rolled, killer);
     }
@@ -2645,6 +2648,7 @@ export function createWorld(defs) {
       if (drop.name) created.name = drop.name;
       if (drop.itemLevel) created.itemLevel = drop.itemLevel;
       if (drop.affixes?.length) created.affixes = drop.affixes;
+      else if (drop.rolls?.length) created.affixes = affixesFromRolls(drop.rolls);
       drops.push(created);
       if (def.veryRare) {
         const who = killer ? killer.name : "Someone";
@@ -2928,13 +2932,24 @@ export function createWorld(defs) {
     const def = itemsById[itemId];
     if (!def || !p) return false;
     const spec = extra && !Array.isArray(extra) ? extra : { rolls: extra };
+    const rarity = spec.rarity || def.rarity || "common";
+    const rolls = spec.rolls;
+    let affixes = spec.affixes;
+    if ((!Array.isArray(affixes) || !affixes.length) && rolls?.length) affixes = affixesFromRolls(rolls);
+    const drafted = {
+      rarity,
+      itemLevel: spec.itemLevel || def.itemLevel || 1,
+      name: spec.name,
+      affixes,
+    };
+    fillMissingAffixes(drafted, def, gearAffixes, Math.random);
     const placed = addItem(p, def, {
       qty: spec.qty || qty,
-      rolls: spec.rolls,
-      affixes: spec.affixes,
-      rarity: spec.rarity,
-      name: spec.name,
-      itemLevel: spec.itemLevel,
+      rolls,
+      affixes: drafted.affixes,
+      rarity: drafted.rarity,
+      name: drafted.name || spec.name,
+      itemLevel: drafted.itemLevel,
       uid: uid(),
       rng: Math.random,
     });
@@ -3521,6 +3536,8 @@ export function createWorld(defs) {
         ownerId: d.ownerId,
         locked: d.ownerId && d.ownerId !== viewerId && Date.now() < d.lockUntil ? 1 : 0,
         ...(d.rolls?.length ? { rolls: d.rolls } : {}),
+        ...(d.affixes?.length ? { affixes: d.affixes } : {}),
+        ...(d.itemLevel ? { itemLevel: d.itemLevel } : {}),
         ...(d.name ? { name: d.name } : {}),
         ...(d.gemItem?.gemKind === "support" || d.gemItem?.gemKind === "skill"
           ? { gemKind: d.gemItem.gemKind, name: d.name || d.gemItem.name }
@@ -3701,6 +3718,7 @@ export function createWorld(defs) {
       rebuild(p, { fill: true });
     },
     give: (id, itemId, qty) => giveItem(players.get(id), itemId, qty),
+    giveDrop: (id, drop) => giveItem(players.get(id), drop.itemId, drop.qty || 1, drop),
     seedDrop: (zoneId, partial) => {
       const zone = zones.get(zoneId);
       if (!zone || !partial?.itemId) return null;
@@ -3973,6 +3991,7 @@ export function createWorld(defs) {
     }
     if (def) {
       normalizeItem(item, def);
+      fillMissingAffixes(item, def, gearAffixes, Math.random);
       if (def.slot === "flask") stampFlask(item, def, potions);
     }
     else {

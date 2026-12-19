@@ -120,12 +120,14 @@ function statsOf(source) {
   if (source.flaskLife) lines.push(`Restores ${source.flaskLife} life`);
   const rolls = Array.isArray(source.rolls) ? source.rolls : [];
   for (const roll of rolls) if (roll?.text) lines.push(String(roll.text));
-  if (Array.isArray(source.affixes)) {
-    for (const affix of source.affixes) {
-      if (!affix?.text || lines.includes(affix.text)) continue;
-      const sample = affix.value != null ? String(affix.value) : affix.min != null && affix.max != null ? `${affix.min}–${affix.max}` : "";
-      lines.push(String(affix.text).replace("{value}", sample));
-    }
+  const affixRows = [source.affixes, source.mods, source.rolledAffixes].find((rows) => Array.isArray(rows) && rows.length) || [];
+  for (const affix of affixRows) {
+    const raw = typeof affix === "string" ? affix : affix?.text || affix?.label || "";
+    if (!raw) continue;
+    const sample = affix?.value != null ? String(affix.value) : affix?.min != null && affix?.max != null ? `${affix.min}–${affix.max}` : "";
+    let text = String(raw).replace("{value}", sample);
+    if (affix && affix.active === false && !text.includes("Not active yet")) text += "  (Not active yet)";
+    if (!lines.includes(text)) lines.push(text);
   }
   return lines;
 }

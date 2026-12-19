@@ -251,19 +251,8 @@ static func tooltip_card(item: Dictionary) -> Dictionary:
 	if item.has("bulwark") or row.has("bulwark") or item.has("energyShield") or row.has("energyShield"):
 		body.append("Energy shield %s" % str(item.get("energyShield", item.get("bulwark", row.get("energyShield", row.get("bulwark"))))))
 	_append_flask_lines(body, item, row)
-	for affix in item.get("affixes", []):
-		if typeof(affix) != TYPE_DICTIONARY:
-			continue
-		var text := str(affix.get("text", ""))
-		if text == "":
-			continue
-		if affix.get("active", true) == false:
-			text += "  (Not active yet)"
-		body.append(text)
-	if item.get("affixes", []).is_empty():
-		for roll in item.get("rolls", []):
-			if typeof(roll) == TYPE_DICTIONARY and str(roll.get("text", "")) != "":
-				body.append(str(roll.get("text")))
+	for line in affix_lines(item):
+		body.append(line)
 	var sockets: Array = sockets_of(item)
 	if sockets.size() > 0:
 		body.append("%d sockets" % sockets.size())
@@ -326,6 +315,42 @@ static func _append_flask_lines(body: PackedStringArray, item: Dictionary, row: 
 		body.append("Over %ss" % str(item.get("duration", row.get("duration", tier.get("duration", "")))))
 	if item.has("useCost") or row.has("useCost") or tier.has("useCost"):
 		body.append("Sip uses %s charges" % str(item.get("useCost", row.get("useCost", tier.get("useCost", "")))))
+
+
+static func affix_lines(item: Dictionary) -> PackedStringArray:
+	var lines := PackedStringArray()
+	if item.is_empty():
+		return lines
+	var rows: Array = []
+	for key in ["affixes", "mods", "rolledAffixes", "rolls"]:
+		var value = item.get(key, [])
+		if typeof(value) == TYPE_ARRAY and not value.is_empty():
+			rows = value
+			break
+	for affix in rows:
+		if typeof(affix) == TYPE_STRING:
+			var plain := str(affix).strip_edges()
+			if plain != "":
+				lines.append(plain)
+			continue
+		if typeof(affix) != TYPE_DICTIONARY:
+			continue
+		var text := str(affix.get("text", affix.get("label", "")))
+		if text == "":
+			continue
+		if text.contains("{value}"):
+			var sample := ""
+			if affix.get("value") != null:
+				sample = str(affix.get("value"))
+			elif affix.get("min") != null and affix.get("max") != null:
+				sample = "%s–%s" % [str(affix.get("min")), str(affix.get("max"))]
+			text = text.replace("{value}", sample)
+		var inactive: bool = affix.get("active", true) == false or text.begins_with("Not active yet")
+		if inactive and not text.contains("Not active yet"):
+			text += "  (Not active yet)"
+		if not lines.has(text):
+			lines.append(text)
+	return lines
 
 
 static func tooltip_text(item: Dictionary) -> String:

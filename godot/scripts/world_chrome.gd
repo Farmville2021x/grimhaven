@@ -214,6 +214,7 @@ func _paint_loot(pill: Button, drop: Dictionary, screen: Vector2, placed: Array[
 	GameData.apply_font(pill, font_size)
 	pill.text = name
 	pill.set_meta("drop_id", str(drop.get("id", "")))
+	pill.tooltip_text = GrimItems.tooltip_text(_drop_item(drop))
 	var text_w := 18.0 + float(name.length()) * (8.4 if font_size >= 16 else 7.8)
 	if GameData.font:
 		text_w = GameData.font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 22.0
@@ -249,6 +250,15 @@ func _stack_loot(pos: Vector2, size: Vector2, placed: Array[Rect2]) -> Vector2:
 			return next
 		guard += 1
 	return next
+
+
+func _drop_item(drop: Dictionary) -> Dictionary:
+	var item := drop.duplicate(true)
+	if str(item.get("baseId", "")) == "":
+		item["baseId"] = str(drop.get("itemId", ""))
+	if str(item.get("name", "")) == "":
+		item["name"] = Network.item_name(str(drop.get("itemId", "")), "Loot")
+	return item
 
 
 func _style_loot_pill(pill: Button, border: Color, unique: bool) -> void:

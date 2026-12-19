@@ -1127,7 +1127,7 @@ function renderBag(force) {
       const style = item.style ? `${STYLE_LABELS[item.style]}. ${STYLE_HINTS[item.style]}` : "Tucked in the pack. Anyone can trade this.";
       const base = item.baseName ? ` Base: ${item.baseName}.` : "";
       const tier = RARITY_LABELS[item.rarity] || item.rarity;
-      ui.bagDetail.textContent = `${item.name} (${tier}). ${item.description || ""}${base}${rollText(slot.rolls)} ${style}`;
+      ui.bagDetail.textContent = `${slot.name || item.name} (${tier}). ${item.description || ""}${base}${rollText(slot.affixes || slot.item?.affixes || slot.rolls)} ${style}`;
     });
     cell.addEventListener("click", () => {
       if (gem) return;

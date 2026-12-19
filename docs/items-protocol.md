@@ -19,7 +19,7 @@ Every item the server sends looks like this:
 | `qty` | How many are stacked. Gear is always 1. |
 | `hands` | `2` means the weapon needs both hands. Anything else is one hand. |
 | `type` | `gem` when the Gems agent marks it as a gem. Absent on normal gear. |
-| `affixes` | Rolled lines. Each one is `{ id, kind, stat, value, text, active }`. `kind` is `prefix`, `suffix`, or `unique`. `active: false` means the line is saved and shown, but the game does not use it yet. |
+| `affixes` | Rolled lines. Each one is `{ id, kind, stat, value, text, active }`. `kind` is `prefix`, `suffix`, or `unique`. Magic items have 1 or 2 lines. Rare items have 4 to 8. Uniques copy their rolled unique lines here as well as in `rolls`. `active: false` means the line is saved and shown, but the game does not use it yet. |
 | `rolls` | Present on uniques. The older unique-roll list. The same numbers are also in `affixes`. |
 | `sockets` | `{ gem: null }` or `{ gem: <item instance> }` for each hole. Empty when the base cannot have sockets. |
 | `links` | Groups of socket indexes that are linked, such as `[[0,1,2],[3,4]]`. A socket that is alone is left out. |

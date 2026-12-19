@@ -1,5 +1,5 @@
-// Rolls Magic and Rare affixes for vendor stock.
-// Magic is at most 2 affixes. Rare is 4 to 8, with at most 4 prefixes and 4 suffixes.
+// Rolls Magic and Rare affixes for vendor stock and monster drops.
+// Magic is 1 or 2 affixes. Rare is 4 to 8, with at most 4 prefixes and 4 suffixes.
 // An item can use its own level band or the band below it. The higher band is more likely.
 
 const BANDS = [10, 20, 30, 40, 55, 70, 85, 100];
@@ -36,8 +36,10 @@ export function affixAllowed(affix, base, band) {
 export function planAffixCounts(rarity, rng, weights) {
   if (rarity === "magic") {
     const roll = rng();
-    if (roll < 0.5) return { prefix: 1, suffix: 1 };
-    if (roll < 0.75) return { prefix: 2, suffix: 0 };
+    if (roll < 0.25) return { prefix: 1, suffix: 0 };
+    if (roll < 0.5) return { prefix: 0, suffix: 1 };
+    if (roll < 0.75) return { prefix: 1, suffix: 1 };
+    if (roll < 0.875) return { prefix: 2, suffix: 0 };
     return { prefix: 0, suffix: 2 };
   }
   if (rarity !== "rare") return { prefix: 0, suffix: 0 };
@@ -61,10 +63,47 @@ export function planAffixCounts(rarity, rng, weights) {
 export function rollAffixes(base, rarity, itemLevel, pools, rng) {
   if (rarity !== "magic" && rarity !== "rare") return [];
   const band = bandIndex(itemLevel || base.itemLevel || 1);
-  const plan = planAffixCounts(rarity, rng, pools?.rareWeights);
-  const prefixes = pick(pools?.prefixes, base, band, plan.prefix, rng);
-  const suffixes = pick(pools?.suffixes, base, band, plan.suffix, rng);
-  return [...prefixes, ...suffixes];
+  let best = [];
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const plan = planAffixCounts(rarity, rng, pools?.rareWeights);
+    const prefixes = pick(pools?.prefixes, base, band, plan.prefix, rng);
+    const suffixes = pick(pools?.suffixes, base, band, plan.suffix, rng);
+    const rolled = [...prefixes, ...suffixes];
+    if (rolled.length > best.length) best = rolled;
+    if (legalAffixCount(rarity, rolled.length)) return rolled;
+  }
+  return best;
+}
+
+export function legalAffixCount(rarity, count) {
+  if (rarity === "magic") return count >= 1 && count <= 2;
+  if (rarity === "rare") return count >= 4 && count <= 8;
+  return count === 0;
+}
+
+export function isCraftedGear(base) {
+  if (!base || base.currency || base.stackable || base.type === "gem") return false;
+  if (base.rarity === "unique" || base.veryRare) return false;
+  if (base.slot === "flask" || base.flask) return false;
+  return base.equip === "weapon" || Boolean(base.slot);
+}
+
+export function needsAffixRoll(item, base) {
+  const rarity = item?.rarity || base?.rarity || "common";
+  if (rarity !== "magic" && rarity !== "rare") return false;
+  if (!isCraftedGear(base)) return false;
+  return !Array.isArray(item?.affixes) || item.affixes.length === 0;
+}
+
+export function fillMissingAffixes(item, base, pools, rng) {
+  if (!item || !needsAffixRoll(item, base)) return item;
+  const rarity = item.rarity || base.rarity;
+  const crafted = rollCrafted(base, rarity, rng || Math.random, pools, item.itemLevel || base.itemLevel || 1);
+  item.rarity = rarity;
+  item.itemLevel = crafted.itemLevel;
+  item.affixes = crafted.affixes;
+  item.name = crafted.name;
+  return item;
 }
 
 export function itemTitle(base, rarity, affixes) {
