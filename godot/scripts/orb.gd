@@ -1,6 +1,9 @@
 class_name GrimOrb
 extends Control
 
+# PR #33: the glass opening is 45% of the painted dragon frame.
+# The mana dragon is the same picture, mirrored.
+
 var ratio := 1.0
 var fill := Color("#c4472f")
 var caption := ""
@@ -11,7 +14,7 @@ var _time := 0.0
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(168, 168)
+	custom_minimum_size = Vector2(220, 220)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mana = caption.to_lower() == "mana"
 	var path := "res://assets/textures/dragon-orb-frame.png"
@@ -36,7 +39,7 @@ func _draw() -> void:
 	var origin := Vector2((size.x - side) * 0.5, (size.y - side) * 0.5)
 	var center := origin + Vector2(side, side) * 0.5
 	var radius := side * 0.225
-	draw_circle(center, radius + 3.0, Color(0.03, 0.02, 0.02, 0.95))
+	draw_circle(center, radius + 2.0, Color(0.03, 0.02, 0.02, 0.95))
 	var liquid := Color("#c20e18") if not mana else Color("#1658c8")
 	var deep := Color("#3a0408") if not mana else Color("#040c22")
 	var light := Color("#ff5c48") if not mana else Color("#7ec4ff")
@@ -63,19 +66,15 @@ func _draw() -> void:
 		draw_circle(center + Vector2(-radius * 0.08, -radius * 0.38), radius * 0.08, Color(1, 1, 1, 0.35))
 	if _frame:
 		var frame_size := Vector2(side, side)
-		var dest := Rect2(origin, frame_size)
 		if mana:
 			draw_set_transform(origin + Vector2(side, 0), 0.0, Vector2(-1, 1))
 			draw_texture_rect(_frame, Rect2(Vector2.ZERO, frame_size), false)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		else:
-			draw_texture_rect(_frame, dest, false)
+			draw_texture_rect(_frame, Rect2(origin, frame_size), false)
 	else:
 		draw_arc(center, radius + 8.0, 0, TAU, 64, Color("#e4c56a"), 4.0, true)
 	var font := GameData.font if GameData.font else ThemeDB.fallback_font
-	var value_size := 16
+	var value_size := 15
 	var value_w := font.get_string_size(amount, HORIZONTAL_ALIGNMENT_CENTER, -1, value_size).x
-	draw_string(font, center + Vector2(-value_w * 0.5, 6), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, value_size, Color("#f6edd4"))
-	var cap_size := 13
-	var cap_w := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_CENTER, -1, cap_size).x
-	draw_string(font, Vector2(center.x - cap_w * 0.5, origin.y + side - 8), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, cap_size, Color("#e4c56a"))
+	draw_string(font, center + Vector2(-value_w * 0.5, 5), amount, HORIZONTAL_ALIGNMENT_LEFT, -1, value_size, Color("#f6edd4"))

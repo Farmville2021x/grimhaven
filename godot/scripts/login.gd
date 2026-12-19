@@ -1,9 +1,18 @@
 extends Control
 
+# Dragon-brass account card from PR #38. The frame keeps a 768×870 aspect,
+# and the controls sit inside the brass with 19% / 15.5% / 13.5% padding.
+
 var _status: Label
 var _server: LineEdit
 var _user: LineEdit
 var _password: LineEdit
+var _submit_btn: Button
+var _tab_login: Button
+var _tab_register: Button
+var _frame: Control
+var _panel: MarginContainer
+var _mode := "login"
 var _busy := false
 var _leaving := false
 
@@ -13,7 +22,7 @@ func _ready() -> void:
 	GameData.apply_theme(self)
 	AudioManager.play_menu()
 	var backdrop := ColorRect.new()
-	backdrop.color = Color("#140e0b")
+	backdrop.color = Color("#06070c")
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(backdrop)
@@ -24,75 +33,82 @@ func _ready() -> void:
 		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		tex.texture = load(art)
-		tex.modulate = Color(0.55, 0.48, 0.42, 1)
 		tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(tex)
 		var shade := ColorRect.new()
-		shade.color = Color(0.05, 0.03, 0.02, 0.55)
+		shade.color = Color(0.02, 0.03, 0.05, 0.42)
 		shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(shade)
 
+	_frame = Control.new()
+	_frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_frame)
 	var frame_path := "res://assets/textures/login-frame.png"
 	if ResourceLoader.exists(frame_path):
-		var frame := TextureRect.new()
-		frame.texture = load(frame_path)
-		frame.set_anchors_preset(Control.PRESET_CENTER)
-		frame.position = Vector2(-280, -318)
-		frame.size = Vector2(560, 636)
-		frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		frame.stretch_mode = TextureRect.STRETCH_SCALE
-		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(frame)
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.position = Vector2(-210, -230)
-	panel.custom_minimum_size = Vector2(420, 500)
-	var login_box := StyleBoxFlat.new()
-	login_box.bg_color = Color(0.05, 0.035, 0.03, 0.28)
-	login_box.content_margin_left = 28
-	login_box.content_margin_right = 28
-	login_box.content_margin_top = 36
-	login_box.content_margin_bottom = 24
-	panel.add_theme_stylebox_override("panel", login_box)
-	add_child(panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
-	panel.add_child(box)
+		var frame_art := TextureRect.new()
+		frame_art.name = "FrameArt"
+		frame_art.set_anchors_preset(Control.PRESET_FULL_RECT)
+		frame_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		frame_art.stretch_mode = TextureRect.STRETCH_SCALE
+		frame_art.texture = load(frame_path)
+		frame_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_frame.add_child(frame_art)
 
+	_panel = MarginContainer.new()
+	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_frame.add_child(_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	_panel.add_child(box)
+
+	var kicker := Label.new()
+	kicker.text = "A SMALL MULTIPLAYER WORLD"
+	kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	kicker.modulate = Color("#e4c48a")
+	GameData.apply_font(kicker, 12)
+	box.add_child(kicker)
 	var title := Label.new()
 	title.text = "GRIMHAVEN"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.modulate = Color("#e4c56a")
+	title.modulate = Color("#f2dba4")
 	GameData.apply_font(title, 36)
 	box.add_child(title)
-	var sub := Label.new()
-	sub.text = "A dark medieval road. Write your name in the book."
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sub.modulate = Color("#c8b49a")
-	GameData.apply_font(sub, 15)
-	box.add_child(sub)
+	var lede := Label.new()
+	lede.text = "The gate remembers the account. After you enter, choose which life walks through."
+	lede.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lede.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lede.modulate = Color("#eadcc8")
+	GameData.apply_font(lede, 14)
+	box.add_child(lede)
+
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 4)
+	box.add_child(tabs)
+	_tab_login = Button.new()
+	_tab_login.text = "SIGN IN"
+	_tab_login.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tab_login.pressed.connect(func(): _set_mode("login"))
+	tabs.add_child(_tab_login)
+	_tab_register = Button.new()
+	_tab_register.text = "CREATE ACCOUNT"
+	_tab_register.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tab_register.pressed.connect(func(): _set_mode("register"))
+	tabs.add_child(_tab_register)
 
 	box.add_child(_caption("Server"))
 	_server = LineEdit.new()
 	_server.text = Network.http_base
 	_server.placeholder_text = "https://grimhaven.noconfig.online"
-	GameData.style_line(_server)
+	_style_well(_server)
 	box.add_child(_server)
-	var hint := Label.new()
-	hint.text = "The live game is already filled in. For a server on this computer, use http://localhost:3000."
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.modulate = Color("#8d7d68")
-	GameData.apply_font(hint, 13)
-	box.add_child(hint)
 
 	box.add_child(_caption("Account name"))
 	_user = LineEdit.new()
 	_user.text = str(GameData.get_setting("session", "username", ""))
 	_user.placeholder_text = "3 to 16 letters, numbers, or _"
 	_user.max_length = 16
-	GameData.style_line(_user)
+	_style_well(_user)
 	box.add_child(_user)
 
 	box.add_child(_caption("Password"))
@@ -100,33 +116,37 @@ func _ready() -> void:
 	_password.secret = true
 	_password.placeholder_text = "At least 4 characters"
 	_password.max_length = 72
-	GameData.style_line(_password)
+	_style_well(_password)
 	box.add_child(_password)
-
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	box.add_child(row)
-	var enter := Button.new()
-	enter.text = "Enter"
-	GameData.style_button(enter, true)
-	enter.pressed.connect(func(): _submit("login"))
-	row.add_child(enter)
-	var create := Button.new()
-	create.text = "Create account"
-	GameData.style_button(create)
-	create.pressed.connect(func(): _submit("register"))
-	row.add_child(create)
 
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.modulate = Color("#f0d0c4")
-	GameData.apply_font(_status, 14)
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status.modulate = Color("#ffe4dc")
+	GameData.apply_font(_status, 13)
 	_status.text = Network.last_error
 	box.add_child(_status)
 
+	_submit_btn = Button.new()
+	_submit_btn.text = "SIGN IN"
+	_style_brass(_submit_btn)
+	_submit_btn.pressed.connect(func(): _submit(_mode))
+	box.add_child(_submit_btn)
+
+	var fine := Label.new()
+	fine.text = "An account holds up to six characters. Each one keeps a level, a class, a tree, and a pack."
+	fine.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fine.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	fine.modulate = Color("#e7d5be")
+	GameData.apply_font(fine, 12)
+	box.add_child(fine)
+
 	Network.message_received.connect(_on_message)
 	Network.connection_changed.connect(_on_connection)
-	_password.text_submitted.connect(func(_t): _submit("login"))
+	_password.text_submitted.connect(func(_t): _submit(_mode))
+	_set_mode("login")
+	_layout()
+	get_viewport().size_changed.connect(_layout)
 
 
 func _exit_tree() -> void:
@@ -134,14 +154,108 @@ func _exit_tree() -> void:
 		Network.message_received.disconnect(_on_message)
 	if Network.connection_changed.is_connected(_on_connection):
 		Network.connection_changed.disconnect(_on_connection)
+	if get_viewport().size_changed.is_connected(_layout):
+		get_viewport().size_changed.disconnect(_layout)
+
+
+func _layout() -> void:
+	var view := get_viewport().get_visible_rect().size
+	var width := minf(760.0, view.x - 48.0)
+	width = minf(width, (view.y - 36.0) * 768.0 / 870.0)
+	if view.y < 640.0:
+		width = minf(760.0, view.x - 24.0)
+		width = minf(width, (view.y - 12.0) * 768.0 / 870.0)
+	var height := width * 870.0 / 768.0
+	_frame.size = Vector2(width, height)
+	_frame.position = (view - _frame.size) * 0.5
+	var top := 0.19
+	var side := 0.155
+	var bottom := 0.135
+	if view.y < 640.0:
+		top = 0.164
+		bottom = 0.118
+	elif view.y < 740.0:
+		top = 0.168
+		bottom = 0.122
+	elif view.y < 820.0:
+		top = 0.174
+		bottom = 0.128
+	_panel.add_theme_constant_override("margin_left", int(width * side))
+	_panel.add_theme_constant_override("margin_right", int(width * side))
+	_panel.add_theme_constant_override("margin_top", int(width * top))
+	_panel.add_theme_constant_override("margin_bottom", int(width * bottom))
+
+
+func _set_mode(mode: String) -> void:
+	_mode = "register" if mode == "register" else "login"
+	_style_tab(_tab_login, _mode == "login")
+	_style_tab(_tab_register, _mode == "register")
+	_submit_btn.text = "CREATE ACCOUNT" if _mode == "register" else "SIGN IN"
 
 
 func _caption(text: String) -> Label:
 	var label := Label.new()
-	label.text = text
-	label.modulate = Color("#e4c56a")
-	GameData.apply_font(label, 14)
+	label.text = text.to_upper()
+	label.modulate = Color("#ecd7b2")
+	GameData.apply_font(label, 13)
 	return label
+
+
+func _style_well(line: LineEdit) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color("#0a0807")
+	box.border_color = Color("#8a6a3c")
+	box.set_border_width_all(1)
+	box.content_margin_left = 12
+	box.content_margin_right = 12
+	box.content_margin_top = 8
+	box.content_margin_bottom = 8
+	line.add_theme_stylebox_override("normal", box)
+	var focus := box.duplicate() as StyleBoxFlat
+	focus.border_color = Color("#e8c27a")
+	line.add_theme_stylebox_override("focus", focus)
+	line.add_theme_color_override("font_color", Color("#f6ead8"))
+	line.add_theme_color_override("font_placeholder_color", Color("#8d7d68"))
+	GameData.apply_font(line, 15)
+
+
+func _style_tab(button: Button, active: bool) -> void:
+	var box := StyleBoxFlat.new()
+	if active:
+		box.bg_color = Color("#e2b65c")
+		box.border_color = Color("#f6e4b0")
+		button.add_theme_color_override("font_color", Color("#2c1c08"))
+	else:
+		box.bg_color = Color("#241e1a")
+		box.border_color = Color("#3d342c")
+		button.add_theme_color_override("font_color", Color("#d9c49a"))
+	box.set_border_width_all(1)
+	box.content_margin_left = 8
+	box.content_margin_right = 8
+	box.content_margin_top = 8
+	box.content_margin_bottom = 8
+	button.add_theme_stylebox_override("normal", box)
+	button.add_theme_stylebox_override("hover", box)
+	button.add_theme_stylebox_override("pressed", box)
+	GameData.apply_font(button, 13)
+
+
+func _style_brass(button: Button) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color("#c4622e")
+	box.border_color = Color("#f0d2a4")
+	box.set_border_width_all(1)
+	box.content_margin_left = 12
+	box.content_margin_right = 12
+	box.content_margin_top = 10
+	box.content_margin_bottom = 10
+	button.add_theme_stylebox_override("normal", box)
+	var hover := box.duplicate() as StyleBoxFlat
+	hover.bg_color = Color("#d47034")
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", box)
+	button.add_theme_color_override("font_color", Color("#2a120c"))
+	GameData.apply_font(button, 15)
 
 
 func _submit(kind: String) -> void:

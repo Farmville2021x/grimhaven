@@ -12,6 +12,24 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..");
 const assets = path.join(here, "assets");
 
+// PR #33 and PR #38 painted the dragon HUD, inventory frame, and login card.
+// Those pictures are copied into godot/ui so the desktop client can use them
+// even while client/ stays on main. client/ itself is not changed.
+function overlayUiArt() {
+  const from = path.join(here, "ui");
+  const to = path.join(assets, "textures");
+  if (!existsSync(from)) return 0;
+  mkdirSync(to, { recursive: true });
+  let n = 0;
+  for (const name of readdirSync(from)) {
+    const abs = path.join(from, name);
+    if (!statSync(abs).isFile()) continue;
+    cpSync(abs, path.join(to, name));
+    n += 1;
+  }
+  return n;
+}
+
 function copyTree(fromRel, toRel) {
   const from = path.join(repo, fromRel);
   const to = path.join(assets, toRel);
@@ -53,6 +71,7 @@ console.log("Syncing Grimhaven assets into godot/assets");
 const models = copyTree("client/models", "models");
 const uniqueModels = copyTree("client/models/uniques", "models/uniques");
 const textures = copyTree("client/textures", "textures");
+const uiArt = overlayUiArt();
 const icons = copyTree("client/icons", "icons");
 const uniqueIcons = copyTree("client/icons/uniques", "icons/uniques");
 const music = copyTree("client/assets/music", "music");
@@ -83,10 +102,17 @@ if (uniquePng < 23) {
   console.error(`Expected 23 unique .png icons in the synced copy, found ${uniquePng}.`);
   process.exit(1);
 }
+for (const name of ["dragon-orb-frame.png", "hud-tray-frame.png", "inventory-frame.png", "ui-dark-iron.png", "login-frame.png", "login-backdrop.jpg"]) {
+  if (!existsSync(path.join(assets, "textures", name))) {
+    console.error(`Missing UI art ${name} after the sync.`);
+    process.exit(1);
+  }
+}
 
 console.log(`  models:   ${models} files`);
 console.log(`  uniques:  ${uniqueModels} model files, ${uniqueGlb} .glb`);
 console.log(`  textures: ${textures} files`);
+console.log(`  ui art:   ${uiArt} files from the dragon HUD and login branches`);
 console.log(`  icons:    ${icons} files, ${uniqueIcons} unique pictures, ${uniquePng} .png`);
 console.log(`  music:    ${music} files`);
 console.log(`  data:     ${data} files`);
