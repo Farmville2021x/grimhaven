@@ -12,7 +12,7 @@ You need a GitHub login that can see this repository.
 2. Download **Grimhaven.exe**.
 3. Double-click **Grimhaven.exe**.
 
-Keep that same file. On later launches the Windows client checks GitHub and replaces itself when a newer Godot build has been merged to `main`. The login screen shows the short build hash in a corner, such as `Build b9b38ba`. Pass `--no-update` if you want to skip that check.
+Keep that same file. On later launches the Windows client checks GitHub and replaces itself when a newer Godot build has been merged to `main`. The login screen shows the short build hash in a corner, such as `Build b9b38ba`, and a short updater caption next to it: checking, up to date, an available build, or a failed check with Retry. Login stays usable if GitHub is down. Pass `--no-update` if you want to skip that check.
 
 You can still download a zip from **Actions → Godot desktop build** if you want the Linux or Mac export from a specific run. A second file, **Grimhaven.console.exe**, is only there if the window will not open and you need the error text. Use the normal exe to play.
 

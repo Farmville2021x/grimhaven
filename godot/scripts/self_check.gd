@@ -387,6 +387,7 @@ func _theme_checks() -> int:
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/orb.gd").contains("dragon-orb-frame"), "orbs use the dragon frame")
 	failed += _expect(FileAccess.file_exists("res://scripts/updater.gd"), "updater script exists")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/login.gd").contains("GrimUpdater"), "login starts the updater")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/login.gd").contains("UpdateStatus") and FileAccess.get_file_as_string("res://scripts/login.gd").contains("Retry"), "login shows updater status and Retry")
 	return failed
 
 
@@ -433,8 +434,42 @@ func _updater_checks() -> int:
 	failed += _expect(script.contains("4242"), "update script waits on the running pid")
 	failed += _expect(script.contains("tasklist") and script.contains("waitpid"), "update script polls until the old process exits")
 	failed += _expect(script.contains("move /Y \"%NEW%\" \"%EXE%\""), "update script replaces the exe with quoted move /Y")
-	failed += _expect(script.contains("start \"\" \"%EXE%\""), "update script relaunches the quoted exe")
+	failed += _expect(script.contains("start \"\" /D \"%EXEDIR%\" \"%EXE%\""), "update script relaunches the quoted exe in its folder")
+	failed += _expect(script.contains("C:\\Program Files\\Grim Haven"), "update script keeps the working directory with spaces")
 	failed += _expect(script.contains("del \"%~f0\""), "update script deletes itself")
+	failed += _expect(script.contains("tasklist /FI \"PID eq %PID%\""), "update script quotes the tasklist pid filter")
+
+	var cmd_path := "C:/Users/Collin/Grim Haven/_grimhaven_update.cmd"
+	failed += _expect(GrimUpdater.windows_path(cmd_path) == "C:\\Users\\Collin\\Grim Haven\\_grimhaven_update.cmd", "cmd path uses backslashes")
+	var launch := GrimUpdater.cmd_launch_args(cmd_path)
+	failed += _expect(launch.size() == 2 and launch[0] == "/c" and launch[1] == "C:\\Users\\Collin\\Grim Haven\\_grimhaven_update.cmd", "cmd.exe launch args keep a backslash script path")
+	failed += _expect(not str(launch[1]).contains("/"), "cmd.exe launch path has no forward slashes")
+
+	failed += _expect(GrimUpdater.CHECK_TIMEOUT_SEC == 20.0, "version check timeout is 20 seconds")
+	failed += _expect(GrimUpdater.MAX_REDIRECT_HOPS == 6, "manual redirect hop limit is 6")
+	failed += _expect(GrimUpdater.is_redirect_code(301) and GrimUpdater.is_redirect_code(302) and GrimUpdater.is_redirect_code(303) and GrimUpdater.is_redirect_code(307) and GrimUpdater.is_redirect_code(308), "manual redirect codes")
+	failed += _expect(not GrimUpdater.is_redirect_code(200) and not GrimUpdater.is_redirect_code(404), "success and missing are not redirects")
+	var headers := PackedStringArray(["Content-Type: text/html", "Location: https://release-assets.githubusercontent.com/github-production-release-asset/abc?sig=1"])
+	failed += _expect(GrimUpdater.header_value(headers, "Location").begins_with("https://release-assets.githubusercontent.com/"), "reads Location case-insensitively")
+	failed += _expect(GrimUpdater.header_value(PackedStringArray(["location: /next"]), "Location") == "/next", "reads lowercase location")
+	failed += _expect(GrimUpdater.resolve_redirect_url("https://github.com/Farmville2021x/grimhaven/releases/download/latest/version.json", "https://release-assets.githubusercontent.com/file") == "https://release-assets.githubusercontent.com/file", "absolute redirect stays absolute")
+	failed += _expect(GrimUpdater.resolve_redirect_url("https://github.com/foo", "/bar") == "https://github.com/bar", "root-relative redirect")
+	var github_headers := GrimUpdater.request_headers_for_url(GrimUpdater.VERSION_URL, "check")
+	failed += _expect(github_headers.has("Accept: application/json") and github_headers.has("User-Agent: GrimhavenUpdater"), "github check sends Accept and User-Agent")
+	var cdn_headers := GrimUpdater.request_headers_for_url("https://release-assets.githubusercontent.com/github-production-release-asset/abc?sig=1", "download")
+	failed += _expect(cdn_headers.size() == 1 and cdn_headers[0] == "User-Agent: GrimhavenUpdater", "redirected download host keeps only User-Agent")
+	failed += _expect(GrimUpdater.RELEASE_API_URL.contains("/releases/tags/latest"), "API fallback url")
+	var release := {"assets": [{"name": "version.json", "browser_download_url": "https://example.invalid/version.json"}, {"name": "Grimhaven.exe", "browser_download_url": "https://example.invalid/Grimhaven.exe"}]}
+	failed += _expect(GrimUpdater.version_url_from_release(release) == "https://example.invalid/version.json", "API fallback finds version.json")
+	failed += _expect(GrimUpdater.windows_url_from_release(release) == "https://example.invalid/Grimhaven.exe", "API fallback finds Grimhaven.exe")
+
+	failed += _expect(GrimUpdater.status_checking() == "Checking for updates…", "checking status caption")
+	failed += _expect(GrimUpdater.status_up_to_date() == "Up to date", "up to date status caption")
+	failed += _expect(GrimUpdater.status_available("c9e8175") == "Update available (c9e8175)", "update available status caption")
+	failed += _expect(GrimUpdater.status_failed("timeout") == "Update check failed (timeout)", "failed status caption")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/updater.gd").contains("max_redirects = 0"), "updater disables automatic redirects")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/updater.gd").contains("[Updater]"), "updater logs diagnostics")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/updater.gd").contains("windows_path(_cmd_path)"), "updater launches the cmd script with backslashes")
 	return failed
 
 

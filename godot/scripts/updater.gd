@@ -5,11 +5,14 @@ extends Node
 # Login stays usable if GitHub is down, the player skips, or a download fails.
 
 const VERSION_URL := "https://github.com/Farmville2021x/grimhaven/releases/download/latest/version.json"
-const CHECK_TIMEOUT_SEC := 8.0
+const RELEASE_API_URL := "https://api.github.com/repos/Farmville2021x/grimhaven/releases/tags/latest"
+const CHECK_TIMEOUT_SEC := 20.0
+const MAX_REDIRECT_HOPS := 6
 const MIN_EXE_BYTES := 10 * 1024 * 1024
 const HASH_CHUNK := 65536
 const NEW_NAME := "Grimhaven.exe.new"
 const CMD_NAME := "_grimhaven_update.cmd"
+const USER_AGENT_HEADER := "User-Agent: GrimhavenUpdater"
 
 var _login: Control
 var _local: Dictionary = {}
@@ -28,6 +31,15 @@ var _cmd_path := ""
 var _busy := false
 var _downloading := false
 var _skipped := false
+var _checking := false
+var _used_api_fallback := false
+var _retried_stale_redirect := false
+var _hop := 0
+var _phase := ""
+var _origin_url := ""
+var _current_url := ""
+var _req_id := 0
+var _resolved_download_url := ""
 
 
 static func load_version_file(path: String) -> Dictionary:
@@ -71,6 +83,32 @@ static func build_caption(info: Dictionary = {}) -> String:
 	return "Build %s" % short
 
 
+static func remote_short(info: Dictionary) -> String:
+	var short := str(info.get("short", "")).strip_edges()
+	if short == "" or short == "dev":
+		short = str(info.get("commit", "")).strip_edges().substr(0, 7)
+	return short
+
+
+static func status_checking() -> String:
+	return "Checking for updates…"
+
+
+static func status_up_to_date() -> String:
+	return "Up to date"
+
+
+static func status_available(short: String) -> String:
+	return "Update available (%s)" % short
+
+
+static func status_failed(reason: String) -> String:
+	var short := reason.strip_edges()
+	if short == "":
+		short = "unknown error"
+	return "Update check failed (%s)" % short
+
+
 static func sha256_file(path: String) -> String:
 	if not FileAccess.file_exists(path):
 		return ""
@@ -99,35 +137,159 @@ static func quote_windows(path: String) -> String:
 	return "\"%s\"" % windows_path(path)
 
 
+static func cmd_launch_args(cmd_path: String) -> PackedStringArray:
+	return PackedStringArray(["/c", windows_path(cmd_path)])
+
+
+static func header_value(headers: PackedStringArray, name: String) -> String:
+	var prefix := name.strip_edges().to_lower() + ":"
+	for header in headers:
+		var line := str(header)
+		if line.to_lower().begins_with(prefix):
+			return line.substr(line.find(":") + 1).strip_edges()
+	return ""
+
+
+static func is_redirect_code(code: int) -> bool:
+	return code == 301 or code == 302 or code == 303 or code == 307 or code == 308
+
+
+static func resolve_redirect_url(current_url: String, location: String) -> String:
+	var target := location.strip_edges()
+	if target == "":
+		return ""
+	if target.begins_with("http://") or target.begins_with("https://"):
+		return target
+	if target.begins_with("//"):
+		var scheme := "https:"
+		if current_url.begins_with("http://"):
+			scheme = "http:"
+		return scheme + target
+	var origin := current_url
+	var scheme_split := origin.find("://")
+	if scheme_split < 0:
+		return target
+	var path_split := origin.find("/", scheme_split + 3)
+	var root := origin if path_split < 0 else origin.substr(0, path_split)
+	if target.begins_with("/"):
+		return root + target
+	var base := origin
+	var last_slash := base.rfind("/")
+	if last_slash > scheme_split + 2:
+		base = base.substr(0, last_slash + 1)
+	else:
+		base = root + "/"
+	return base + target
+
+
+static func is_github_api_url(url: String) -> bool:
+	return url.begins_with("https://api.github.com/")
+
+
+static func is_github_release_url(url: String) -> bool:
+	return url.begins_with("https://github.com/") and url.contains("/releases/")
+
+
+static func request_headers_for_url(url: String, kind: String) -> PackedStringArray:
+	# GitHub release pages want a UA. The signed Azure hop should not inherit
+	# Accept / custom headers, which can make the CDN reject the download.
+	if is_github_api_url(url):
+		return PackedStringArray([USER_AGENT_HEADER, "Accept: application/vnd.github+json"])
+	if is_github_release_url(url):
+		if kind == "download":
+			return PackedStringArray([USER_AGENT_HEADER, "Accept: application/octet-stream"])
+		return PackedStringArray([USER_AGENT_HEADER, "Accept: application/json"])
+	return PackedStringArray([USER_AGENT_HEADER])
+
+
+static func version_url_from_release(release: Dictionary) -> String:
+	var assets = release.get("assets", [])
+	if typeof(assets) != TYPE_ARRAY:
+		return ""
+	for asset in assets:
+		if typeof(asset) != TYPE_DICTIONARY:
+			continue
+		if str(asset.get("name", "")) == "version.json":
+			return str(asset.get("browser_download_url", "")).strip_edges()
+	return ""
+
+
+static func windows_url_from_release(release: Dictionary) -> String:
+	var assets = release.get("assets", [])
+	if typeof(assets) != TYPE_ARRAY:
+		return ""
+	for asset in assets:
+		if typeof(asset) != TYPE_DICTIONARY:
+			continue
+		if str(asset.get("name", "")) == "Grimhaven.exe":
+			return str(asset.get("browser_download_url", "")).strip_edges()
+	return ""
+
+
+static func result_reason(result: int, response_code: int) -> String:
+	match result:
+		HTTPRequest.RESULT_TIMEOUT:
+			return "timeout"
+		HTTPRequest.RESULT_CANT_CONNECT:
+			return "could not connect"
+		HTTPRequest.RESULT_CANT_RESOLVE:
+			return "DNS failed"
+		HTTPRequest.RESULT_CONNECTION_ERROR:
+			return "connection error"
+		HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR:
+			return "TLS failed"
+		HTTPRequest.RESULT_NO_RESPONSE:
+			return "no response"
+		HTTPRequest.RESULT_REDIRECT_LIMIT_REACHED:
+			if response_code > 0:
+				return "redirect %s" % response_code
+			return "redirect"
+		HTTPRequest.RESULT_REQUEST_FAILED:
+			return "request failed"
+		HTTPRequest.RESULT_DOWNLOAD_FILE_CANT_OPEN:
+			return "could not write file"
+		HTTPRequest.RESULT_DOWNLOAD_FILE_WRITE_ERROR:
+			return "disk write failed"
+		_:
+			if result != HTTPRequest.RESULT_SUCCESS:
+				return "network error %s" % result
+			if response_code > 0:
+				return "HTTP %s" % response_code
+			return "empty response"
+
+
 static func build_update_script(exe_path: String, pid: int) -> String:
 	var normalized := exe_path.replace("\\", "/")
 	var exe := windows_path(normalized)
+	var exe_dir := windows_path(normalized.get_base_dir())
 	var newest := windows_path(normalized.get_base_dir().path_join(NEW_NAME))
 	var lines := PackedStringArray([
 		"@echo off",
 		"setlocal EnableExtensions",
 		"set \"PID=%s\"" % pid,
 		"set \"EXE=%s\"" % exe,
+		"set \"EXEDIR=%s\"" % exe_dir,
 		"set \"NEW=%s\"" % newest,
 		"set /a TRIES=0",
 		":waitpid",
 		"tasklist /FI \"PID eq %PID%\" 2>nul | find \"%PID%\" >nul",
-		"if errorlevel 1 goto replace",
+		"if errorlevel 1 goto settle",
 		"set /a TRIES+=1",
-		"if %TRIES% GEQ 15 goto replace",
+		"if %TRIES% GEQ 30 goto settle",
 		"ping -n 2 127.0.0.1 >nul",
 		"goto waitpid",
-		":replace",
+		":settle",
+		"ping -n 3 127.0.0.1 >nul",
 		"set /a MOVES=0",
 		":retry",
 		"move /Y \"%NEW%\" \"%EXE%\"",
 		"if not errorlevel 1 goto launch",
 		"set /a MOVES+=1",
-		"if %MOVES% GEQ 20 goto launch",
+		"if %MOVES% GEQ 30 goto launch",
 		"ping -n 2 127.0.0.1 >nul",
 		"goto retry",
 		":launch",
-		"start \"\" \"%EXE%\"",
+		"start \"\" /D \"%EXEDIR%\" \"%EXE%\"",
 		"del \"%~f0\"",
 		"",
 	])
@@ -164,10 +326,25 @@ func attach_login(login: Control) -> void:
 	_exe_dir = _exe_path.get_base_dir()
 	_new_path = _exe_dir.path_join(NEW_NAME)
 	_cmd_path = _exe_dir.path_join(CMD_NAME)
+	_log("local %s standalone=%s os=%s" % [build_caption(_local), OS.has_feature("standalone"), OS.get_name()])
 	if OS.has_feature("standalone") and OS.get_name() == "Windows":
 		_cleanup_leftovers()
 	if can_self_update(_local):
 		_start_check()
+	else:
+		_log("skipping update check")
+
+
+func retry_check() -> void:
+	if _busy or _checking or _downloading:
+		_log("retry ignored; updater is busy")
+		return
+	if not can_self_update(_local):
+		_log("retry ignored; this build cannot self-update")
+		return
+	_log("retrying update check")
+	_skipped = false
+	_start_check()
 
 
 func _process(_delta: float) -> void:
@@ -192,56 +369,203 @@ func _remove_if_present(path: String) -> void:
 
 
 func _start_check() -> void:
+	_checking = true
+	_used_api_fallback = false
+	_retried_stale_redirect = false
+	_remote = {}
+	_set_login_status(status_checking(), false)
+	_log("checking %s" % VERSION_URL)
+	_begin_hops("check", VERSION_URL)
+
+
+func _begin_hops(phase: String, url: String) -> void:
+	_phase = phase
+	_origin_url = url
+	_current_url = url
+	_hop = 0
+	if phase == "download_resolve" and not is_github_release_url(url):
+		_begin_file_download(url)
+		return
+	_issue_request(url, request_headers_for_url(url, "download" if phase == "download_resolve" else "check"), "")
+
+
+func _issue_request(url: String, headers: PackedStringArray, download_path: String) -> void:
+	_forget_http()
+	_req_id += 1
+	var req_id := _req_id
 	_http = HTTPRequest.new()
-	_http.timeout = CHECK_TIMEOUT_SEC
-	_http.max_redirects = 8
-	_http.use_threads = true
+	_http.timeout = 0.0 if download_path != "" else CHECK_TIMEOUT_SEC
+	_http.max_redirects = 0
+	_http.use_threads = download_path != ""
+	if download_path != "":
+		_http.download_file = download_path
 	add_child(_http)
-	_http.request_completed.connect(_on_check_completed)
-	var err := _http.request(VERSION_URL, PackedStringArray(["User-Agent: GrimhavenUpdater", "Accept: application/json"]))
+	_http.request_completed.connect(_on_http_completed.bind(req_id))
+	_log("GET %s hop=%s phase=%s redirects=0 download_file=%s" % [url, _hop, _phase, download_path])
+	var err := _http.request(url, headers)
 	if err != OK:
+		_log("request() failed immediately: %s" % err)
 		_forget_http()
+		_on_request_setup_failed()
 
 
-func _on_check_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+func _on_request_setup_failed() -> void:
+	if _phase == "download" or _phase == "download_resolve":
+		_downloading = false
+		_fail_update("The update could not start. You can keep playing this build.")
+		return
+	_fail_check("could not start request")
+
+
+func _on_http_completed(result: int, response_code: int, headers: PackedStringArray, body: PackedByteArray, req_id: int) -> void:
+	if req_id != _req_id:
+		_log("ignoring stale HTTP callback %s" % req_id)
+		return
 	_forget_http()
 	if _skipped:
 		return
-	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+	_log("completed phase=%s result=%s code=%s body=%s hop=%s" % [_phase, result, response_code, body.size(), _hop])
+	if _phase == "download":
+		_on_download_completed(result, response_code, headers, body)
 		return
+	if is_redirect_code(response_code) or result == HTTPRequest.RESULT_REDIRECT_LIMIT_REACHED:
+		_follow_redirect(response_code, headers)
+		return
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		_on_hop_failed(result, response_code)
+		return
+	if _phase == "download_resolve":
+		# GitHub usually 302s. If this hop is already the file, stream it again
+		# to disk instead of keeping a 175 MB buffer from the resolve GET.
+		_resolved_download_url = _current_url
+		_log("download URL resolved to %s" % _resolved_download_url)
+		_begin_file_download(_resolved_download_url)
+		return
+	if _phase == "api":
+		_on_api_body(body)
+		return
+	_on_version_body(body)
+
+
+func _follow_redirect(response_code: int, headers: PackedStringArray) -> void:
+	var location := header_value(headers, "Location")
+	var next_url := resolve_redirect_url(_current_url, location)
+	_log("redirect %s -> %s" % [response_code, next_url])
+	if next_url == "":
+		_on_hop_failed(HTTPRequest.RESULT_REDIRECT_LIMIT_REACHED, response_code)
+		return
+	_hop += 1
+	if _hop > MAX_REDIRECT_HOPS:
+		_on_hop_failed(HTTPRequest.RESULT_REDIRECT_LIMIT_REACHED, response_code)
+		return
+	_current_url = next_url
+	if _phase == "download_resolve" and not is_github_release_url(next_url):
+		_resolved_download_url = next_url
+		_log("streaming final download URL to disk")
+		_begin_file_download(next_url)
+		return
+	var kind := "download" if _phase == "download_resolve" else "check"
+	_issue_request(next_url, request_headers_for_url(next_url, kind), "")
+
+
+func _on_hop_failed(result: int, response_code: int) -> void:
+	var reason := result_reason(result, response_code)
+	_log("hop failed: %s" % reason)
+	if (response_code == 618 or response_code == 403) and not _retried_stale_redirect and _origin_url != "":
+		_retried_stale_redirect = true
+		_log("retrying original URL after stale GitHub redirect")
+		_begin_hops(_phase, _origin_url)
+		return
+	if _phase == "download_resolve" or _phase == "download":
+		_downloading = false
+		_remove_if_present(_new_path)
+		_fail_update("The update download failed. You can keep playing this build.")
+		return
+	if _phase == "check" and not _used_api_fallback:
+		_start_api_fallback(reason)
+		return
+	_fail_check(reason)
+
+
+func _start_api_fallback(reason: String) -> void:
+	_used_api_fallback = true
+	_retried_stale_redirect = false
+	_log("version.json check failed (%s); trying GitHub API" % reason)
+	_begin_hops("api", RELEASE_API_URL)
+
+
+func _on_api_body(body: PackedByteArray) -> void:
 	var parsed = JSON.parse_string(body.get_string_from_utf8())
 	if typeof(parsed) != TYPE_DICTIONARY:
+		_fail_check("GitHub API parse")
+		return
+	var version_url := version_url_from_release(parsed)
+	if version_url == "":
+		_fail_check("GitHub API missing version.json")
+		return
+	_log("API listed version.json at %s" % version_url)
+	var exe_url := windows_url_from_release(parsed)
+	if exe_url != "":
+		_log("API listed Grimhaven.exe at %s" % exe_url)
+	_retried_stale_redirect = false
+	_begin_hops("check", version_url)
+
+
+func _on_version_body(body: PackedByteArray) -> void:
+	var parsed = JSON.parse_string(body.get_string_from_utf8())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		if not _used_api_fallback:
+			_start_api_fallback("parse")
+			return
+		_fail_check("parse")
 		return
 	_remote = parsed
+	_log("remote commit=%s short=%s url=%s sha=%s" % [
+		_remote.get("commit", ""),
+		_remote.get("short", ""),
+		_remote.get("windowsUrl", ""),
+		_remote.get("windowsSha256", ""),
+	])
 	if not should_update(_local, _remote):
+		_checking = false
+		_set_login_status(status_up_to_date(), false)
+		_log("already up to date")
 		return
 	if str(_remote.get("windowsUrl", "")).strip_edges() == "":
+		_fail_check("missing windowsUrl")
 		return
+	_checking = false
+	_set_login_status(status_available(remote_short(_remote)), false)
 	_show_update_overlay()
 	_start_download()
+
+
+func _fail_check(reason: String) -> void:
+	_checking = false
+	_log("update check failed: %s" % reason)
+	_set_login_status(status_failed(reason), true)
 
 
 func _start_download() -> void:
 	_busy = true
 	_downloading = true
+	_retried_stale_redirect = false
+	_resolved_download_url = ""
 	_remove_if_present(_new_path)
-	_http = HTTPRequest.new()
-	_http.timeout = 0.0
-	_http.max_redirects = 8
-	_http.use_threads = true
-	_http.download_file = _new_path
-	add_child(_http)
-	_http.request_completed.connect(_on_download_completed)
 	var url := str(_remote.get("windowsUrl", "")).strip_edges()
-	var err := _http.request(url, PackedStringArray(["User-Agent: GrimhavenUpdater", "Accept: application/octet-stream"]))
-	if err != OK:
-		_downloading = false
-		_fail_update("The update could not start. You can keep playing this build.")
+	_log("resolving download redirects for %s" % url)
+	_begin_hops("download_resolve", url)
+
+
+func _begin_file_download(url: String) -> void:
+	_phase = "download"
+	_current_url = url
+	_remove_if_present(_new_path)
+	_issue_request(url, PackedStringArray([USER_AGENT_HEADER]), _new_path)
 
 
 func _on_download_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
 	_downloading = false
-	_forget_http()
 	if _skipped:
 		_remove_if_present(_new_path)
 		return
@@ -265,6 +589,7 @@ func _verify_download() -> String:
 		return "The update file could not be read. You can keep playing this build."
 	var size := file.get_length()
 	file.close()
+	_log("downloaded %s bytes to %s" % [size, _new_path])
 	if size <= MIN_EXE_BYTES:
 		return "The update file was too small. You can keep playing this build."
 	var expected := str(_remote.get("windowsSha256", "")).strip_edges().to_lower()
@@ -286,7 +611,9 @@ func _apply_update() -> void:
 		return
 	file.store_string(script)
 	file.close()
-	var pid := OS.create_process("cmd.exe", PackedStringArray(["/c", _cmd_path]))
+	var launch_path := windows_path(_cmd_path)
+	_log("launching updater script %s" % launch_path)
+	var pid := OS.create_process("cmd.exe", cmd_launch_args(_cmd_path))
 	if pid <= 0:
 		_remove_if_present(_cmd_path)
 		_remove_if_present(_new_path)
@@ -345,7 +672,7 @@ func _show_update_overlay() -> void:
 	_detail.modulate = Color("#eadcc8")
 	_apply_font(_detail, 14)
 	var from_short := str(_local.get("short", local_commit(_local).substr(0, 7)))
-	var to_short := str(_remote.get("short", str(_remote.get("commit", "")).substr(0, 7)))
+	var to_short := remote_short(_remote)
 	_detail.text = "%s  →  %s" % [from_short, to_short]
 	col.add_child(_detail)
 
@@ -374,7 +701,10 @@ func _show_update_overlay() -> void:
 
 func _fail_update(message: String) -> void:
 	_busy = false
+	_checking = false
+	_log(message)
 	if _overlay == null:
+		_set_login_status(status_failed("download"), true)
 		return
 	if _title:
 		_title.text = "Update failed"
@@ -395,6 +725,7 @@ func _fail_update(message: String) -> void:
 func _on_skip() -> void:
 	_skipped = true
 	_downloading = false
+	_checking = false
 	if _http:
 		_http.cancel_request()
 	_forget_http()
@@ -429,12 +760,21 @@ func _set_status(text: String) -> void:
 		_progress_label.text = text
 
 
+func _set_login_status(text: String, can_retry: bool) -> void:
+	if _login != null and _login.has_method("set_updater_status"):
+		_login.set_updater_status(text, can_retry)
+
+
 func _forget_http() -> void:
 	if _http == null:
 		return
 	if is_instance_valid(_http):
 		_http.queue_free()
 	_http = null
+
+
+func _log(message: String) -> void:
+	print("[Updater] %s" % message)
 
 
 func _style_skip(button: Button) -> void:
