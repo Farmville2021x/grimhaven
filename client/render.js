@@ -69,7 +69,15 @@ const TEX_URLS = {
   cryptFloor: "/textures/crypt_floor.png",
   wood: "/textures/wood.png",
   moss: "/textures/moss.png",
-  graveyard: "/textures/graveyard_earth.png",
+  graveyard: "/textures/yard_earth_albedo.jpg",
+  yardEarthN: "/textures/yard_earth_normal.png",
+  yardEarthR: "/textures/yard_earth_rough.png",
+  yardPath: "/textures/yard_path_albedo.jpg",
+  yardPathN: "/textures/yard_path_normal.png",
+  yardPathR: "/textures/yard_path_rough.png",
+  yardStone: "/textures/yard_stone_albedo.jpg",
+  yardStoneN: "/textures/yard_stone_normal.png",
+  yardStoneR: "/textures/yard_stone_rough.png",
   cliff: "/textures/cliff.png",
   moor: "/textures/moor.png",
   millFlood: "/textures/mill_flood.png",
@@ -451,7 +459,7 @@ function tuneMood(view) {
   hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.15 : road ? 0.9 : yard ? 1.08 : crypt ? 0.45 : town ? 0.48 : 0.85;
   hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xa8c2d6 : yard ? 0xb9d0e8 : crypt ? 0x8a84b0 : town ? 0x4b6078 : 0xa4c4ec);
   hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x3a2c20 : barrow ? 0x2c2822 : cryptZone ? 0x3a3024 : road ? 0x2a261e : yard ? 0x3e3830 : town ? 0x3a3228 : crypt ? 0x2c261e : 0x3a3026);
-  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.35 : road ? 1.02 : yard ? 1.35 : crypt ? 0.5 : town ? 0.72 : 1.05;
+  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.35 : road ? 1.02 : yard ? 1.02 : crypt ? 0.5 : town ? 0.72 : 1.05;
   if (rimLight) {
     rimLight.intensity = cryptZone ? 0.85 : town ? 0.22 : 0.15;
     rimLight.position.set(view.camera.x + 80, 110, view.camera.y + 70);
@@ -516,9 +524,9 @@ function tuneMood(view) {
       if (cozy) {
         const flick = 0.9 + Math.sin(view.time * 2.2 + entry.spot.x * 0.013) * 0.1;
         const lantern = entry.spot.lantern && !fire;
-        const intensity = (lantern ? (gallows ? 3400 : mill ? 3600 : town ? 5200 : 2800) : town ? 6400 : 3200) * flick;
+        const intensity = (lantern ? (gallows ? 3400 : mill ? 3600 : town || yard ? 5200 : 2800) : town || yard ? 6400 : 3200) * flick;
         const color = lantern ? 0xff7820 : 0xff7820;
-        add(entry.spot.x, entry.spot.z, color, intensity, town ? 260 : 220, town ? 1.35 : 1.35, town ? 36 : lantern ? 50 : 64);
+        add(entry.spot.x, entry.spot.z, color, intensity, town || yard ? 260 : 220, town || yard ? 1.35 : 1.35, town || yard ? 36 : lantern ? 50 : 64);
         if (town && n <= 3) {
           const fireLight = extraLights[n - 1];
           fireLight.castShadow = true;
@@ -905,14 +913,14 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
   const kit = mode === "kit";
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: kit ? 0.78 : 0.96,
+    roughness: kit || yard ? 0.78 : 0.96,
     metalness: 0,
-    normalMap: kit ? maps.townCobbleN || null : null,
-    roughnessMap: kit ? maps.townCobbleR || null : null,
+    normalMap: kit ? maps.townCobbleN || null : yard ? maps.yardEarthN || null : null,
+    roughnessMap: kit ? maps.townCobbleR || null : yard ? maps.yardEarthR || null : null,
   });
   if (mat.normalMap) {
     mat.normalMap.colorSpace = THREE.NoColorSpace;
-    mat.normalScale = new THREE.Vector2(kit ? 2.15 : 0.85, kit ? 2.15 : 0.85);
+    mat.normalScale = new THREE.Vector2(kit || yard ? 2.15 : 0.85, kit || yard ? 2.15 : 0.85);
   }
   if (mat.roughnessMap) mat.roughnessMap.colorSpace = THREE.NoColorSpace;
   mat.onBeforeCompile = (shader) => {
@@ -930,6 +938,8 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
     shader.uniforms.uMillFlood = { value: maps.millFlood || maps.mud || null };
     shader.uniforms.uTownCobble = { value: maps.townCobble || maps.cobble || maps.stone || null };
     shader.uniforms.uTownMud = { value: maps.townMud || maps.mud || null };
+    shader.uniforms.uYardPath = { value: maps.yardPath || maps.graveyard || null };
+    shader.uniforms.uYardStone = { value: maps.yardStone || maps.cobble || null };
     shader.uniforms.uYard = { value: yard ? 1 : 0 };
     shader.uniforms.uRoad = { value: road ? 1 : 0 };
     shader.uniforms.uCryptZone = { value: cryptZone ? 1 : 0 };
@@ -963,6 +973,8 @@ uniform sampler2D uMoor;
 uniform sampler2D uMillFlood;
 uniform sampler2D uTownCobble;
 uniform sampler2D uTownMud;
+uniform sampler2D uYardPath;
+uniform sampler2D uYardStone;
 uniform float uYard;
 uniform float uRoad;
 uniform float uCryptZone;
@@ -1005,23 +1017,30 @@ vec3 wood = texture2D(uWood, vWorld / 36.0).rgb;
 vec3 ground = grass;
 vec3 path = dirt;
 if (uYard > 0.5) {
-  vec2 yardA = vWorld / 168.0;
-  vec2 yardB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 390.0);
-  vec2 yardC = mat2(-0.37, 0.93, -0.93, -0.37) * (vWorld / 96.0);
-  vec3 earth = texture2D(uGrave, yardA).rgb * 0.56
-    + texture2D(uGrave, yardB).rgb * 0.30
+  // Player-scale photo earth, same tap pattern as Town's 92 / 210 / 54.
+  vec2 yardA = vWorld / 92.0;
+  vec2 yardB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 210.0);
+  vec2 yardC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
+  vec2 yardD = mat2(0.28, -0.96, 0.96, 0.28) * (vWorld / 147.0);
+  vec3 earth = texture2D(uGrave, yardA).rgb * 0.58
+    + texture2D(uGrave, yardB).rgb * 0.28
     + texture2D(uGrave, yardC).rgb * 0.14;
-  float nWide = yardNoise(vWorld / 460.0);
-  float nMid = yardNoise(mat2(0.64, -0.77, 0.77, 0.64) * (vWorld / 190.0));
-  float nFine = yardNoise(vWorld / 78.0);
-  earth *= mix(vec3(0.90, 0.94, 1.02), vec3(1.05, 0.98, 0.90), smoothstep(0.32, 0.68, nWide));
-  earth *= 0.90 + (nMid - 0.5) * 0.07 + (nFine - 0.5) * 0.035;
-  float yardLum = dot(earth, vec3(0.30, 0.52, 0.18));
-  earth = mix(vec3(yardLum), earth, 0.62);
-  earth *= 0.80;
-  vec3 mud = texture2D(uMud, vWorld / 74.0).rgb;
-  float mudLum = dot(mud, vec3(0.30, 0.52, 0.18));
-  mud = mix(vec3(mudLum), mud, 0.72) * 0.78;
+  earth = mix(earth, texture2D(uGrave, yardD).rgb, 0.22 + 0.16 * yardNoise(vWorld / 73.0));
+  float nWide = yardNoise(vWorld / 280.0);
+  float nMid = yardNoise(mat2(0.66, -0.75, 0.75, 0.66) * (vWorld / 110.0));
+  earth *= mix(vec3(0.86, 0.90, 0.96), vec3(1.04, 0.98, 0.90), smoothstep(0.3, 0.72, nWide));
+  earth *= 0.92 + (nMid - 0.5) * 0.11;
+  vec2 pA = vWorld / 88.0;
+  vec2 pB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 196.0);
+  vec3 mud = texture2D(uYardPath, pA).rgb * 0.64 + texture2D(uYardPath, pB).rgb * 0.36;
+  float wet = yardNoise(vWorld / 64.0);
+  mud *= mix(vec3(0.82, 0.76, 0.68), vec3(0.64, 0.68, 0.72), smoothstep(0.42, 0.7, wet));
+  vec2 sA = vWorld / 92.0;
+  vec2 sB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 210.0);
+  vec2 sC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
+  stone = texture2D(uYardStone, sA).rgb * 0.58
+    + texture2D(uYardStone, sB).rgb * 0.28
+    + texture2D(uYardStone, sC).rgb * 0.14;
   ground = earth;
   path = mud;
 }
@@ -1219,7 +1238,7 @@ if (uMill > 0.5) {
 }
 diffuseColor.rgb = col;`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-if (uKit > 0.5) {
+if (uKit > 0.5 || uYard > 0.5) {
   float wetPatch = smoothstep(0.4, 0.74, yardNoise(vWorld / 64.0));
   roughnessFactor = mix(roughnessFactor, 0.24, wetPatch * 0.72);
 }`);
@@ -1444,7 +1463,7 @@ function buildKitProps(map) {
     const url = envUrl(model);
     const src = templates.get(url);
     if (src) {
-      instanceKit(src, list, map.art === "kit");
+      instanceKit(src, list, map.art === "kit", map.art === "graveyard");
       continue;
     }
     if (!templates.has(url) && !modelLoading.has(url) && !waiting.includes(url)) waiting.push(url);
@@ -1504,8 +1523,8 @@ function addMoorMist(mists) {
   }
 }
 
-function instanceKit(src, list, town) {
-  if (!town && !src.userData.roofsBright) {
+function instanceKit(src, list, town, yard) {
+  if (!town && !yard && !src.userData.roofsBright) {
     brightenRoofs(src);
     src.userData.roofsBright = true;
   }
@@ -1520,8 +1539,9 @@ function instanceKit(src, list, town) {
     const prev = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
     const mat = town ? townKitMaterial(prev, mesh) : standardFrom(prev, mesh);
     const inst = new THREE.InstancedMesh(mesh.geometry, mat, list.length);
-    inst.castShadow = true;
-    inst.receiveShadow = true;
+    const fireBowl = (town || yard) && /bowl|ember|brazier|torch|lantern/.test(mesh.name || "");
+    inst.castShadow = !fireBowl;
+    inst.receiveShadow = !fireBowl;
     inst.frustumCulled = false;
     const local = mesh.matrixWorld.clone();
     list.forEach((prop, i) => {
@@ -1567,7 +1587,8 @@ function placeKit(prop) {
   if (!src) return false;
   // Geometry is shared by every copy, so the roof paint runs once.
   // Town keeps the darker slate; the old lift made those roofs read as pale holes.
-  if (!town && !src.userData.roofsBright) {
+  const yard = mapRef && mapRef.art === "graveyard";
+  if (!town && !yard && !src.userData.roofsBright) {
     brightenRoofs(src);
     src.userData.roofsBright = true;
   }
@@ -1592,7 +1613,7 @@ function placeKit(prop) {
     if (child.isMesh) {
       // The fire bowl sits around its own point light. Letting that rim cast
       // shadows stamps a hard dark ring on the flagstones.
-      const fireBowl = town && (prop.light === "lantern" || prop.light === "torch") && /bowl|ember|brazier|torch/.test(child.name || "");
+      const fireBowl = (town || (mapRef && mapRef.art === "graveyard")) && (prop.light === "lantern" || prop.light === "torch") && /bowl|ember|brazier|torch|lantern/.test(child.name || "");
       child.castShadow = !fireBowl;
       child.receiveShadow = !fireBowl;
     }

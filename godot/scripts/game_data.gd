@@ -308,7 +308,7 @@ func zone_mood(zone_id: String, art: String) -> Dictionary:
 		"kit", "grimhaven":
 			return _mood(Color("#243140"), 0.00118, Color("#4b6078"), Color("#3a3228"), Color("#8aa4be"), 0.72, 0.48, true)
 		"graveyard":
-			return _mood(Color("#31485a"), 0.00092, Color("#b9d0e8"), Color("#3e3830"), Color("#d7e6f8"), 1.35, 1.08, false)
+			return _mood(Color("#31485a"), 0.00092, Color("#b9d0e8"), Color("#3e3830"), Color("#d7e6f8"), 1.02, 0.92, false)
 		"road", "north_road":
 			return _mood(Color("#2a4150"), 0.00108, Color("#a8c2d6"), Color("#2a261e"), Color("#c5d4e8"), 1.02, 0.9, false)
 		"crypt":
@@ -343,7 +343,7 @@ func ground_texture(tile: int, art: String) -> String:
 	var file := ""
 	match tile:
 		GrimSim.T_GRASS, GrimSim.T_GRAVE:
-			file = "graveyard_earth.png" if art == "graveyard" else "grass.png"
+			file = "yard_earth_albedo.jpg" if art == "graveyard" else "grass.png"
 		GrimSim.T_PATH, GrimSim.T_BRIDGE:
 			file = "dirt.png"
 		GrimSim.T_STONE:

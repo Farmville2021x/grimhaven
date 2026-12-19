@@ -20,52 +20,52 @@ export const GRAVEYARD_MODELS = [
   "grave_open",
   "mausoleum",
   "iron_fence",
-  "tree_yew",
-  "tree_dead",
-  "rock_a",
-  "rock_b",
-  "rock_c",
-  "outcrop",
-  "cliff_a",
-  "cliff_b",
-  "cliff_end",
-  "bush_a",
-  "bush_b",
-  "grass_tufts",
+  "yard_yew",
+  "yard_dead",
+  "yard_dead_b",
+  "yard_rock_a",
+  "yard_rock_b",
+  "yard_rock_c",
+  "yard_outcrop",
+  "yard_cliff_a",
+  "yard_cliff_b",
+  "yard_cliff_end",
+  "yard_bush_a",
+  "yard_bush_b",
+  "yard_grass",
   "shrine",
-  "exit_arch",
-  "torch_post",
-  "lantern_post",
+  "yard_gate",
+  "yard_brazier",
+  "yard_lantern",
   "signpost",
-  "standing_stone",
 ];
 
 // Ground-plane bounds of each mesh, in metres, Y-up (x and z).
 const BOUNDS = {
-  headstone_a: { minX: -0.46, maxX: 0.56, minZ: -0.12, maxZ: 1.99 },
-  headstone_b: { minX: -0.49, maxX: 0.52, minZ: -0.31, maxZ: 1.94 },
-  headstone_c: { minX: -0.44, maxX: 0.95, minZ: -0.14, maxZ: 1.94 },
-  grave_open: { minX: -0.98, maxX: 2.14, minZ: -1.46, maxZ: 1.44 },
-  mausoleum: { minX: -3.18, maxX: 3.2, minZ: -3.7, maxZ: 4.13 },
-  iron_fence: { minX: -1.68, maxX: 1.68, minZ: -0.22, maxZ: 0.2 },
-  tree_yew: { minX: -3.32, maxX: 3.55, minZ: -3.35, maxZ: 3.39 },
-  tree_dead: { minX: -1.56, maxX: 2.34, minZ: -1.64, maxZ: 3.03 },
-  rock_a: { minX: -1.12, maxX: 1.29, minZ: -0.96, maxZ: 0.91 },
-  rock_b: { minX: -0.73, maxX: 1.27, minZ: -0.79, maxZ: 0.71 },
-  rock_c: { minX: -0.75, maxX: 0.9, minZ: -0.56, maxZ: 0.74 },
-  outcrop: { minX: -3, maxX: 3.01, minZ: -1.73, maxZ: 2.01 },
-  cliff_a: { minX: -3.88, maxX: 3.65, minZ: -1.93, maxZ: 2.58 },
-  cliff_b: { minX: -3.99, maxX: 3.69, minZ: -2.02, maxZ: 2.6 },
-  cliff_end: { minX: -3.14, maxX: 2.63, minZ: -1.66, maxZ: 2.4 },
-  bush_a: { minX: -1.19, maxX: 1.37, minZ: -0.87, maxZ: 0.86 },
-  bush_b: { minX: -1.11, maxX: 1.1, minZ: -0.9, maxZ: 1.05 },
-  grass_tufts: { minX: -0.66, maxX: 1.01, minZ: -0.49, maxZ: 1.41 },
+  headstone_a: { minX: -0.34, maxX: 0.34, minZ: -0.09, maxZ: 0.09 },
+  headstone_b: { minX: -0.42, maxX: 0.42, minZ: -0.10, maxZ: 0.10 },
+  headstone_c: { minX: -0.41, maxX: 0.41, minZ: -0.19, maxZ: 0.19 },
+  grave_open: { minX: -1.39, maxX: 1.39, minZ: -1.26, maxZ: 1.26 },
+  mausoleum: { minX: -3.25, maxX: 3.25, minZ: -4.02, maxZ: 4.02 },
+  iron_fence: { minX: -1.30, maxX: 1.30, minZ: -0.05, maxZ: 0.05 },
+  yard_yew: { minX: -1.36, maxX: 1.36, minZ: -1.39, maxZ: 1.39 },
+  yard_dead: { minX: -4.05, maxX: 4.05, minZ: -3.22, maxZ: 3.22 },
+  yard_dead_b: { minX: -1.45, maxX: 1.45, minZ: -1.23, maxZ: 1.23 },
+  yard_rock_a: { minX: -1.10, maxX: 1.10, minZ: -0.71, maxZ: 0.71 },
+  yard_rock_b: { minX: -0.90, maxX: 0.90, minZ: -0.58, maxZ: 0.58 },
+  yard_rock_c: { minX: -0.75, maxX: 0.75, minZ: -0.49, maxZ: 0.49 },
+  yard_outcrop: { minX: -2.80, maxX: 2.80, minZ: -0.68, maxZ: 0.68 },
+  yard_cliff_a: { minX: -3.70, maxX: 3.70, minZ: -1.20, maxZ: 1.20 },
+  yard_cliff_b: { minX: -3.60, maxX: 3.60, minZ: -1.15, maxZ: 1.15 },
+  yard_cliff_end: { minX: -2.30, maxX: 2.30, minZ: -1.20, maxZ: 1.20 },
+  yard_bush_a: { minX: -0.81, maxX: 0.81, minZ: -0.80, maxZ: 0.80 },
+  yard_bush_b: { minX: -0.76, maxX: 0.76, minZ: -0.75, maxZ: 0.75 },
+  yard_grass: { minX: -0.61, maxX: 0.61, minZ: -0.65, maxZ: 0.65 },
   shrine: { minX: -1.39, maxX: 1.42, minZ: -1.42, maxZ: 1.4 },
-  exit_arch: { minX: -3.04, maxX: 3.12, minZ: -0.54, maxZ: 1.4 },
-  torch_post: { minX: -0.29, maxX: 0.33, minZ: -0.27, maxZ: 0.27 },
-  lantern_post: { minX: -0.27, maxX: 1.11, minZ: -0.26, maxZ: 0.26 },
+  yard_gate: { minX: -2.18, maxX: 2.18, minZ: -0.36, maxZ: 0.36 },
+  yard_brazier: { minX: -0.44, maxX: 0.44, minZ: -0.45, maxZ: 0.45 },
+  yard_lantern: { minX: -0.19, maxX: 0.19, minZ: -0.19, maxZ: 0.19 },
   signpost: { minX: -1.1, maxX: 1.33, minZ: -0.73, maxZ: 0.3 },
-  standing_stone: { minX: -0.59, maxX: 0.98, minZ: -0.58, maxZ: 0.42 },
 };
 
 const POCKETS = [
@@ -310,9 +310,9 @@ export function buildGraveyard(spec) {
       blocks.push(wing);
     }
     const yaw = horizontal ? 0 : Math.PI / 2;
-    const scale = Math.min(1, maxScale("exit_arch", horizontal ? 6 : 2, horizontal ? 2 : 6, yaw));
+    const scale = Math.min(1, maxScale("yard_gate", horizontal ? 6 : 2, horizontal ? 2 : 6, yaw));
     props.push({
-      model: "exit_arch",
+      model: "yard_gate",
       kind: "exit",
       x: gate.center.col * TILE_SIZE,
       y: gate.center.row * TILE_SIZE,
@@ -844,10 +844,10 @@ function dress(tiles, role, taken, cols, rows, props) {
   }
 
   const BIG = [
-    ["cliff_a", 5, 3],
-    ["cliff_b", 5, 3],
-    ["outcrop", 4, 3],
-    ["cliff_end", 4, 3],
+    ["yard_cliff_a", 5, 3],
+    ["yard_cliff_b", 5, 3],
+    ["yard_outcrop", 4, 3],
+    ["yard_cliff_end", 4, 3],
   ];
 
   function placeBig(col, row, h, yawJ) {
@@ -873,7 +873,7 @@ function dress(tiles, role, taken, cols, rows, props) {
     if (south && h % 2 === 0 && put(model, col, row, 1, 2, yawJ * 0.65, false)) continue;
     if (east && put(model, col, row, 2, 1, Math.PI / 2 + yawJ * 0.65, false)) continue;
     if (south && put(model, col, row, 1, 2, yawJ * 0.65, false)) continue;
-    if (!put(model, col, row, 1, 1, yawJ * 0.45, false)) put("rock_c", col, row, 1, 1, 0, false);
+    if (!put(model, col, row, 1, 1, yawJ * 0.45, false)) put("yard_rock_c", col, row, 1, 1, 0, false);
   }
 
   for (const index of order) {
@@ -894,7 +894,7 @@ function dress(tiles, role, taken, cols, rows, props) {
     const yawJ = ((h % 100) / 100 - 0.5) * 0.28;
     const beside = edge(col, row);
     if (dist[index] <= 4) {
-      const tree = h % 5 === 0 ? "tree_dead" : "tree_yew";
+      const tree = h % 5 === 0 ? (h % 2 ? "yard_dead" : "yard_dead_b") : "yard_yew";
       const open = beside || { dc: 0, dr: 0 };
       const c = open.dc > 0 ? col - 1 : col;
       const r = open.dr > 0 ? row - 1 : row;
@@ -908,11 +908,11 @@ function dress(tiles, role, taken, cols, rows, props) {
       if (!alongX && put("iron_fence", col, row, 1, 2, fenceYaw, false)) continue;
     }
     if (dist[index] >= 2 && placeBig(col, row, h, yawJ)) continue;
-    if (h % 19 === 0 && put("standing_stone", col, row, 1, 1, yawJ, false)) continue;
-    if (put("rock_a", col, row, 2, 2, yawJ * 0.35, false)) continue;
-    if (put("rock_b", col, row, 2, 1, yawJ * 0.25, false)) continue;
-    if (put("rock_b", col, row, 1, 2, Math.PI / 2, false)) continue;
-    put("rock_c", col, row, 1, 1, 0, false);
+    if (h % 19 === 0 && put("headstone_b", col, row, 1, 1, yawJ, false)) continue;
+    if (put("yard_rock_a", col, row, 2, 2, yawJ * 0.35, false)) continue;
+    if (put("yard_rock_b", col, row, 2, 1, yawJ * 0.25, false)) continue;
+    if (put("yard_rock_b", col, row, 1, 2, Math.PI / 2, false)) continue;
+    put("yard_rock_c", col, row, 1, 1, 0, false);
   }
 }
 
@@ -941,7 +941,7 @@ function scatterLife(tiles, keep, cols, rows, props, pockets) {
       if (!beside) continue;
       if (bushes < 160 && h % 11 === 0) {
         props.push({
-          model: h % 2 ? "bush_a" : "bush_b",
+          model: h % 2 ? "yard_bush_a" : "yard_bush_b",
           x: (col + 0.5) * TILE_SIZE,
           y: (row + 0.5) * TILE_SIZE,
           yaw: ((h % 20) - 10) * 0.08,
@@ -952,7 +952,7 @@ function scatterLife(tiles, keep, cols, rows, props, pockets) {
         bushes += 1;
       } else if (tufts < 220 && h % 9 === 0) {
         props.push({
-          model: "grass_tufts",
+          model: "yard_grass",
           x: (col + 0.5) * TILE_SIZE,
           y: (row + 0.5) * TILE_SIZE,
           yaw: ((h % 16) - 8) * 0.1,
@@ -977,7 +977,7 @@ function placeLights(spots, tiles, cols, rows, props) {
     if (isSolid(tiles[row * cols + col])) continue;
     const lantern = lanterns < 6 && i % 3 === 0;
     props.push({
-      model: lantern ? "lantern_post" : "torch_post",
+      model: lantern ? "yard_lantern" : "yard_brazier",
       x: (col + 0.5) * TILE_SIZE,
       y: (row + 0.5) * TILE_SIZE,
       yaw: ((hash(col, row) % 8) - 4) * 0.08,
