@@ -15,7 +15,7 @@ import { attachBladeClips, bladeClipFor, isBladeGem } from "./blade-skills.js";
 import { clearBladeFx, initBladeFx, spawnBladeFx, updateBladeFx } from "./bladefx.js";
 import { fitIdleBody } from "./fit-body.js";
 import { setupGear } from "./gear.js";
-import { SCALE, cameraEye, worldToScreen } from "./iso.js";
+import { CAMERA_DIST, FOV, SCALE, cameraEye, screenToWorld, setCameraFrame, worldToScreen } from "./iso.js";
 import { SHADOW_MAP_SIZE, fitShadowCamera, snapShadowFocus } from "./shadow-fit.js";
 import { assetUrl } from "./asset-url.js";
 import { ACTORS, BONE_VOLLEY_URL, NECRO_CLIPS_URL, PROP_URLS, SPAWN_FX_URL, lookForEnemy, lookForMinion, lookForNpc, modelUrls, resolveClassLook, styleForLook, titleModelUrls } from "./looks.js";
@@ -72,6 +72,15 @@ const TEX_URLS = {
   cliff: "/textures/cliff.png",
   moor: "/textures/moor.png",
   millFlood: "/textures/mill_flood.png",
+  townCobble: "/textures/town_cobble_albedo.jpg",
+  townCobbleN: "/textures/town_cobble_normal.png",
+  townCobbleR: "/textures/town_cobble_rough.png",
+  townMud: "/textures/town_mud_albedo.jpg",
+  townMudN: "/textures/town_mud_normal.png",
+  townMudR: "/textures/town_mud_rough.png",
+  townAtlas: "/models/env/kit_atlas_town.jpg",
+  townAtlasN: "/models/env/kit_atlas_town_n.png",
+  townAtlasR: "/models/env/kit_atlas_town_r.png",
 };
 
 let renderer;
@@ -94,6 +103,7 @@ let camDist = 130;
 let viewFocus = null;
 let viewFocusMap = null;
 let playerLight;
+let rimLight;
 let extraLights = [];
 const templates = new Map();
 const uniqueWaiters = new Map();
@@ -128,6 +138,27 @@ export function setPortrait(zoom, lift = 0) {
   portrait.lift = lift || 0;
 }
 
+function installMetalEnvironment() {
+  // A small dark-sky probe so plate armor can catch a steel highlight.
+  // Without it, high metalness reads as a flat black cut-out.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x1a222c);
+  envScene.add(new THREE.HemisphereLight(0x93a6bc, 0x2a2218, 1.15));
+  const key = new THREE.DirectionalLight(0xd5deea, 1.6);
+  key.position.set(-2.4, 3.2, -1.6);
+  envScene.add(key);
+  const torch = new THREE.PointLight(0xffb070, 18, 16, 1.6);
+  torch.position.set(1.8, 1.4, 1.2);
+  envScene.add(torch);
+  const rim = new THREE.DirectionalLight(0x8ea4c4, 0.7);
+  rim.position.set(2.2, 1.6, 2.4);
+  envScene.add(rim);
+  const target = pmrem.fromScene(envScene, 0.06);
+  scene.environment = target.texture;
+  pmrem.dispose();
+}
+
 export function initRenderer(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
   renderer.setClearColor(0x141820, 1);
@@ -137,9 +168,10 @@ export function initRenderer(canvas) {
   renderer.toneMapping = THREE.NoToneMapping;
 
   scene = new THREE.Scene();
+  installMetalEnvironment();
   scene.fog = new THREE.FogExp2(0x141820, 0.002);
   scene.background = new THREE.Color(0x141820);
-  camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.4, 900);
+  camera = new THREE.PerspectiveCamera(FOV, 1, 0.8, 1600);
 
   hemi = new THREE.HemisphereLight(0x6e86b0, 0x2a2018, 0.38);
   scene.add(hemi);
@@ -155,6 +187,10 @@ export function initRenderer(canvas) {
   scene.add(keyLight.target);
   playerLight = new THREE.PointLight(0x9eb4d4, 0, 90, 2);
   scene.add(playerLight);
+  rimLight = new THREE.DirectionalLight(0xd5e2f2, 0);
+  rimLight.position.set(70, 90, 80);
+  scene.add(rimLight);
+  scene.add(rimLight.target);
   for (let i = 0; i < 14; i++) {
     const light = new THREE.PointLight(0xffaa55, 0, 150, 2);
     light.visible = false;
@@ -200,12 +236,8 @@ export function resizeRenderer(w, h, ratio) {
   if (!renderer) return;
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h, false);
-  const halfW = w / (2 * SCALE);
-  const halfH = h / (2 * SCALE);
-  camera.left = -halfW;
-  camera.right = halfW;
-  camera.top = halfH;
-  camera.bottom = -halfH;
+  camera.aspect = w / Math.max(1, h);
+  camera.fov = FOV;
   camera.updateProjectionMatrix();
   labelCanvas.width = Math.floor(w * (ratio || 1));
   labelCanvas.height = Math.floor(h * (ratio || 1));
@@ -227,8 +259,9 @@ export function drawTitle(time) {
   titleTime = time;
   if (titleFigure && titleFigure.userData.mixer) titleFigure.userData.mixer.update(dt);
   const bob = Math.sin(time * 0.6) * 10;
-  camDist = 130;
-  camera.far = 900;
+  camDist = CAMERA_DIST;
+  camera.far = 1600;
+  setCameraFrame(camDist, portrait.zoom, portrait.lift);
   aimCamera(bob, 0, 0, time);
   renderer.render(scene, camera);
   clearLabels();
@@ -280,18 +313,12 @@ export function drawWorld(view) {
   // Front-left sun, so headstones, trunks, and the bridge face read instead of sitting in shadow.
   sunX = kitTown || yard || road || cryptZone || barrow || mill || gallows ? -60 : -70;
   sunZ = kitTown || yard || road || cryptZone || barrow || mill || gallows ? 40 : -36;
-  if (kitTown || yard || road || cryptZone || barrow || mill || gallows) {
-    const halfH = (camera.top - camera.bottom) / (2 * Math.max(0.01, camera.zoom));
-    const closer = halfH * 0.86;
-    // Town chapel spire is about 351. A pine is about 155. The mill wheel is about 122.
-    // A gallows tree is about 135, and it leans over the lane.
-    const roof = kitTown ? 351 : road ? 190 : gallows ? 176 : mill ? 170 : barrow ? 175 : cryptZone ? 140 : 160;
-    camDist = closer + roof * BACK.y + (kitTown ? 80 : 70);
-    camera.far = camDist + closer + (kitTown ? 240 : 220);
-  } else {
-    camDist = 130;
-    camera.far = 900;
-  }
+  // Perspective framing stays fixed. Distance sets how close the player reads,
+  // and the far plane still clears the chapel roof and the crypt hall.
+  camDist = CAMERA_DIST;
+  camera.far = 1600;
+  camera.near = 0.8;
+  setCameraFrame(camDist, portrait.zoom, portrait.lift);
   aimCamera(focus.x, focus.y, view.shake || 0, view.time);
   tuneMood(view);
   pulseShrines(view.time, view.checkpoint);
@@ -324,12 +351,14 @@ function aimCamera(x, z, shake, time) {
   // cut the cones and gables open and you looked into the shell. Pull back
   // along the same view axis (orthographic, so the ground does not move).
   const dist = camDist;
-  camera.position.set(tx + BACK.x * dist, BACK.y * dist, tz + BACK.z * dist);
+  const pull = dist / Math.max(0.01, portrait.zoom);
+  camera.position.set(tx + BACK.x * pull, BACK.y * pull, tz + BACK.z * pull);
   camera.up.set(0, 1, 0);
   camera.lookAt(tx, portrait.lift, tz);
-  camera.zoom = portrait.zoom;
+  camera.fov = FOV;
   camera.updateProjectionMatrix();
-  keyLight.position.set(tx + sunX, 120, tz + sunZ);
+  const townSun = view.map && view.map.art === "kit";
+  keyLight.position.set(tx + (townSun ? -90 : sunX), townSun ? 58 : 120, tz + (townSun ? 48 : sunZ));
   keyLight.target.position.set(tx, 0, tz);
   keyLight.target.updateMatrixWorld();
   fitKeyShadow(tx, portrait.lift, tz);
@@ -340,14 +369,35 @@ const shadowUp = new THREE.Vector3();
 const shadowDir = new THREE.Vector3();
 const shadowLook = new THREE.Vector3();
 
+function viewHalfExtents(lookX, lookZ) {
+  let maxR = 1;
+  let maxU = 1;
+  const corners = [
+    [0, 0],
+    [viewW, 0],
+    [0, viewH],
+    [viewW, viewH],
+  ];
+  for (const [sx, sy] of corners) {
+    const ground = screenToWorld(sx, sy, lookX, lookZ, viewW, viewH);
+    const dx = ground.x - lookX;
+    const dz = ground.y - lookZ;
+    const right = Math.abs(dx * shadowRight.x + dz * shadowRight.z);
+    const up = Math.abs(dx * shadowUp.x + dz * shadowUp.z);
+    if (right > maxR) maxR = right;
+    if (up > maxU) maxU = up;
+  }
+  return { w: maxR, h: maxU };
+}
+
 function fitKeyShadow(lookX, lookY, lookZ) {
   camera.updateMatrixWorld(true);
   shadowRight.setFromMatrixColumn(camera.matrixWorld, 0);
   shadowUp.setFromMatrixColumn(camera.matrixWorld, 1);
   shadowDir.setFromMatrixColumn(camera.matrixWorld, 2).negate();
-  const zoom = camera.zoom || 1;
-  const halfW = (camera.right - camera.left) / (2 * zoom);
-  const halfH = (camera.top - camera.bottom) / (2 * zoom);
+  const half = viewHalfExtents(lookX, lookZ);
+  const halfW = half.w;
+  const halfH = half.h;
   if (!(halfW > 1 && halfH > 1)) return;
   const fit = fitShadowCamera({
     focus: keyLight.target.position,
@@ -393,19 +443,31 @@ function tuneMood(view) {
   // The downs are a darker slate moor. The shrine and a few torches are the warm notes.
   // The mill hall is damp earth and timber. A dried riverbed runs under the fallen wheel.
   // Gallows Road is dusk-wood: cool fog, a dark lane, warm lanterns.
-  const fog = gallows ? 0x1c2630 : mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x2a4150 : yard ? 0x31485a : crypt ? 0x1a1824 : town ? 0x2a1f18 : 0x243848;
-  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.05 : road ? 0.9 : yard ? 1.08 : crypt ? 0.45 : town ? 0.8 : 0.85;
-  hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xa8c2d6 : yard ? 0xb9d0e8 : crypt ? 0x8a84b0 : town ? 0xc4a888 : 0xa4c4ec);
-  hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x3a2c20 : barrow ? 0x2c2822 : cryptZone ? 0x3a3024 : road ? 0x2a261e : yard ? 0x3e3830 : town ? 0x5a4030 : crypt ? 0x2c261e : 0x3a3026);
-  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.18 : road ? 1.02 : yard ? 1.35 : crypt ? 0.5 : town ? 0.72 : 1.05;
-  keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xffe2c4 : barrow ? 0xd5e0ee : cryptZone ? 0xe4eaf6 : road ? 0xc5d4e8 : yard ? 0xd7e6f8 : crypt ? 0xd0c4e8 : town ? 0xffe0b8 : 0xb7d4f4);
-  scene.fog.density = gallows ? 0.00132 : mill ? 0.00048 : barrow ? 0.00215 : cryptZone ? 0.00072 : road ? 0.00108 : yard ? 0.00092 : crypt ? 0.0024 : town ? 0.0012 : 0.00105;
+  // Town is an overcast sanctuary: cool sky, grounded shadows, warm firelight, still readable.
+  const fog = gallows ? 0x1c2630 : mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x2a4150 : yard ? 0x31485a : crypt ? 0x1a1824 : town ? 0x243140 : 0x243848;
+  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.15 : road ? 0.9 : yard ? 1.08 : crypt ? 0.45 : town ? 0.48 : 0.85;
+  hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xa8c2d6 : yard ? 0xb9d0e8 : crypt ? 0x8a84b0 : town ? 0x4b6078 : 0xa4c4ec);
+  hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x3a2c20 : barrow ? 0x2c2822 : cryptZone ? 0x3a3024 : road ? 0x2a261e : yard ? 0x3e3830 : town ? 0x3a3228 : crypt ? 0x2c261e : 0x3a3026);
+  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.35 : road ? 1.02 : yard ? 1.35 : crypt ? 0.5 : town ? 0.72 : 1.05;
+  if (rimLight) {
+    rimLight.intensity = cryptZone ? 0.85 : town ? 0.22 : 0.15;
+    rimLight.position.set(view.camera.x + 80, 110, view.camera.y + 70);
+    rimLight.target.position.set(view.camera.x, 0, view.camera.y);
+    rimLight.target.updateMatrixWorld();
+  }
+  keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xffe2c4 : barrow ? 0xd5e0ee : cryptZone ? 0xe4eaf6 : road ? 0xc5d4e8 : yard ? 0xd7e6f8 : crypt ? 0xd0c4e8 : town ? 0x8aa4be : 0xb7d4f4);
+  if (renderer) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  scene.fog.density = gallows ? 0.00132 : mill ? 0.00048 : barrow ? 0.00215 : cryptZone ? 0.00042 : road ? 0.00108 : yard ? 0.00092 : crypt ? 0.0024 : town ? 0.00118 : 0.00105;
+  if (renderer) {
+    renderer.toneMapping = town || cryptZone ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    renderer.toneMappingExposure = town ? 1.18 : cryptZone ? 1.62 : 1;
+  }
   scene.fog.color.set(fog);
   scene.background.set(fog);
   renderer.setClearColor(fog, 1);
   if (view.ghost && view.ghost.ready && !(view.you && view.you.dead)) {
     playerLight.position.set(view.ghost.x, 18, view.ghost.y);
-    playerLight.intensity = town ? 0 : gallows ? 150 : mill ? 130 : barrow ? 160 : cryptZone ? 210 : road ? 190 : yard ? 220 : crypt ? 280 : 420;
+    playerLight.intensity = town ? 0 : gallows ? 150 : mill ? 130 : barrow ? 160 : cryptZone ? 520 : road ? 190 : yard ? 220 : crypt ? 280 : 420;
     playerLight.distance = yard || road || cryptZone || barrow || mill || gallows ? 150 : 80;
     playerLight.decay = yard || road || cryptZone || barrow || mill || gallows ? 1.35 : 2;
     playerLight.color.set(town ? 0xffc090 : gallows ? 0xa9b7c6 : mill ? 0xe4d2b8 : barrow ? 0xa8b8cc : cryptZone ? 0xb9c6e2 : road ? 0xb7c6de : yard ? 0xc5d6ee : 0x9eb6dc);
@@ -451,9 +513,18 @@ function tuneMood(view) {
       if (cozy) {
         const flick = 0.9 + Math.sin(view.time * 2.2 + entry.spot.x * 0.013) * 0.1;
         const lantern = entry.spot.lantern && !fire;
-        const intensity = (lantern ? (gallows ? 3400 : mill ? 3600 : 2800) : 3200) * flick;
-        const color = lantern ? 0xffb46a : 0xff8a3c;
-        add(entry.spot.x, entry.spot.z, color, intensity, 220, 1.35, lantern ? 50 : 64);
+        const intensity = (lantern ? (gallows ? 3400 : mill ? 3600 : town ? 5200 : 2800) : town ? 6400 : 3200) * flick;
+        const color = lantern ? 0xff7820 : 0xff7820;
+        add(entry.spot.x, entry.spot.z, color, intensity, town ? 260 : 220, town ? 1.35 : 1.35, town ? 36 : lantern ? 50 : 64);
+        if (town && n <= 3) {
+          const fireLight = extraLights[n - 1];
+          fireLight.castShadow = true;
+          fireLight.shadow.mapSize.set(1024, 1024);
+          fireLight.shadow.bias = -0.002;
+          fireLight.shadow.normalBias = 0.04;
+          fireLight.shadow.camera.near = 8;
+          fireLight.shadow.camera.far = 220;
+        }
         continue;
       }
       const flick = 0.78 + Math.sin(view.time * 14 + entry.spot.x) * 0.22;
@@ -828,7 +899,19 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
   const barrow = mode === "barrow";
   const mill = mode === "mill";
   const gallows = mode === "gallows";
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, metalness: 0 });
+  const kit = mode === "kit";
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: kit ? 0.78 : 0.96,
+    metalness: 0,
+    normalMap: kit ? maps.townCobbleN || null : null,
+    roughnessMap: kit ? maps.townCobbleR || null : null,
+  });
+  if (mat.normalMap) {
+    mat.normalMap.colorSpace = THREE.NoColorSpace;
+    mat.normalScale = new THREE.Vector2(kit ? 2.15 : 0.85, kit ? 2.15 : 0.85);
+  }
+  if (mat.roughnessMap) mat.roughnessMap.colorSpace = THREE.NoColorSpace;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uGrass = { value: maps.grass || null };
     shader.uniforms.uDirt = { value: maps.dirt || maps.path || null };
@@ -842,12 +925,15 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
     shader.uniforms.uCryptFloor = { value: maps.cryptFloor || maps.crypt || null };
     shader.uniforms.uMoor = { value: maps.moor || maps.moss || null };
     shader.uniforms.uMillFlood = { value: maps.millFlood || maps.mud || null };
+    shader.uniforms.uTownCobble = { value: maps.townCobble || maps.cobble || maps.stone || null };
+    shader.uniforms.uTownMud = { value: maps.townMud || maps.mud || null };
     shader.uniforms.uYard = { value: yard ? 1 : 0 };
     shader.uniforms.uRoad = { value: road ? 1 : 0 };
     shader.uniforms.uCryptZone = { value: cryptZone ? 1 : 0 };
     shader.uniforms.uBarrow = { value: barrow ? 1 : 0 };
     shader.uniforms.uMill = { value: mill ? 1 : 0 };
     shader.uniforms.uGallows = { value: gallows ? 1 : 0 };
+    shader.uniforms.uKit = { value: kit ? 1 : 0 };
     shader.uniforms.uWheel = { value: new THREE.Vector2(wheel ? wheel.x : 0, wheel ? wheel.y : 0) };
     shader.uniforms.uWheelR = { value: new THREE.Vector2(4.55 * 21, 3.85 * 21) };
     shader.uniforms.uStoneScale = { value: stoneScale || 42 };
@@ -872,12 +958,15 @@ uniform sampler2D uCliff;
 uniform sampler2D uCryptFloor;
 uniform sampler2D uMoor;
 uniform sampler2D uMillFlood;
+uniform sampler2D uTownCobble;
+uniform sampler2D uTownMud;
 uniform float uYard;
 uniform float uRoad;
 uniform float uCryptZone;
 uniform float uBarrow;
 uniform float uMill;
 uniform float uGallows;
+uniform float uKit;
 uniform vec2 uWheel;
 uniform vec2 uWheelR;
 uniform float uStoneScale;
@@ -1045,9 +1134,38 @@ if (uCryptZone > 0.5) {
   flag *= 0.9 + (cMid - 0.5) * 0.06;
   float cLum = dot(flag, vec3(0.30, 0.52, 0.18));
   flag = mix(vec3(cLum), flag, 0.72);
-  flag *= 1.08;
+  flag = flag * 2.6 + vec3(0.05, 0.055, 0.062);
   vec3 ring = flag * vec3(1.18, 1.06, 0.92);
   col = mix(flag, ring, smoothstep(0.2, 0.75, vBlend.x));
+}
+if (uKit > 0.5) {
+  vec2 cA = vWorld / 92.0;
+  vec2 cB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 210.0);
+  vec2 cC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
+  vec3 cobble = texture2D(uTownCobble, cA).rgb * 0.58
+    + texture2D(uTownCobble, cB).rgb * 0.28
+    + texture2D(uTownCobble, cC).rgb * 0.14;
+  float kWide = yardNoise(vWorld / 280.0);
+  float kMid = yardNoise(mat2(0.66, -0.75, 0.75, 0.66) * (vWorld / 110.0));
+  vec2 cD = mat2(0.28, -0.96, 0.96, 0.28) * (vWorld / 147.0);
+  cobble = mix(cobble, texture2D(uTownCobble, cD).rgb, 0.22 + 0.16 * yardNoise(vWorld / 73.0));
+  cobble *= mix(vec3(0.86, 0.90, 0.96), vec3(1.04, 0.98, 0.90), smoothstep(0.3, 0.72, kWide));
+  cobble *= 0.92 + (kMid - 0.5) * 0.11;
+  float gritBreak = yardNoise(vWorld / 38.0);
+  float stoneShift = yardNoise(mat2(0.2, -0.98, 0.98, 0.2) * (vWorld / 51.0));
+  cobble = mix(cobble, cobble * vec3(0.78, 0.74, 0.68), smoothstep(0.55, 0.82, gritBreak) * 0.35);
+  cobble *= mix(vec3(0.9, 0.88, 0.84), vec3(1.08, 1.02, 0.94), smoothstep(0.28, 0.74, stoneShift));
+  vec2 mA = vWorld / 78.0;
+  vec2 mB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 190.0);
+  vec3 mud = texture2D(uTownMud, mA).rgb * 0.64 + texture2D(uTownMud, mB).rgb * 0.36;
+  float wet = yardNoise(vWorld / 64.0);
+  mud *= mix(vec3(0.78, 0.74, 0.68), vec3(0.62, 0.66, 0.70), smoothstep(0.42, 0.7, wet));
+  float mudMask = smoothstep(0.38, 0.72, yardNoise(vWorld / 86.0) + (1.0 - vBlend.y) * 0.35);
+  vec3 townGround = mix(cobble, mud, mudMask * 0.34);
+  townGround = mix(townGround, mud, smoothstep(0.28, 0.86, vBlend.x) * 0.55);
+  col = townGround;
+  float wetStone = smoothstep(0.4, 0.72, wet) * (0.35 + mudMask * 0.65);
+  col *= mix(vec3(1.0), vec3(0.78, 0.82, 0.88), wetStone * 0.45);
 }
 if (uMill > 0.5) {
   float nWide = yardNoise(vWorld / 260.0);
@@ -1096,7 +1214,12 @@ if (uMill > 0.5) {
   col = mix(earth, mix(bankMud, bed, channel), bank);
   col *= 0.96;
 }
-diffuseColor.rgb = col;`);
+diffuseColor.rgb = col;`)
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+if (uKit > 0.5) {
+  float wetPatch = smoothstep(0.4, 0.74, yardNoise(vWorld / 64.0));
+  roughnessFactor = mix(roughnessFactor, 0.24, wetPatch * 0.72);
+}`);
   };
   return mat;
 }
@@ -1272,6 +1395,7 @@ function buildProps(map) {
     else if (prop.kind === "gibbet") propGroup.add(makeGibbet(prop.x, prop.y));
     else if (prop.kind === "shrine") propGroup.add(makeShrine(prop.x, prop.y));
   }
+  if (map.art === "kit") addTownMist(map);
   if (map.art !== "kit" && templates.get(PROP_URLS.pillar) && map.cols > 42 && map.rows > 36) {
     const col = 40;
     const row = 34;
@@ -1281,7 +1405,7 @@ function buildProps(map) {
   const waiting = [];
   for (const prop of map.props || []) {
     if (!prop.model) continue;
-    const url = envUrl(prop.model);
+    const url = envUrl(townMesh(prop.model, map.art === "kit", prop));
     if (templates.has(url) || modelLoading.has(url) || waiting.includes(url)) continue;
     waiting.push(url);
   }
@@ -1317,7 +1441,7 @@ function buildKitProps(map) {
     const url = envUrl(model);
     const src = templates.get(url);
     if (src) {
-      instanceKit(src, list);
+      instanceKit(src, list, map.art === "kit");
       continue;
     }
     if (!templates.has(url) && !modelLoading.has(url) && !waiting.includes(url)) waiting.push(url);
@@ -1350,6 +1474,22 @@ function moorMistMaterial() {
   return moorMistMaterial.mat;
 }
 
+function addTownMist(map) {
+  const mat = moorMistMaterial();
+  const spots = [
+    [map.spawn.x - 80, map.spawn.y + 40],
+    [map.spawn.x + 120, map.spawn.y - 60],
+    [map.spawn.x - 40, map.spawn.y - 140],
+  ];
+  for (const [x, z] of spots) {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(280, 160), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, 6, z);
+    mesh.frustumCulled = false;
+    propGroup.add(mesh);
+  }
+}
+
 function addMoorMist(mists) {
   const mat = moorMistMaterial();
   for (const prop of mists) {
@@ -1361,8 +1501,8 @@ function addMoorMist(mists) {
   }
 }
 
-function instanceKit(src, list) {
-  if (!src.userData.roofsBright) {
+function instanceKit(src, list, town) {
+  if (!town && !src.userData.roofsBright) {
     brightenRoofs(src);
     src.userData.roofsBright = true;
   }
@@ -1375,7 +1515,7 @@ function instanceKit(src, list) {
   });
   for (const mesh of meshes) {
     const prev = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-    const mat = standardFrom(prev, mesh);
+    const mat = town ? townKitMaterial(prev, mesh) : standardFrom(prev, mesh);
     const inst = new THREE.InstancedMesh(mesh.geometry, mat, list.length);
     inst.castShadow = true;
     inst.receiveShadow = true;
@@ -1400,16 +1540,45 @@ function envUrl(name) {
   return `${ENV_ROOT}${name}.glb`;
 }
 
+const TOWN_MESH = {
+  lantern_post: "town_brazier",
+  torch_post: "town_torch",
+  barrel: "town_barrel",
+  crate: "town_crate",
+  chest: "town_crate",
+  signpost: "town_notice",
+  banner: "town_banner",
+  rock_a: "town_rock_a",
+  rock_c: "town_rock_c",
+};
+
+function townMesh(model, town, prop) {
+  if (!town) return model;
+  if (model === "market_stall" && prop && ((Math.round(prop.x) + Math.round(prop.y)) & 1)) return "market_stall_b";
+  return TOWN_MESH[model] || model;
+}
+
 function placeKit(prop) {
-  const src = templates.get(envUrl(prop.model));
+  const town = mapRef && mapRef.art === "kit";
+  const src = templates.get(envUrl(townMesh(prop.model, town, prop)));
   if (!src) return false;
   // Geometry is shared by every copy, so the roof paint runs once.
-  if (!src.userData.roofsBright) {
+  // Town keeps the darker slate; the old lift made those roofs read as pale holes.
+  if (!town && !src.userData.roofsBright) {
     brightenRoofs(src);
     src.userData.roofsBright = true;
   }
   const obj = src.clone(true);
-  adoptMaps(obj);
+  if (town) {
+    obj.traverse((child) => {
+      if (!child.isMesh) return;
+      const list = Array.isArray(child.material) ? child.material : [child.material];
+      const next = list.map((prev) => townKitMaterial(prev, child));
+      child.material = Array.isArray(child.material) ? next : next[0];
+    });
+  } else {
+    adoptMaps(obj);
+  }
   const wrap = new THREE.Group();
   wrap.add(obj);
   wrap.scale.setScalar(21 * (prop.scale || 1));
@@ -1418,8 +1587,11 @@ function placeKit(prop) {
   wrap.traverse((child) => {
     child.frustumCulled = false;
     if (child.isMesh) {
-      child.castShadow = true;
-      child.receiveShadow = true;
+      // The fire bowl sits around its own point light. Letting that rim cast
+      // shadows stamps a hard dark ring on the flagstones.
+      const fireBowl = town && (prop.light === "lantern" || prop.light === "torch") && /bowl|ember|brazier|torch/.test(child.name || "");
+      child.castShadow = !fireBowl;
+      child.receiveShadow = !fireBowl;
     }
   });
   if (prop.smoke) addChimneySmoke(wrap);
@@ -1491,6 +1663,7 @@ function brightenRoofs(root) {
     if (!mat) return;
     const list = Array.isArray(mat) ? mat : [mat];
     for (const one of list) {
+      if (one.map && one.map.name && !String(one.map.name).includes("kit_atlas") && one.name && String(one.name).startsWith("town_")) continue;
       one.transparent = false;
       one.opacity = 1;
       one.alphaTest = 0;
@@ -2821,17 +2994,24 @@ function loadTextures() {
     loader.load(
       assetUrl(url),
       (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
+        const linear = /(?:N|R|normal|rough|metal)$/i.test(name) || name.endsWith("N") || name.endsWith("R");
+        tex.colorSpace = linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
         tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
         tex.anisotropy = 4;
         maps[name] = tex;
         left -= 1;
-        if (left === 0 && mapRef) buildTerrain(mapRef);
+        if (left === 0 && mapRef) {
+          buildTerrain(mapRef);
+          buildProps(mapRef);
+        }
       },
       undefined,
       () => {
         left -= 1;
-        if (left === 0 && mapRef) buildTerrain(mapRef);
+        if (left === 0 && mapRef) {
+          buildTerrain(mapRef);
+          buildProps(mapRef);
+        }
       },
     );
   }
@@ -2988,14 +3168,37 @@ function toonMat(color, map) {
   return paintMat(color, map);
 }
 
+function keepPbrMaps(mat, prev) {
+  if (!prev) return mat;
+  if (prev.normalMap) {
+    mat.normalMap = prev.normalMap;
+    mat.normalMap.colorSpace = THREE.NoColorSpace;
+    mat.normalScale = prev.normalScale ? prev.normalScale.clone() : new THREE.Vector2(0.85, 0.85);
+  }
+  if (prev.roughnessMap) {
+    mat.roughnessMap = prev.roughnessMap;
+    mat.roughnessMap.colorSpace = THREE.NoColorSpace;
+  }
+  if (prev.metalnessMap) {
+    mat.metalnessMap = prev.metalnessMap;
+    mat.metalnessMap.colorSpace = THREE.NoColorSpace;
+  }
+  return mat;
+}
+
 function standardFrom(prev, mesh) {
   const hasColor = !!(mesh && mesh.geometry && mesh.geometry.getAttribute("color"));
+  const pbr = !!(prev && (prev.normalMap || (prev.metalness != null && prev.metalness > 0.12) || (prev.name && String(prev.name).startsWith("town_")) || (prev.name && String(prev.name).startsWith("warden_"))));
   const mat = new THREE.MeshStandardMaterial({
     color: prev && prev.color ? prev.color.clone() : new THREE.Color(0xffffff),
     map: prev && prev.map ? prev.map : null,
     vertexColors: hasColor || !!(prev && prev.vertexColors),
-    roughness: THREE.MathUtils.clamp(prev && prev.roughness != null ? prev.roughness : 0.82, 0.62, 0.94),
-    metalness: Math.min(prev && prev.metalness != null ? prev.metalness : 0, 0.08),
+    roughness: pbr
+      ? (prev && prev.roughness != null ? prev.roughness : 0.82)
+      : THREE.MathUtils.clamp(prev && prev.roughness != null ? prev.roughness : 0.82, 0.62, 0.94),
+    metalness: pbr
+      ? (prev && prev.metalness != null ? prev.metalness : 0)
+      : Math.min(prev && prev.metalness != null ? prev.metalness : 0, 0.08),
     side: THREE.DoubleSide,
     transparent: false,
     opacity: 1,
@@ -3003,9 +3206,56 @@ function standardFrom(prev, mesh) {
     depthWrite: true,
     emissive: prev && prev.emissive ? prev.emissive.clone() : new THREE.Color(0x000000),
     emissiveMap: prev && prev.emissiveMap ? prev.emissiveMap : null,
-    emissiveIntensity: prev && prev.emissiveIntensity ? Math.min(prev.emissiveIntensity, 0.6) : 0,
+    emissiveIntensity: prev && prev.emissiveIntensity ? (pbr ? prev.emissiveIntensity : Math.min(prev.emissiveIntensity, 0.6)) : 0,
   });
   if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
+  if (prev && prev.name && String(prev.name).startsWith("warden_")) {
+    const cloth = /linen|leather|glow/.test(String(prev.name));
+    mat.metalness = cloth ? 0.04 : Math.max(0.82, Math.min(prev.metalness != null ? prev.metalness : 0.86, 0.9));
+    mat.roughness = cloth ? 0.82 : Math.max(0.28, Math.min(prev.roughness != null ? prev.roughness : 0.4, 0.7));
+    mat.envMapIntensity = cloth ? 0.4 : 1.7;
+    mat.color.set(cloth ? 0xffffff : 0xd5dbe2);
+    if (!cloth) {
+      mat.emissive = new THREE.Color(0x4a5562);
+      mat.emissiveIntensity = 0.34;
+      mat.color.set(0xf2f5f8);
+    }
+  }
+  return keepPbrMaps(mat, prev);
+}
+
+function townKitMaterial(prev, mesh) {
+  const name = prev && prev.name ? String(prev.name) : "";
+  const ownMap = !!(prev && prev.map && !(prev.map.name && String(prev.map.name).includes("kit_atlas")));
+  if (name.startsWith("town_") || ownMap) {
+    const mat = standardFrom(prev, mesh);
+    keepPbrMaps(mat, prev);
+    mat.side = /banner|cloth|flag|thatch|stall/.test(name) ? THREE.DoubleSide : THREE.FrontSide;
+    mat.transparent = false;
+    mat.opacity = 1;
+    mat.depthWrite = true;
+    mat.alphaTest = 0;
+    return mat;
+  }
+  const mat = standardFrom(prev, mesh);
+  if (maps.townAtlas) {
+    mat.map = maps.townAtlas;
+    mat.map.colorSpace = THREE.SRGBColorSpace;
+    mat.map.wrapS = mat.map.wrapT = THREE.ClampToEdgeWrapping;
+  }
+  if (maps.townAtlasN) {
+    mat.normalMap = maps.townAtlasN;
+    mat.normalMap.colorSpace = THREE.NoColorSpace;
+    mat.normalScale = new THREE.Vector2(1.35, 1.35);
+  }
+  if (maps.townAtlasR) {
+    mat.roughnessMap = maps.townAtlasR;
+    mat.roughnessMap.colorSpace = THREE.NoColorSpace;
+    mat.roughness = 0.86;
+  }
+  mat.metalness = 0.22;
+  mat.envMapIntensity = 0.55;
+  mat.vertexColors = !!(mesh && mesh.geometry && mesh.geometry.getAttribute("color"));
   return mat;
 }
 

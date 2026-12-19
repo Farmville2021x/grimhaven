@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
-import { SCALE, cameraEye, screenToWorld } from "../client/iso.js";
+import { CAMERA_DIST, FOV, cameraEye, screenToWorld, setCameraFrame } from "../client/iso.js";
 import { fitShadowCamera, snapShadowFocus } from "../client/shadow-fit.js";
 
 const LIGHT_OFFSET = new THREE.Vector3(-70, 120, -36);
@@ -9,10 +9,9 @@ const LIGHT_OFFSET = new THREE.Vector3(-70, 120, -36);
 function viewRig(viewW, viewH, focusX, focusZ) {
   const eye = cameraEye();
   const back = new THREE.Vector3(eye.x, eye.y, eye.z);
-  const halfW = viewW / (2 * SCALE);
-  const halfH = viewH / (2 * SCALE);
-  const cam = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, 0.4, 900);
-  const dist = 130;
+  setCameraFrame(CAMERA_DIST, 1, 0);
+  const cam = new THREE.PerspectiveCamera(FOV, viewW / viewH, 0.8, 1600);
+  const dist = CAMERA_DIST;
   cam.position.set(focusX + back.x * dist, back.y * dist, focusZ + back.z * dist);
   cam.up.set(0, 1, 0);
   cam.lookAt(focusX, 0, focusZ);
@@ -20,6 +19,15 @@ function viewRig(viewW, viewH, focusX, focusZ) {
   const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
   const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
   const viewDir = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 2).negate();
+  let halfW = 1;
+  let halfH = 1;
+  for (const [sx, sy] of [[0, 0], [viewW, 0], [0, viewH], [viewW, viewH]]) {
+    const ground = screenToWorld(sx, sy, focusX, focusZ, viewW, viewH);
+    const dx = ground.x - focusX;
+    const dz = ground.y - focusZ;
+    halfW = Math.max(halfW, Math.abs(dx * right.x + dz * right.z));
+    halfH = Math.max(halfH, Math.abs(dx * up.x + dz * up.z));
+  }
   const focus = new THREE.Vector3(focusX, 0, focusZ);
   const light = focus.clone().add(LIGHT_OFFSET);
   const fit = fitShadowCamera({

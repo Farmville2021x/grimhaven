@@ -15,3 +15,11 @@ The Barrow Downs heather is `node tools/art/moor_ground.mjs`. It writes `client/
 The Drowned Mill walls, collapsed wheel, posts, gears, sacks, and beams are `node tools/art/mill_pieces.mjs`. The dried-bed picture is `node tools/art/mill_flood.mjs`, which writes `client/textures/mill_flood.png`. The rubble pile is the kit piece `mill_wheel_broken.glb`.
 
 Gallows Road's leaning noose trees, perched crow, dead bramble, cracked milestone, and mossy bank are `node tools/art/gallows_pieces.mjs`. The same pieces are described for Blender in `tools/art/pieces_gallows.py`. Both paint from `kit_atlas.jpg`.
+
+The town style test rebuilds the square's own buildings with compact PBR maps. `python3 tools/art/gritty_pbr.py` writes the maps. `blender --background --python tools/art/gritty_town.py` writes the town-only `.glb` files. Shared props keep the old kit and pick up `kit_atlas_town.jpg` only while the town is drawn.
+
+The town style test now uses photo-scanned CC0 maps. `python3 tools/art/photo_town.py` rebuilds the 512 town textures and atlas from the source maps in `/tmp/ph`.
+
+Town buildings and props now come from CC0 models, not the box kit. Unpack the tevy files with `node tools/art/unpack_cc0_town.mjs`, normalize them with `blender --background --python tools/art/cc0_town.py`, then pack with `node tools/art/pack_cc0_town.mjs`. Other zones still use the older kit pieces.
+
+The Crypt Warden keeps the KayKit armature and clips. The plate mesh is the CC0 Stuffin3D knight, scaled and weighted onto that skeleton.

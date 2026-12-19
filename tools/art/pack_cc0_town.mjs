@@ -1,0 +1,37 @@
+// Meshopt-pack the normalized town GLBs into client/models/env.
+// node tools/art/pack_cc0_town.mjs
+
+import { NodeIO } from "@gltf-transform/core";
+import { ALL_EXTENSIONS, EXTMeshoptCompression } from "@gltf-transform/extensions";
+import { dedup, meshopt, prune, textureCompress } from "@gltf-transform/functions";
+import sharp from "sharp";
+import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const srcDir = "/tmp/cc0-town/export";
+const outDir = path.join(root, "client/models/env");
+
+await MeshoptEncoder.ready;
+await MeshoptDecoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
+  "meshopt.encoder": MeshoptEncoder,
+  "meshopt.decoder": MeshoptDecoder,
+});
+
+const files = fs.readdirSync(srcDir).filter((name) => name.endsWith(".glb"));
+for (const file of files) {
+  const doc = await io.read(path.join(srcDir, file));
+  await doc.transform(
+    prune(),
+    dedup(),
+    textureCompress({ encoder: sharp, targetFormat: "jpeg", resize: [512, 512], quality: 80 }),
+    meshopt({ encoder: MeshoptEncoder, level: "high" }),
+  );
+  doc.createExtension(EXTMeshoptCompression).setRequired(true);
+  const dest = path.join(outDir, file);
+  await io.write(dest, doc);
+  console.log(file, Math.round(fs.statSync(dest).size / 1024), "KB");
+}
