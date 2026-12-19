@@ -20,4 +20,6 @@ The town style test rebuilds the square's own buildings with compact PBR maps. `
 
 The town style test now uses photo-scanned CC0 maps. `python3 tools/art/photo_town.py` rebuilds the 512 town textures and atlas from the source maps in `/tmp/ph`.
 
+Town buildings and props now come from CC0 models, not the box kit. Unpack the tevy files with `node tools/art/unpack_cc0_town.mjs`, normalize them with `blender --background --python tools/art/cc0_town.py`, then pack with `node tools/art/pack_cc0_town.mjs`. Other zones still use the older kit pieces.
+
 The Crypt Warden keeps the KayKit armature and clips. The plate mesh is the CC0 Stuffin3D knight, scaled and weighted onto that skeleton.

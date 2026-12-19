@@ -501,13 +501,14 @@ function tuneMood(view) {
         const lantern = entry.spot.lantern && !fire;
         const intensity = (lantern ? (gallows ? 3400 : mill ? 3600 : town ? 5200 : 2800) : town ? 6400 : 3200) * flick;
         const color = lantern ? 0xff7820 : 0xff7820;
-        add(entry.spot.x, entry.spot.z, color, intensity, town ? 260 : 220, town ? 1.35 : 1.35, town ? 34 : lantern ? 50 : 64);
+        add(entry.spot.x, entry.spot.z, color, intensity, town ? 260 : 220, town ? 1.35 : 1.35, town ? 36 : lantern ? 50 : 64);
         if (town && n <= 3) {
           const fireLight = extraLights[n - 1];
           fireLight.castShadow = true;
           fireLight.shadow.mapSize.set(1024, 1024);
-          fireLight.shadow.bias = -0.004;
-          fireLight.shadow.camera.near = 2;
+          fireLight.shadow.bias = -0.002;
+          fireLight.shadow.normalBias = 0.04;
+          fireLight.shadow.camera.near = 8;
           fireLight.shadow.camera.far = 220;
         }
         continue;
@@ -1390,7 +1391,7 @@ function buildProps(map) {
   const waiting = [];
   for (const prop of map.props || []) {
     if (!prop.model) continue;
-    const url = envUrl(townMesh(prop.model, map.art === "kit"));
+    const url = envUrl(townMesh(prop.model, map.art === "kit", prop));
     if (templates.has(url) || modelLoading.has(url) || waiting.includes(url)) continue;
     waiting.push(url);
   }
@@ -1533,15 +1534,19 @@ const TOWN_MESH = {
   chest: "town_crate",
   signpost: "town_notice",
   banner: "town_banner",
+  rock_a: "town_rock_a",
+  rock_c: "town_rock_c",
 };
 
-function townMesh(model, town) {
-  return town && TOWN_MESH[model] ? TOWN_MESH[model] : model;
+function townMesh(model, town, prop) {
+  if (!town) return model;
+  if (model === "market_stall" && prop && ((Math.round(prop.x) + Math.round(prop.y)) & 1)) return "market_stall_b";
+  return TOWN_MESH[model] || model;
 }
 
 function placeKit(prop) {
   const town = mapRef && mapRef.art === "kit";
-  const src = templates.get(envUrl(townMesh(prop.model, town)));
+  const src = templates.get(envUrl(townMesh(prop.model, town, prop)));
   if (!src) return false;
   // Geometry is shared by every copy, so the roof paint runs once.
   // Town keeps the darker slate; the old lift made those roofs read as pale holes.
@@ -1568,8 +1573,11 @@ function placeKit(prop) {
   wrap.traverse((child) => {
     child.frustumCulled = false;
     if (child.isMesh) {
-      child.castShadow = true;
-      child.receiveShadow = true;
+      // The fire bowl sits around its own point light. Letting that rim cast
+      // shadows stamps a hard dark ring on the flagstones.
+      const fireBowl = town && (prop.light === "lantern" || prop.light === "torch") && /bowl|ember|brazier|torch/.test(child.name || "");
+      child.castShadow = !fireBowl;
+      child.receiveShadow = !fireBowl;
     }
   });
   if (prop.smoke) addChimneySmoke(wrap);
@@ -3197,12 +3205,15 @@ function standardFrom(prev, mesh) {
 
 function townKitMaterial(prev, mesh) {
   const name = prev && prev.name ? String(prev.name) : "";
-  if (name.startsWith("town_")) {
+  const ownMap = !!(prev && prev.map && !(prev.map.name && String(prev.map.name).includes("kit_atlas")));
+  if (name.startsWith("town_") || ownMap) {
     const mat = standardFrom(prev, mesh);
-    mat.side = THREE.FrontSide;
+    keepPbrMaps(mat, prev);
+    mat.side = /banner|cloth|flag|thatch|stall/.test(name) ? THREE.DoubleSide : THREE.FrontSide;
     mat.transparent = false;
     mat.opacity = 1;
     mat.depthWrite = true;
+    mat.alphaTest = 0;
     return mat;
   }
   const mat = standardFrom(prev, mesh);
