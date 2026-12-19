@@ -183,9 +183,9 @@ test("equip and unequip follow the slot rules", () => {
   assert.equal(world.equipToSlot(player.id, { from: ring2.uid, slot: "ring2" }).ok, true);
 
   assert.equal(world.moveItem(player.id, { from: player.equipment.body.uid, x: 0, y: 0 }).ok, false);
-  const loose = player.inventory.find((item) => item.w === 1 && item.h === 1 && item.itemId !== "gold");
-  if (loose) {
-    assert.equal(world.moveItem(player.id, { from: loose.uid, x: 0, y: 0 }).ok, false);
+  const tall = player.inventory.find((item) => (item.h || 1) >= 3);
+  if (tall) {
+    assert.equal(world.moveItem(player.id, { from: tall.uid, x: 11, y: 4 }).ok, false);
   }
   world.debug.enter(player.id, "graveyard");
   const naked = world.addPlayer("Ben");

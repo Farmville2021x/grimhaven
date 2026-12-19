@@ -342,10 +342,60 @@ export function moveInGrid(player, uid, x, y) {
   if (!item) return { ok: false, error: "That item is not in your pack." };
   const nx = x | 0;
   const ny = y | 0;
-  if (!fitsAt(player.inventory, item, nx, ny, item.uid)) return { ok: false, error: "That spot does not fit." };
-  item.x = nx;
-  item.y = ny;
-  return { ok: true, item };
+  if (item.x === nx && item.y === ny) return { ok: true, item };
+  if (fitsAt(player.inventory, item, nx, ny, item.uid)) {
+    item.x = nx;
+    item.y = ny;
+    return { ok: true, item };
+  }
+  const swapped = swapInGrid(player, item, nx, ny);
+  if (swapped.ok) return swapped;
+  return { ok: false, error: "That spot does not fit." };
+}
+
+function occupantsAt(inventory, item, x, y, ignoreUid) {
+  const w = item?.w || 1;
+  const h = item?.h || 1;
+  const hits = [];
+  for (const other of inventory || []) {
+    if (!other || other.uid === ignoreUid || other.uid === item?.uid) continue;
+    const ow = other.w || 1;
+    const oh = other.h || 1;
+    if (x < other.x + ow && x + w > other.x && y < other.y + oh && y + h > other.y) hits.push(other);
+  }
+  return hits;
+}
+
+function overlapsItems(a, b) {
+  const aw = a?.w || 1;
+  const ah = a?.h || 1;
+  const bw = b?.w || 1;
+  const bh = b?.h || 1;
+  return a.x < b.x + bw && a.x + aw > b.x && a.y < b.y + bh && a.y + ah > b.y;
+}
+
+function swapInGrid(player, item, nx, ny) {
+  const hits = occupantsAt(player.inventory, item, nx, ny, item.uid);
+  if (hits.length !== 1) return { ok: false };
+  const other = hits[0];
+  const ax = item.x;
+  const ay = item.y;
+  const bx = other.x;
+  const by = other.y;
+  const rest = (player.inventory || []).filter((entry) => entry && entry.uid !== item.uid && entry.uid !== other.uid);
+  if (!fitsAt(rest, item, bx, by) || !fitsAt(rest, other, ax, ay)) return { ok: false };
+  item.x = bx;
+  item.y = by;
+  other.x = ax;
+  other.y = ay;
+  if (overlapsItems(item, other)) {
+    item.x = ax;
+    item.y = ay;
+    other.x = bx;
+    other.y = by;
+    return { ok: false };
+  }
+  return { ok: true, item, swapped: other };
 }
 
 export function summarizeGear(equipment, itemsById) {

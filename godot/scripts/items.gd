@@ -265,6 +265,66 @@ static func find_free(you: Dictionary, item: Dictionary) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+static func item_fits_slot(item: Dictionary, slot: String) -> bool:
+	if item.is_empty() or slot == "":
+		return false
+	if is_gem(item):
+		return false
+	var row := catalog_row(item)
+	var equip := str(row.get("equip", item.get("equip", "")))
+	var item_slot := str(row.get("slot", item.get("slot", "")))
+	if slot == "mainHand":
+		return equip == "weapon" or item_slot == "mainHand"
+	if slot == "offHand":
+		return item_slot == "offHand" or equip in ["offhand", "shield", "quiver"]
+	if slot == "ring1" or slot == "ring2":
+		return item_slot == "ring" or equip == "ring"
+	if slot.begins_with("flask"):
+		return item_slot == "flask" or equip in ["flask", "potion"] or int(item.get("maxCharges", 0)) > 0
+	if slot == "helmet":
+		return item_slot == "helmet" or equip in ["helmet", "helm"]
+	if slot == "body":
+		return item_slot == "body" or equip in ["body", "armour", "armor", "chest"]
+	return item_slot == slot or equip == slot
+
+
+static func pack_entry_at(you: Dictionary, x: int, y: int, ignore_uid: String = "") -> Dictionary:
+	for entry in you.get("inventory", []):
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var item := item_of(entry)
+		if item.is_empty():
+			continue
+		if ignore_uid != "" and uid_of(item) == ignore_uid:
+			continue
+		var x0 := int(entry.get("x", 0))
+		var y0 := int(entry.get("y", 0))
+		var w := maxi(1, int(item.get("w", 1)))
+		var h := maxi(1, int(item.get("h", 1)))
+		if x >= x0 and y >= y0 and x < x0 + w and y < y0 + h:
+			return entry
+	return {}
+
+
+static func can_place(you: Dictionary, item: Dictionary, x: int, y: int, ignore_uid: String = "") -> bool:
+	var w := maxi(1, int(item.get("w", 1)))
+	var h := maxi(1, int(item.get("h", 1)))
+	if x < 0 or y < 0 or x + w > GRID_COLS or y + h > GRID_ROWS:
+		return false
+	for yy in range(y, y + h):
+		for xx in range(x, x + w):
+			if not pack_entry_at(you, xx, yy, ignore_uid).is_empty():
+				return false
+	return true
+
+
+static func socket_columns(item: Dictionary) -> int:
+	var count := sockets_of(item).size()
+	if count <= 0:
+		return 1
+	return maxi(1, mini(maxi(1, int(item.get("w", 1))), count))
+
+
 static func default_slot(item: Dictionary) -> String:
 	var row := catalog_row(item)
 	var equip := str(row.get("equip", item.get("equip", "")))
