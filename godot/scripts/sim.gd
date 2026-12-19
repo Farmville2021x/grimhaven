@@ -5,7 +5,7 @@ extends RefCounted
 # shared/tiles.js, shared/move.js, shared/actionlock.js, and client/music.js.
 
 const TILE_SIZE := 32.0
-const PLAYER_SPEED := 172.0
+const PLAYER_SPEED := 88.0
 const PLAYER_RADIUS := 10.0
 const PICKUP_RANGE := 44.0
 const TALK_RANGE := 56.0
@@ -29,6 +29,36 @@ const T_BRIDGE := 8
 const T_WELL := 9
 
 const DEFAULT_HTTP := "https://grimhaven.noconfig.online"
+
+
+static func input_packet(opts: Dictionary) -> Dictionary:
+	var focus = opts.get("focusId", null)
+	if str(focus) == "":
+		focus = null
+	var move = opts.get("moveTo", null)
+	return {
+		"type": "input",
+		"up": bool(opts.get("up", false)),
+		"down": bool(opts.get("down", false)),
+		"left": bool(opts.get("left", false)),
+		"right": bool(opts.get("right", false)),
+		"aim": float(opts.get("aim", 0.0)),
+		"attack": bool(opts.get("attack", false)),
+		"focusId": focus,
+		"moveTo": move,
+		"interact": bool(opts.get("interact", false)),
+		"pickupId": opts.get("pickupId", null),
+	}
+
+
+static func cast_packet(slot: int, x: float, y: float, angle: float) -> Dictionary:
+	return {
+		"type": "castSkill",
+		"slot": slot,
+		"x": x,
+		"y": y,
+		"angle": angle,
+	}
 
 
 static func ws_url_from(raw: String) -> String:

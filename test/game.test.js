@@ -830,6 +830,38 @@ test("malformed play messages do not stop the server", { timeout: 10000 }, async
   }
 });
 
+test("a queued swing does not freeze a chase, and the foe still takes damage", () => {
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada");
+  world.consumeEvents();
+  park(world);
+  world.debug.enter(player.id, "graveyard");
+  const spot = findClearing(world.debug.map);
+  world.debug.place(player.id, spot.x, spot.y);
+  world.debug.equipItem(player.id, "rusty_sword");
+  world.debug.resetCombat(player.id);
+
+  const rat = world.debug.zone("graveyard").enemies().find((enemy) => enemy.kind === "grave_rat");
+  rat.dead = false;
+  rat.hp = rat.maxHp;
+  rat.speed = 0;
+  rat.attackCd = 999;
+  rat.x = player.x + 160;
+  rat.y = player.y;
+  const hp0 = rat.hp;
+  const x0 = player.x;
+
+  world.handleInput(player.id, { attack: true, aim: 0, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
+  world.step(0.05);
+  world.handleInput(player.id, { attack: false, aim: 0, focusId: rat.id, moveTo: null, up: false, down: false, left: false, right: false });
+  for (let i = 0; i < 80; i++) {
+    world.handleInput(player.id, { attack: false, aim: 0, focusId: rat.id, moveTo: null, up: false, down: false, left: false, right: false });
+    world.step(0.05);
+  }
+  assert.ok(player.x > x0 + 40, `the chase still closed after a swing, x ${player.x}`);
+  assert.ok(rat.hp < hp0, `the focused rat took damage, hp ${rat.hp}`);
+});
+
 test("two browsers see each other move and can chat", { timeout: 10000 }, async () => {
   const server = await startServer({ port: 0 });
   const sockets = [];

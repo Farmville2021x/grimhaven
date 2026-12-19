@@ -19,7 +19,7 @@ export function reconcileActionLock(local, server, dt, pending) {
 
 // Steady walking leaves the drawn character ahead of the last snapshot by
 // about speed * RTT: the keypress is still on the way, and the snapshot is
-// already old when it arrives. At 172 units/sec that lead is ~14 units at
+// already old when it arrives. At 88 units/sec that lead is ~7 units at
 // 80ms and ~34 at 200ms. A haste buff (around 240 units/sec) pushes it past
 // 45. The old corrector treated anything past 28 (WASD) or 36 (click-to-move)
 // as a mistake and pulled 18–20% of the whole gap every frame, with no dt.
@@ -80,7 +80,7 @@ export function sampleJumped(dist, dt, pace) {
   return dist / dt > Math.max((pace || 0) * 3, 650);
 }
 
-export function noteServerSample(memory, x, y, nowMs, pace = 172) {
+export function noteServerSample(memory, x, y, nowMs, pace = 88) {
   if (memory.sx == null) {
     resetPredictMemory(memory, x, y, nowMs);
     return { jumped: false };

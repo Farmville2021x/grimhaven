@@ -1568,17 +1568,20 @@ export function createWorld(defs) {
 
   // Plant before this tick's step when a swing is about to fire, so the
   // body does not slide through the first frame of the attack.
+  // A queued swing must not plant the feet while a focused foe is still
+  // out of range: that leftover queue used to freeze the chase forever.
   function armActionLock(p, weapon, wasd) {
     if (!weapon || p.casting > 0 || p.actionLock > 0 || !attackReady(p, weapon)) return;
     if (isSafePosition(map, p.x, p.y)) return;
     const inp = p.input;
-    if (wasd || inp.attack || p.attackQueued) {
-      if (!(inp.attack || p.attackQueued)) return;
-    } else if (inp.focusId) {
+    const wantsSwing = !!(inp.attack || p.attackQueued);
+    if (!wasd && inp.focusId) {
       const foe = livingEnemy(inp.focusId);
       if (!foe) return;
       const dist = Math.hypot(foe.x - p.x, foe.y - p.y);
       if (!inAttackRange(weapon, dist, foe.radius)) return;
+    } else if (wasd || wantsSwing) {
+      if (!wantsSwing) return;
     } else return;
     p.actionLock = swingLockSeconds(p, weapon);
   }

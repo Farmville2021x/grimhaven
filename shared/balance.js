@@ -2,7 +2,9 @@
 // Monster health lives in data/enemies.json. This file is only the shared pace.
 
 export const TICK_HZ = 30;
-export const PLAYER_SPEED = 172;
+// World units per second. A fighter is about 38 units tall, so 88 is a
+// grounded ARPG run of roughly 2.3 body lengths a second.
+export const PLAYER_SPEED = 88;
 export const PLAYER_RADIUS = 10;
 export const INVENTORY_SLOTS = 24;
 export const PICKUP_RANGE = 44;
