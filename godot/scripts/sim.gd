@@ -51,6 +51,8 @@ static func input_packet(opts: Dictionary) -> Dictionary:
 		"moveTo": move,
 		"interact": bool(opts.get("interact", false)),
 		"pickupId": opts.get("pickupId", null),
+		"dx": float(opts.get("dx", 0.0)),
+		"dy": float(opts.get("dy", 0.0)),
 	}
 
 
@@ -149,28 +151,50 @@ static func step_toward(pos: Vector2, target: Vector2, speed: float, dt: float, 
 	return try_move(pos, dir.x * step, dir.y * step, map, radius)
 
 
-# W is up the screen. The camera looks from the south-east, so that step is
-# north-west in server coordinates. Matches client/iso.js screenKeysToWorld.
+# Azimuth 35° from east toward south, pitch 48°. Matches client/iso.js.
+const CAM_AZIMUTH_DEG := 35.0
+const CAM_PITCH_DEG := 48.0
+
+
+static func camera_eye() -> Vector3:
+	var pitch := deg_to_rad(CAM_PITCH_DEG)
+	var azimuth := deg_to_rad(CAM_AZIMUTH_DEG)
+	return Vector3(cos(pitch) * cos(azimuth), sin(pitch), cos(pitch) * sin(azimuth)).normalized()
+
+
+# W is up the screen. The result is a world step: +x east, +y south.
+# Matches client/iso.js screenKeysToWorld for the 35° / 48° camera.
 static func screen_flags(up: bool, down: bool, left: bool, right: bool) -> Dictionary:
-	var dx := 0
-	var dy := 0
+	var back := camera_eye()
+	var up_x := -back.x
+	var up_y := -back.z
+	var right_x := back.z
+	var right_y := -back.x
+	var up_len := sqrt(up_x * up_x + up_y * up_y)
+	if up_len < 0.0001:
+		up_len = 1.0
+	var right_len := sqrt(right_x * right_x + right_y * right_y)
+	if right_len < 0.0001:
+		right_len = 1.0
+	var dx := 0.0
+	var dy := 0.0
 	if up:
-		dx -= 1
-		dy -= 1
+		dx += up_x / up_len
+		dy += up_y / up_len
 	if down:
-		dx += 1
-		dy += 1
+		dx -= up_x / up_len
+		dy -= up_y / up_len
 	if right:
-		dx += 1
-		dy -= 1
+		dx += right_x / right_len
+		dy += right_y / right_len
 	if left:
-		dx -= 1
-		dy += 1
+		dx -= right_x / right_len
+		dy -= right_y / right_len
 	return {
-		"up": dy < 0,
-		"down": dy > 0,
-		"left": dx < 0,
-		"right": dx > 0,
+		"up": dy < 0.0,
+		"down": dy > 0.0,
+		"left": dx < 0.0,
+		"right": dx > 0.0,
 		"dx": dx,
 		"dy": dy,
 	}

@@ -5,12 +5,13 @@ extends Node
 const SAVE_PATH := "user://grimhaven.cfg"
 const FIGHTER := 37.8
 
-# Perspective camera pulled back to the browser client's SCALE 3.15 framing.
-# At 900 px and FOV 40 that is about 393 world units; town sits a little further
-# so chapel roofs stay in frame. Wheel zoom is a multiplier on that distance.
-const CAM_FOV := 40.0
-const CAM_DIST_WILD := 395.0
-const CAM_DIST_TOWN := 455.0
+# Closer diagonal ARPG framing matching client/iso.js: azimuth 35°, pitch 48°,
+# FOV 38, CAMERA_DIST 314 in both town and the wilds. Wheel zoom multiplies distance.
+const CAM_FOV := 38.0
+const CAM_DIST_WILD := 314.0
+const CAM_DIST_TOWN := 314.0
+const CAM_AZIMUTH_DEG := 35.0
+const CAM_PITCH_DEG := 48.0
 const CAM_ZOOM_MIN := 0.62
 const CAM_ZOOM_MAX := 2.15
 const CAM_ZOOM_STEP := 1.12
@@ -305,7 +306,7 @@ func zone_mood(zone_id: String, art: String) -> Dictionary:
 	var key := art if art != "" else zone_id
 	match key:
 		"kit", "grimhaven":
-			return _mood(Color("#2a1f18"), 0.0012, Color("#c4a888"), Color("#5a4030"), Color("#ffe0b8"), 0.72, 0.8, true)
+			return _mood(Color("#243140"), 0.00118, Color("#4b6078"), Color("#3a3228"), Color("#8aa4be"), 0.72, 0.48, true)
 		"graveyard":
 			return _mood(Color("#31485a"), 0.00092, Color("#b9d0e8"), Color("#3e3830"), Color("#d7e6f8"), 1.35, 1.08, false)
 		"road", "north_road":
@@ -346,9 +347,9 @@ func ground_texture(tile: int, art: String) -> String:
 		GrimSim.T_PATH, GrimSim.T_BRIDGE:
 			file = "dirt.png"
 		GrimSim.T_STONE:
-			file = "cobble.png"
+			file = "town_cobble_albedo.jpg" if art == "kit" else "cobble.png"
 		GrimSim.T_WALL, GrimSim.T_WELL:
-			file = "crypt.png" if art == "crypt" else "cliff.png"
+			file = "town_cobble_albedo.jpg" if art == "kit" else ("crypt.png" if art == "crypt" else "cliff.png")
 		GrimSim.T_WATER:
 			file = "mill_flood.png"
 		GrimSim.T_TREE:
@@ -361,9 +362,15 @@ func ground_texture(tile: int, art: String) -> String:
 		file = "crypt_floor.png"
 	if art == "mill" and tile == GrimSim.T_GRASS:
 		file = "mud.png"
+	if art == "kit" and (tile == GrimSim.T_GRASS or tile == GrimSim.T_PATH or tile == GrimSim.T_STONE or tile == GrimSim.T_WALL or tile == GrimSim.T_WELL or tile == GrimSim.T_BRIDGE):
+		file = "town_cobble_albedo.jpg"
 	var path := "res://assets/textures/" + file
-	if ResourceLoader.exists(path):
+	if ResourceLoader.exists(path) or FileAccess.file_exists(path):
 		return path
+	if art == "kit":
+		var fallback := "res://assets/textures/cobble.png"
+		if ResourceLoader.exists(fallback) or FileAccess.file_exists(fallback):
+			return fallback
 	return ""
 
 
