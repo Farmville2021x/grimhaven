@@ -13,11 +13,10 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..")
 const src = process.env.ASSET_SRC || "/tmp/assets";
 const outDir = path.join(root, "client/models");
 
-// ranger.glb and necromancer.glb are finished models (human proportions, orc skeleton).
+// ranger.glb, necromancer.glb, and mage.glb are finished models (human proportions, orc skeleton).
 // This packer must not replace them with KayKit stand-ins.
 const JOBS = [
   { from: "adv_Barbarian.glb", to: "reaver.glb", clips: ["Idle", "Walking_A", "Running_A", "2H_Melee_Attack_Chop"] },
-  { from: "adv_Mage.glb", to: "mage.glb", clips: ["Idle", "Walking_A", "Running_A", "2H_Melee_Attack_Chop"] },
   { from: "adv_Rogue_Hooded.glb", to: "bandit.glb", clips: ["Idle", "Walking_A", "Running_A", "Dualwield_Melee_Attack_Chop"] },
   { from: "sk_Skeleton_Warrior.glb", to: "crypt_warden.glb", clips: ["Idle", "Walking_A", "Running_A", "1H_Melee_Attack_Chop"] },
   { from: "sk_Skeleton_Minion.glb", to: "skeleton.glb", clips: ["Idle", "Walking_A", "Running_A", "1H_Melee_Attack_Chop"] },
