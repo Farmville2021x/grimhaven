@@ -98,6 +98,8 @@ func _ready() -> void:
 	_hud.respawn_pressed.connect(func(): Network.send_msg({"type": "respawn"}))
 	_hud.characters_pressed.connect(func(): Network.send_msg({"type": "characters"}))
 	_hud.chat_sent.connect(func(text): Network.send_msg({"type": "chat", "text": text}))
+	if typeof(Network.passives) == TYPE_DICTIONARY and not Network.passives.is_empty():
+		_hud.tree.load_tree(Network.passives)
 
 	Network.message_received.connect(_on_message)
 	Network.connection_changed.connect(_on_connection)
@@ -130,6 +132,12 @@ func _on_message(msg: Dictionary) -> void:
 		_go("res://scenes/character_select.tscn")
 	elif kind == "auth":
 		_hud.push_log(str(msg.get("error", "")))
+	elif kind == "welcome":
+		if typeof(msg.get("passives")) == TYPE_DICTIONARY:
+			_hud.tree.load_tree(msg.get("passives"))
+	elif kind == "treeResult":
+		if not bool(msg.get("ok", false)) and str(msg.get("error", "")) != "":
+			_hud.push_log(str(msg.get("error", "")))
 
 
 func _on_state(msg: Dictionary) -> void:
@@ -214,6 +222,7 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 	var attacking := float(you.get("swing", 0.0)) > 0.0 or int(you.get("casting", 0)) == 1 or _action_lock > 0.05
 	self_actor.play_pose(moving, attacking, bool(you.get("dead", false)))
 	self_actor.set_bar(float(you.get("hp", 0)) / maxf(1.0, float(you.get("maxHp", 1))), Color("#c4472f"))
+	self_actor.apply_gear(_gear_visual(you, "visual"), _gear_visual(you, "offHandVisual"), _flask_visual(you))
 
 	for other in msg.get("players", []):
 		if typeof(other) != TYPE_DICTIONARY:
@@ -226,6 +235,7 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 		actor.push_server(float(other.get("x", 0)), float(other.get("y", 0)), float(other.get("facing", 0)))
 		actor.play_pose(int(other.get("moving", 0)) == 1, float(other.get("swing", 0)) > 0.0 or int(other.get("casting", 0)) == 1, bool(other.get("dead", false)))
 		actor.set_bar(float(other.get("hp", 0)) / maxf(1.0, float(other.get("maxHp", 1))), Color("#c4472f"))
+		actor.apply_gear(_gear_visual(other, "visual"), _gear_visual(other, "offHandVisual"), _gear_visual(other, "flaskVisual"))
 
 	for enemy in msg.get("enemies", []):
 		if typeof(enemy) != TYPE_DICTIONARY:
@@ -297,6 +307,8 @@ func _sync_drops(drops) -> void:
 				_drops[id] = node
 			node.position = Vector3(float(drop.get("x", 0)), 0, float(drop.get("y", 0)))
 			node.set_meta("drop", drop)
+			if node.has_meta("glow"):
+				GrimUniques.apply_glow(node.get_meta("glow"), Time.get_ticks_msec() / 1000.0)
 	var gone: Array = []
 	for id in _drops.keys():
 		if not seen.has(id):
@@ -344,6 +356,29 @@ func _make_drop(drop: Dictionary) -> Node3D:
 	if GameData.font:
 		label.font = GameData.font
 	root.add_child(label)
+	var visual = drop.get("visual")
+	if typeof(visual) != TYPE_DICTIONARY:
+		var catalog = GameData.items_by_id.get(str(drop.get("itemId", "")), {})
+		if typeof(catalog) == TYPE_DICTIONARY:
+			visual = catalog.get("visual", {})
+	if typeof(visual) == TYPE_DICTIONARY and str(visual.get("drop", "")) != "":
+		var unique := GrimUniques.make_drop(_models, visual)
+		if unique:
+			root.add_child(unique)
+			root.set_meta("glow", GrimUniques.collect_glow(unique, str(visual.get("glow", "")), GrimUniques.glow_phase(str(drop.get("id", "")))))
+	else:
+		var gem := MeshInstance3D.new()
+		var gem_mesh := SphereMesh.new()
+		gem_mesh.radius = 3.2
+		gem_mesh.height = 6.4
+		gem.mesh = gem_mesh
+		var gem_mat := StandardMaterial3D.new()
+		gem_mat.albedo_color = color
+		gem_mat.emission_enabled = true
+		gem_mat.emission = color
+		gem.material_override = gem_mat
+		gem.position.y = 6.0
+		root.add_child(gem)
 	return root
 
 
@@ -416,8 +451,14 @@ func _on_events(events) -> void:
 					for line in lines:
 						_hud.push_log(str(line))
 				_hud.show_banner(str(event.get("name", "")))
+				_hud.show_dialogue(str(event.get("name", "")), lines)
 			"vendor":
-				_hud.push_log("The stall is open. The full shop arrives in a later build.")
+				_hud.open_vendor(Network.you)
+				_hud.push_log("Mira's stall is open.")
+			"skill", "skillCast":
+				_play_skill_event(event)
+			"slash", "hit", "explosion":
+				_play_skill_event(event)
 			"death":
 				if str(event.get("id", "")) == Network.self_id:
 					_hud.show_banner("You fell.")
@@ -547,11 +588,13 @@ func _cast_slot(slot: int) -> void:
 		return
 	var bar: Array = Network.you.get("skillBar", [])
 	var row: Dictionary = bar[slot]
-	if GrimSim.is_movement_skill(row.get("tags", [])):
+	if GrimSim.is_movement_skill(row.get("tags", [])) or GrimSkillFx.is_movement_gem(str(row.get("gemId", "")), row.get("tags", [])):
 		_action_lock = 0.0
 	else:
 		var seconds := float(row.get("cooldownMs", 400)) / 1000.0
 		_action_lock = maxf(_action_lock, GrimSim.action_lock_duration(seconds))
+	if _actors.has("you"):
+		(_actors["you"] as GrimActor).play_skill(str(row.get("gemId", "")), str(Network.you.get("style", "sword")))
 	var point := _aim_point if _aim_point != Vector2.ZERO else Vector2(float(_ghost["x"]), float(_ghost["y"]))
 	Network.send_msg({
 		"type": "castSkill",
@@ -578,6 +621,54 @@ func _weapon(you: Dictionary) -> Dictionary:
 	return {}
 
 
+func _gear_visual(row: Dictionary, key: String) -> Dictionary:
+	if typeof(row.get(key)) == TYPE_DICTIONARY:
+		return row.get(key)
+	if key == "visual":
+		var weapon = row.get("equipment", {}).get("mainHand") if typeof(row.get("equipment")) == TYPE_DICTIONARY else null
+		if typeof(weapon) == TYPE_DICTIONARY:
+			return GrimItems.visual_of(weapon)
+	if key == "offHandVisual":
+		var off = row.get("equipment", {}).get("offHand") if typeof(row.get("equipment")) == TYPE_DICTIONARY else null
+		if typeof(off) == TYPE_DICTIONARY:
+			return GrimItems.visual_of(off)
+	return {}
+
+
+func _flask_visual(you: Dictionary) -> Dictionary:
+	if typeof(you.get("flaskVisual")) == TYPE_DICTIONARY:
+		return you.get("flaskVisual")
+	var equipment = you.get("equipment", {})
+	if typeof(equipment) != TYPE_DICTIONARY:
+		return {}
+	for i in 5:
+		var flask = equipment.get("flask%d" % (i + 1))
+		if typeof(flask) != TYPE_DICTIONARY:
+			continue
+		var visual := GrimItems.visual_of(flask)
+		if str(visual.get("socket", "")) == "pelvis" and str(visual.get("equipped", "")) != "":
+			return visual
+	return {}
+
+
+func _play_skill_event(event: Dictionary) -> void:
+	var caster := str(event.get("casterId", event.get("id", event.get("ownerId", ""))))
+	var origin := Vector3(float(_ghost["x"]), 0.0, float(_ghost["y"]))
+	var actor: GrimActor = null
+	if caster == "" or caster == Network.self_id:
+		actor = _actors.get("you")
+	elif _actors.has("p:" + caster):
+		actor = _actors["p:" + caster]
+	if actor:
+		origin = actor.global_position
+		if str(event.get("kind", "")) == "skill" or str(event.get("kind", "")) == "skillCast":
+			actor.play_skill(str(event.get("gemId", "")), str(event.get("style", Network.you.get("style", "sword"))))
+	var aim := _aim_point if _aim_point != Vector2.ZERO else Vector2(origin.x, origin.z)
+	if event.has("x") and event.has("y"):
+		aim = Vector2(float(event.get("x", aim.x)), float(event.get("y", aim.y)))
+	GrimSkillFx.spawn(_fx_root, event, origin, Vector3(aim.x, 0.0, aim.y))
+
+
 func _enemy(id: String) -> Dictionary:
 	for enemy in Network.world_state.get("enemies", []):
 		if typeof(enemy) == TYPE_DICTIONARY and str(enemy.get("id", "")) == id:
@@ -588,6 +679,8 @@ func _enemy(id: String) -> Dictionary:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		_aim_point = _ground_at(event.position)
+		return
+	if _hud.blocks_world() and event is InputEventMouseButton:
 		return
 	if event is InputEventMouseButton:
 		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -639,6 +732,14 @@ func _key(event: InputEventKey) -> void:
 				_clear_click()
 				if _hud.is_typing():
 					_hud._chat.release_focus()
+				else:
+					_hud.close_panels()
+		KEY_I:
+			if down and not event.echo and not typing:
+				_hud.toggle_inventory()
+		KEY_P:
+			if down and not event.echo and not typing:
+				_hud.toggle_tree()
 		KEY_ENTER, KEY_KP_ENTER:
 			if down and not event.echo and not typing:
 				_hud.focus_chat()

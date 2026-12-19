@@ -19,6 +19,7 @@ var you: Dictionary = {}
 var world_state: Dictionary = {}
 var map_data: Dictionary = {}
 var items_by_id: Dictionary = {}
+var passives: Dictionary = {}
 var last_error := ""
 var _outbox: Array[String] = []
 var _want_open := false
@@ -126,6 +127,8 @@ func _route(msg: Dictionary) -> void:
 			if typeof(msg.get("map")) == TYPE_DICTIONARY:
 				map_data = msg.get("map")
 			_index_items(msg.get("items", []))
+			if typeof(msg.get("passives")) == TYPE_DICTIONARY:
+				passives = msg.get("passives")
 			last_error = ""
 		"full":
 			last_error = "The town is full. Wait for someone to leave, then try again."

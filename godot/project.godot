@@ -1,5 +1,5 @@
 ; Engine configuration file.
-; Godot 4.3 and 4.4 open this project. Milestone 1 of the Grimhaven desktop client.
+; Godot 4.3 and 4.4 open this project. Milestone 2 of the Grimhaven desktop client.
 
 config_version=5
 
@@ -7,7 +7,7 @@ config_version=5
 
 config/name="Grimhaven"
 config/description="Grimhaven desktop client"
-config/version="0.1.0"
+config/version="0.2.0"
 run/main_scene="res://scenes/login.tscn"
 config/features=PackedStringArray("4.4", "Forward Plus")
 config/icon="res://icon.svg"

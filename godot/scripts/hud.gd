@@ -13,6 +13,7 @@ var _xp: ProgressBar
 var _who: Label
 var _zone: Label
 var _safe: Label
+var _gold: Label
 var _log: Label
 var _banner: Label
 var _death: Control
@@ -21,7 +22,13 @@ var _chat: LineEdit
 var _volume: HSlider
 var _skill_buttons: Array[Button] = []
 var _flask_buttons: Array[Button] = []
+var _attack: Button
 var _lines: PackedStringArray = PackedStringArray()
+var inventory: GrimInventoryPanel
+var tree: GrimTreePanel
+var vendor: GrimVendorPanel
+var gems: GrimGemPanel
+var _you: Dictionary = {}
 
 
 func _ready() -> void:
@@ -37,13 +44,34 @@ func _ready() -> void:
 	_zone.position = Vector2(24, 46)
 	_safe = _label(root, "", 15, Color("#9dca8a"))
 	_safe.position = Vector2(24, 70)
+	_gold = _label(root, "", 15, Color("#f0d78a"))
+	_gold.position = Vector2(24, 92)
 
 	var chars := Button.new()
 	chars.text = "Characters"
-	chars.position = Vector2(24, 100)
+	chars.position = Vector2(24, 118)
 	GameData.style_button(chars)
 	chars.pressed.connect(func(): characters_pressed.emit())
 	root.add_child(chars)
+
+	var pack_btn := Button.new()
+	pack_btn.text = "Pack  I"
+	pack_btn.position = Vector2(148, 118)
+	GameData.style_button(pack_btn)
+	pack_btn.pressed.connect(toggle_inventory)
+	root.add_child(pack_btn)
+	var tree_btn := Button.new()
+	tree_btn.text = "Tree  P"
+	tree_btn.position = Vector2(248, 118)
+	GameData.style_button(tree_btn)
+	tree_btn.pressed.connect(toggle_tree)
+	root.add_child(tree_btn)
+	var gem_btn := Button.new()
+	gem_btn.text = "Gems"
+	gem_btn.position = Vector2(348, 118)
+	GameData.style_button(gem_btn)
+	gem_btn.pressed.connect(toggle_gems)
+	root.add_child(gem_btn)
 
 	var vol_label := _label(root, "Music", 14, Color("#e4c56a"))
 	vol_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -96,6 +124,7 @@ func _ready() -> void:
 		flask.text = "F%d" % (i + 1)
 		flask.custom_minimum_size = Vector2(42, 32)
 		flask.visible = false
+		flask.expand_icon = true
 		GameData.style_button(flask)
 		_bind_flask(flask, "flask%d" % (i + 1))
 		flask_row.add_child(flask)
@@ -118,12 +147,13 @@ func _ready() -> void:
 	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	bar.add_theme_constant_override("separation", 8)
 	root.add_child(bar)
-	var attack := Button.new()
-	attack.text = "Attack\nLMB"
-	attack.custom_minimum_size = Vector2(92, 64)
-	GameData.style_button(attack, true)
-	attack.pressed.connect(func(): attack_pressed.emit())
-	bar.add_child(attack)
+	_attack = Button.new()
+	_attack.text = "Attack\nLMB"
+	_attack.custom_minimum_size = Vector2(92, 64)
+	_attack.expand_icon = true
+	GameData.style_button(_attack, true)
+	_attack.pressed.connect(func(): attack_pressed.emit())
+	bar.add_child(_attack)
 	var hints := ["1  Q", "2  R", "3  T", "4  G", "5  RMB"]
 	for i in 5:
 		var btn := Button.new()
@@ -150,10 +180,10 @@ func _ready() -> void:
 	_chat.text_submitted.connect(_on_chat)
 	root.add_child(_chat)
 
-	var hint := _label(root, "Left click walks or attacks  ·  Right click casts  ·  1–5 skills  ·  Q R T G  ·  Space swings  ·  E loot  ·  F talk", 13, Color("#c8b49a"))
+	var hint := _label(root, "Left click walks or attacks  ·  Right click casts  ·  1–5 skills  ·  Q R T G  ·  I pack  ·  P tree  ·  E loot  ·  F talk", 13, Color("#c8b49a"))
 	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	hint.position = Vector2(-420, -22)
-	hint.custom_minimum_size = Vector2(840, 20)
+	hint.position = Vector2(-460, -22)
+	hint.custom_minimum_size = Vector2(920, 20)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	_death = PanelContainer.new()
@@ -176,9 +206,87 @@ func _ready() -> void:
 	wake.pressed.connect(func(): respawn_pressed.emit())
 	death_box.add_child(wake)
 
+	inventory = GrimInventoryPanel.new()
+	inventory.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	inventory.position = Vector2(-790, -260)
+	inventory.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	root.add_child(inventory)
+
+	tree = GrimTreePanel.new()
+	root.add_child(tree)
+	if typeof(Network.passives) == TYPE_DICTIONARY and not Network.passives.is_empty():
+		tree.load_tree(Network.passives)
+	elif not GameData.passives.is_empty():
+		tree.load_tree(GameData.passives)
+
+	vendor = GrimVendorPanel.new()
+	vendor.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	vendor.position = Vector2(28, -220)
+	root.add_child(vendor)
+
+	gems = GrimGemPanel.new()
+	gems.set_anchors_preset(Control.PRESET_CENTER)
+	gems.position = Vector2(-230, -270)
+	root.add_child(gems)
+
 
 func is_typing() -> bool:
 	return _chat != null and _chat.has_focus()
+
+
+func blocks_world() -> bool:
+	return (inventory != null and inventory.visible) or (tree != null and tree.visible) or (vendor != null and vendor.visible) or (gems != null and gems.visible)
+
+
+func close_panels() -> bool:
+	var closed := false
+	if tree and tree.visible:
+		tree.hide_panel()
+		closed = true
+	if inventory and inventory.visible:
+		inventory.hide_panel()
+		closed = true
+	if vendor and vendor.visible:
+		vendor.hide_panel()
+		closed = true
+	if gems and gems.visible:
+		gems.hide_panel()
+		closed = true
+	return closed
+
+
+func toggle_inventory() -> void:
+	if inventory.visible:
+		inventory.hide_panel()
+	else:
+		inventory.show_panel(_you)
+
+
+func toggle_tree() -> void:
+	if tree.visible:
+		tree.hide_panel()
+	else:
+		if tree.tree.node_count() == 0:
+			if not Network.passives.is_empty():
+				tree.load_tree(Network.passives)
+			elif not GameData.passives.is_empty():
+				tree.load_tree(GameData.passives)
+		tree.show_panel(_you)
+
+
+func toggle_gems() -> void:
+	if gems.visible:
+		gems.hide_panel()
+	else:
+		gems.show_panel(_you)
+
+
+func open_vendor(you: Dictionary) -> void:
+	vendor.show_vendor(you)
+
+
+func show_dialogue(npc_name: String, lines) -> void:
+	vendor.show_dialogue(npc_name, lines)
 
 
 func focus_chat() -> void:
@@ -200,12 +308,14 @@ func show_banner(text: String) -> void:
 
 
 func set_vitals(you: Dictionary, zone_name: String, safe: bool) -> void:
+	_you = you
 	var name := str(you.get("name", ""))
 	var cls := str(you.get("className", ""))
 	var level := int(you.get("level", 1))
 	_who.text = "%s   ·   %s   ·   level %d" % [name, cls if cls != "" else "Unchosen", level]
 	_zone.text = zone_name
 	_safe.text = "The stone streets are safe." if safe else ""
+	_gold.text = "%d gold" % GrimItems.gold_of(you)
 	var hp := float(you.get("hp", 0))
 	var max_hp := maxf(1.0, float(you.get("maxHp", 1)))
 	_life.set_values(hp / max_hp, "%d" % int(maxf(0.0, hp)))
@@ -222,7 +332,28 @@ func set_vitals(you: Dictionary, zone_name: String, safe: bool) -> void:
 		var wake := str(you.get("wake", "Grimhaven"))
 		_death_text.text = "You wake in %s.  %s" % [wake, ("%ds" % left) if left > 0 else ""]
 	_paint_skills(you.get("skillBar", []))
-	_paint_flasks(you.get("flasks", []))
+	_paint_flasks(you.get("flasks", []), you.get("equipment", {}))
+	_paint_weapon(you)
+	if inventory.visible:
+		inventory.refresh(you)
+	if tree.visible:
+		tree.refresh(you)
+	if vendor.visible and typeof(you.get("vendor")) == TYPE_DICTIONARY:
+		vendor.refresh(you)
+	if gems.visible:
+		gems.refresh(you)
+
+
+func _paint_weapon(you: Dictionary) -> void:
+	var weapon = you.get("equipment", {}).get("mainHand")
+	if typeof(weapon) != TYPE_DICTIONARY:
+		_attack.icon = null
+		_attack.text = "Attack\nLMB"
+		return
+	var tex := GameData.item_icon(weapon)
+	_attack.icon = tex
+	_attack.text = "Attack\nLMB" if tex == null else ""
+	_attack.tooltip_text = GrimItems.tooltip_text(weapon)
 
 
 func _paint_skills(bar) -> void:
@@ -245,7 +376,7 @@ func _paint_skills(bar) -> void:
 			btn.modulate = Color(1, 1, 1, 0.55) if not bool(row.get("usable", true)) else Color.WHITE
 
 
-func _paint_flasks(flasks) -> void:
+func _paint_flasks(flasks, equipment) -> void:
 	for i in _flask_buttons.size():
 		var btn := _flask_buttons[i]
 		if typeof(flasks) != TYPE_ARRAY or i >= flasks.size() or typeof(flasks[i]) != TYPE_DICTIONARY:
@@ -254,8 +385,13 @@ func _paint_flasks(flasks) -> void:
 		var row: Dictionary = flasks[i]
 		var name := str(row.get("name", ""))
 		btn.visible = name != ""
-		btn.text = name if name.length() <= 10 else "F%d" % (i + 1)
+		var worn = equipment.get("flask%d" % (i + 1)) if typeof(equipment) == TYPE_DICTIONARY else null
+		var tex: Texture2D = GameData.item_icon(worn) if typeof(worn) == TYPE_DICTIONARY else null
+		btn.icon = tex
+		btn.text = "" if tex else (name if name.length() <= 10 else "F%d" % (i + 1))
 		btn.tooltip_text = "%s  %s/%s" % [name, str(row.get("charges", "")), str(row.get("maxCharges", ""))]
+		if typeof(worn) == TYPE_DICTIONARY:
+			btn.tooltip_text = GrimItems.tooltip_text(worn)
 
 
 func _bind_flask(button: Button, slot_name: String) -> void:

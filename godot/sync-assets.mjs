@@ -35,12 +35,26 @@ function countFiles(dir) {
   return n;
 }
 
+function countMatching(dir, suffix) {
+  if (!existsSync(dir)) return 0;
+  let n = 0;
+  for (const name of readdirSync(dir)) {
+    const abs = path.join(dir, name);
+    if (statSync(abs).isDirectory()) n += countMatching(abs, suffix);
+    else if (name.endsWith(suffix)) n += 1;
+  }
+  return n;
+}
+
 if (existsSync(assets)) rmSync(assets, { recursive: true, force: true });
 mkdirSync(assets, { recursive: true });
 
 console.log("Syncing Grimhaven assets into godot/assets");
 const models = copyTree("client/models", "models");
+const uniqueModels = copyTree("client/models/uniques", "models/uniques");
 const textures = copyTree("client/textures", "textures");
+const icons = copyTree("client/icons", "icons");
+const uniqueIcons = copyTree("client/icons/uniques", "icons/uniques");
 const music = copyTree("client/assets/music", "music");
 const data = copyTree("data", "data");
 
@@ -56,17 +70,24 @@ if (existsSync(fontFrom)) {
   }
 }
 
-const meshopt = path.join(assets, "models", "skill_clips_bowspell.meshopt.glb");
-if (existsSync(meshopt)) {
-  rmSync(meshopt, { force: true });
-  console.log("  left out skill_clips_bowspell.meshopt.glb (optional clip pack; Godot imports the class models directly)");
-}
-
 const unpacked = await unpackModels(path.join(assets, "models"));
 console.log(`  unpacked ${unpacked} compressed models so Godot can import them`);
 
+const uniqueGlb = countMatching(path.join(assets, "models", "uniques"), ".glb");
+const uniquePng = countMatching(path.join(assets, "icons", "uniques"), ".png");
+if (uniqueGlb < 48) {
+  console.error(`Expected 48 unique .glb models in the synced copy, found ${uniqueGlb}.`);
+  process.exit(1);
+}
+if (uniquePng < 23) {
+  console.error(`Expected 23 unique .png icons in the synced copy, found ${uniquePng}.`);
+  process.exit(1);
+}
+
 console.log(`  models:   ${models} files`);
+console.log(`  uniques:  ${uniqueModels} model files, ${uniqueGlb} .glb`);
 console.log(`  textures: ${textures} files`);
+console.log(`  icons:    ${icons} files, ${uniqueIcons} unique pictures, ${uniquePng} .png`);
 console.log(`  music:    ${music} files`);
 console.log(`  data:     ${data} files`);
 console.log(`  fonts:    ${fonts} files`);
