@@ -10,6 +10,8 @@ on:
     paths:
       - "godot/**"
       - "launcher/**"
+      - "client/models/**"
+      - "client/textures/**"
       - ".github/workflows/godot-export.yml"
   workflow_dispatch:
 

@@ -585,7 +585,7 @@ func _step_ghost(dt: float, you: Dictionary) -> void:
 	if swinging:
 		_attack_cd = float(you.get("cooldown", GrimSim.basic_attack_duration(str(you.get("style", "sword")), str(you.get("classId", "")))))
 	var flags := GrimSim.screen_flags(_keys["w"], _keys["s"], _keys["a"], _keys["d"])
-	var wasd: bool = (int(flags["dx"]) != 0 or int(flags["dy"]) != 0) and not typing and not dead and not panel_open
+	var wasd: bool = (absf(float(flags["dx"])) > 0.001 or absf(float(flags["dy"])) > 0.001) and not typing and not dead and not panel_open
 	var intent := {"kind": "idle"}
 	if dead:
 		intent = {"kind": "dead"}
@@ -648,6 +648,8 @@ func _send_input(you: Dictionary) -> void:
 		"down": not typing and not dead and bool(flags["down"]),
 		"left": not typing and not dead and bool(flags["left"]),
 		"right": not typing and not dead and bool(flags["right"]),
+		"dx": 0.0 if typing or dead else float(flags["dx"]),
+		"dy": 0.0 if typing or dead else float(flags["dy"]),
 		"aim": _aim,
 		"attack": not typing and not dead and (_attack_held or _attack_pulse > 0.0),
 		"focusId": _focus_id if not dead and _focus_id != "" else null,
@@ -1198,8 +1200,9 @@ func _follow_camera(dt: float) -> void:
 	dist *= _zoom
 	_sun.directional_shadow_max_distance = clampf(dist * 1.15, 420.0, 640.0)
 	_camera.far = maxf(2200.0, dist * 4.2)
-	var eye := Vector3(1.0, 1.65, 1.0).normalized()
-	var look := Vector3(_cam.x, 14.0, _cam.y)
+	_camera.fov = GameData.CAM_FOV
+	var eye := GrimSim.camera_eye()
+	var look := Vector3(_cam.x, 0.0, _cam.y)
 	_camera.global_position = look + eye * dist
 	_camera.look_at(look, Vector3.UP)
 
@@ -1210,11 +1213,16 @@ func _apply_mood(zone_id: String, art: String) -> void:
 	_env.environment.fog_light_color = mood["fog"]
 	_env.environment.fog_density = float(mood["density"])
 	_env.environment.ambient_light_color = mood["sky"]
-	_env.environment.ambient_light_energy = float(mood["fill"]) * 0.45
+	var town := bool(mood.get("town", false))
+	_env.environment.ambient_light_energy = float(mood["fill"]) * (0.85 if town else 0.45)
 	_sun.light_color = mood["sun"]
 	_sun.light_energy = float(mood["sun_energy"])
 	_fill.light_color = mood["ground"]
-	_fill.light_energy = float(mood["fill"]) * 0.35
+	_fill.light_energy = float(mood["fill"]) * (0.55 if town else 0.35)
+	if town:
+		_sun.rotation_degrees = Vector3(-42, 48, 0)
+	else:
+		_sun.rotation_degrees = Vector3(-48, 32, 0)
 
 
 func _floater(x: float, y: float, text: String, color: Color, height: float) -> void:

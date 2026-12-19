@@ -9,6 +9,7 @@ var _models := GrimModels.new()
 var _materials: Dictionary = {}
 var _lights := 0
 var _mesh_cache: Dictionary = {}
+var _art := ""
 
 
 func build(map: Dictionary) -> Node3D:
@@ -16,10 +17,17 @@ func build(map: Dictionary) -> Node3D:
 	_mesh_cache.clear()
 	var root := Node3D.new()
 	root.name = "Zone"
-	var art := str(map.get("art", ""))
-	root.add_child(_terrain(map, art))
+	_art = str(map.get("art", ""))
+	root.add_child(_terrain(map, _art))
 	root.add_child(_props(map))
 	return root
+
+
+func _modeled_walls(art: String) -> bool:
+	# Act 1 zones draw buildings, cliffs, and dungeon walls as 3D models.
+	# Collision stays on T_WALL / T_WELL; the tiles themselves stay at ground
+	# level so those models do not sit on extruded platforms.
+	return art == "kit" or art == "graveyard" or art == "road" or art == "crypt" or art == "barrow" or art == "mill" or art == "gallows"
 
 
 func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
@@ -27,6 +35,7 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 	var rows := int(map.get("rows", 0))
 	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
 	var tiles: Array = map.get("tiles", [])
+	var modeled := _modeled_walls(art)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for row in rows:
@@ -42,28 +51,54 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 			var y := 0.0
 			if tile == GrimSim.T_WATER:
 				y = -2.5
-			elif tile == GrimSim.T_WALL or tile == GrimSim.T_WELL:
+			elif (tile == GrimSim.T_WALL or tile == GrimSim.T_WELL) and not modeled:
 				_box(st, x0, z0, x1, z1, 0.0, 10.0, GameData.tile_tint(tile))
 				continue
-			_quad(st, x0, z0, x1, z1, y, GameData.tile_tint(tile))
+			var tint := GameData.tile_tint(tile)
+			if art == "kit" and (tile == GrimSim.T_WALL or tile == GrimSim.T_WELL):
+				tint = GameData.tile_tint(GrimSim.T_STONE)
+			_quad(st, x0, z0, x1, z1, y, tint)
 	var mesh := st.commit()
 	var inst := MeshInstance3D.new()
 	inst.mesh = mesh
 	inst.name = "Ground"
 	var mat := StandardMaterial3D.new()
-	mat.roughness = 0.92
+	mat.roughness = 0.78 if art == "kit" else 0.92
 	mat.metallic = 0.0
 	mat.vertex_color_use_as_albedo = true
-	var tex_path := GameData.ground_texture(GrimSim.T_GRASS, art)
-	if tex_path != "":
-		var tex = load(tex_path)
-		if tex is Texture2D:
-			mat.albedo_texture = tex
-			mat.uv1_scale = Vector3(0.08, 0.08, 1)
+	var tex_path := GameData.ground_texture(GrimSim.T_STONE if art == "kit" else GrimSim.T_GRASS, art)
+	var tex := _load_tex(tex_path)
+	if tex:
+		mat.albedo_texture = tex
+		mat.uv1_scale = Vector3(0.12, 0.12, 1) if art == "kit" else Vector3(0.08, 0.08, 1)
+	if art == "kit":
+		var nrm = _load_tex("res://assets/textures/town_cobble_normal.png")
+		if nrm:
+			mat.normal_enabled = true
+			mat.normal_texture = nrm
+			mat.normal_scale = 1.35
+		var rough = _load_tex("res://assets/textures/town_cobble_rough.png")
+		if rough:
+			mat.roughness_texture = rough
+			mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 	inst.material_override = mat
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	inst.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	return inst
+
+
+func _load_tex(path: String) -> Texture2D:
+	if path == "":
+		return null
+	if ResourceLoader.exists(path):
+		var loaded = load(path)
+		if loaded is Texture2D:
+			return loaded
+	if FileAccess.file_exists(path):
+		var image := Image.new()
+		if image.load(path) == OK:
+			return ImageTexture.create_from_image(image)
+	return null
 
 
 func _quad(st: SurfaceTool, x0: float, z0: float, x1: float, z1: float, y: float, color: Color) -> void:
@@ -119,6 +154,7 @@ func _props(map: Dictionary) -> Node3D:
 	for prop in props:
 		if typeof(prop) != TYPE_DICTIONARY:
 			continue
+		prop = _drawn_prop(prop)
 		var model_name := str(prop.get("model", ""))
 		if model_name == "":
 			singles.append(prop)
@@ -140,6 +176,38 @@ func _props(map: Dictionary) -> Node3D:
 	for prop in singles:
 		_spawn_single(root, prop)
 	return root
+
+
+func _drawn_prop(prop: Dictionary) -> Dictionary:
+	if _art != "kit":
+		return prop
+	var drawn := prop.duplicate()
+	drawn["model"] = _town_mesh(str(prop.get("model", "")), prop)
+	return drawn
+
+
+func _town_mesh(model_name: String, prop: Dictionary) -> String:
+	if model_name == "market_stall" and ((int(round(float(prop.get("x", 0.0)))) + int(round(float(prop.get("y", 0.0))))) & 1) == 1:
+		return "market_stall_b"
+	match model_name:
+		"lantern_post":
+			return "town_brazier"
+		"torch_post":
+			return "town_torch"
+		"barrel":
+			return "town_barrel"
+		"crate", "chest":
+			return "town_crate"
+		"signpost":
+			return "town_notice"
+		"banner":
+			return "town_banner"
+		"rock_a":
+			return "town_rock_a"
+		"rock_c":
+			return "town_rock_c"
+		_:
+			return model_name
 
 
 func _model_path(model_name: String) -> String:
@@ -248,6 +316,7 @@ func _collect_mesh_parts(node: Node, xform: Transform3D, parts: Array) -> void:
 	if node is MeshInstance3D:
 		var mesh_node := node as MeshInstance3D
 		if mesh_node.mesh != null and mesh_node.visible:
+			_opaque_mesh(mesh_node)
 			parts.append({"mesh": mesh_node.mesh, "xform": here})
 	for child in node.get_children():
 		_collect_mesh_parts(child, here, parts)
@@ -262,6 +331,9 @@ func _casts_shadow(model_name: String) -> bool:
 		return false
 	if model_name.begins_with("grass") or model_name.begins_with("candle"):
 		return false
+	# Fire bowls sit inside their own point light. A cast shadow stamps a dark ring on the flagstones.
+	if model_name == "town_brazier" or model_name == "town_torch" or model_name == "crypt_brazier" or model_name == "campfire" or model_name == "lantern_post" or model_name == "torch_post":
+		return false
 	return true
 
 
@@ -274,6 +346,7 @@ func _prop_node(prop: Dictionary) -> Node3D:
 			node = _models.instantiate(path)
 		if node:
 			node.scale = Vector3.ONE * (METRE * float(prop.get("scale", 1.0)))
+			_opaque_tree(node)
 			_apply_prop_draw(node, model_name)
 	var kind := str(prop.get("kind", ""))
 	if node == null and kind == "exit":
@@ -290,6 +363,28 @@ func _prop_node(prop: Dictionary) -> Node3D:
 		if caption != "":
 			node.add_child(_caption(caption, 46.0))
 	return node
+
+
+func _opaque_tree(node: Node) -> void:
+	if node is MeshInstance3D:
+		_opaque_mesh(node as MeshInstance3D)
+	for child in node.get_children():
+		_opaque_tree(child)
+
+
+func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
+	if mesh_node.mesh == null:
+		return
+	for i in mesh_node.mesh.get_surface_count():
+		var mat := mesh_node.get_active_material(i)
+		if mat is BaseMaterial3D:
+			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+			copy.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+			copy.albedo_color.a = 1.0
+			if _art == "kit":
+				copy.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mesh_node.mesh.surface_set_material(i, copy)
+			mesh_node.set_surface_override_material(i, copy)
 
 
 func _apply_prop_draw(root: Node, model_name: String) -> void:
@@ -315,15 +410,18 @@ func _maybe_light(node: Node3D, prop: Dictionary) -> bool:
 		return false
 	var light := str(prop.get("light", ""))
 	var kind := str(prop.get("kind", ""))
+	var model_name := str(prop.get("model", ""))
 	var warm := light == "torch" or light == "lantern" or kind == "fire" or kind == "torch" or kind == "brazier"
-	if not warm and prop.get("model", "") != "crypt_brazier" and prop.get("model", "") != "campfire":
+	if not warm and model_name != "crypt_brazier" and model_name != "campfire" and model_name != "town_brazier" and model_name != "town_torch":
 		return false
+	var town := _art == "kit"
 	var omni := OmniLight3D.new()
-	omni.light_color = Color("#ffc090") if light != "lantern" else Color("#ffd8a8")
-	omni.light_energy = 1.6
-	omni.omni_range = 96.0
+	omni.light_color = Color("#ff7820") if town else (Color("#ffc090") if light != "lantern" else Color("#ffd8a8"))
+	omni.light_energy = 2.8 if town else 1.6
+	omni.omni_range = 168.0 if town else 96.0
+	omni.omni_attenuation = 1.35 if town else 1.0
 	omni.shadow_enabled = false
-	omni.position = Vector3(0, 16, 0)
+	omni.position = Vector3(0, 22 if town else 16, 0)
 	node.add_child(omni)
 	_lights += 1
 	return true
