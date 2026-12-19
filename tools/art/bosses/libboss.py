@@ -18,11 +18,13 @@ FPS = 24
 # Midtones stay high on purpose. The crypt and the chapel are dim, and the
 # client keeps metalness near zero, so the paint itself has to carry the highlight.
 STYLES = {
-    "iron": dict(base=(132, 136, 146), hi=(214, 218, 226), lo=(78, 80, 90), fleck=(176, 112, 70), flecks=6, scratch=True),
-    "iron_dark": dict(base=(108, 112, 122), hi=(186, 190, 200), lo=(64, 66, 74), fleck=(160, 96, 60), flecks=6, scratch=True),
+    "plate": dict(base=(96, 100, 112), hi=(176, 182, 194), lo=(52, 54, 62), fleck=(150, 96, 62), flecks=3, scratch=True),
+    "iron": dict(base=(118, 122, 132), hi=(198, 204, 214), lo=(64, 68, 76), fleck=(170, 110, 68), flecks=3, scratch=True),
+    "iron_dark": dict(base=(70, 72, 80), hi=(140, 144, 154), lo=(40, 42, 48), fleck=(140, 86, 54), flecks=3, scratch=True),
     "bronze": dict(base=(196, 148, 74), hi=(244, 206, 128), lo=(132, 90, 46), fleck=(120, 150, 96), flecks=7, scratch=True),
     "rust": dict(base=(168, 104, 68), hi=(214, 146, 96), lo=(110, 64, 42), fleck=(120, 78, 52), flecks=6, scratch=True),
     "steel": dict(base=(176, 178, 184), hi=(236, 236, 232), lo=(112, 114, 122), fleck=(186, 120, 74), flecks=5, scratch=True),
+    "silver": dict(base=(198, 204, 212), hi=(242, 244, 248), lo=(132, 138, 148), fleck=(170, 176, 186), flecks=2, scratch=True),
     "blade": dict(base=(168, 170, 176), hi=(242, 242, 236), lo=(96, 98, 106), fleck=(190, 110, 64), flecks=6, scratch=True),
     "cloth": dict(base=(126, 148, 142), hi=(188, 214, 200), lo=(74, 96, 90), fleck=(150, 140, 110), flecks=4, scratch=False),
     "cloth_hem": dict(base=(186, 176, 150), hi=(228, 218, 190), lo=(120, 108, 86), fleck=(140, 120, 90), flecks=4, scratch=False),
@@ -35,8 +37,8 @@ STYLES = {
     "wood": dict(base=(156, 110, 68), hi=(206, 156, 100), lo=(96, 66, 40), fleck=(120, 86, 52), flecks=4, scratch=False),
     "rope": dict(base=(214, 184, 124), hi=(244, 224, 176), lo=(160, 128, 78), fleck=(180, 150, 96), flecks=4, scratch=False),
     "hat": dict(base=(118, 90, 66), hi=(176, 142, 106), lo=(72, 54, 40), fleck=(140, 110, 74), flecks=5, scratch=False),
-    "felt": dict(base=(124, 96, 72), hi=(186, 152, 114), lo=(78, 58, 44), fleck=(150, 118, 80), flecks=4, scratch=False),
-    "coat": dict(base=(132, 100, 74), hi=(188, 150, 112), lo=(82, 60, 44), fleck=(120, 96, 64), flecks=5, scratch=False),
+    "felt": dict(base=(92, 68, 50), hi=(158, 124, 90), lo=(54, 40, 30), fleck=(120, 92, 64), flecks=4, scratch=False),
+    "coat": dict(base=(92, 70, 54), hi=(150, 118, 88), lo=(54, 40, 32), fleck=(110, 84, 62), flecks=5, scratch=False),
 }
 
 
@@ -445,6 +447,212 @@ class Sculpt:
             poly.use_smooth = True
         (self.glow if mat != "body" else self.body).append(obj)
         return obj
+
+    def _harden(self, obj, thick, bevel):
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        if bpy.context.object.mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+        if thick:
+            solid = obj.modifiers.new("Solid", "SOLIDIFY")
+            solid.thickness = thick
+            solid.offset = 1.0
+            solid.use_rim = True
+            bpy.ops.object.modifier_apply(modifier=solid.name)
+        if bevel:
+            edge = obj.modifiers.new("Bevel", "BEVEL")
+            edge.width = bevel
+            edge.segments = 2
+            edge.limit_method = "ANGLE"
+            edge.angle_limit = math.radians(42)
+            bpy.ops.object.modifier_apply(modifier=edge.name)
+        try:
+            bpy.ops.object.shade_smooth_by_angle(angle=math.radians(52))
+        except Exception:
+            for poly in obj.data.polygons:
+                poly.use_smooth = True
+
+    def _paint_obj(self, obj, bone, style, px, seed, mat):
+        uv = self.atlas.claim(self._next(bone), px, style, seed or self._n)
+        baked = bmesh.new()
+        baked.from_mesh(obj.data)
+        bmesh.ops.recalc_face_normals(baked, faces=list(baked.faces))
+        _uv_bounds(baked, uv)
+        baked.to_mesh(obj.data)
+        baked.free()
+        obj.data.materials.append(self.mats[mat])
+        group = obj.vertex_groups.new(name=bone)
+        group.add(list(range(len(obj.data.vertices))), 1.0, "REPLACE")
+        (self.glow if mat != "body" else self.body).append(obj)
+        return obj
+
+    def plate(self, bone, center, radii, style, keep="front", thick=0.016, bevel=0.006, seed=0, px=(80, 64), rot=(0, 0, 0), mat="body"):
+        # A curved slice of an ellipsoid, given a rim. This is a plate, not a solid ball.
+        bm = bmesh.new()
+        bmesh.ops.create_uvsphere(bm, u_segments=22, v_segments=14, radius=1.0)
+        if keep == "front":
+            kill = [v for v in bm.verts if v.co.y > 0.05]
+        elif keep == "back":
+            kill = [v for v in bm.verts if v.co.y < -0.05]
+        elif keep == "cap":
+            kill = [v for v in bm.verts if v.co.z < -0.05]
+        elif keep == "bowl":
+            kill = [v for v in bm.verts if v.co.z < 0.15]
+        elif keep == "band":
+            kill = [v for v in bm.verts if not (-0.25 <= v.co.z <= 0.55)]
+        else:
+            kill = []
+        if kill:
+            bmesh.ops.delete(bm, geom=kill, context="VERTS")
+        if not bm.verts:
+            bm.free()
+            return None
+        scale = Vector(radii) * 0.5
+        transform = Matrix.Translation(Vector(center)) @ Euler(tuple(math.radians(a) for a in rot), "XYZ").to_matrix().to_4x4() @ Matrix.Diagonal(scale.to_4d())
+        bmesh.ops.transform(bm, matrix=transform, verts=list(bm.verts))
+        me = bpy.data.meshes.new(self._next("plate"))
+        bm.to_mesh(me)
+        bm.free()
+        obj = bpy.data.objects.new(self._next("plt"), me)
+        bpy.context.collection.objects.link(obj)
+        self._harden(obj, thick, bevel)
+        return self._paint_obj(obj, bone, style, px, seed, mat)
+
+    def sheet(self, bone, origin, width, drop, style, curl=0.08, sway=0.0, thick=0.007, seed=0, px=(64, 96), mat="body"):
+        # A thin cloth panel. Width runs sideways, drop runs down, curl bends it.
+        nu, nv = 8, 11
+        bm = bmesh.new()
+        grid = []
+        origin = Vector(origin)
+        for j in range(nv):
+            v = j / (nv - 1)
+            row = []
+            for i in range(nu):
+                u = i / (nu - 1) - 0.5
+                taper = 1 - 0.22 * v
+                x = u * width * taper
+                z = -drop * v
+                if j == nv - 1:
+                    z += 0.035 * math.sin(i * 1.7)
+                y = -curl * v * v + math.sin(u * math.pi) * sway * v
+                row.append(bm.verts.new(origin + Vector((x, y, z))))
+            grid.append(row)
+        for j in range(nv - 1):
+            for i in range(nu - 1):
+                bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+        me = bpy.data.meshes.new(self._next("cloth"))
+        bm.to_mesh(me)
+        bm.free()
+        obj = bpy.data.objects.new(self._next("sheet"), me)
+        bpy.context.collection.objects.link(obj)
+        self._harden(obj, thick, 0.0)
+        return self._paint_obj(obj, bone, style, px, seed, mat)
+
+    def brim(self, bone, center, inner, outer, style, droop=0.14, thick=0.01, seed=0, px=(96, 48), mat="body"):
+        # A thin, creased hat brim. The front sags more than the sides.
+        segs = 28
+        bm = bmesh.new()
+        rings = []
+        center = Vector(center)
+        for rad in (inner, (inner + outer) * 0.5, outer):
+            t = (rad - inner) / max(0.001, outer - inner)
+            ring = []
+            for s in range(segs):
+                ang = s / segs * math.tau
+                front = max(0.0, -math.sin(ang))
+                side = abs(math.cos(ang))
+                crease = 0.014 * math.sin(ang * 3.0) * t
+                z = -droop * t * (0.28 + 0.72 * front) - 0.035 * t * side + crease
+                ring.append(bm.verts.new(center + Vector((math.cos(ang) * rad, math.sin(ang) * rad * 0.88, z))))
+            rings.append(ring)
+        for i in range(len(rings) - 1):
+            for s in range(segs):
+                a, b = rings[i][s], rings[i][(s + 1) % segs]
+                c, d = rings[i + 1][(s + 1) % segs], rings[i + 1][s]
+                bm.faces.new((a, b, c, d))
+        me = bpy.data.meshes.new(self._next("brim"))
+        bm.to_mesh(me)
+        bm.free()
+        obj = bpy.data.objects.new(self._next("hat"), me)
+        bpy.context.collection.objects.link(obj)
+        self._harden(obj, thick, 0.0)
+        return self._paint_obj(obj, bone, style, px, seed, mat)
+
+    def cuirass(self, bone, center, width, depth, height, style, seed=0, px=(72, 64), thick=0.02, mat="body"):
+        # A bowed breastplate: wider at the chest, narrower at the waist, with a center ridge.
+        nu, nv = 9, 8
+        bm = bmesh.new()
+        grid = []
+        center = Vector(center)
+        for j in range(nv):
+            v = j / (nv - 1)
+            row = []
+            half = width * 0.5 * (1.0 - 0.22 * v)
+            for i in range(nu):
+                u = i / (nu - 1) - 0.5
+                x = u * half * 2
+                z = height * (0.5 - v)
+                bow = depth * (1.0 - (2 * u) ** 2) * (0.62 + 0.38 * (1 - v))
+                ridge = 0.025 * (1.0 - abs(2 * u)) * (1.0 - 0.4 * v)
+                row.append(bm.verts.new(center + Vector((x, -bow - ridge, z))))
+            grid.append(row)
+        for j in range(nv - 1):
+            for i in range(nu - 1):
+                bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+        me = bpy.data.meshes.new(self._next("cuirass"))
+        bm.to_mesh(me)
+        bm.free()
+        obj = bpy.data.objects.new(self._next("chestplate"), me)
+        bpy.context.collection.objects.link(obj)
+        self._harden(obj, thick, 0.007)
+        return self._paint_obj(obj, bone, style, px, seed, mat)
+
+    def cleaver(self, bone, a, b, width, thick, style, seed=0, px=(48, 80), mat="body"):
+        # A flat blade with a notched edge, thick at the spine and thin at the edge.
+        a = Vector(a)
+        b = Vector(b)
+        direction = b - a
+        length = max(0.05, direction.length)
+        direction.normalize()
+        side = direction.cross(Vector((0, 0, 1)))
+        if side.length < 1e-4:
+            side = Vector((1, 0, 0))
+        side.normalize()
+        lift = side.cross(direction).normalized()
+        profile = (
+            (0.00, 0.42),
+            (0.18, 0.50),
+            (0.36, 0.46),
+            (0.48, 0.28),
+            (0.62, 0.44),
+            (0.78, 0.34),
+            (1.00, 0.04),
+            (0.78, -0.16),
+            (0.55, -0.22),
+            (0.30, -0.18),
+            (0.08, -0.10),
+        )
+        bm = bmesh.new()
+        front = []
+        back = []
+        for t, w in profile:
+            taper = thick * (1.0 - 0.65 * max(0.0, w))
+            p = a.lerp(b, t) + side * (w * width)
+            front.append(bm.verts.new(p + lift * taper))
+            back.append(bm.verts.new(p - lift * taper))
+        bm.faces.new(front)
+        bm.faces.new(list(reversed(back)))
+        n = len(profile)
+        for i in range(n):
+            bm.faces.new((front[i], back[i], back[(i + 1) % n], front[(i + 1) % n]))
+        me = bpy.data.meshes.new(self._next("cleaver"))
+        bm.to_mesh(me)
+        bm.free()
+        obj = bpy.data.objects.new(self._next("blade"), me)
+        bpy.context.collection.objects.link(obj)
+        self._harden(obj, 0.0, 0.004)
+        return self._paint_obj(obj, bone, style, px, seed, mat)
 
 
 def ell(bm, center, radii, seg=16, ring=10):
