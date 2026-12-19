@@ -51,10 +51,10 @@ test("Act 1 zones load with the planned sizes, packs, and links", () => {
     }
     for (const pack of zone.packs) {
       const size = pack.members.length;
-      assert.ok(size >= 9 && size <= 25, `${zone.id} ${pack.id} size ${size}`);
-      if (pack.type === "plain") assert.ok(size >= 9 && size <= 14, `${zone.id} plain ${size}`);
-      if (pack.type === "blue") assert.ok(size >= 10 && size <= 18, `${zone.id} blue ${size}`);
-      if (pack.type === "rare") assert.ok(size >= 18 && size <= 25, `${zone.id} rare ${size}`);
+      assert.ok(size >= 15 && size <= 34, `${zone.id} ${pack.id} size ${size}`);
+      if (pack.type === "plain") assert.ok(size >= 15 && size <= 23, `${zone.id} plain ${size}`);
+      if (pack.type === "blue") assert.ok(size >= 16 && size <= 28, `${zone.id} blue ${size}`);
+      if (pack.type === "rare") assert.ok(size >= 26 && size <= 34, `${zone.id} rare ${size}`);
     }
     const byId = Object.fromEntries(zone.packs.map((pack) => [pack.id, pack]));
     for (const pack of zone.packs) {
@@ -290,7 +290,7 @@ test("combat zones are irregular, distinct, and every fight is reachable", () =>
       - Math.hypot(b.anchor.tileX - entrance.col, b.anchor.tileY - entrance.row),
   );
   assert.equal(ranked[0].type, "plain");
-  assert.equal(ranked[0].members.length, 9);
+  assert.equal(ranked[0].members.length, 16);
   assert.ok(ranked[0].members.every((member) => member.rarity === "common"));
   for (const pack of ranked.slice(0, 4)) assert.equal(pack.type, "plain", "a tough pack is still by the gate");
   const rares = ranked.filter((pack) => pack.type === "rare");

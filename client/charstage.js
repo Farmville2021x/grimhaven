@@ -12,6 +12,7 @@ import { assetUrl } from "./asset-url.js";
 import { classModelRequest, PROP_URLS, resolveClassLook } from "./looks.js";
 import { RIGS } from "./motion.js";
 import { applyWeaponStyle, clipFor, hasBakedWeapon, keepClipExtras } from "./orc-weapons.js";
+import { tracksForRig } from "./rig-clips.js";
 
 const FOG = 0x1b221c;
 const FIGURE_HEIGHT = 1.58;
@@ -450,12 +451,8 @@ function buildFigure(src, look, style) {
 
 function bindClips(model, src) {
   const clips = (src.animations || []).map((clip) => {
-    const tracks = clip.tracks
-      .filter((track) => {
-        const name = track.name;
-        return !name.startsWith("Pivot") && !name.startsWith("rig.");
-      })
-      .map((track) => holdPelvis(track, clip.name));
+    const shared = !!(clip.userData && clip.userData.shared);
+    const tracks = tracksForRig(clip, { shared }).map((track) => holdPelvis(track, clip.name));
     return new THREE.AnimationClip(clip.name, clip.duration, tracks);
   });
   const mixer = new THREE.AnimationMixer(model);

@@ -1,8 +1,8 @@
 // A plain skill bar. client/hud.js can replace renderSkillBar.
-// Keys Q, R, T, and G cast slots 0 to 3. Keys 1 to 5 stay on flasks.
-// The bar reads you.skillBar. See docs/skills-protocol.md.
+// Keys Q, R, T, and G cast slots 0 to 3. The right mouse button casts slot 4.
+// Keys 1 to 5 stay on flasks. The bar reads you.skillBar. See docs/skills-protocol.md.
 
-const SKILL_KEYS = ["Q", "R", "T", "G"];
+const SKILL_KEYS = ["Q", "R", "T", "G", "RMB"];
 
 export function renderSkillBar(buttons, skillBar, { onCast } = {}) {
   const rows = Array.isArray(skillBar) ? skillBar : [];
@@ -27,7 +27,7 @@ export function renderSkillBar(buttons, skillBar, { onCast } = {}) {
   });
 }
 
-export function mountSkillBar({ getState, getAim, send }) {
+export function mountSkillBar({ getState, getAim, send, onCast }) {
   const style = document.createElement("style");
   style.textContent = `
     #gem-skillbar { position: fixed; left: 50%; bottom: 118px; transform: translateX(-50%);
@@ -77,7 +77,7 @@ export function mountSkillBar({ getState, getAim, send }) {
   bar.appendChild(basic);
 
   const buttons = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < SKILL_KEYS.length; i++) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.dataset.slot = String(i);
@@ -102,6 +102,8 @@ export function mountSkillBar({ getState, getAim, send }) {
 
   function cast(slot) {
     const aim = getAim();
+    const row = (getState()?.you?.skillBar || [])[slot];
+    onCast?.(row);
     send({ type: "castSkill", slot, x: aim.x, y: aim.y });
   }
 
@@ -180,7 +182,7 @@ export function mountSkillBar({ getState, getAim, send }) {
     const title = document.createElement("h2");
     title.textContent = "Gems";
     const help = document.createElement("p");
-    help.textContent = "Click a gem, then a linked socket (gold edge). Q, R, T, and G cast the skill bar. Keys 1–5 drink flasks.";
+    help.textContent = "Click a gem, then a linked socket (gold edge). Q, R, T, G, and the right mouse button cast the skill bar. Keys 1–5 drink flasks. Space swings your weapon.";
     panel.append(title, help);
 
     const packHead = document.createElement("p");
@@ -195,7 +197,7 @@ export function mountSkillBar({ getState, getAim, send }) {
     for (const gem of pack) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.textContent = `${gem.name} · ${gem.kind === "support" ? "support" : "skill"}`;
+      btn.textContent = `${gem.name} · ${gem.kind === "support" ? "Support Gem" : "Skill Gem"}`;
       btn.style.color = gem.color || "#f0e6d0";
       btn.addEventListener("mouseenter", (ev) => hoverGem(ev, gem));
       btn.addEventListener("mousemove", moveTip);

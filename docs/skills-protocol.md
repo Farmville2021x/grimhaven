@@ -1,12 +1,12 @@
 # Skill bar
 
-The HUD reads `you.skillBar`. Keys **1** to **5** drink flasks. The four skill slots are **Q**, **R**, **T**, and **G**. Space (and the right mouse button) stays the weapon's basic attack.
+The HUD reads `you.skillBar`. Keys **1** to **5** drink flasks. The skill slots are **Q**, **R**, **T**, **G**, and the **right mouse button** (slot 4, key `RMB`). **Space** stays the weapon's basic attack. If the right-mouse slot is empty, right-click still swings the weapon. Once a skill gem is bound there, holding or clicking the right mouse button casts that gem at the cursor.
 
-The temporary bar’s root element is `#gem-skillbar`. The globe HUD hides that node and draws the four slots itself. Click a slot to choose a socketed skill gem. That click sends `setSkillSlot`. Socketing a skill gem into gear you are wearing fills the first empty slot. Taking that gem out of worn gear clears the slot. `client/skillbar.js` exports `renderSkillBar` for the hidden bar.
+The temporary bar’s root element is `#gem-skillbar`. The globe HUD hides that node and draws the slots itself, including a mouse slot labeled RMB. Click a slot to choose a socketed skill gem. That click sends `setSkillSlot`. Socketing a skill gem into gear you are wearing fills the first empty slot, including the mouse slot when the keys are full. Taking that gem out of worn gear clears the slot. `client/skillbar.js` exports `renderSkillBar` for the hidden bar.
 
 ## Player snapshot
 
-`you.skillBar` is always four entries, slots 0 to 3.
+`you.skillBar` is always five entries, slots 0 to 4. A save from before the mouse slot has four entries. Loading it keeps those four and leaves slot 4 empty.
 
 ```json
 {
@@ -28,8 +28,8 @@ The temporary bar’s root element is `#gem-skillbar`. The globe HUD hides that 
 
 | Field | Meaning |
 | --- | --- |
-| `slot` | 0, 1, 2, or 3. |
-| `key` | `Q`, `R`, `T`, or `G`, in that order. |
+| `slot` | 0, 1, 2, 3, or 4. |
+| `key` | `Q`, `R`, `T`, `G`, or `RMB`, in that order. |
 | `gemId` | The skill gem id, such as `heavy_cleave`. `null` when the slot is empty. |
 | `name` | The name to show, or `null`. |
 | `icon` | `gems/<gemId>` when a skill is socketed, for example `gems/heavy_cleave`. The HUD loads `client/icons/gems/<gemId>.svg` and has its own fallback, so this branch does not ship the pictures. `null` when the slot is empty. |
@@ -54,3 +54,7 @@ The four chosen gem item ids are saved with the character. The snapshot above is
 | `{ "type": "setSkillSlot", "slot": 0, "gemItemId": "<uid>" }` | Put that socketed skill gem on the slot. `gemItemId` is the gem item's `uid`. `null` clears the slot. |
 
 `socketGem` and `unsocketGem` are unchanged. They are in `docs/items-protocol.md`.
+
+## What other players see
+
+A cast sends a `skill` event. It carries `id` and `casterId` (both the player who cast) and `gemId` (the skill, such as `basic_shot` or `heavy_cleave`). Shots from that cast include `gemId` and `ownerId` on the projectile snapshot. A hit or explosion from one of those shots repeats `gemId`. Older clients ignore the new fields. A plain weapon shot still has no `gemId`.

@@ -1,9 +1,11 @@
 // What the browser does: draw the world, listen to keys, and tell the server.
 // The server (server/world.js) decides movement results, hits, and loot.
 
-import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange } from "/shared/balance.js";
+import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange, inAttackRange } from "/shared/balance.js";
+import { actionLockDuration, isMovementSkill } from "/shared/actionlock.js";
 import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS } from "/shared/codex.js";
-import { isSafePosition, moveToward, tryMove } from "/shared/move.js";
+import { isSafePosition } from "/shared/move.js";
+import { createPredictMemory, noteServerSample, reconcileActionLock, resetPredictMemory, stepCamera, stepPrediction } from "./predict.js";
 import { createAudio } from "./audio.js";
 import { mountHud } from "./hud.js";
 import { attachInventory } from "./inventory.js";
@@ -11,9 +13,13 @@ import { bootProgression } from "./login.js";
 import { mountQuests } from "./quests.js";
 import { mountVendor } from "./vendor-ui.js";
 import { screenKeysToWorld, screenToWorld, worldToScreen } from "./iso.js";
-import { buildGround, drawTitle, drawWorld, initRenderer, loadWorldModels, resizeRenderer } from "./render.js";
+import { buildGround, clearWorldFx, drawTitle, drawWorld, initRenderer, loadWorldModels, resizeRenderer } from "./render.js";
 import { mountFlasks } from "./flasks.js";
+import { isBladeGem } from "./blade-skills.js";
 import { playSkill } from "./gemfx.js";
+import { applyPendingCasts, noteMinionSwing, noteSkillCast } from "./skill-present.js";
+import { armSkillCast, flushPendingSkills, tickSkillCasts } from "./skill-clips.js";
+import { queueSpellFx, spellGem } from "./skillfx.js";
 import { ATTACK_SHOW, advanceServerMove, noteServerMove } from "./motion.js";
 import { mountSkillBar } from "./skillbar.js";
 
@@ -39,6 +45,17 @@ const skillHud = mountSkillBar({
   getAim: () => ({ angle: state.aim || 0, x: state.mouse?.x, y: state.mouse?.y }),
   send(msg) {
     if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
+  },
+  onCast(row) {
+    if (!row || !row.gemId || row.usable === false) return;
+    if (isMovementSkill(row.tags)) {
+      state.actionLock = 0;
+      state.lockPending = false;
+      return;
+    }
+    const seconds = (row.cooldownMs || 400) / 1000;
+    state.actionLock = Math.max(state.actionLock || 0, actionLockDuration(seconds));
+    state.lockPending = true;
   },
 });
 
@@ -86,6 +103,7 @@ const state = {
   projectiles: [],
   drops: [],
   particles: [],
+  bladeFx: [],
   hazards: [],
   keys: {},
   aim: Math.PI / 2,
@@ -93,13 +111,22 @@ const state = {
   mouseScreen: { x: 0, y: 0 },
   shake: 0,
   attackHeld: false,
+  mouseSkillHeld: false,
+  mouseSkillAt: 0,
   focusId: null,
   moveTo: null,
   interactEdge: false,
   pickupEdge: null,
   ghost: { x: 0, y: 0, ready: false },
+  predictMemory: createPredictMemory(),
+  actionLock: 0,
+  attackCd: 0,
+  lockPending: false,
   camera: { x: 0, y: 0 },
   localAnim: 0,
+  localSkillGem: null,
+  localSkillLeft: 0,
+  localSkillGen: 0,
   soundAt: 0,
   showMinimap: true,
   showBag: false,
@@ -318,7 +345,7 @@ window.addEventListener("keyup", (ev) => {
   if (ev.code === "Space") state.attackHeld = false;
 });
 
-canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
+window.addEventListener("contextmenu", (ev) => ev.preventDefault());
 canvas.addEventListener("mousemove", (ev) => {
   state.mouse = worldFromEvent(ev);
   if (state.ghost.ready) state.aim = Math.atan2(state.mouse.y - state.ghost.y, state.mouse.x - state.ghost.x);
@@ -328,8 +355,10 @@ canvas.addEventListener("mousedown", (ev) => {
   const sp = pointerFromEvent(ev);
   const w = worldFromEvent(ev);
   if (ev.button === 2) {
-    state.attackHeld = true;
+    ev.preventDefault();
     state.focusId = null;
+    if (castMouseSkill(true)) state.attackHeld = false;
+    else state.attackHeld = true;
     sendInput();
     return;
   }
@@ -362,8 +391,27 @@ canvas.addEventListener("mousedown", (ev) => {
   sendInput();
 });
 window.addEventListener("mouseup", (ev) => {
-  if (ev.button === 2) state.attackHeld = false;
+  if (ev.button === 2) {
+    state.attackHeld = false;
+    state.mouseSkillHeld = false;
+  }
 });
+
+// Right mouse casts the gem in slot 4 when one is bound. Holding it tries again
+// as soon as the cooldown allows. An empty slot still swings the weapon.
+function castMouseSkill(force) {
+  const row = state.you?.skillBar?.[4];
+  if (!row?.gemId) {
+    state.mouseSkillHeld = false;
+    return false;
+  }
+  state.mouseSkillHeld = true;
+  const now = performance.now();
+  if (!force && now - state.mouseSkillAt < 140) return true;
+  state.mouseSkillAt = now;
+  skillHud.cast(4);
+  return true;
+}
 
 ui.loginForm.addEventListener("submit", (ev) => {
   ev.preventDefault();
@@ -483,10 +531,13 @@ function leaveWorldView() {
   state.projectiles = [];
   state.drops = [];
   state.particles = [];
+  state.bladeFx = [];
+  clearWorldFx();
   state.hazards = [];
   state.focusId = null;
   state.moveTo = null;
   state.attackHeld = false;
+  state.mouseSkillHeld = false;
   state.keys = {};
   ui.hud.classList.add("hidden");
   ui.death.classList.add("hidden");
@@ -521,11 +572,14 @@ function onMessage(msg) {
     state.projectiles = [];
     state.drops = [];
     state.particles = [];
+    state.bladeFx = [];
+    clearWorldFx();
     state.hazards = [];
     state.you = null;
     state.focusId = null;
     state.moveTo = null;
     state.attackHeld = false;
+    state.mouseSkillHeld = false;
     state.welcomed = true;
     if (msg.account) state.hasAccount = true;
     document.getElementById("btn-chars").classList.toggle("hidden", !state.hasAccount);
@@ -550,6 +604,7 @@ function applyState(msg) {
     state.ground = buildGround(msg.map);
   }
   const changedZone = msg.zoneId && state.zoneId && msg.zoneId !== state.zoneId;
+  const firstSight = !state.ghost.ready;
   if (msg.zoneId) state.zoneId = msg.zoneId;
   if (msg.zoneName) state.zoneName = msg.zoneName;
   state.you = msg.you;
@@ -566,6 +621,8 @@ function applyState(msg) {
     state.drops = [];
     state.projectiles = [];
     state.hazards = [];
+    state.bladeFx = [];
+    clearWorldFx();
     state.minions.clear();
     state.focusId = null;
     state.moveTo = null;
@@ -579,6 +636,24 @@ function applyState(msg) {
   }
 
   const now = performance.now();
+  const paceNow = PLAYER_SPEED * (msg.you.moveSpeed || 1);
+  state.actionLock = reconcileActionLock(state.actionLock, msg.you.actionLock || 0, 0, state.lockPending);
+  if ((msg.you.actionLock || 0) > 0.01) state.lockPending = false;
+  const serverCd = msg.you.attackCd || 0;
+  if (!state.lockPending || serverCd >= (state.attackCd || 0)) state.attackCd = serverCd;
+  if (changedZone || firstSight) {
+    resetPredictMemory(state.predictMemory, msg.you.x, msg.you.y, now);
+  } else {
+    const sample = noteServerSample(state.predictMemory, msg.you.x, msg.you.y, now, paceNow);
+    if (sample.jumped) {
+      state.ghost.x = msg.you.x;
+      state.ghost.y = msg.you.y;
+      state.camera.x = msg.you.x;
+      state.camera.y = msg.you.y;
+      state.snapCamera = true;
+      resetPredictMemory(state.predictMemory, msg.you.x, msg.you.y, now);
+    }
+  }
   const seenPlayers = new Set();
   for (const p of msg.players) {
     seenPlayers.add(p.id);
@@ -604,6 +679,7 @@ function applyState(msg) {
     state.players.set(p.id, ent);
   }
   for (const id of [...state.players.keys()]) if (!seenPlayers.has(id)) state.players.delete(id);
+  applyPendingCasts(state.players);
 
   const seenEnemies = new Set();
   for (const e of msg.enemies) {
@@ -643,6 +719,7 @@ function applyState(msg) {
   state.projectiles = msg.projectiles.map((pr) => ({ ...pr, at: now }));
   state.drops = msg.drops;
   state.hazards = msg.hazards || [];
+  flushPendingSkills(state);
   updateHud();
 }
 
@@ -677,24 +754,29 @@ function applyEvent(event) {
       audio.hurt();
     } else if (event.kind === "dmg") audio.hit();
   }
-  if (playSkill(state, event)) {
+  if (event.kind === "skill") armSkillCast(state, event);
+  const spellFx = spellGem(event.gemId) && queueSpellFx(event);
+  if (!spellFx && playSkill(state, event)) {
     /* skill flashes are drawn with the other particles */
   }
   if (event.kind === "vendor" && event.open) skillHud.openShop();
   if (event.kind === "slash") {
-    state.particles.push({
-      kind: "slash",
-      x: event.x,
-      y: event.y,
-      angle: event.angle || 0,
-      life: 0.14,
-      max: 0.14,
-      color: event.hit ? "#fff0d0" : "#d8ccb4",
-    });
-    if (event.hit) spray(event.x, event.y, "#f0e2c4", 5, "spark");
-    armNearestSwing(event.x, event.y);
+    if (!isBladeGem(event.gemId)) {
+      state.particles.push({
+        kind: "slash",
+        x: event.x,
+        y: event.y,
+        angle: event.angle || 0,
+        life: 0.14,
+        max: 0.14,
+        color: event.hit ? "#fff0d0" : "#d8ccb4",
+      });
+      if (event.hit) spray(event.x, event.y, "#f0e2c4", 5, "spark");
+    }
+    if (!noteMinionSwing(state.minions, event)) armNearestSwing(event.x, event.y);
   }
-  if (event.kind === "hit") {
+  if (event.kind === "skillCast") noteSkillCast(state.players, event);
+  if (event.kind === "hit" && !spellFx) {
     const color = event.style === "magic" ? "#d8c8ff" : event.style === "necro" ? "#b8ffc8" : event.style === "bolt" ? "#d0a0ff" : "#f4e6c8";
     spray(event.x, event.y, color, 8, "spark");
   }
@@ -702,7 +784,7 @@ function applyEvent(event) {
     const necro = event.style === "necro";
     spray(event.x, event.y, necro ? "#9dffb8" : event.style === "bolt" ? "#c080ff" : "#d2c4ff", 10, necro ? "wisp" : "spark");
   }
-  if (event.kind === "explosion") {
+  if (event.kind === "explosion" && !spellFx && !isBladeGem(event.gemId)) {
     state.particles.push({
       kind: "ring",
       x: event.x,
@@ -808,6 +890,7 @@ function sendInput() {
   if (!state.ws || state.ws.readyState !== 1 || !state.welcomed) return;
   const typing = isTyping();
   const dead = !!(state.you && state.you.dead);
+  if (!typing && !dead && state.mouseSkillHeld) castMouseSkill(false);
   const move = screenKeys();
   const packet = {
     type: "input",
@@ -960,70 +1043,59 @@ function renderBag(force) {
 function predict(dt) {
   const you = state.you;
   if (!you || !state.map || !state.ghost.ready) return;
-  if (you.dead) {
-    state.ghost.x = you.x;
-    state.ghost.y = you.y;
-    state.ghost.speed = 0;
-    state.focusId = null;
-    state.moveTo = null;
-    return;
-  }
-  const err = Math.hypot(you.x - state.ghost.x, you.y - state.ghost.y);
-  if (err > 96) {
-    state.ghost.x = you.x;
-    state.ghost.y = you.y;
-  }
-  const stepX = state.ghost.x;
-  const stepY = state.ghost.y;
-  const speedScale = you.castingTime > 0 ? 0.55 : 1;
-  const pace = PLAYER_SPEED * (you.moveSpeed || 1);
-  const body = { x: state.ghost.x, y: state.ghost.y, radius: PLAYER_RADIUS };
+  state.actionLock = Math.max(0, (state.actionLock || 0) - dt);
+  state.attackCd = Math.max(0, (state.attackCd || 0) - dt);
   const typing = isTyping();
-  const move = typing ? { dx: 0, dy: 0 } : screenKeys();
-  if (!typing && wasdDown()) {
-    if (move.dx !== 0 || move.dy !== 0) {
-      const len = Math.hypot(move.dx, move.dy) || 1;
-      tryMove(body, (move.dx / len) * pace * speedScale * dt, (move.dy / len) * pace * speedScale * dt, state.map);
-    }
-    state.ghost.x = body.x;
-    state.ghost.y = body.y;
-    if (err > 28) nudge(0.18);
-  } else if (state.focusId && state.enemies.has(state.focusId)) {
+  const inTown = isSafePosition(state.map, state.ghost.x, state.ghost.y);
+  let focusInRange = false;
+  if (!typing && !you.dead && state.focusId && state.enemies.has(state.focusId)) {
     const foe = state.enemies.get(state.focusId);
     const weapon = state.itemsById[you.weaponId];
-    const tx = foe.rx ?? foe.x;
-    const ty = foe.ry ?? foe.y;
-    if (Math.hypot(tx - body.x, ty - body.y) > attackStopRange(weapon)) {
-      moveToward(body, tx, ty, pace, dt, state.map, speedScale);
-    }
-    state.ghost.x = body.x;
-    state.ghost.y = body.y;
-    if (err > 36) nudge(0.2);
-  } else if (state.moveTo) {
-    moveToward(body, state.moveTo.x, state.moveTo.y, pace, dt, state.map, speedScale);
-    state.ghost.x = body.x;
-    state.ghost.y = body.y;
-    if (Math.hypot(state.moveTo.x - state.ghost.x, state.moveTo.y - state.ghost.y) < 8) state.moveTo = null;
-    if (err > 36) nudge(0.2);
-  } else {
-    const k = Math.min(1, dt * 16);
-    state.ghost.x += (you.x - state.ghost.x) * k;
-    state.ghost.y += (you.y - state.ghost.y) * k;
+    const dist = Math.hypot((foe.rx ?? foe.x) - state.ghost.x, (foe.ry ?? foe.y) - state.ghost.y);
+    focusInRange = inAttackRange(weapon, dist, foe.radius || 0);
   }
-  if (state.ghost.ready) state.aim = Math.atan2(state.mouse.y - state.ghost.y, state.mouse.x - state.ghost.x);
-  const dx = state.ghost.x - stepX;
-  const dy = state.ghost.y - stepY;
-  const dist = Math.hypot(dx, dy);
-  if (dist > 80 || !(dt > 0)) state.ghost.speed = 0;
-  else {
-    state.ghost.speed = Math.min(dist / dt, pace * speedScale * 1.3);
-    if (dist > 0.2) state.ghost.angle = Math.atan2(dy, dx);
+  const swinging = !typing && !you.dead && !inTown && state.attackCd <= 0 && (state.attackHeld || focusInRange);
+  if (swinging && state.actionLock <= 0) {
+    state.actionLock = actionLockDuration(you.cooldown || 0.46);
+    state.attackCd = you.cooldown || 0.46;
+    state.lockPending = true;
   }
-}
+  if (state.actionLock <= 0) state.lockPending = false;
+  const planted = state.actionLock > 0 || you.castingTime > 0;
+  const speedScale = planted ? 0 : 1;
+  const pace = PLAYER_SPEED * (you.moveSpeed || 1);
+  const move = typing ? { dx: 0, dy: 0 } : screenKeys();
+  let intent;
+  if (you.dead) intent = { kind: "dead" };
+  else if (!typing && wasdDown()) intent = { kind: "wasd", dx: move.dx, dy: move.dy };
+  else if (state.focusId && state.enemies.has(state.focusId)) {
+    const foe = state.enemies.get(state.focusId);
+    const weapon = state.itemsById[you.weaponId];
+    intent = {
+      kind: "chase",
+      tx: foe.rx ?? foe.x,
+      ty: foe.ry ?? foe.y,
+      stopRange: attackStopRange(weapon),
+    };
+  } else if (state.moveTo) intent = { kind: "moveto", tx: state.moveTo.x, ty: state.moveTo.y, arrive: 8 };
+  else intent = { kind: "idle" };
 
-function nudge(amount) {
-  state.ghost.x += (state.you.x - state.ghost.x) * amount;
-  state.ghost.y += (state.you.y - state.ghost.y) * amount;
+  const result = stepPrediction(state.ghost, you, dt, {
+    map: state.map,
+    radius: PLAYER_RADIUS,
+    pace,
+    speedScale,
+    planted,
+    intent,
+    memory: state.predictMemory,
+  });
+  if (you.dead) {
+    state.focusId = null;
+    state.moveTo = null;
+  } else if (result.arrived) state.moveTo = null;
+  if (!you.dead && state.ghost.ready) {
+    state.aim = Math.atan2(state.mouse.y - state.ghost.y, state.mouse.x - state.ghost.x);
+  }
 }
 
 function easeEntities(dt) {
@@ -1105,14 +1177,15 @@ function updateParticles(dt) {
   if (state.particles.length > 420) state.particles.splice(0, state.particles.length - 420);
   if (state.shake > 0) state.shake -= dt;
   if (state.localAnim > 0) state.localAnim -= dt;
+  tickSkillCasts(state, dt);
 }
 
 function updateCamera(dt) {
-  if (!state.ghost.ready || !state.map) return;
-  const k = state.snapCamera ? 1 : Math.min(1, dt * 8);
+  if (!state.ghost.ready || !state.map) return false;
+  const snap = !!state.snapCamera;
   state.snapCamera = false;
-  state.camera.x += (state.ghost.x - state.camera.x) * k;
-  state.camera.y += (state.ghost.y - state.camera.y) * k;
+  stepCamera(state.camera, state.ghost, dt, snap);
+  return snap;
 }
 
 let last = performance.now();
@@ -1136,7 +1209,7 @@ function frame(now) {
     predict(dt);
     easeEntities(dt);
     updateParticles(dt);
-    updateCamera(dt);
+    const snapCamera = updateCamera(dt);
     drawWorld({
       dpr: state.dpr,
       viewW: state.viewW,
@@ -1155,20 +1228,26 @@ function frame(now) {
       drops: state.drops,
       hazards: state.hazards,
       particles: state.particles,
+      bladeFx: state.bladeFx,
       itemsById: state.itemsById,
       enemyDefs: state.enemyDefs,
       focusId: state.focusId,
       localAnim: state.localAnim,
+      localSkillGem: state.localSkillGem,
+      localSkillLeft: state.localSkillLeft,
+      localSkillGen: state.localSkillGen || 0,
       you: state.you,
       showMinimap: state.showMinimap,
       cursor: state.mouse,
       moveTo: state.moveTo,
       shake: state.shake || 0,
+      snapCamera,
       selfIntent: wasdDown() || !!state.moveTo || !!(state.focusId && state.enemies.has(state.focusId)),
       aim: state.aim,
       attackGen: state.attackGen || 0,
       zoneName: state.zoneName,
       checkpoint: state.checkpoint,
+      talkNpcId: vendorUi.isOpen() ? state.you?.vendor?.id || null : quests.isOpen() ? quests.npcId() : null,
     });
   }
   requestAnimationFrame(frame);

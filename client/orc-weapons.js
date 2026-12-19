@@ -137,7 +137,10 @@ export function combatClipName(style, index = 0) {
   return names[Math.abs(index) % names.length];
 }
 
+const SKILL_BOW_CLIPS = new Set(["Skill_bow_basic_shot", "Skill_bow_split_shot"]);
+
 export function isBowDrivenClip(name) {
+  if (SKILL_BOW_CLIPS.has(name)) return true;
   const set = ORC_WEAPON_SETS.bow;
   return name === set.idle || name === set.walk || name === set.run || set.attacks.includes(name) || set.casts.includes(name);
 }
@@ -174,13 +177,26 @@ export function hasBakedWeapon(root) {
   return found;
 }
 
+// The orc keeps the string as a child node named BowString.
+// The ranger bakes that same mesh onto the node Weapon_Bow, so the mesh
+// resource is still named BowString and there is no BowString node.
+export const BOW_NODE_NAME = "Weapon_Bow";
+export const BOW_MESH_NAME = "BowString";
+
+function isBakedWeaponName(name) {
+  return typeof name === "string" && (name.startsWith("Weapon_") || name === BOW_MESH_NAME);
+}
+
 export function applyWeaponStyle(root, style) {
   const resolved = resolveWeaponStyle(style);
   if (!root || typeof root.traverse !== "function") return resolved;
   const show = new Set(Object.keys(ORC_WEAPON_SETS[resolved].weaponMeshes));
+  if (resolved === "bow") show.add(BOW_MESH_NAME);
   root.traverse((obj) => {
-    if (!obj.name || !obj.name.startsWith("Weapon_")) return;
-    obj.visible = show.has(obj.name);
+    if (!obj.name || !isBakedWeaponName(obj.name)) return;
+    const tagged = obj.userData && obj.userData.weaponStyle;
+    obj.visible = show.has(obj.name) || tagged === resolved;
+    if (obj.frustumCulled != null) obj.frustumCulled = false;
   });
   resetBowDraw(root);
   return resolved;

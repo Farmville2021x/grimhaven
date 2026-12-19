@@ -1,3 +1,4 @@
+import { buildDisk } from "./disk-tree.mjs";
 // Generated from gen2.ts by stripping types. Edit gen2.ts, then rebuild.
 
                                               
@@ -57,8 +58,8 @@ const REGIONS           = [
 ];
 const HEART         = { id: "heart", name: "Heart", home: false, angle: 0, wheels: 6, sizes: [8],
   themes: [T("Max Life","+12 max life",{maxLife:12}), T("Recovery","+0.6 life regeneration per second outside town",{lifeRegen:0.6}), T("Swiftness","+2% move speed",{moveSpeed:0.02}), T("Toughness","+2% less damage taken",{damageTaken:-0.02})],
-  notables: [T("Vital Spark","+40 max life.",{maxLife:40}), T("Traveler's Boots","+5% move speed.",{moveSpeed:0.05}), T("Scavenger","+10% experience from kills.",{xpBonus:0.1}), T("Cold Iron Skin","Take 5% less damage.",{damageTaken:-0.05}), T("Hearth Fire","+2 life regeneration per second outside town.",{lifeRegen:2}), T("Survivor's Grit","+30 max life and +1 life regeneration outside town.",{maxLife:30,lifeRegen:1}), T("Wanderer's Stride","+4% move speed and +20 max life.",{moveSpeed:0.04,maxLife:20}), T("Keen Mind","+5% experience and +3% damage with every weapon.",{xpBonus:0.05,damage:0.03}), T("Old Scars","+60 max life, but you move 2% slower.",{maxLife:60,moveSpeed:-0.02})],
-  keystones: [K("Unyielding","Once every 60 seconds, a hit that would kill you leaves you at 1 life.","Maximum life is 20% lower.",{cheatDeath:60,maxLifeMore:-0.2},false), K("Fortune's Fool","+25% experience from kills.","You take 20% more damage.",{xpBonus:0.25,damageTaken:0.2},false), K("Momentum","Each second you keep hitting, your damage rises by 5%, up to +75%.","It resets after 2 seconds without a hit. While the bonus is above +50%, you take 10% more damage.",{momentum:0.05,momentumCap:0.75,momentumGap:2,momentumRisk:0.1,momentumRiskAt:0.5},true)] };
+  notables: [T("Vital Spark","+40 max life.",{maxLife:40}), T("Traveler's Boots","+5% move speed.",{moveSpeed:0.05}), T("Scavenger","+12% damage with every weapon.",{damage:0.12}), T("Cold Iron Skin","Take 5% less damage.",{damageTaken:-0.05}), T("Hearth Fire","+2 life regeneration per second outside town.",{lifeRegen:2}), T("Survivor's Grit","+30 max life and +1 life regeneration outside town.",{maxLife:30,lifeRegen:1}), T("Wanderer's Stride","+4% move speed and +20 max life.",{moveSpeed:0.04,maxLife:20}), T("Keen Mind","+8% critical chance and +3% damage with every weapon.",{critChance:0.08,damage:0.03}), T("Old Scars","+60 max life, but you move 2% slower.",{maxLife:60,moveSpeed:-0.02})],
+  keystones: [K("Unyielding","Once every 60 seconds, a hit that would kill you leaves you at 1 life.","Maximum life is 20% lower.",{cheatDeath:60,maxLifeMore:-0.2},false), K("Fortune's Fool","15% chance for a hit to deal double damage.","You take 20% more damage.",{doubleChance:0.15,damageTaken:0.2},false), K("Momentum","Each second you keep hitting, your damage rises by 5%, up to +75%.","It resets after 2 seconds without a hit. While the bonus is above +50%, you take 10% more damage.",{momentum:0.05,momentumCap:0.75,momentumGap:2,momentumRisk:0.1,momentumRiskAt:0.5},true)] };
 const CLASS_NAMES = ["Warrior", "Reaver", "Ranger", "Mage", "Necromancer"];
 
 function rngOf(seed        )               {
@@ -69,199 +70,7 @@ const slug = (s        )         => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").
 const polar = (deg        , r        )           => { const a = (deg * Math.PI) / 180; return [Math.sin(a) * r, -Math.cos(a) * r]; };
 
 function buildTree() {
-  const rnd = rngOf(1337);
-  const nodes          = [];
-  const wheels          = [];
-  const addNode = (o                                                                              )         => {
-    const idx = nodes.length;
-    nodes.push({ idx, id: o.id || "n" + idx, type: o.type, name: o.name || "", text: o.text || "", drawback: o.drawback || "", stats: o.stats || {}, weaponStyle: o.weaponStyle, zone: o.zone, x: Math.round(o.x * 10) / 10, y: Math.round(o.y * 10) / 10, adj: [], wheel: o.wheel === undefined ? -1 : o.wheel });
-    return idx;
-  };
-  const link = (a        , b        )       => { if (a === b || nodes[a].adj.includes(b)) return; nodes[a].adj.push(b); nodes[b].adj.push(a); };
-
-  // 1. wheel centers
-                                                                                                    
-  const spots         = [];
-  const startSpots           = [];
-  REGIONS.forEach((R, ri) => {
-    if (!R.home) return;
-    const p = polar(R.angle, 440);
-    startSpots.push(spots.length);
-    spots.push({ x: p[0], y: p[1], region: ri, m: 0, start: startSpots.length - 1 });
-  });
-  spots.push({ x: 0, y: 0, region: -1, m: 12, hub: true });
-  for (let i = 0; i < 5; i++) { const p = polar(36 + 72 * i, 270); spots.push({ x: p[0], y: p[1], region: -1, m: 8, hub: true }); }
-  REGIONS.forEach((R, ri) => {
-    const width = R.home ? 44 : 27;
-    const r0 = R.home ? 600 : 650;
-    const r1 = 1480;
-    let placed = 0;
-    let minD = 232;
-    let tries = 0;
-    while (placed < R.wheels) {
-      tries++;
-      if (tries % 3000 === 0) minD -= 10;
-      const rr = Math.sqrt(r0 * r0 + rnd() * (r1 * r1 - r0 * r0));
-      const ang = R.angle + (rnd() - 0.5) * width;
-      const p = polar(ang, rr);
-      let ok = true;
-      for (const s of spots) { const d = Math.hypot(s.x - p[0], s.y - p[1]); if (d < (s.start !== undefined ? 240 : minD)) { ok = false; break; } }
-      if (!ok) continue;
-      spots.push({ x: p[0], y: p[1], region: ri, m: R.sizes[Math.floor(rnd() * R.sizes.length)] });
-      placed++;
-    }
-  });
-
-  // 2. Gabriel graph, MST, pruning
-  const n = spots.length;
-  const cand             = [];
-  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
-    if (spots[a].start !== undefined && spots[b].start !== undefined) continue;
-    const mx = (spots[a].x + spots[b].x) / 2, my = (spots[a].y + spots[b].y) / 2;
-    const r2 = ((spots[a].x - spots[b].x) ** 2 + (spots[a].y - spots[b].y) ** 2) / 4;
-    let ok = true;
-    for (let c = 0; c < n && ok; c++) { if (c === a || c === b) continue; if ((spots[c].x - mx) ** 2 + (spots[c].y - my) ** 2 < r2) ok = false; }
-    if (ok) cand.push([a, b, Math.sqrt(r2) * 2]);
-  }
-  cand.sort((p, q) => p[2] - q[2]);
-  const parent = spots.map((_, i) => i);
-  const find = (i        )         => (parent[i] === i ? i : (parent[i] = find(parent[i])));
-  const keep             = [];
-  const kept = new Set        ();
-  for (const e of cand) { const ra = find(e[0]), rb = find(e[1]); if (ra !== rb) { parent[ra] = rb; keep.push(e); kept.add(e[0] + "-" + e[1]); } }
-  for (const e of cand) {
-    if (kept.has(e[0] + "-" + e[1])) continue;
-    const startEdge = spots[e[0]].start !== undefined || spots[e[1]].start !== undefined;
-    if ((startEdge && e[2] < 420) || (e[2] < 470 && rnd() < 0.42)) { keep.push(e); kept.add(e[0] + "-" + e[1]); }
-  }
-
-  // 3. build wheels and starts as nodes
-  const spotNode           = new Array(n).fill(-1);
-  const spotWheel           = new Array(n).fill(-1);
-  const notableCursor                         = {};
-  const themeCursor                         = {};
-  const regionWheelCount                         = {};
-  spots.forEach((s, si) => {
-    if (s.start !== undefined) {
-      const home = REGIONS.filter((region) => region.home)[s.start];
-      spotNode[si] = addNode({ id: "start_" + home.id, type: "start", name: home.name + " start", text: "Class starting point. It costs nothing.", x: s.x, y: s.y, zone: s.region });
-      return;
-    }
-    const R = s.region < 0 ? HEART : REGIONS[s.region];
-    const tc = themeCursor[R.id] || 0;
-    themeCursor[R.id] = tc + 1;
-    const theme = s.hub && s.m === 12 ? R.themes[0] : R.themes[tc % R.themes.length];
-    const wi = wheels.length;
-    const rad = Math.max(55, (s.m * 58) / (2 * Math.PI));
-    const ring           = [];
-    const face = Math.atan2(-s.y, -s.x);
-    for (let i = 0; i < s.m; i++) {
-      const a = face + (i * 2 * Math.PI) / s.m;
-      ring.push(addNode({ id: "w" + wi + "_" + i, type: "small", name: theme.n, text: theme.t, stats: theme.s, weaponStyle: theme.w, x: s.x + Math.cos(a) * rad, y: s.y + Math.sin(a) * rad, zone: s.region, wheel: wi }));
-    }
-    for (let i = 0; i < s.m; i++) link(ring[i], ring[(i + 1) % s.m]);
-    const rc = regionWheelCount[R.id] || 0;
-    regionWheelCount[R.id] = rc + 1;
-    const takeNotable = ()               => { const c = notableCursor[R.id] || 0; if (c >= R.notables.length) return null; notableCursor[R.id] = c + 1; return R.notables[c]; };
-    const nt = takeNotable();
-    let center = -1;
-    if (nt) {
-      center = addNode({ id: slug(nt.n), type: "notable", name: nt.n, text: nt.t, stats: nt.s, weaponStyle: nt.w, x: s.x, y: s.y, zone: s.region, wheel: wi });
-      link(center, ring[Math.floor(s.m / 4)]);
-      link(center, ring[Math.floor((3 * s.m) / 4)]);
-    }
-    const extra = R.home ? 5 : 3;
-    if (rc < extra) {
-      const nt2 = takeNotable();
-      if (nt2) {
-        const tgt = nodes[ring[Math.floor(s.m / 2)]];
-        tgt.type = "notable"; tgt.id = slug(nt2.n); tgt.name = nt2.n; tgt.text = nt2.t; tgt.stats = nt2.s; tgt.weaponStyle = nt2.w;
-      }
-    }
-    spotWheel[si] = wi;
-    wheels.push({ idx: wi, region: s.region, x: s.x, y: s.y, r: rad, m: s.m, theme, ring, center });
-  });
-
-  // 4. travel paths between kept spot pairs
-  const TRAVEL          = [T("Travel","+6 max life",{maxLife:6}), T("Travel","+1% damage with every weapon",{damage:0.01})];
-  let tcount = 0;
-  const endpoint = (si        , tx        , ty        )         => {
-    if (spotNode[si] >= 0) return spotNode[si];
-    const w = wheels[spotWheel[si]];
-    let best = w.ring[0], bd = Infinity;
-    for (const id of w.ring) { if (nodes[id].type === "notable") continue; const d = Math.hypot(nodes[id].x - tx, nodes[id].y - ty); if (d < bd) { bd = d; best = id; } }
-    return best;
-  };
-  const chain = (a        , b        , zone        , step        )       => {
-    const A = nodes[a], B = nodes[b];
-    const gap = Math.hypot(A.x - B.x, A.y - B.y);
-    const cnt = Math.max(0, Math.round(gap / step) - 1);
-    let prev = a;
-    for (let i = 1; i <= cnt; i++) {
-      const f = i / (cnt + 1);
-      const th = TRAVEL[tcount++ % 2];
-      const id = addNode({ id: "t" + tcount, type: "travel", name: "Path", text: th.t, stats: th.s, x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f, zone });
-      link(prev, id);
-      prev = id;
-    }
-    link(prev, b);
-  };
-  for (const e of keep) {
-    const sa = spots[e[0]], sb = spots[e[1]];
-    const a = endpoint(e[0], sb.x, sb.y);
-    const b = endpoint(e[1], sa.x, sa.y);
-    const zone = sa.region === sb.region ? sa.region : sa.start !== undefined ? sa.region : sb.start !== undefined ? sb.region : (Math.hypot(sa.x, sa.y) > Math.hypot(sb.x, sb.y) ? sa.region : sb.region);
-    chain(a, b, zone, 66);
-  }
-
-  // multi-source distance from the class starts, used to put keystones at a fair travel cost
-  const sd           = new Array(nodes.length).fill(-1);
-  const sq           = [];
-  nodes.forEach((x) => { if (x.type === "start") { sd[x.idx] = 0; sq.push(x.idx); } });
-  for (let h = 0; h < sq.length; h++) for (const m of nodes[sq[h]].adj) if (sd[m] < 0) { sd[m] = sd[sq[h]] + 1; sq.push(m); }
-  const wd           = wheels.map((w) => Math.min(...w.ring.map((id) => sd[id])));
-
-  // 5. keystones on spurs
-  const ksPoints             = [];
-  const placeKeystone = (wi        , ks          , zone        , spurLen        , prefer         )       => {
-    const w = wheels[wi];
-    let bestDir = 0, bestScore = -Infinity;
-    for (let k = 0; k < 24; k++) {
-      const a = (k * Math.PI * 2) / 24;
-      const reach = w.r + 66 * spurLen;
-      const px = w.x + Math.cos(a) * reach, py = w.y + Math.sin(a) * reach;
-      let md = Infinity;
-      for (const s of wheels) if (s.idx !== wi) md = Math.min(md, Math.hypot(s.x - px, s.y - py) - s.r);
-      for (const s of spots) if (s.start !== undefined) md = Math.min(md, Math.hypot(s.x - px, s.y - py));
-      for (const q of ksPoints) md = Math.min(md, Math.hypot(q[0] - px, q[1] - py));
-      for (let si = 0; si < nodes.length; si += 1) if (nodes[si].type === "travel") md = Math.min(md, Math.hypot(nodes[si].x - px, nodes[si].y - py) + 40);
-      let score = md;
-      if (prefer !== undefined) score -= Math.abs(Math.atan2(Math.sin(a - prefer), Math.cos(a - prefer))) * 40;
-      if (score > bestScore) { bestScore = score; bestDir = a; }
-    }
-    let from = w.ring[0], bd = Infinity;
-    for (const id of w.ring) { if (nodes[id].type === "notable") continue; const d = -Math.cos(Math.atan2(nodes[id].y - w.y, nodes[id].x - w.x) - bestDir); if (d < bd) { bd = d; from = id; } }
-    const kx = w.x + Math.cos(bestDir) * (w.r + 66 * spurLen), ky = w.y + Math.sin(bestDir) * (w.r + 66 * spurLen);
-    let ksId = slug(ks.n);
-    if (nodes.some((n) => n.id === ksId)) ksId = `${ksId}_key`;
-    const kid = addNode({ id: ksId, type: "keystone", name: ks.n, text: ks.t, drawback: ks.d, stats: ks.s, weaponStyle: ks.w, x: kx, y: ky, zone });
-    ksPoints.push([kx, ky]);
-    chain(from, kid, zone, 66);
-  };
-  REGIONS.forEach((R, ri) => {
-    const mine = wheels.filter((w) => w.region === ri && wd[w.idx] >= 8 && wd[w.idx] <= 22).sort((p, q) => wd[q.idx] - wd[p.idx]);
-    if (mine.length < R.keystones.length) for (const w of wheels.filter((x) => x.region === ri).sort((p, q) => wd[q.idx] - wd[p.idx])) if (!mine.includes(w)) mine.push(w);
-    const chosen          = [];
-    for (const w of mine) { if (chosen.length >= R.keystones.length) break; if (chosen.every((c) => Math.hypot(c.x - w.x, c.y - w.y) > 420)) chosen.push(w); }
-    for (const w of mine) { if (chosen.length >= R.keystones.length) break; if (!chosen.includes(w)) chosen.push(w); }
-    chosen.forEach((w, i) => placeKeystone(w.idx, R.keystones[i], ri, 2, Math.atan2(w.y, w.x)));
-  });
-  const hubs = wheels.filter((w) => w.region === -1 && w.m === 8);
-  [0, 2, 4].forEach((h, i) => placeKeystone(hubs[h].idx, HEART.keystones[i], -1, 7, Math.atan2(hubs[h].y, hubs[h].x)));
-
-  for (const node of nodes) if (node.id === "warrior_s_discipline") node.id = "knight_s_discipline";
-  const starts = REGIONS.filter((region) => region.home).map((region) => nodes.findIndex((x) => x.id === "start_" + region.id));
-  return { nodes, wheels, starts };
+  return buildDisk(REGIONS, HEART);
 }
 
 export { buildTree, REGIONS, HEART, CLASS_NAMES };

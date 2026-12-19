@@ -64,7 +64,7 @@ Armour trims a hit: `Armour / (Armour + 10 × hit)`, never more than 75%. Evasio
 
 Flasks are reusable. Each tier, from Small to Divine, has its own heal, charge pool, sip cost, and cooldown. A kill adds that flask's `chargesOnKill` back, up to `maxCharges`. Magic flasks roll at most one prefix and one suffix. A line with `active: false` is shown with the words "Not active yet" and does not change the fight. Unique flasks roll each number inside its min and max, the same way unique weapons do. Their heal follows the tier for the flask's item level, so a stronger monster's copy restores more. Nothing on a flask is bound.
 
-Keys 1, 2, 3, 4, and 5 drink `flask1` through `flask5`. Walking is WASD, the basic attack is Space, skill gems are Q, R, T, and G, loot is E, talk is F, the bag is I, and the passive tree is P.
+Keys 1, 2, 3, 4, and 5 drink `flask1` through `flask5`. Walking is WASD, the basic attack is Space, skill gems are Q, R, T, G, and the right mouse button, loot is E, talk is F, the bag is I, and the passive tree is P.
 
 ## Messages the browser sends
 
