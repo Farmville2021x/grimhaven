@@ -5,6 +5,7 @@ import { fileURLToPath } from "url";
 import { WebSocket } from "ws";
 import { RARITY_COLORS, RARITIES } from "../shared/codex.js";
 import { attackFamily, resolveBasicAttack } from "../shared/basicAttack.js";
+import { attackPlayback } from "../shared/attackTiming.js";
 import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
 import { loadDefs } from "../server/defs.js";
@@ -157,7 +158,7 @@ test("town is safe and the five styles do different things", () => {
     world.debug.resetCombat(player.id);
     world.debug.clearCombat();
     world.handleInput(player.id, { attack: true, aim: 0, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
-    for (let i = 0; i < 20; i++) world.step(0.05);
+    for (let i = 0; i < 50; i++) world.step(0.05);
     return world.debug.player(player.id).swings;
   }
 
@@ -256,7 +257,12 @@ test("spamming attack never beats the weapon, and attack speed stats swing faste
   world.debug.equipItem(player.id, "rusty_sword");
   const dt = 0.05;
   const steps = 40;
-  const swordInterval = defs.itemsById.rusty_sword.cooldown;
+  const swordInterval = attackPlayback({
+    style: "sword",
+    classId: player.classId,
+    weaponCooldown: defs.itemsById.rusty_sword.cooldown,
+    stylePace: defs.game.attackInterval.sword,
+  }).interval;
   const cap = swingsAtRate(steps, dt, swordInterval);
   const quiet = { aim: 0, focusId: null, moveTo: null, up: false, down: false, left: false, right: false };
 
@@ -280,7 +286,7 @@ test("spamming attack never beats the weapon, and attack speed stats swing faste
   }
   assert.equal(player.swings, first, "clicks during the pause must not add swings");
   world.handleInput(player.id, { ...quiet, attack: false });
-  for (let i = 0; i < 20; i++) world.step(dt);
+  for (let i = 0; i < 30; i++) world.step(dt);
   assert.equal(player.swings, first + 1, "one click during the pause should come out once the weapon is ready");
 
   const rat = world.debug.zone("graveyard").enemies().find((enemy) => enemy.kind === "grave_rat");
@@ -310,7 +316,12 @@ test("spamming attack never beats the weapon, and attack speed stats swing faste
   assert.ok(focusSpam <= focusHeld, `spamming the target swung ${focusSpam}, steady aim swung ${focusHeld}`);
 
   world.debug.equipItem(player.id, "ash_staff");
-  const magicCap = swingsAtRate(steps, dt, defs.itemsById.ash_staff.cooldown);
+  const magicCap = swingsAtRate(steps, dt, attackPlayback({
+    style: "magic",
+    classId: player.classId,
+    weaponCooldown: defs.itemsById.ash_staff.cooldown,
+    stylePace: defs.game.attackInterval.magic,
+  }).interval);
   const magicSpam = countSwings(world, player, steps, () => {
     for (let n = 0; n < 8; n++) world.handleInput(player.id, { ...quiet, attack: true });
     world.handleInput(player.id, { ...quiet, attack: false });
@@ -339,9 +350,20 @@ test("spamming attack never beats the weapon, and attack speed stats swing faste
   const fastBlades = countSwings(reaverWorld, rex, bladeSteps, () => {
     reaverWorld.handleInput(rex.id, { ...quiet, attack: true });
   }, tick);
-  const saberInterval = defs.itemsById.paired_sabers.cooldown;
-  assert.equal(plainBlades, swingsAtRate(bladeSteps, tick, saberInterval));
-  assert.equal(fastBlades, swingsAtRate(bladeSteps, tick, saberInterval * 0.9));
+  const saberPlay = attackPlayback({
+    style: "dual",
+    weaponCooldown: defs.itemsById.paired_sabers.cooldown,
+    stylePace: defs.game.attackInterval.dual,
+  });
+  const fastPlay = attackPlayback({
+    style: "dual",
+    classId: "reaver",
+    weaponCooldown: defs.itemsById.paired_sabers.cooldown,
+    stylePace: defs.game.attackInterval.dual,
+    haste: 0.9,
+  });
+  assert.equal(plainBlades, swingsAtRate(bladeSteps, tick, saberPlay.interval));
+  assert.equal(fastBlades, swingsAtRate(bladeSteps, tick, fastPlay.interval));
   assert.ok(fastBlades > plainBlades, `reaver blades ${fastBlades} should outpace plain blades ${plainBlades}`);
 
   const geared = createWorld(defs);
@@ -364,9 +386,19 @@ test("spamming attack never beats the weapon, and attack speed stats swing faste
   const gearedSwings = countSwings(geared, cara, steps, () => {
     for (let n = 0; n < 10; n++) geared.handleInput(cara.id, { ...quiet, attack: true });
   });
-  const stockInterval = defs.itemsById.duskwhisper.cooldown;
-  const gearedInterval = applyRolls(defs.itemsById.duskwhisper, [{ active: true, applies: "moreAttackSpeed", value: 100 }]).cooldown;
-  assert.ok(gearedInterval < stockInterval);
+  const stockInterval = attackPlayback({
+    style: "dual",
+    weaponCooldown: defs.itemsById.duskwhisper.cooldown,
+    stylePace: defs.game.attackInterval.dual,
+  }).interval;
+  const gearedCooldown = applyRolls(defs.itemsById.duskwhisper, [{ active: true, applies: "moreAttackSpeed", value: 100 }]).cooldown;
+  const gearedInterval = attackPlayback({
+    style: "dual",
+    weaponCooldown: gearedCooldown,
+    stylePace: defs.game.attackInterval.dual,
+  }).interval;
+  assert.ok(gearedCooldown < defs.itemsById.duskwhisper.cooldown);
+  assert.ok(gearedInterval <= stockInterval);
   assert.equal(stockSwings, swingsAtRate(steps, dt, stockInterval));
   assert.equal(gearedSwings, swingsAtRate(steps, dt, gearedInterval));
   assert.ok(gearedSwings > stockSwings, `rolled attack speed ${gearedSwings} should beat the base knives ${stockSwings}`);
@@ -400,14 +432,35 @@ test("a weapon with no cooldown uses its style default or attacksPerSecond", () 
     delete custom.itemsById.rusty_sword.cooldown;
     custom.game.attackInterval = { ...custom.game.attackInterval, sword: 0.9 };
   });
+  const slowWeapon = swingsOf((custom) => {
+    custom.itemsById.rusty_sword.cooldown = 0.9;
+  });
   const fromRate = swingsOf((custom) => {
     delete custom.itemsById.rusty_sword.cooldown;
     custom.itemsById.rusty_sword.attacksPerSecond = 5;
   });
-  assert.equal(normal, swingsAtRate(steps, dt, defs.itemsById.rusty_sword.cooldown));
-  assert.equal(slowDefault, swingsAtRate(steps, dt, 0.9));
-  assert.equal(fromRate, swingsAtRate(steps, dt, 0.2));
-  assert.ok(slowDefault < normal);
+  assert.equal(normal, swingsAtRate(steps, dt, attackPlayback({
+    style: "sword",
+    weaponCooldown: defs.itemsById.rusty_sword.cooldown,
+    stylePace: defs.game.attackInterval.sword,
+  }).interval));
+  assert.equal(slowDefault, swingsAtRate(steps, dt, attackPlayback({
+    style: "sword",
+    weaponCooldown: 0.9,
+    stylePace: 0.9,
+  }).interval));
+  assert.equal(slowWeapon, swingsAtRate(steps, dt, attackPlayback({
+    style: "sword",
+    weaponCooldown: 0.9,
+    stylePace: defs.game.attackInterval.sword,
+  }).interval));
+  assert.equal(fromRate, swingsAtRate(steps, dt, attackPlayback({
+    style: "sword",
+    weaponCooldown: 0.2,
+    stylePace: defs.game.attackInterval.sword,
+  }).interval));
+  assert.equal(slowDefault, normal);
+  assert.ok(slowWeapon < normal);
   assert.ok(fromRate > normal);
 });
 

@@ -2,8 +2,17 @@
 // and how another player's position is filled in between server updates.
 // No drawing here. The server still owns the real positions.
 
-// How long a swing stays on screen. The server's swing flag is only a blink.
-export const ATTACK_SHOW = 0.46;
+// Fallback swing window when the server has not sent a clip-locked cooldown yet.
+export const ATTACK_SHOW = 1.1333;
+
+export function attackShowDuration(you) {
+  const cooldown = Number(you?.cooldown);
+  if (cooldown > 0) return cooldown;
+  const anim = Number(you?.attackAnim);
+  const rate = Number(you?.attackRate);
+  if (anim > 0 && rate > 0) return anim / rate;
+  return ATTACK_SHOW;
+}
 
 // A step farther than this in one update is a teleport (a new zone, a respawn).
 const TELEPORT = 130;

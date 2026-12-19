@@ -3,6 +3,7 @@
 
 import { attackStopRange, DROP_LOCK_MS, inAttackRange, levelDamageMult, maxHpFor, maxManaFor, PLAYER_RADIUS, PLAYER_SPEED, TALK_RANGE, xpToNext, PICKUP_RANGE } from "../shared/balance.js";
 import { resolveBasicAttack } from "../shared/basicAttack.js";
+import { attackPlayback } from "../shared/attackTiming.js";
 import { angleDiff, angleTo, blockedCircle, hasLineOfSight, isSafePosition, moveToward, tryMove } from "../shared/move.js";
 import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
@@ -737,6 +738,7 @@ export function createWorld(defs) {
       attackCd: 0,
       lastAttackAt: -1e9,
       attackQueued: false,
+      attackRate: 1,
       summonCd: 0,
       casting: 0,
       actionLock: 0,
@@ -1137,6 +1139,8 @@ export function createWorld(defs) {
     const aim = clampAim(p, msg, plan.shape.range || plan.shape.distance || 220);
     p.facing = aim.angle;
     performSkill(plan, aim.angle, gemApi(p, aim));
+    p.swing = Math.max(p.swing || 0, (plan.attackAnim || 0) / Math.max(0.6, plan.attackRate || 1));
+    p.attackRate = plan.attackRate || 1;
     p.actionLock = 0;
     touch(p);
     return { ok: true, mana: paid.cost };
@@ -1392,8 +1396,10 @@ export function createWorld(defs) {
     if (weapon) {
       const interval = attackInterval(p, weapon);
       p.attackCd = Math.max(0, interval - (clock - p.lastAttackAt));
+      p.attackRate = attackTiming(p, weapon).rate;
     } else {
       p.attackCd = 0;
+      p.attackRate = 1;
     }
 
     if (p.autoTalk) {
@@ -1555,8 +1561,20 @@ export function createWorld(defs) {
     return fallback > 0 ? fallback : 0.46;
   }
 
+  function attackTiming(p, weapon) {
+    const style = weapon?.style;
+    return attackPlayback({
+      style,
+      classId: p?.classId,
+      weaponCooldown: baseAttackInterval(weapon),
+      stylePace: Number(game.attackInterval?.[style]) || undefined,
+      haste: haste(p, weapon),
+      attackTimeMul: attackTimeMul(p),
+    });
+  }
+
   function attackInterval(p, weapon) {
-    return baseAttackInterval(weapon) * haste(p, weapon) * attackTimeMul(p);
+    return attackTiming(p, weapon).interval;
   }
 
   function attackReady(p, weapon) {
@@ -1582,7 +1600,9 @@ export function createWorld(defs) {
     p.facing = angle;
     p.actionLock = 0;
     p.swings += 1;
-    p.swing = 0.12;
+    const swingPlay = attackTiming(p, weapon);
+    p.swing = swingPlay.interval;
+    p.attackRate = swingPlay.rate;
 
     if (weapon.style === "magic" || weapon.style === "necro") {
       const summoning = weapon.style === "necro" && p.summonCd <= 0 && livingMinions(p.id) < minionCap(p, weapon);
@@ -2954,6 +2974,7 @@ export function createWorld(defs) {
       ...offHandVisualFields(p),
       ...flaskVisualFields(p),
       swing: r(Math.max(0, p.swing)),
+      attackRate: r(p.attackRate || 1),
       casting: p.casting > 0 ? 1 : 0,
       actionLock: r(Math.max(0, p.actionLock || 0)),
       moving: p.moving ? 1 : 0,
@@ -3145,7 +3166,7 @@ export function createWorld(defs) {
     clearBoneChips(drops);
     const baseWeapon = currentWeapon(p);
     const weapon = tuneWeapon(p, baseWeapon);
-    const scale = baseWeapon ? haste(p, weapon) : 1;
+    const playback = baseWeapon ? attackTiming(p, weapon) : { interval: 0.4, rate: 1, duration: 0.4 };
     const startId = classById(passives, p.classId)?.startNode;
     const spent = (p.passives || []).filter((id) => id !== startId).length;
     const focus = focusWither(p);
@@ -3162,7 +3183,9 @@ export function createWorld(defs) {
         xpNext: xpToNext(p.level),
         equippedUid: p.equippedUid,
         attackCd: r(Math.max(0, p.attackCd)),
-        cooldown: (baseWeapon ? baseAttackInterval(baseWeapon) : 0.4) * scale,
+        cooldown: playback.interval,
+        attackRate: playback.rate,
+        attackAnim: playback.duration,
         summonCd: r(Math.max(0, p.summonCd)),
         summonCooldown: (baseWeapon?.summonCooldown || 0) * Math.max(0.25, 1 - (p.mods?.summonSpeed || 0)),
         castingTime: r(Math.max(0, p.casting)),

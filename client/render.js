@@ -1919,9 +1919,11 @@ function syncActors(view, dt) {
         aim: spec.aim,
         attacking: spec.attacking,
         attackLeft: spec.attackLeft || 0,
+        attackShow: spec.attackShow || spec.attackLeft || 0,
         attackRestart,
         skillGem: skillActive ? spec.skillGem : null,
         skillLeft: skillActive ? spec.skillLeft : 0,
+        skillRate: spec.skillRate || 1,
         skillRestart,
         slam: spec.slam,
         windupMax: spec.windupMax,
@@ -1973,9 +1975,11 @@ function syncActors(view, dt) {
         aim: self ? view.aim : player.facing || 0,
         attacking: attackLeft > 0,
         attackLeft,
+        attackShow: self ? (view.you?.cooldown || attackLeft) : (player.swing || attackLeft),
         attackGen: self ? view.attackGen || 0 : player.attackGen || 0,
         skillGem,
         skillLeft,
+        skillRate: self ? view.localSkillRate || 1 : player.skillRate || 1,
         skillGen: self ? view.localSkillGen || 0 : player.skillGen || 0,
         dead: !!player.dead,
         intent: self ? !!view.selfIntent : true,
@@ -2140,11 +2144,13 @@ function bladeSkillSpec(player) {
   const info = bladeClipFor(cast.gemId, cast.style || player.style || "sword");
   if (!info) return null;
   const elapsed = (performance.now() - cast.startedAt) / 1000;
-  if (!(elapsed >= 0) || elapsed > info.duration + 0.25) return null;
+  const rate = cast.rate || player.skillRate || 1;
+  if (!(elapsed >= 0) || elapsed > info.duration / rate + 0.25) return null;
   return {
     gemId: cast.gemId,
     style: cast.style || player.style || "sword",
     elapsed,
+    rate,
     gen: cast.gen || 1,
   };
 }

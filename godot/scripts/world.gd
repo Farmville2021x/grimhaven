@@ -181,8 +181,9 @@ func _on_state(msg: Dictionary) -> void:
 		_snap_cam = true
 	var swing := float(you.get("swing", 0.0))
 	if swing > 0.04 and swing > _prev_swing + 0.03:
-		_swing_show = 0.46
-		_attack_restart = true
+		_swing_show = maxf(swing, float(you.get("cooldown", GrimSim.basic_attack_duration(str(you.get("style", "sword")), str(you.get("classId", ""))))))
+		var self_actor: GrimActor = _actors.get("you") as GrimActor
+		_attack_restart = self_actor == null or not self_actor.attack_busy()
 		AudioManager.play_swing()
 	_prev_swing = swing
 	_sync_actors(msg, you)
@@ -250,6 +251,7 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 	var attacking := _swing_show > 0.0 or float(you.get("swing", 0.0)) > 0.0 or int(you.get("casting", 0)) == 1
 	self_actor.set_kind("player")
 	self_actor.set_speed(pace)
+	self_actor.set_attack_rate(float(you.get("attackRate", 1.0)))
 	self_actor.play_pose(moving, attacking, bool(you.get("dead", false)), _attack_restart)
 	_attack_restart = false
 	self_actor.set_bar(float(you.get("hp", 0)) / maxf(1.0, float(you.get("maxHp", 1))), Color("#c4472f"))
@@ -265,6 +267,7 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 		var actor := _touch_actor(id, GameData.class_look(str(other.get("classId", ""))), str(other.get("name", "")), false)
 		actor.set_kind("player")
 		actor.push_server(float(other.get("x", 0)), float(other.get("y", 0)), float(other.get("facing", 0)))
+		actor.set_attack_rate(float(other.get("attackRate", 1.0)))
 		actor.play_pose(int(other.get("moving", 0)) == 1, float(other.get("swing", 0)) > 0.0 or int(other.get("casting", 0)) == 1, bool(other.get("dead", false)))
 		actor.set_bar(float(other.get("hp", 0)) / maxf(1.0, float(other.get("maxHp", 1))), Color("#c4472f"))
 		actor.apply_gear(_gear_visual(other, "visual"), _gear_visual(other, "offHandVisual"), _gear_visual(other, "flaskVisual"), str(other.get("style", "")), _main_hand(other))
@@ -556,7 +559,7 @@ func _step_ghost(dt: float, you: Dictionary) -> void:
 	var panel_open: bool = _hud != null and _hud.blocks_world()
 	var swinging: bool = not typing and not dead and not in_town and not panel_open and _attack_cd <= 0.0 and (_attack_held or _attack_pulse > 0.0 or focus_in_range)
 	if swinging:
-		_attack_cd = float(you.get("cooldown", 0.46))
+		_attack_cd = float(you.get("cooldown", GrimSim.basic_attack_duration(str(you.get("style", "sword")), str(you.get("classId", "")))))
 	var flags := GrimSim.screen_flags(_keys["w"], _keys["s"], _keys["a"], _keys["d"])
 	var wasd: bool = (int(flags["dx"]) != 0 or int(flags["dy"]) != 0) and not typing and not dead and not panel_open
 	var intent := {"kind": "idle"}
@@ -639,7 +642,11 @@ func _cast_slot(slot: int) -> void:
 	var bar: Array = Network.you.get("skillBar", [])
 	var row: Dictionary = bar[slot]
 	if _actors.has("you"):
-		(_actors["you"] as GrimActor).play_skill(str(row.get("gemId", "")), str(Network.you.get("style", "sword")))
+		var gem_id := str(row.get("gemId", ""))
+		var gem_cd := float(row.get("cooldownMs", 0)) / 1000.0
+		var style := str(Network.you.get("style", "sword"))
+		var skill_play := GrimSim.skill_playback(GrimSim.skill_clip_duration(gem_id, style, str(Network.you.get("classId", ""))), gem_cd)
+		(_actors["you"] as GrimActor).play_skill(gem_id, style, float(skill_play.get("rate", 1.0)))
 	var point := _aim_point if _aim_point != Vector2.ZERO else Vector2(float(_ghost["x"]), float(_ghost["y"]))
 	Network.send_msg(GrimSim.cast_packet(slot, point.x, point.y, _aim))
 
@@ -792,7 +799,7 @@ func _play_skill_event(event: Dictionary) -> void:
 	if actor:
 		origin = actor.global_position
 		if str(event.get("kind", "")) == "skill" or str(event.get("kind", "")) == "skillCast":
-			actor.play_skill(str(event.get("gemId", "")), str(event.get("style", Network.you.get("style", "sword"))))
+			actor.play_skill(str(event.get("gemId", "")), str(event.get("style", Network.you.get("style", "sword"))), float(event.get("attackRate", 1.0)))
 	var aim := _aim_point if _aim_point != Vector2.ZERO else Vector2(origin.x, origin.z)
 	if event.has("x") and event.has("y"):
 		aim = Vector2(float(event.get("x", aim.x)), float(event.get("y", aim.y)))

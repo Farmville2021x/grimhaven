@@ -1,0 +1,37 @@
+{
+  "_help": "Attack clip lengths measured from the class GLBs and skill packs. Server and Godot both read this file so a swing cannot finish faster than the animation. rateMin/rateMax are the authored playback range. Dual basic attacks use Skill_dual_basic_swing so twin blades stay quicker than a sword while the whole clip still plays.",
+  "rateMin": 0.6,
+  "rateMax": 2.0,
+  "basic": {
+    "sword": { "clip": "Attack_sword", "duration": 1.1333 },
+    "dual": { "clip": "Skill_dual_basic_swing", "fallback": "Attack_dual", "duration": 0.8, "fallbackDuration": 1.2667 },
+    "bow": { "clip": "Attack_bow", "duration": 1.4 },
+    "magic": { "clip": "Cast_magic", "duration": 1.2667 },
+    "necro": { "clip": "Cast_necro", "duration": 1.4333 }
+  },
+  "classes": {
+    "mage": {
+      "sword": 1.125,
+      "bow": 1.375,
+      "magic": 1.25,
+      "necro": 1.4167,
+      "dualFallback": 1.25
+    }
+  },
+  "skills": {
+    "basic_swing": { "sword": 0.8667, "dual": 0.8 },
+    "heavy_cleave": { "sword": 1.2667, "dual": 1.2667 },
+    "whirling_reap": { "sword": 1.4, "dual": 1.4 },
+    "ram_charge": { "sword": 1.2, "dual": 1.2 },
+    "rending_strike": { "sword": 1.0667, "dual": 1.0 },
+    "riposte": { "sword": 1.2667, "dual": 1.2667 },
+    "dread_shout": { "sword": 1.1333, "dual": 1.1333 },
+    "pyre_brand": { "sword": 1.2, "dual": 1.2 },
+    "judgment_leap": { "sword": 1.4, "dual": 1.4 },
+    "basic_shot": { "bow": 0.8 },
+    "split_shot": { "bow": 0.8333 },
+    "basic_bolt": { "magic": 0.7333 },
+    "call_skeleton": { "necro": 1.0 },
+    "bone_volley": { "necro": 0.7333 }
+  }
+}
