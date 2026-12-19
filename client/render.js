@@ -102,6 +102,7 @@ let camDist = 130;
 let viewFocus = null;
 let viewFocusMap = null;
 let playerLight;
+let rimLight;
 let extraLights = [];
 const templates = new Map();
 const uniqueWaiters = new Map();
@@ -136,6 +137,27 @@ export function setPortrait(zoom, lift = 0) {
   portrait.lift = lift || 0;
 }
 
+function installMetalEnvironment() {
+  // A small dark-sky probe so plate armor can catch a steel highlight.
+  // Without it, high metalness reads as a flat black cut-out.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x1a222c);
+  envScene.add(new THREE.HemisphereLight(0x93a6bc, 0x2a2218, 1.15));
+  const key = new THREE.DirectionalLight(0xd5deea, 1.6);
+  key.position.set(-2.4, 3.2, -1.6);
+  envScene.add(key);
+  const torch = new THREE.PointLight(0xffb070, 18, 16, 1.6);
+  torch.position.set(1.8, 1.4, 1.2);
+  envScene.add(torch);
+  const rim = new THREE.DirectionalLight(0x8ea4c4, 0.7);
+  rim.position.set(2.2, 1.6, 2.4);
+  envScene.add(rim);
+  const target = pmrem.fromScene(envScene, 0.06);
+  scene.environment = target.texture;
+  pmrem.dispose();
+}
+
 export function initRenderer(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
   renderer.setClearColor(0x141820, 1);
@@ -145,6 +167,7 @@ export function initRenderer(canvas) {
   renderer.toneMapping = THREE.NoToneMapping;
 
   scene = new THREE.Scene();
+  installMetalEnvironment();
   scene.fog = new THREE.FogExp2(0x141820, 0.002);
   scene.background = new THREE.Color(0x141820);
   camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.4, 900);
@@ -163,6 +186,10 @@ export function initRenderer(canvas) {
   scene.add(keyLight.target);
   playerLight = new THREE.PointLight(0x9eb4d4, 0, 90, 2);
   scene.add(playerLight);
+  rimLight = new THREE.DirectionalLight(0xd5e2f2, 0);
+  rimLight.position.set(70, 90, 80);
+  scene.add(rimLight);
+  scene.add(rimLight.target);
   for (let i = 0; i < 14; i++) {
     const light = new THREE.PointLight(0xffaa55, 0, 150, 2);
     light.visible = false;
@@ -403,22 +430,28 @@ function tuneMood(view) {
   // Gallows Road is dusk-wood: cool fog, a dark lane, warm lanterns.
   // Town is an overcast sanctuary: cool sky, grounded shadows, warm firelight, still readable.
   const fog = gallows ? 0x1c2630 : mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x2a4150 : yard ? 0x31485a : crypt ? 0x1a1824 : town ? 0x1a2228 : 0x243848;
-  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.05 : road ? 0.9 : yard ? 1.08 : crypt ? 0.45 : town ? 0.98 : 0.85;
+  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.35 : road ? 0.9 : yard ? 1.08 : crypt ? 0.45 : town ? 0.98 : 0.85;
   hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xa8c2d6 : yard ? 0xb9d0e8 : crypt ? 0x8a84b0 : town ? 0xa8b6c4 : 0xa4c4ec);
   hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x3a2c20 : barrow ? 0x2c2822 : cryptZone ? 0x3a3024 : road ? 0x2a261e : yard ? 0x3e3830 : town ? 0x3a3228 : crypt ? 0x2c261e : 0x3a3026);
-  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.18 : road ? 1.02 : yard ? 1.35 : crypt ? 0.5 : town ? 0.88 : 1.05;
+  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.62 : road ? 1.02 : yard ? 1.35 : crypt ? 0.5 : town ? 0.88 : 1.05;
+  if (rimLight) {
+    rimLight.intensity = cryptZone ? 0.85 : town ? 0.22 : 0.15;
+    rimLight.position.set(view.camera.x + 80, 110, view.camera.y + 70);
+    rimLight.target.position.set(view.camera.x, 0, view.camera.y);
+    rimLight.target.updateMatrixWorld();
+  }
   keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xffe2c4 : barrow ? 0xd5e0ee : cryptZone ? 0xe4eaf6 : road ? 0xc5d4e8 : yard ? 0xd7e6f8 : crypt ? 0xd0c4e8 : town ? 0xd0d8e2 : 0xb7d4f4);
-  scene.fog.density = gallows ? 0.00132 : mill ? 0.00048 : barrow ? 0.00215 : cryptZone ? 0.00072 : road ? 0.00108 : yard ? 0.00092 : crypt ? 0.0024 : town ? 0.00118 : 0.00105;
+  scene.fog.density = gallows ? 0.00132 : mill ? 0.00048 : barrow ? 0.00215 : cryptZone ? 0.00042 : road ? 0.00108 : yard ? 0.00092 : crypt ? 0.0024 : town ? 0.00118 : 0.00105;
   if (renderer) {
-    renderer.toneMapping = town ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
-    renderer.toneMappingExposure = town ? 1.22 : 1;
+    renderer.toneMapping = town || cryptZone ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    renderer.toneMappingExposure = town ? 1.22 : cryptZone ? 1.62 : 1;
   }
   scene.fog.color.set(fog);
   scene.background.set(fog);
   renderer.setClearColor(fog, 1);
   if (view.ghost && view.ghost.ready && !(view.you && view.you.dead)) {
     playerLight.position.set(view.ghost.x, 18, view.ghost.y);
-    playerLight.intensity = town ? 0 : gallows ? 150 : mill ? 130 : barrow ? 160 : cryptZone ? 210 : road ? 190 : yard ? 220 : crypt ? 280 : 420;
+    playerLight.intensity = town ? 0 : gallows ? 150 : mill ? 130 : barrow ? 160 : cryptZone ? 520 : road ? 190 : yard ? 220 : crypt ? 280 : 420;
     playerLight.distance = yard || road || cryptZone || barrow || mill || gallows ? 150 : 80;
     playerLight.decay = yard || road || cryptZone || barrow || mill || gallows ? 1.35 : 2;
     playerLight.color.set(town ? 0xffc090 : gallows ? 0xa9b7c6 : mill ? 0xe4d2b8 : barrow ? 0xa8b8cc : cryptZone ? 0xb9c6e2 : road ? 0xb7c6de : yard ? 0xc5d6ee : 0x9eb6dc);
@@ -1076,7 +1109,7 @@ if (uCryptZone > 0.5) {
   flag *= 0.9 + (cMid - 0.5) * 0.06;
   float cLum = dot(flag, vec3(0.30, 0.52, 0.18));
   flag = mix(vec3(cLum), flag, 0.72);
-  flag *= 1.08;
+  flag = flag * 2.6 + vec3(0.05, 0.055, 0.062);
   vec3 ring = flag * vec3(1.18, 1.06, 0.92);
   col = mix(flag, ring, smoothstep(0.2, 0.75, vBlend.x));
 }
@@ -1089,8 +1122,14 @@ if (uKit > 0.5) {
     + texture2D(uTownCobble, cC).rgb * 0.14;
   float kWide = yardNoise(vWorld / 280.0);
   float kMid = yardNoise(mat2(0.66, -0.75, 0.75, 0.66) * (vWorld / 110.0));
+  vec2 cD = mat2(0.28, -0.96, 0.96, 0.28) * (vWorld / 147.0);
+  cobble = mix(cobble, texture2D(uTownCobble, cD).rgb, 0.22 + 0.16 * yardNoise(vWorld / 73.0));
   cobble *= mix(vec3(0.86, 0.90, 0.96), vec3(1.04, 0.98, 0.90), smoothstep(0.3, 0.72, kWide));
-  cobble *= 0.92 + (kMid - 0.5) * 0.08;
+  cobble *= 0.92 + (kMid - 0.5) * 0.11;
+  float gritBreak = yardNoise(vWorld / 38.0);
+  float stoneShift = yardNoise(mat2(0.2, -0.98, 0.98, 0.2) * (vWorld / 51.0));
+  cobble = mix(cobble, cobble * vec3(0.78, 0.74, 0.68), smoothstep(0.55, 0.82, gritBreak) * 0.35);
+  cobble *= mix(vec3(0.9, 0.88, 0.84), vec3(1.08, 1.02, 0.94), smoothstep(0.28, 0.74, stoneShift));
   vec2 mA = vWorld / 78.0;
   vec2 mB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 190.0);
   vec3 mud = texture2D(uTownMud, mA).rgb * 0.64 + texture2D(uTownMud, mB).rgb * 0.36;
@@ -3111,19 +3150,23 @@ function standardFrom(prev, mesh) {
   });
   if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
   if (prev && prev.name && String(prev.name).startsWith("warden_")) {
-    // This renderer has no environment map, so full metal reads as a black cut-out.
-    mat.metalness = Math.min(mat.metalness, 0.38);
-    mat.roughness = Math.max(0.42, Math.min(mat.roughness, 0.72));
-    mat.color.offsetHSL(0, -0.02, 0.12);
-    mat.emissive = new THREE.Color(0x2a3038);
-    mat.emissiveIntensity = 0.28;
+    const cloth = /linen|leather|glow/.test(String(prev.name));
+    mat.metalness = cloth ? 0.04 : Math.max(0.82, Math.min(prev.metalness != null ? prev.metalness : 0.86, 0.9));
+    mat.roughness = cloth ? 0.82 : Math.max(0.28, Math.min(prev.roughness != null ? prev.roughness : 0.4, 0.7));
+    mat.envMapIntensity = cloth ? 0.4 : 1.7;
+    mat.color.set(cloth ? 0xffffff : 0xd5dbe2);
+    if (!cloth) {
+      mat.emissive = new THREE.Color(0x4a5562);
+      mat.emissiveIntensity = 0.34;
+      mat.color.set(0xf2f5f8);
+    }
   }
   return keepPbrMaps(mat, prev);
 }
 
 function townKitMaterial(prev, mesh) {
   const name = prev && prev.name ? String(prev.name) : "";
-  if (name.startsWith("town_") || (prev && prev.normalMap)) {
+  if (name.startsWith("town_")) {
     const mat = standardFrom(prev, mesh);
     mat.side = THREE.FrontSide;
     mat.transparent = false;
@@ -3147,7 +3190,8 @@ function townKitMaterial(prev, mesh) {
     mat.roughnessMap.colorSpace = THREE.NoColorSpace;
     mat.roughness = 0.86;
   }
-  mat.metalness = 0.08;
+  mat.metalness = 0.22;
+  mat.envMapIntensity = 0.55;
   mat.vertexColors = !!(mesh && mesh.geometry && mesh.geometry.getAttribute("color"));
   return mat;
 }

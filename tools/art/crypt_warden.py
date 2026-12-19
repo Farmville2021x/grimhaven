@@ -1,19 +1,18 @@
-# Dark, near-realistic Crypt Warden. Keeps the KayKit armature and the four
-# clips the game already plays: Idle, Walking_A, Running_A, 1H_Melee_Attack_Chop.
-# Run from the repo root after unpacking the meshopt file, or let this script
-# read client/models/crypt_warden.glb only after a raw unpack to /tmp.
+# Sculpted Crypt Warden. No cube or box primitives.
+# Keeps the KayKit armature and Idle, Walking_A, Running_A, 1H_Melee_Attack_Chop.
+# blender --background --python tools/art/crypt_warden.py
 import math
 import os
 import sys
 
+import bmesh
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SRC = os.environ.get("WARDEN_SRC", "/tmp/crypt_warden_raw.glb")
 OUT = os.path.join(ROOT, "client", "models", "crypt_warden.glb")
 TEX = os.path.join(ROOT, "client", "textures", "warden")
-IRON = os.path.join(ROOT, "client", "textures")
 
 
 def reset_keep_import():
@@ -28,7 +27,7 @@ def load_img(path, noncolor=False):
     return img
 
 
-def pbr(name, albedo, normal, rough, metal=None, emit=None, emit_strength=0.0, metal_value=0.0):
+def pbr(name, prefix, metal_value=0.0, emit=None, emit_strength=0.0):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -36,20 +35,21 @@ def pbr(name, albedo, normal, rough, metal=None, emit=None, emit_strength=0.0, m
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
     tex = nt.nodes.new("ShaderNodeTexImage")
-    tex.image = load_img(albedo)
+    tex.image = load_img(os.path.join(TEX, f"{prefix}_albedo.png"))
     ntex = nt.nodes.new("ShaderNodeTexImage")
-    ntex.image = load_img(normal, True)
+    ntex.image = load_img(os.path.join(TEX, f"{prefix}_normal.png"), True)
     nmap = nt.nodes.new("ShaderNodeNormalMap")
     rtex = nt.nodes.new("ShaderNodeTexImage")
-    rtex.image = load_img(rough, True)
+    rtex.image = load_img(os.path.join(TEX, f"{prefix}_rough.png"), True)
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     nt.links.new(ntex.outputs["Color"], nmap.inputs["Color"])
     nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
     nt.links.new(rtex.outputs["Color"], bsdf.inputs["Roughness"])
     bsdf.inputs["Metallic"].default_value = metal_value
-    if metal:
+    metal_path = os.path.join(TEX, f"{prefix}_metal.png")
+    if os.path.exists(metal_path):
         mtex = nt.nodes.new("ShaderNodeTexImage")
-        mtex.image = load_img(metal, True)
+        mtex.image = load_img(metal_path, True)
         nt.links.new(mtex.outputs["Color"], bsdf.inputs["Metallic"])
     if emit is not None:
         bsdf.inputs["Emission Color"].default_value = (*emit, 1.0)
@@ -59,59 +59,135 @@ def pbr(name, albedo, normal, rough, metal=None, emit=None, emit_strength=0.0, m
     return mat
 
 
-def assign(obj, mat):
+def finish(obj, mat, bone, pieces, sub=1):
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    if sub:
+        mod = obj.modifiers.new("sub", "SUBSURF")
+        mod.levels = sub
+        mod.render_levels = sub
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+    bpy.ops.object.shade_smooth()
     obj.data.materials.clear()
     obj.data.materials.append(mat)
-    bpy.context.view_layer.objects.active = obj
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.uv.smart_project(angle_limit=66)
     bpy.ops.object.mode_set(mode="OBJECT")
+    group = obj.vertex_groups.new(name=bone)
+    group.add(list(range(len(obj.data.vertices))), 1.0, "REPLACE")
+    pieces.append(obj)
     return obj
 
 
-def cube(name, loc, scale, mat, rot=(0, 0, 0)):
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc, rotation=rot)
-    obj = bpy.context.active_object
-    obj.name = name
-    obj.scale = scale
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    bevel = obj.modifiers.new("bevel", "BEVEL")
-    bevel.width = min(scale) * 0.08
-    bevel.segments = 2
-    bpy.ops.object.modifier_apply(modifier=bevel.name)
-    return assign(obj, mat)
-
-
-def cyl(name, loc, radius, depth, mat, verts=12, rot=(0, 0, 0)):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=radius, depth=depth, location=loc, rotation=rot)
-    obj = bpy.context.active_object
-    obj.name = name
-    return assign(obj, mat)
-
-
-def cone(name, loc, r1, depth, mat, rot=(0, 0, 0), verts=8):
-    bpy.ops.mesh.primitive_cone_add(vertices=verts, radius1=r1, radius2=0.004, depth=depth, location=loc, rotation=rot)
-    obj = bpy.context.active_object
-    obj.name = name
-    return assign(obj, mat)
-
-
-def uv_sphere(name, loc, radius, mat, scale=(1, 1, 1)):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=8, radius=radius, location=loc)
+def sphere(name, loc, scale, mat, bone, pieces, segs=20, rings=12, sub=1):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=segs, ring_count=rings, radius=1.0, location=loc)
     obj = bpy.context.active_object
     obj.name = name
     obj.scale = scale
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    return assign(obj, mat)
+    return finish(obj, mat, bone, pieces, sub)
 
 
-DEFORM = {
-    "root", "hips", "spine", "chest", "head",
-    "upperarm.l", "lowerarm.l", "wrist.l", "hand.l", "handslot.l",
-    "upperarm.r", "lowerarm.r", "wrist.r", "hand.r", "handslot.r",
-    "upperleg.l", "lowerleg.l", "foot.l", "toes.l",
-    "upperleg.r", "lowerleg.r", "foot.r", "toes.r",
-}
+def cyl(name, loc, r0, r1, depth, mat, bone, pieces, verts=18, rot=(0, 0, 0), sub=1):
+    bpy.ops.mesh.primitive_cone_add(
+        vertices=verts, radius1=r0, radius2=r1, depth=depth, location=loc, rotation=rot
+    )
+    obj = bpy.context.active_object
+    obj.name = name
+    return finish(obj, mat, bone, pieces, sub)
+
+
+def torus(name, loc, major, minor, mat, bone, pieces, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_torus_add(
+        major_radius=major,
+        minor_radius=minor,
+        major_segments=20,
+        minor_segments=10,
+        location=loc,
+        rotation=rot,
+    )
+    obj = bpy.context.active_object
+    obj.name = name
+    return finish(obj, mat, bone, pieces, 0)
+
+
+def horn(name, start, end, bend, mat, bone, pieces):
+    curve = bpy.data.curves.new(name + "_curve", "CURVE")
+    curve.dimensions = "3D"
+    curve.bevel_depth = 0.028
+    curve.bevel_resolution = 3
+    curve.resolution_u = 8
+    spline = curve.splines.new("BEZIER")
+    spline.bezier_points.add(2)
+    pts = [Vector(start), Vector(bend), Vector(end)]
+    for bp, co in zip(spline.bezier_points, pts):
+        bp.co = co
+        bp.handle_left_type = "AUTO"
+        bp.handle_right_type = "AUTO"
+        bp.radius = 1.0
+    spline.bezier_points[0].radius = 1.15
+    spline.bezier_points[2].radius = 0.18
+    obj = bpy.data.objects.new(name, curve)
+    bpy.context.scene.collection.objects.link(obj)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.convert(target="MESH")
+    obj = bpy.context.active_object
+    obj.name = name
+    return finish(obj, mat, bone, pieces, 0)
+
+
+def cloth(name, loc, size, mat, bone, pieces, folds=3.0, fray=0.03):
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=10, y_subdivisions=14, size=1.0, location=loc)
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.scale = (size[0], size[1], 1.0)
+    obj.rotation_euler[0] = math.pi / 2
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    mesh = obj.data
+    for v in mesh.vertices:
+        t = (v.co.z - (loc[2] - size[1] * 0.5)) / max(0.001, size[1])
+        v.co.y += math.sin(v.co.x * folds * 8.0 + t * 4.0) * 0.022
+        v.co.x += math.sin(t * 6.0) * 0.012
+        v.co.y += (v.co.x * v.co.x) * 3.2 * (1.0 if loc[1] > 0 else -1.0)
+        if t < 0.12:
+            v.co.z -= fray * (0.5 + 0.5 * math.sin(v.co.x * 28.0))
+            v.co.y += 0.01
+    mesh.update()
+    solid = obj.modifiers.new("solid", "SOLIDIFY")
+    solid.thickness = 0.012
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=solid.name)
+    return finish(obj, mat, bone, pieces, 1)
+
+
+def blade(name, loc, length, mat, bone, pieces):
+    mesh = bpy.data.meshes.new(name)
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    bm = bmesh.new()
+    rings = 10
+    verts = []
+    for i in range(rings):
+        t = i / (rings - 1)
+        y = loc[1] - t * length
+        w = 0.028 * (1.0 - t * 0.72)
+        h = 0.008 * (1.0 - t * 0.35)
+        ring = [
+            bm.verts.new((loc[0] + w, y, loc[2])),
+            bm.verts.new((loc[0], y, loc[2] + h)),
+            bm.verts.new((loc[0] - w, y, loc[2])),
+            bm.verts.new((loc[0], y, loc[2] - h)),
+        ]
+        verts.append(ring)
+    for i in range(rings - 1):
+        for k in range(4):
+            bm.faces.new((verts[i][k], verts[i][(k + 1) % 4], verts[i + 1][(k + 1) % 4], verts[i + 1][k]))
+    bm.faces.new(verts[0])
+    bm.faces.new(list(reversed(verts[-1])))
+    bm.to_mesh(mesh)
+    bm.free()
+    return finish(obj, mat, bone, pieces, 1)
 
 
 def bind_mesh(obj, arm):
@@ -130,108 +206,102 @@ def bind_mesh(obj, arm):
 
 
 def build_armor(arm):
-    iron = pbr(
-        "warden_iron",
-        os.path.join(TEX, "warden_iron_albedo.png"),
-        os.path.join(TEX, "warden_iron_normal.png"),
-        os.path.join(TEX, "warden_iron_rough.png"),
-        os.path.join(TEX, "warden_iron_metal.png"),
-        metal_value=0.9,
-    )
-    linen = pbr(
-        "warden_linen",
-        os.path.join(TEX, "warden_linen_albedo.png"),
-        os.path.join(TEX, "warden_linen_normal.png"),
-        os.path.join(TEX, "warden_linen_rough.png"),
-        metal_value=0.0,
-    )
-    steel = pbr(
-        "warden_steel",
-        os.path.join(IRON, "town_iron_albedo.png"),
-        os.path.join(IRON, "town_iron_normal.png"),
-        os.path.join(IRON, "town_iron_rough.png"),
-        os.path.join(IRON, "town_iron_metal.png"),
-        metal_value=0.95,
-    )
-    leather = pbr(
-        "warden_leather",
-        os.path.join(IRON, "town_oak_albedo.png"),
-        os.path.join(IRON, "town_oak_normal.png"),
-        os.path.join(IRON, "town_oak_rough.png"),
-        metal_value=0.0,
-    )
-    glow = pbr(
-        "warden_glow",
-        os.path.join(TEX, "warden_linen_albedo.png"),
-        os.path.join(TEX, "warden_linen_normal.png"),
-        os.path.join(TEX, "warden_linen_rough.png"),
-        emit=(0.55, 0.78, 1.0),
-        emit_strength=6.0,
-    )
-    mail = pbr(
-        "warden_mail",
-        os.path.join(TEX, "warden_iron_albedo.png"),
-        os.path.join(TEX, "warden_iron_normal.png"),
-        os.path.join(TEX, "warden_iron_rough.png"),
-        os.path.join(TEX, "warden_iron_metal.png"),
-        metal_value=0.75,
-    )
-
+    steel = pbr("warden_iron", "warden_iron", 0.88)
+    mail = pbr("warden_mail", "warden_mail", 0.78)
+    linen = pbr("warden_linen", "warden_linen", 0.0)
+    leather = pbr("warden_leather", "warden_leather", 0.0)
+    glow = pbr("warden_glow", "warden_linen", 0.0, emit=(0.55, 0.78, 1.0), emit_strength=5.5)
     pieces = []
 
-    def add(obj, bone=None):
-        if bone:
-            group = obj.vertex_groups.new(name=bone)
-            group.add(list(range(len(obj.data.vertices))), 1.0, "REPLACE")
-        pieces.append(obj)
-        return obj
+    # Gothic breastplate: chest volume, keel, narrowed waist.
+    chest = sphere("cuirass", (0, 0.01, 0.98), (0.20, 0.13, 0.24), steel, "chest", pieces, sub=1)
+    for v in chest.data.vertices:
+        v.co.y -= 0.025 * max(0.0, -v.co.y)
+        if abs(v.co.x) < 0.03 and v.co.y < 0:
+            v.co.y -= 0.012
+    chest.data.update()
+    sphere("plackart", (0, 0.0, 0.76), (0.17, 0.12, 0.10), steel, "spine", pieces, sub=1)
+    for i, z in enumerate((0.66, 0.60, 0.54)):
+        cyl(f"fauld_{i}", (0, 0.0, z), 0.175 - i * 0.008, 0.185 - i * 0.006, 0.045, steel, "hips", pieces, verts=20, sub=1)
+    sphere("tasset_l", (0.12, -0.04, 0.46), (0.07, 0.05, 0.09), steel, "hips", pieces, sub=1)
+    sphere("tasset_r", (-0.12, -0.04, 0.46), (0.07, 0.05, 0.09), steel, "hips", pieces, sub=1)
+    torus("belt", (0, 0.0, 0.62), 0.175, 0.016, leather, "hips", pieces)
 
-    # Torso plate, slightly broader than the old skeleton so the knight reads tall and heavy.
-    add(cube("cuirass", (0, 0.01, 0.98), (0.42, 0.26, 0.46), iron), "chest")
-    add(cube("plackart", (0, 0.02, 0.74), (0.38, 0.24, 0.16), iron), "spine")
-    add(cube("fauld", (0, 0.01, 0.58), (0.4, 0.25, 0.14), iron), "hips")
-    add(cyl("gorget", (0, 0.0, 1.22), 0.13, 0.1, iron, verts=12), "chest")
-    add(cube("belt", (0, 0.0, 0.62), (0.43, 0.27, 0.05), leather), "hips")
+    # Gorget and mail at the neck and joints.
+    cyl("gorget", (0, 0.0, 1.20), 0.11, 0.145, 0.08, steel, "chest", pieces, verts=18, sub=1)
+    cyl("mail_neck", (0, 0.01, 1.16), 0.10, 0.12, 0.07, mail, "chest", pieces, verts=16, sub=0)
 
-    # Surcoat / tabard, mud-stained linen hanging past the faulds.
-    add(cube("surcoat_front", (0, -0.14, 0.78), (0.34, 0.03, 0.62), linen), "chest")
-    add(cube("surcoat_back", (0, 0.14, 0.8), (0.34, 0.03, 0.58), linen), "chest")
-    add(cube("tabard_hem", (0, -0.145, 0.42), (0.32, 0.025, 0.18), linen, rot=(0.08, 0, 0)), "hips")
+    cloth("surcoat_front", (0, -0.15, 0.72), (0.22, 0.50), linen, "chest", pieces)
+    cloth("surcoat_back", (0, 0.15, 0.76), (0.22, 0.46), linen, "chest", pieces, folds=2.4)
+    cloth("cloak", (0, 0.17, 0.98), (0.30, 0.38), linen, "chest", pieces, folds=2.8, fray=0.04)
 
-    for side, bone_u, bone_l, bone_h, sign in (
-        ("l", "upperarm.l", "lowerarm.l", "hand.l", 1),
-        ("r", "upperarm.r", "lowerarm.r", "hand.r", -1),
+    for side, sign, bu, bl, bw, bh, hs in (
+        ("l", 1, "upperarm.l", "lowerarm.l", "wrist.l", "hand.l", "handslot.l"),
+        ("r", -1, "upperarm.r", "lowerarm.r", "wrist.r", "hand.r", "handslot.r"),
     ):
-        add(cube(f"pauldron_{side}", (sign * 0.28, 0.0, 1.16), (0.2, 0.2, 0.12), iron, rot=(0, sign * 0.25, 0)), bone_u)
-        add(cube(f"pauldron2_{side}", (sign * 0.34, 0.0, 1.1), (0.16, 0.18, 0.1), iron, rot=(0, sign * 0.4, 0)), bone_u)
-        add(cyl(f"rerebrace_{side}", (sign * 0.33, 0.0, 1.107), 0.075, 0.22, iron, verts=10, rot=(0, math.pi / 2, 0)), bone_u)
-        add(cyl(f"mail_elbow_{side}", (sign * 0.45, 0.01, 1.107), 0.07, 0.08, mail, verts=10, rot=(0, math.pi / 2, 0)), bone_l)
-        add(cyl(f"vambrace_{side}", (sign * 0.58, 0.0, 1.107), 0.068, 0.24, iron, verts=10, rot=(0, math.pi / 2, 0)), bone_l)
-        add(cube(f"gauntlet_{side}", (sign * 0.82, -0.01, 1.09), (0.12, 0.08, 0.07), iron), bone_h)
-        add(cube(f"cuff_{side}", (sign * 0.74, 0.0, 1.107), (0.06, 0.08, 0.08), iron), "wrist." + side)
+        sphere(f"pauldron_{side}", (sign * 0.26, 0.0, 1.15), (0.13, 0.11, 0.09), steel, bu, pieces, sub=1)
+        sphere(f"pauldron2_{side}", (sign * 0.34, -0.01, 1.09), (0.11, 0.10, 0.075), steel, bu, pieces, sub=1)
+        torus(f"pauldron_rim_{side}", (sign * 0.30, 0.0, 1.12), 0.095, 0.014, steel, bu, pieces, rot=(0, math.pi / 2, 0))
+        cyl(f"rerebrace_{side}", (sign * 0.34, 0.0, 1.107), 0.068, 0.06, 0.28, steel, bu, pieces, verts=16, rot=(0, math.pi / 2, 0))
+        cyl(f"mail_elbow_{side}", (sign * 0.45, 0.01, 1.107), 0.058, 0.058, 0.10, mail, bl, pieces, verts=14, sub=0)
+        sphere(f"couter_{side}", (sign * 0.46, -0.03, 1.107), (0.07, 0.07, 0.06), steel, bl, pieces, sub=1)
+        cyl(f"vambrace_{side}", (sign * 0.60, 0.0, 1.107), 0.058, 0.048, 0.30, steel, bl, pieces, verts=16, rot=(0, math.pi / 2, 0))
+        cyl(f"cuff_{side}", (sign * 0.75, 0.0, 1.107), 0.052, 0.048, 0.12, steel, bw, pieces, verts=14, rot=(0, math.pi / 2, 0))
+        sphere(f"gauntlet_{side}", (sign * 0.80, -0.01, 1.10), (0.11, 0.06, 0.052), steel, bh, pieces, sub=1)
+        sphere(f"wristplate_{side}", (sign * 0.74, 0.0, 1.107), (0.055, 0.05, 0.05), steel, bw, pieces, sub=1)
+        for f in range(4):
+            cyl(
+                f"finger_{side}_{f}",
+                (sign * 0.88, -0.02 + f * 0.012, 1.075),
+                0.01,
+                0.008,
+                0.045,
+                steel,
+                bh,
+                pieces,
+                verts=8,
+                rot=(0, math.pi / 2, 0),
+                sub=0,
+            )
 
     for side, sign in (("l", 1), ("r", -1)):
-        add(cyl(f"cuisse_{side}", (sign * 0.171, 0.0, 0.4), 0.09, 0.24, iron, verts=10), f"upperleg.{side}")
-        add(cyl(f"mail_knee_{side}", (sign * 0.171, 0.0, 0.29), 0.08, 0.08, mail, verts=10), f"lowerleg.{side}")
-        add(cyl(f"greave_{side}", (sign * 0.171, 0.01, 0.2), 0.078, 0.2, iron, verts=10), f"lowerleg.{side}")
-        add(cube(f"sabaton_{side}", (sign * 0.171, -0.08, 0.05), (0.1, 0.22, 0.07), iron), f"foot.{side}")
-        add(cube(f"poleyn_{side}", (sign * 0.171, -0.06, 0.3), (0.1, 0.08, 0.08), iron), f"lowerleg.{side}")
+        cyl(f"cuisse_{side}", (sign * 0.171, 0.0, 0.40), 0.082, 0.072, 0.28, steel, f"upperleg.{side}", pieces, verts=16)
+        cyl(f"mail_knee_{side}", (sign * 0.171, 0.0, 0.30), 0.064, 0.064, 0.08, mail, f"lowerleg.{side}", pieces, verts=14, sub=0)
+        sphere(f"poleyn_{side}", (sign * 0.171, -0.04, 0.30), (0.062, 0.055, 0.05), steel, f"lowerleg.{side}", pieces, sub=1)
+        cyl(f"greave_{side}", (sign * 0.171, 0.005, 0.20), 0.07, 0.056, 0.32, steel, f"lowerleg.{side}", pieces, verts=16)
+        sphere(f"sabaton_{side}", (sign * 0.171, -0.04, 0.10), (0.065, 0.15, 0.055), steel, f"foot.{side}", pieces, sub=1)
+        sphere(f"ankle_{side}", (sign * 0.171, 0.0, 0.16), (0.07, 0.07, 0.07), steel, f"foot.{side}", pieces, sub=1)
+        sphere(f"ankle_low_{side}", (sign * 0.171, -0.01, 0.12), (0.06, 0.07, 0.05), steel, f"lowerleg.{side}", pieces, sub=1)
+        cyl(f"sabaton_toe_{side}", (sign * 0.171, -0.16, 0.06), 0.034, 0.02, 0.08, steel, f"toes.{side}", pieces, verts=12, rot=(math.pi / 2, 0, 0), sub=0)
 
-    # Greathelm with horns and a dark visor slit. The pale glint sits deep inside.
-    add(cube("helm", (0, 0.0, 1.4), (0.24, 0.26, 0.28), iron), "head")
-    add(cube("helm_brow", (0, -0.12, 1.44), (0.25, 0.06, 0.06), iron), "head")
-    add(cube("visor", (0, -0.135, 1.38), (0.2, 0.03, 0.035), iron), "head")
-    add(cube("visor_gap", (0, -0.15, 1.375), (0.16, 0.012, 0.012), glow), "head")
-    add(cone("horn_l", (0.14, 0.02, 1.56), 0.035, 0.22, iron, rot=(0.2, 0.7, 0.1)), "head")
-    add(cone("horn_r", (-0.14, 0.02, 1.56), 0.035, 0.22, iron, rot=(0.2, -0.7, -0.1)), "head")
-    add(cube("helm_neck", (0, 0.02, 1.26), (0.2, 0.2, 0.08), mail), "head")
+    # Domed greathelm, pointed visor, breathing holes, bent horns.
+    helm = sphere("helm", (0, 0.0, 1.40), (0.125, 0.135, 0.145), steel, "head", pieces, sub=1)
+    for v in helm.data.vertices:
+        if v.co.z > 1.48:
+            v.co.x *= 0.92
+        if v.co.y < -0.04 and v.co.z < 1.40:
+            v.co.y -= 0.02
+    helm.data.update()
+    cyl("helm_ridge", (0, 0.0, 1.52), 0.012, 0.008, 0.16, steel, "head", pieces, verts=10, rot=(math.pi / 2, 0, 0), sub=0)
+    visor = sphere("visor", (0, -0.09, 1.36), (0.10, 0.07, 0.07), steel, "head", pieces, sub=1)
+    for v in visor.data.vertices:
+        if v.co.y < -0.09:
+            v.co.y -= 0.025
+            v.co.z -= 0.01
+    visor.data.update()
+    cyl("visor_slit", (0, -0.155, 1.375), 0.008, 0.008, 0.13, glow, "head", pieces, verts=10, rot=(0, math.pi / 2, 0), sub=0)
+    for i, x in enumerate((-0.035, -0.012, 0.012, 0.035)):
+        sphere(f"breath_{i}", (x, -0.15, 1.345), (0.008, 0.006, 0.008), steel, "head", pieces, segs=8, rings=6, sub=0)
+    horn("horn_l", (0.09, 0.02, 1.50), (0.20, -0.02, 1.64), (0.16, 0.04, 1.58), steel, "head", pieces)
+    horn("horn_r", (-0.09, 0.02, 1.50), (-0.20, -0.02, 1.64), (-0.16, 0.04, 1.58), steel, "head", pieces)
+    cyl("helm_mail", (0, 0.02, 1.26), 0.09, 0.10, 0.06, mail, "head", pieces, verts=16, sub=0)
 
-    # Two-handed greatsword in the right hand. The clip is still the existing chop.
-    add(cube("blade", (-0.883, -0.42, 1.049), (0.028, 0.78, 0.012), steel), "handslot.r")
-    add(cube("fuller", (-0.883, -0.42, 1.056), (0.01, 0.62, 0.006), iron), "handslot.r")
-    add(cube("guard", (-0.883, -0.04, 1.049), (0.2, 0.03, 0.028), iron), "handslot.r")
-    add(cyl("grip", (-0.883, 0.08, 1.049), 0.02, 0.2, leather, verts=8, rot=(math.pi / 2, 0, 0)), "handslot.r")
-    add(uv_sphere("pommel", (-0.883, 0.2, 1.049), 0.032, iron), "handslot.r")
+    # Greatsword in the right hand, built in the T-pose so the idle clip can lower it.
+    blade("blade", (-0.883, -0.06, 1.049), 0.78, steel, "handslot.r", pieces)
+    cyl("fuller", (-0.883, -0.40, 1.052), 0.004, 0.003, 0.55, steel, "handslot.r", pieces, verts=8, rot=(math.pi / 2, 0, 0), sub=0)
+    cyl("guard", (-0.883, -0.04, 1.049), 0.012, 0.012, 0.20, steel, "handslot.r", pieces, verts=10, rot=(0, math.pi / 2, 0), sub=1)
+    cyl("grip", (-0.883, 0.08, 1.049), 0.016, 0.015, 0.18, leather, "handslot.r", pieces, verts=12, rot=(math.pi / 2, 0, 0), sub=0)
+    sphere("pommel", (-0.883, 0.19, 1.049), (0.028, 0.028, 0.028), steel, "handslot.r", pieces, segs=12, rings=8, sub=1)
 
     bpy.ops.object.select_all(action="DESELECT")
     for obj in pieces:
@@ -245,20 +315,8 @@ def build_armor(arm):
 
 
 def rename_actions():
-    mapping = {
-        "Idle_Rig": "Idle",
-        "Walking_A_Rig": "Walking_A",
-        "Running_A_Rig": "Running_A",
-        "1H_Melee_Attack_Chop_Rig": "1H_Melee_Attack_Chop",
-        "Idle": "Idle",
-        "Walking_A": "Walking_A",
-        "Running_A": "Running_A",
-        "1H_Melee_Attack_Chop": "1H_Melee_Attack_Chop",
-    }
     for action in bpy.data.actions:
-        if action.name in mapping:
-            action.name = mapping[action.name]
-        elif action.name.endswith("_Rig"):
+        if action.name.endswith("_Rig"):
             action.name = action.name[: -len("_Rig")]
 
 
@@ -280,7 +338,6 @@ def main():
     build_armor(arm)
     rename_actions()
     arm.data.pose_position = "POSE"
-    # Make sure every action is pushed so the exporter writes the clips.
     if arm.animation_data is None:
         arm.animation_data_create()
     bpy.ops.export_scene.gltf(

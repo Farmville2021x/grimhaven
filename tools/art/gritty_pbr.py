@@ -101,10 +101,15 @@ def worley(n, cells, seed):
 
 
 def cobble_maps(n=512, seed=11):
-    # Irregular worn setts from a warped Voronoi field, not a tile grid.
-    warp = (fbm(n, n, seed, 4, 3.4) - 0.5) * 0.045
-    d1, d2, sid = worley(n, 11, seed)
-    edge = np.clip((d2 - d1) * 7.5, 0.0, 1.0)
+    # Irregular worn setts from two warped Voronoi fields so the repeat is harder to read.
+    warp = (fbm(n, n, seed, 4, 3.4) - 0.5) * 0.08
+    d1, d2, sid = worley(n, 9, seed)
+    e1, e2, sid2 = worley(n, 14, seed + 17)
+    edge = np.clip((d2 - d1) * 6.4, 0.0, 1.0)
+    edge2 = np.clip((e2 - e1) * 8.0, 0.0, 1.0)
+    mix_mask = fbm(n, n, seed + 19, 3, 2.6)
+    edge = np.where(mix_mask > 0.52, edge, edge2)
+    sid = np.where(mix_mask > 0.52, sid, sid2 + 80)
     joint = 1.0 - edge
     tone = hash2(sid, sid * 3 + 2, seed)
     grit = fbm(n, n, seed + 21, 5, 16.0)
@@ -124,7 +129,9 @@ def cobble_maps(n=512, seed=11):
     albedo = lerp(base, mortar, np.clip(joint * 1.15, 0, 1)[..., None])
     albedo = lerp(albedo, albedo * 0.52, crack[..., None] * 0.5)
     mud_col = np.stack([46 + grit * 12, 34 + grit * 8, 22 + grit * 6], axis=-1)
-    albedo = lerp(albedo, mud_col, (mud * (0.35 + joint * 0.65))[..., None] * 0.7)
+    albedo = lerp(albedo, mud_col, (mud * (0.45 + joint * 0.7))[..., None] * 0.82)
+    grit_patch = np.clip((fbm(n, n, seed + 61, 4, 7.0) - 0.58) * 2.2, 0, 1)
+    albedo = lerp(albedo, albedo * np.array([0.82, 0.78, 0.72]), grit_patch[..., None] * 0.35)
     albedo = lerp(albedo, albedo * np.array([0.7, 0.76, 0.82]), wet[..., None] * 0.4)
     height = edge * 0.78 + grit * 0.16 - crack * 0.2 - mud * 0.1
     rough = 0.58 + joint * 0.24 + grit * 0.12 + mud * 0.1 - wet * 0.3
@@ -246,25 +253,84 @@ def thatch_maps(n=256, seed=61):
 
 
 def iron_maps(n=256, seed=71):
+    # Pitted wrought iron. No regular hatch or sine-wave scratches.
     grit = fbm(n, n, seed, 6, 10.0)
     pit = np.clip((fbm(n, n, seed + 3, 4, 16.0) - 0.58) * 3.5, 0, 1)
     rust = np.clip((fbm(n, n, seed + 6, 4, 4.5) - 0.52) * 2.6, 0, 1)
-    scratch = np.clip((fbm(n, n, seed + 11, 3, 18.0) - 0.72) * 5.0, 0, 1)
+    scratch = np.clip((fbm(n, n, seed + 11, 4, 18.0) - 0.7) * 2.4, 0, 1)
+    hammer = np.clip((fbm(n, n, seed + 14, 4, 11.0) - 0.42) * 1.8, 0, 1)
     albedo = np.stack(
         [
-            38 + grit * 16 + scratch * 28,
-            38 + grit * 15 + scratch * 26,
-            40 + grit * 16 + scratch * 24,
+            58 + grit * 18 + hammer * 10 + scratch * 16,
+            60 + grit * 16 + hammer * 9 + scratch * 14,
+            64 + grit * 16 + hammer * 8 + scratch * 12,
         ],
         axis=-1,
     )
-    rust_col = np.stack([92 + grit * 20, 42 + grit * 10, 22 + grit * 6], -1)
-    albedo = lerp(albedo, rust_col, rust[..., None] * 0.7)
-    albedo = lerp(albedo, albedo * 0.45, pit[..., None] * 0.55)
-    height = grit * 0.25 - pit * 0.4 + scratch * 0.15 - rust * 0.08
-    rough = 0.38 + grit * 0.18 + pit * 0.28 + rust * 0.32 - scratch * 0.12
-    metal = 0.92 - rust * 0.55 - pit * 0.2
-    return albedo, height, np.clip(rough, 0.22, 0.9), np.clip(metal, 0.2, 0.98)
+    rust_col = np.stack([92 + grit * 20, 48 + grit * 10, 26 + grit * 6], -1)
+    albedo = lerp(albedo, rust_col, rust[..., None] * 0.55)
+    albedo = lerp(albedo, albedo * 0.62, pit[..., None] * 0.45)
+    height = grit * 0.22 + hammer * 0.18 - pit * 0.42 + scratch * 0.08 - rust * 0.06
+    rough = 0.42 + grit * 0.16 + pit * 0.3 + rust * 0.28 - scratch * 0.1 - hammer * 0.08
+    metal = 0.9 - rust * 0.4 - pit * 0.12
+    return albedo, height, np.clip(rough, 0.25, 0.88), np.clip(metal, 0.35, 0.96)
+
+
+def steel_maps(n=512, seed=191):
+    grit = fbm(n, n, seed, 6, 12.0)
+    hammer = fbm(n, n, seed + 2, 4, 7.0)
+    pit = np.clip((fbm(n, n, seed + 4, 5, 18.0) - 0.6) * 3.2, 0, 1)
+    rust = np.clip((fbm(n, n, seed + 7, 4, 5.0) - 0.58) * 2.4, 0, 1)
+    scratch = np.clip((fbm(n, n, seed + 9, 3, 26.0) - 0.76) * 5.0, 0, 1)
+    # Grounded forged iron, not pitch black. Worn ridges sit lighter so highlights read.
+    base = 62 + hammer * 28 + grit * 14 + scratch * 18
+    albedo = np.stack([base, base + 2, base + 6], axis=-1)
+    albedo = lerp(albedo, np.stack([88 + grit * 10, 52 + grit * 8, 30 + grit * 6], -1), rust[..., None] * 0.45)
+    albedo = lerp(albedo, albedo * 0.7, pit[..., None] * 0.4)
+    height = hammer * 0.35 + grit * 0.15 - pit * 0.4 + scratch * 0.1
+    # Worn edges and ridges stay smoother so steel catches a highlight; pits stay rough.
+    rough = 0.72 - hammer * 0.38 + pit * 0.22 + rust * 0.12 - scratch * 0.08
+    metal = 0.86 + hammer * 0.04 - rust * 0.28 - pit * 0.08
+    write_set("warden_iron", albedo, height, np.clip(rough, 0.25, 0.85), np.clip(metal, 0.55, 0.92), folder=os.path.join(TEX, "warden"))
+    return albedo, height, rough, metal
+
+
+def mail_maps(n=512, seed=211):
+    yy, xx = np.mgrid[0:n, 0:n]
+    ring = np.sin(xx * 0.55) * np.sin(yy * 0.55 + (xx // 12) * 0.4)
+    ring = np.clip(ring, 0, 1)
+    grit = fbm(n, n, seed, 5, 14.0)
+    rust = np.clip((fbm(n, n, seed + 3, 3, 4.0) - 0.5) * 1.8, 0, 1)
+    albedo = np.stack(
+        [
+            54 + ring * 22 + grit * 10,
+            56 + ring * 20 + grit * 9,
+            60 + ring * 18 + grit * 8,
+        ],
+        axis=-1,
+    )
+    albedo = lerp(albedo, np.stack([86 + grit * 8, 48 + grit * 6, 28 + grit * 4], -1), rust[..., None] * 0.4)
+    height = ring * 0.55 + grit * 0.12
+    rough = 0.48 + (1.0 - ring) * 0.22 + rust * 0.15
+    metal = 0.8 - rust * 0.25
+    write_set("warden_mail", albedo, height, np.clip(rough, 0.35, 0.85), np.clip(metal, 0.45, 0.9), folder=os.path.join(TEX, "warden"))
+
+
+def leather_maps(n=512, seed=221):
+    grit = fbm(n, n, seed, 5, 9.0)
+    crack = np.clip((fbm(n, n, seed + 2, 4, 11.0) - 0.66) * 4.0, 0, 1)
+    albedo = np.stack(
+        [
+            58 + grit * 16,
+            40 + grit * 12,
+            26 + grit * 8,
+        ],
+        axis=-1,
+    )
+    albedo = lerp(albedo, albedo * 0.55, crack[..., None] * 0.6)
+    height = grit * 0.3 - crack * 0.25
+    rough = 0.7 + grit * 0.16
+    write_set("warden_leather", albedo, height, np.clip(rough, 0.62, 0.94), folder=os.path.join(TEX, "warden"))
 
 
 def linen_maps(n=256, seed=81):
@@ -379,12 +445,15 @@ def main():
     write_set("town_linen", albedo, height, rough)
     albedo, height, rough = plaster_maps()
     write_set("town_plaster", albedo, height, rough)
-    # Warden shares the same compact iron / linen language, with a darker grade.
-    albedo, height, rough, metal = iron_maps(512, 171)
-    albedo = np.clip(albedo * np.array([1.15, 1.16, 1.2]) + 18, 0, 255)
-    write_set("warden_iron", albedo, height, rough, metal, folder=os.path.join(TEX, "warden"))
-    albedo, height, rough = linen_maps(256, 181)
+    steel_maps(512)
+    mail_maps(512)
+    albedo, height, rough = linen_maps(512, 181)
+    # Mud and soot gather toward the lower hem of the cloth maps.
+    yy = np.linspace(0, 1, albedo.shape[0])[:, None]
+    hem = np.clip((yy - 0.55) * 1.8, 0, 1)
+    albedo = lerp(albedo, albedo * np.array([0.72, 0.66, 0.58]), hem[..., None] * 0.55)
     write_set("warden_linen", albedo, height, rough, folder=os.path.join(TEX, "warden"))
+    leather_maps(512)
     town_atlas()
     print("wrote gritty PBR maps")
 
