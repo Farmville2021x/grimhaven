@@ -1,12 +1,18 @@
 name: Godot desktop build
 
-# Builds a double-click Grimhaven client. Run it by hand from the Actions tab.
-# Windows is the build to download. Linux and macOS are included when the export succeeds.
+# Builds a double-click Grimhaven client. Pushes to main that touch the Godot
+# project publish a rolling GitHub Release tagged "latest". Manual runs stay
+# available from the Actions tab.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "godot/**"
+      - ".github/workflows/godot-export.yml"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   GODOT_VERSION: 4.4.1
@@ -31,6 +37,27 @@ jobs:
 
       - name: Copy models, music, and data into the Godot project
         run: node godot/sync-assets.mjs
+
+      - name: Stamp version.json with this commit
+        id: stamp
+        run: |
+          set -euo pipefail
+          SHORT="${GITHUB_SHA:0:7}"
+          BUILT_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          python3 - <<PY
+          import json
+          payload = {
+              "commit": "${GITHUB_SHA}",
+              "short": "${SHORT}",
+              "builtAt": "${BUILT_AT}",
+              "tag": "latest",
+          }
+          with open("godot/version.json", "w", encoding="utf-8") as handle:
+              json.dump(payload, handle, indent=2)
+              handle.write("\n")
+          PY
+          echo "short=${SHORT}" >> "${GITHUB_OUTPUT}"
+          echo "built_at=${BUILT_AT}" >> "${GITHUB_OUTPUT}"
 
       - name: Install Godot 4.4 and the export templates
         run: |
@@ -60,7 +87,12 @@ jobs:
         run: |
           set -euo pipefail
           godot --headless --path . --check-only --script res://scripts/self_check.gd
-          godot --headless --path . --script res://scripts/self_check.gd
+          godot --headless --path . --script res://scripts/self_check.gd 2>&1 | tee /tmp/godot-self-check.log
+          if grep -E "Parse Error|Compile Error|SCRIPT ERROR" /tmp/godot-self-check.log; then
+            echo "Godot reported script errors during self-check."
+            exit 1
+          fi
+          grep -q "GRIMHAVEN_GODOT_OK" /tmp/godot-self-check.log
           godot --headless --path . --quit 2>&1 | tee /tmp/godot-boot.log
           if grep -E "Parse Error|Compile Error|SCRIPT ERROR" /tmp/godot-boot.log; then
             echo "Godot reported errors while booting the login scene."
@@ -73,6 +105,31 @@ jobs:
           set -euo pipefail
           mkdir -p build/windows build/linux build/macos
           godot --headless --export-release "Windows Desktop" build/windows/Grimhaven.exe
+
+      - name: Write the release manifest
+        id: manifest
+        run: |
+          set -euo pipefail
+          EXE="godot/build/windows/Grimhaven.exe"
+          SIZE="$(stat -c%s "${EXE}")"
+          SHA="$(sha256sum "${EXE}" | awk '{print tolower($1)}')"
+          python3 - <<PY
+          import json
+          payload = {
+              "commit": "${GITHUB_SHA}",
+              "short": "${{ steps.stamp.outputs.short }}",
+              "builtAt": "${{ steps.stamp.outputs.built_at }}",
+              "tag": "latest",
+              "windowsUrl": "https://github.com/Farmville2021x/grimhaven/releases/download/latest/Grimhaven.exe",
+              "windowsSize": int("${SIZE}"),
+              "windowsSha256": "${SHA}",
+          }
+          with open("godot/build/windows/version.json", "w", encoding="utf-8") as handle:
+              json.dump(payload, handle, indent=2)
+              handle.write("\n")
+          PY
+          echo "size=${SIZE}" >> "${GITHUB_OUTPUT}"
+          echo "sha256=${SHA}" >> "${GITHUB_OUTPUT}"
 
       - name: Export Linux
         working-directory: godot
@@ -104,3 +161,19 @@ jobs:
           name: Grimhaven-macos
           path: godot/build/macos/**
           if-no-files-found: warn
+
+      - name: Publish the rolling latest release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          NOTES="Automatic Windows build ${GITHUB_SHA}."
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest godot/build/windows/Grimhaven.exe godot/build/windows/version.json --clobber
+            gh release edit latest --title "Latest Grimhaven desktop build" --notes "${NOTES}"
+          else
+            gh release create latest godot/build/windows/Grimhaven.exe godot/build/windows/version.json \
+              --title "Latest Grimhaven desktop build" \
+              --notes "${NOTES}"
+          fi

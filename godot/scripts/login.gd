@@ -147,6 +147,11 @@ func _ready() -> void:
 	_set_mode("login")
 	_layout()
 	get_viewport().size_changed.connect(_layout)
+	_add_build_label()
+	var updater := GrimUpdater.new()
+	updater.name = "Updater"
+	add_child(updater)
+	updater.attach_login(self)
 
 
 func _exit_tree() -> void:
@@ -156,6 +161,22 @@ func _exit_tree() -> void:
 		Network.connection_changed.disconnect(_on_connection)
 	if get_viewport().size_changed.is_connected(_layout):
 		get_viewport().size_changed.disconnect(_layout)
+
+
+func _add_build_label() -> void:
+	var build := Label.new()
+	build.name = "BuildLabel"
+	build.text = GrimUpdater.build_caption()
+	build.modulate = Color(0.89, 0.78, 0.58, 0.72)
+	build.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	build.z_index = 20
+	GameData.apply_font(build, 12)
+	build.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	build.offset_left = 16
+	build.offset_top = -28
+	build.offset_right = 220
+	build.offset_bottom = -10
+	add_child(build)
 
 
 func _layout() -> void:
