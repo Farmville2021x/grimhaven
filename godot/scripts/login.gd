@@ -15,6 +15,9 @@ var _panel: MarginContainer
 var _mode := "login"
 var _busy := false
 var _leaving := false
+var _updater: GrimUpdater
+var _update_status: Label
+var _update_retry: Button
 
 
 func _ready() -> void:
@@ -148,10 +151,10 @@ func _ready() -> void:
 	_layout()
 	get_viewport().size_changed.connect(_layout)
 	_add_build_label()
-	var updater := GrimUpdater.new()
-	updater.name = "Updater"
-	add_child(updater)
-	updater.attach_login(self)
+	_updater = GrimUpdater.new()
+	_updater.name = "Updater"
+	add_child(_updater)
+	_updater.attach_login(self)
 
 
 func _exit_tree() -> void:
@@ -164,19 +167,56 @@ func _exit_tree() -> void:
 
 
 func _add_build_label() -> void:
+	var row := HBoxContainer.new()
+	row.name = "BuildRow"
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.z_index = 20
+	row.add_theme_constant_override("separation", 10)
+	row.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	row.offset_left = 16
+	row.offset_top = -30
+	row.offset_right = 620
+	row.offset_bottom = -8
+	add_child(row)
+
 	var build := Label.new()
 	build.name = "BuildLabel"
 	build.text = GrimUpdater.build_caption()
 	build.modulate = Color(0.89, 0.78, 0.58, 0.72)
 	build.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	build.z_index = 20
 	GameData.apply_font(build, 12)
-	build.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	build.offset_left = 16
-	build.offset_top = -28
-	build.offset_right = 220
-	build.offset_bottom = -10
-	add_child(build)
+	row.add_child(build)
+
+	_update_status = Label.new()
+	_update_status.name = "UpdateStatus"
+	_update_status.text = ""
+	_update_status.modulate = Color(0.89, 0.78, 0.58, 0.62)
+	_update_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	GameData.apply_font(_update_status, 12)
+	row.add_child(_update_status)
+
+	_update_retry = Button.new()
+	_update_retry.name = "UpdateRetry"
+	_update_retry.text = "Retry"
+	_update_retry.visible = false
+	_update_retry.focus_mode = Control.FOCUS_NONE
+	_update_retry.flat = true
+	_update_retry.modulate = Color(0.95, 0.84, 0.62, 0.9)
+	GameData.apply_font(_update_retry, 12)
+	_update_retry.pressed.connect(_on_update_retry)
+	row.add_child(_update_retry)
+
+
+func set_updater_status(text: String, can_retry: bool = false) -> void:
+	if _update_status:
+		_update_status.text = text
+	if _update_retry:
+		_update_retry.visible = can_retry
+
+
+func _on_update_retry() -> void:
+	if _updater:
+		_updater.retry_check()
 
 
 func _layout() -> void:
