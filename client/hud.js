@@ -35,7 +35,7 @@ const LIQUID = {
 
 const DRAGON_FRAME = assetUrl("/textures/dragon-orb-frame.png");
 
-export function mountHud({ send, getAim, onInventory, onMenu, onTree, musicVolume, onMusicVolume }) {
+export function mountHud({ send, getAim, onInventory, onMenu, onTree, onTownPortal, musicVolume, onMusicVolume }) {
   const root = document.createElement("div");
   root.id = "grim-console";
   root.innerHTML = `
@@ -134,7 +134,9 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree, musicVolum
     toolButton("menu", "How to play (H)", menuIcon(), () => onMenu?.()),
     toolButton("bag", "Inventory (I)", bagIcon(), () => onInventory?.()),
     toolButton("tree", "Passive tree (P)", treeIcon(), () => onTree?.()),
+    toolButton("portal", "Town Portal (B)", portalIcon(), () => onTownPortal?.()),
   );
+  const portalBtn = tools.querySelector(".grim-tool-portal");
   mountSound(tools, { musicVolume, onMusicVolume });
 
   const picker = document.createElement("div");
@@ -412,6 +414,14 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree, musicVolum
     if (!you) return;
     lastYou = you;
     paintReadouts(you, catalog || {});
+    if (portalBtn) {
+      const inTown = !!you?.inTown;
+      portalBtn.classList.toggle("is-quiet", inTown);
+      portalBtn.title = inTown
+        ? (you?.townPortal ? `Already in Grimhaven. Click the return portal to ${you.townPortal.zoneName}.` : "You are already in Grimhaven.")
+        : "Town Portal (B)";
+      portalBtn.setAttribute("aria-label", portalBtn.title);
+    }
     paintFlasks(you, catalog || {});
     paintSkills(you, catalog || {});
     if (pickerSlot != null) paintPicker();
@@ -928,6 +938,9 @@ function bagIcon() {
 }
 function treeIcon() {
   return `<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="6" r="3.2" fill="currentColor"/><circle cx="7" cy="18" r="3.2" fill="currentColor"/><circle cx="25" cy="18" r="3.2" fill="currentColor"/><circle cx="16" cy="26" r="3.2" fill="currentColor"/><path fill="currentColor" d="M14.2 8h3.6v16h-3.6zM9 15.2l6.2-3.6 1.6 2.8-6.2 3.6zM16.2 11.6l6.2 3.6-1.6 2.8-6.2-3.6z"/></svg>`;
+}
+function portalIcon() {
+  return `<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="10" ry="12" fill="none" stroke="currentColor" stroke-width="2.2"/><ellipse cx="16" cy="16" rx="5.5" ry="7.5" fill="currentColor" opacity="0.55"/><path fill="none" stroke="currentColor" stroke-width="1.4" d="M16 5.5c4 3 4 18 0 21M16 5.5c-4 3-4 18 0 21"/></svg>`;
 }
 function speakerIcon(off) {
   const cross = off

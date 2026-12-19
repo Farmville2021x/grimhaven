@@ -6,6 +6,7 @@ signal flask_pressed(slot_name: String)
 signal respawn_pressed
 signal characters_pressed
 signal chat_sent(text: String)
+signal town_portal_pressed
 
 # Chat stays in the scene so it can come back later. Flip this to true to
 # restore the history, the input bar, and Enter-to-speak.
@@ -42,6 +43,11 @@ var _you: Dictionary = {}
 var _fps: Label
 var _fps_debug := false
 var _fps_acc := 0.0
+var _town_portal: Button
+var _minimap: GrimMinimap
+var _minimap_zoom := 1.0
+var _minimap_overlay := false
+var _minimap_on := true
 
 
 func _ready() -> void:
@@ -56,7 +62,7 @@ func _ready() -> void:
 	_fps.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_fps.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_fps.position = Vector2(-168, 72)
+	_fps.position = Vector2(-168, 68)
 	_fps.custom_minimum_size = Vector2(148, 18)
 	set_process(true)
 
@@ -155,7 +161,23 @@ func _ready() -> void:
 	_tool(tools, "I", toggle_inventory)
 	_tool(tools, "P", toggle_tree)
 	_tool(tools, "Gems", toggle_gems)
+	_town_portal = Button.new()
+	_town_portal.name = "TownPortal"
+	_town_portal.text = "Town"
+	_town_portal.custom_minimum_size = Vector2(52, 52)
+	_style_slot(_town_portal)
+	_town_portal.focus_mode = Control.FOCUS_NONE
+	_town_portal.tooltip_text = "Town Portal (B). Opens a return portal and sends you to Grimhaven."
+	_town_portal.pressed.connect(func(): town_portal_pressed.emit())
+	tools.add_child(_town_portal)
 	_tool(tools, "☰", func(): characters_pressed.emit())
+
+	_minimap = GrimMinimap.new()
+	_minimap.name = "Minimap"
+	_root.add_child(_minimap)
+	_minimap.zoom_in_pressed.connect(func(): nudge_minimap_zoom(1.15))
+	_minimap.zoom_out_pressed.connect(func(): nudge_minimap_zoom(1.0 / 1.15))
+	_minimap.overlay_pressed.connect(toggle_minimap_overlay)
 
 	_log = _label(_root, "", 14, Color("#f3e6c8"))
 	_log.name = "ChatLog"
@@ -288,7 +310,47 @@ func basic_attack_visible() -> bool:
 
 
 func blocks_world() -> bool:
-	return (inventory != null and inventory.visible) or (tree != null and tree.visible) or (vendor != null and vendor.visible) or (gems != null and gems.visible)
+	return (inventory != null and inventory.visible) or (tree != null and tree.visible) or (vendor != null and vendor.visible) or (gems != null and gems.visible) or (_minimap != null and _minimap.overlay() and _minimap.visible)
+
+
+func toggle_minimap() -> void:
+	_minimap_on = not _minimap_on
+	if _minimap:
+		_minimap.visible = _minimap_on
+		if not _minimap_on:
+			_minimap_overlay = false
+			_minimap.set_overlay(false)
+
+
+func toggle_minimap_overlay() -> void:
+	if _minimap == null:
+		return
+	_minimap_on = true
+	_minimap.visible = true
+	_minimap_overlay = not _minimap_overlay
+	_minimap.set_overlay(_minimap_overlay)
+	_layout_hud()
+
+
+func nudge_minimap_zoom(factor: float) -> void:
+	_minimap_zoom = clampf(_minimap_zoom * factor, 0.7, 2.4)
+	if _minimap:
+		_minimap.set_zoom(_minimap_zoom)
+
+
+func sync_minimap(map: Dictionary, state: Dictionary, you: Vector2, facing: float, zone_name: String) -> void:
+	if _minimap == null or not _minimap_on:
+		return
+	_minimap.bind(map, state, you, facing, zone_name)
+	_minimap.set_zoom(_minimap_zoom)
+
+
+func minimap_visible() -> bool:
+	return _minimap != null and _minimap.visible
+
+
+func town_portal_button() -> Button:
+	return _town_portal
 
 
 func close_panels() -> bool:
@@ -304,6 +366,12 @@ func close_panels() -> bool:
 		closed = true
 	if gems and gems.visible:
 		gems.hide_panel()
+		closed = true
+	if _minimap_overlay:
+		_minimap_overlay = false
+		if _minimap:
+			_minimap.set_overlay(false)
+		_layout_hud()
 		closed = true
 	return closed
 
@@ -390,6 +458,7 @@ func set_vitals(you: Dictionary, _zone_name: String, _safe: bool) -> void:
 	_paint_skills(you.get("skillBar", []))
 	_paint_flasks(you.get("flasks", []), you.get("equipment", {}))
 	_paint_weapon(you)
+	_paint_town_portal(you)
 	if inventory.visible:
 		inventory.refresh(you)
 	if tree.visible:
@@ -398,6 +467,24 @@ func set_vitals(you: Dictionary, _zone_name: String, _safe: bool) -> void:
 		vendor.refresh(you)
 	if gems.visible:
 		gems.refresh(you)
+
+
+func _paint_town_portal(you: Dictionary) -> void:
+	if _town_portal == null:
+		return
+	var in_town := int(you.get("inTown", 0)) == 1
+	var portal = you.get("townPortal")
+	_town_portal.disabled = false
+	_town_portal.modulate = Color(1, 1, 1, 0.55) if in_town else Color.WHITE
+	if in_town and typeof(portal) == TYPE_DICTIONARY:
+		_town_portal.tooltip_text = "Already in Grimhaven. Click the return portal to go back to %s." % str(portal.get("zoneName", "the wilds"))
+		_town_portal.text = "Town"
+	elif in_town:
+		_town_portal.tooltip_text = "You are already in Grimhaven."
+		_town_portal.text = "Town"
+	else:
+		_town_portal.tooltip_text = "Town Portal (B). Opens a return portal and sends you to Grimhaven."
+		_town_portal.text = "Town"
 
 
 func _paint_weapon(you: Dictionary) -> void:
@@ -581,9 +668,10 @@ func _layout_hud() -> void:
 	for btn in _flask_buttons:
 		btn.custom_minimum_size = Vector2(flask_w, flask_h)
 	var tray_w := maxf(280.0 if view.x > 1100.0 else 230.0, flask_w * 5.0 + 28.0)
+	var mana_extra := 122.0 if view.x > 1100.0 else 96.0
 	_life_tray.size = Vector2(tray_w, tray_h)
 	_life_tray.position = Vector2(_life.position.x + dragon * 0.72, view.y - tray_h - 18.0)
-	_mana_tray.size = Vector2((tray_w + 70.0) if view.x > 1100.0 else (tray_w + 48.0), tray_h)
+	_mana_tray.size = Vector2(tray_w + mana_extra, tray_h)
 	_mana_tray.position = Vector2(_mana.position.x - _mana_tray.size.x + dragon * 0.28, view.y - tray_h - 18.0)
 	_life_read.position = Vector2(_life_tray.position.x + 12.0, _life_tray.position.y - 22.0)
 	_mana_read.position = Vector2(_mana_tray.position.x + _mana_tray.size.x - 140.0, _mana_tray.position.y - 22.0)
@@ -602,6 +690,11 @@ func _layout_hud() -> void:
 		gems.fit_to_view(view, _mana.position.y)
 	if tree:
 		tree.fit_to_view(view)
+	if _minimap:
+		_minimap.layout_for(view)
+		_minimap.visible = _minimap_on
+	if _town_portal:
+		_town_portal.custom_minimum_size = Vector2(44.0 if view.x <= 1100.0 else 52.0, 40.0 if view.x <= 1100.0 else 52.0)
 
 
 func _tray() -> PanelContainer:

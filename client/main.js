@@ -125,6 +125,11 @@ const state = {
   localSkillGen: 0,
   soundAt: 0,
   showMinimap: true,
+  minimapZoom: 1,
+  minimapOverlay: false,
+  portals: [],
+  hoverPortalId: null,
+  portalEdge: null,
   showBag: false,
   bagSig: "",
   dpr: 1,
@@ -247,6 +252,30 @@ function pickDrop(sp) {
   return best;
 }
 
+function sendTownPortal() {
+  if (!state.ws || state.ws.readyState !== 1 || !state.welcomed) return;
+  state.ws.send(JSON.stringify({ type: "townPortal" }));
+}
+
+function sendPortal() {
+  if (!state.ws || state.ws.readyState !== 1 || !state.portalEdge) return;
+  state.ws.send(JSON.stringify({ type: "usePortal", id: state.portalEdge }));
+}
+
+function pickPortal(sp) {
+  let best = null;
+  let bestD = 28;
+  for (const portal of state.portals || []) {
+    const p = projectToScreen(portal.x, portal.y);
+    const d = Math.hypot(sp.x - p.x, sp.y - (p.y - 28));
+    if (d < bestD) {
+      best = portal;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
 function pickNpc(sp) {
   if (!state.map) return null;
   for (const npc of state.map.npcs) {
@@ -254,6 +283,20 @@ function pickNpc(sp) {
     if (Math.hypot(sp.x - p.x, sp.y - (p.y - 36)) < 26 || Math.hypot(sp.x - p.x, sp.y - p.y) < 18) return npc;
   }
   return null;
+}
+
+function nearestPortal(maxDist) {
+  if (!state.ghost.ready) return null;
+  let best = null;
+  let bestD = maxDist;
+  for (const portal of state.portals || []) {
+    const dist = Math.hypot(portal.x - state.ghost.x, portal.y - state.ghost.y);
+    if (dist < bestD) {
+      best = portal;
+      bestD = dist;
+    }
+  }
+  return best;
 }
 
 function nearestDrop(maxDist) {
@@ -331,6 +374,12 @@ window.addEventListener("keydown", (ev) => {
     }
   }
   if (key === "f" && state.map && state.ghost.ready) {
+    const portal = nearestPortal(64);
+    if (portal) {
+      state.portalEdge = portal.id;
+      sendPortal();
+      return;
+    }
     state.interactEdge = true;
     let npc = null;
     let best = Infinity;
@@ -348,6 +397,14 @@ window.addEventListener("keydown", (ev) => {
   }
   if (key === "i") toggleBag();
   if (key === "m") state.showMinimap = !state.showMinimap;
+  if (key === "b") sendTownPortal();
+  if (ev.key === "Tab") {
+    ev.preventDefault();
+    state.minimapOverlay = !state.minimapOverlay;
+    state.showMinimap = true;
+  }
+  if (key === "=" || key === "+" || ev.key === "+") state.minimapZoom = Math.min(2.4, (state.minimapZoom || 1) * 1.15);
+  if (key === "-" || key === "_") state.minimapZoom = Math.max(0.7, (state.minimapZoom || 1) / 1.15);
   if (key === "h") ui.help.classList.toggle("hidden");
   if (!ev.repeat && !ev.shiftKey && key >= "1" && key <= "5") {
     flaskHud.onKey(key);
@@ -372,6 +429,8 @@ canvas.addEventListener("mousemove", (ev) => {
   if (state.ghost.ready) state.aim = Math.atan2(state.mouse.y - state.ghost.y, state.mouse.x - state.ghost.x);
   const hovered = pickEnemy(pointerFromEvent(ev));
   state.hoverId = hovered ? hovered.id : null;
+  const hoverPortal = pickPortal(pointerFromEvent(ev));
+  state.hoverPortalId = hoverPortal ? hoverPortal.id : null;
 });
 canvas.addEventListener("mousedown", (ev) => {
   if (!state.welcomed || (state.you && state.you.dead)) return;
@@ -390,6 +449,15 @@ canvas.addEventListener("mousedown", (ev) => {
   if (enemy) {
     state.focusId = enemy.id;
     state.moveTo = null;
+    sendInput();
+    return;
+  }
+  const portal = pickPortal(sp);
+  if (portal) {
+    state.portalEdge = portal.id;
+    state.focusId = null;
+    if (Math.hypot(portal.x - state.ghost.x, portal.y - state.ghost.y) > 48) state.moveTo = { x: portal.x, y: portal.y };
+    sendPortal();
     sendInput();
     return;
   }
@@ -500,6 +568,7 @@ const grimHud = mountHud({
   onTree: () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "p", bubbles: true }));
   },
+  onTownPortal: () => sendTownPortal(),
   musicVolume: audio.musicVolume,
   onMusicVolume: (value) => audio.setMusicVolume(value),
 });
@@ -634,6 +703,7 @@ function applyState(msg) {
   if (msg.zoneName) state.zoneName = msg.zoneName;
   state.you = msg.you;
   state.checkpoint = msg.checkpoint || null;
+  state.portals = msg.portals || [];
   if (changedZone) {
     quests.close();
     state.ghost.x = msg.you.x;
@@ -931,9 +1001,11 @@ function sendInput() {
     moveTo: dead || wasdDown() ? null : state.moveTo,
     interact: state.interactEdge,
     pickupId: state.pickupEdge,
+    portal: !!state.portalEdge,
   };
   state.interactEdge = false;
   state.pickupEdge = null;
+  if (state.portalEdge && nearestPortal(64)) state.portalEdge = null;
   state.ws.send(JSON.stringify(packet));
 }
 setInterval(sendInput, 1000 / 30);
@@ -1268,6 +1340,10 @@ function frame(now) {
       localSkillGen: state.localSkillGen || 0,
       you: state.you,
       showMinimap: state.showMinimap,
+      minimapZoom: state.minimapZoom || 1,
+      minimapOverlay: !!state.minimapOverlay,
+      portals: state.portals || [],
+      hoverPortalId: state.hoverPortalId,
       cursor: state.mouse,
       moveTo: state.moveTo,
       shake: state.shake || 0,
