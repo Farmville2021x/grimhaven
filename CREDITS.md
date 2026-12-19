@@ -94,6 +94,19 @@ The character book, the class cards, the class seals, and the torch glow behind 
 
 The moonlit gate behind the account screen and the sculpted dragon frame around the sign-in card are original Grimhaven UI art in `client/textures/login-backdrop.jpg` and `client/textures/login-frame.png`, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
+## Music
+
+Grimhaven's score is original music written for this game and released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). `login` plays on the account screen and the character book. `town` plays in Grimhaven. `graveyard` plays through the Act 1 wilderness and dungeons until a place has its own piece. `boss` plays while you are fighting Crypt Warden, Old Tom the Gravedigger, or The Gallows Knight. Each piece is a seamless loop. The `.ogg` file is the one browsers play when they can, and the `.mp3` is there for Safari.
+
+The instruments were rendered with the MuseScore_General SoundFont by S. Christian Collins (2018–2021), which is MIT License and CC0. That soundfont adapts FluidR3_GM by Frank Wen (MIT License), and its ensemble strings come from VSCO 2 Community Edition by Versilian Studios (CC0).
+
+| What you hear | File | Author | License | Source |
+| --- | --- | --- | --- | --- |
+| Login and character select | `client/assets/music/login.ogg`, `client/assets/music/login.mp3` | Original composition created for Grimhaven | CC0 1.0 | Grimhaven original soundtrack |
+| Grimhaven town | `client/assets/music/town.ogg`, `client/assets/music/town.mp3` | Original composition created for Grimhaven | CC0 1.0 | Grimhaven original soundtrack |
+| Act 1 exploration. The Graveyard, and the other Act 1 outdoor and dungeon zones until they have their own music | `client/assets/music/graveyard.ogg`, `client/assets/music/graveyard.mp3` | Original composition created for Grimhaven | CC0 1.0 | Grimhaven original soundtrack |
+| Boss fights. Crypt Warden, Old Tom the Gravedigger, and The Gallows Knight | `client/assets/music/boss.ogg`, `client/assets/music/boss.mp3` | Original composition created for Grimhaven | CC0 1.0 | Grimhaven original soundtrack |
+
 ## Type
 
 | What you see | File | Author | License | Source |

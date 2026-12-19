@@ -2974,6 +2974,7 @@ export function createWorld(defs) {
     return {
       id: zone.id,
       name: zone.spec.name,
+      kind: zone.spec.kind || "",
       levelMin: zone.spec.levelMin,
       levelMax: zone.spec.levelMax,
       cols: zone.map.cols,
@@ -3230,6 +3231,7 @@ export function createWorld(defs) {
           windupMax: e.windupMax || 0,
           slamRadius: e.slamRadius || 0,
           boss: e.miniBoss ? 1 : 0,
+          ...(e.miniBoss ? { aggro: e.aggroed ? 1 : 0 } : {}),
           radius: e.radius,
           wither: e.witherTouchUntil > clock ? (e.witherStacks || 0) : 0,
           witherMax: e.witherMax || 0,
