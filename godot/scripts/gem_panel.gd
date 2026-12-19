@@ -7,14 +7,16 @@ var _you: Dictionary = {}
 var _body: VBoxContainer
 var _picked_gem := ""
 var _bind_slot := -1
+var _sig := ""
+var _scroll: ScrollContainer
+var _hint: Label
 
 
 func _ready() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	custom_minimum_size = Vector2(460, 540)
 	GameData.apply_theme(self)
-	add_theme_stylebox_override("panel", GrimhavenTheme.framed_panel("iron"))
+	add_theme_stylebox_override("panel", GrimhavenTheme.framed_panel("inventory"))
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 8)
 	add_child(root)
@@ -31,23 +33,40 @@ func _ready() -> void:
 	GameData.style_button(close)
 	close.pressed.connect(hide_panel)
 	head.add_child(close)
-	var hint := Label.new()
-	hint.text = "Pick a gem in the pack, then an empty socket. Bind a socketed skill to Q R T G or the right mouse button."
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	GameData.apply_font(hint, 13)
-	hint.modulate = Color("#c8b49a")
-	root.add_child(hint)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size = Vector2(430, 420)
-	root.add_child(scroll)
+	_hint = Label.new()
+	_hint.text = "Pick a gem in the pack, then an empty socket. Bind a socketed skill to Q R T G or the right mouse button."
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	GameData.apply_font(_hint, 13)
+	_hint.modulate = Color("#c8b49a")
+	root.add_child(_hint)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(_scroll)
 	_body = VBoxContainer.new()
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_body)
+	_body.add_theme_constant_override("separation", 6)
+	_scroll.add_child(_body)
+
+
+func fit_to_view(view: Vector2, hud_top: float) -> void:
+	var width := clampf(view.x * 0.38, 340.0, 520.0)
+	if view.x <= 1100.0:
+		width = clampf(view.x - 48.0, 300.0, 460.0)
+	var top := 18.0
+	var bottom := hud_top - 16.0 if hud_top > 0.0 else view.y - 18.0
+	var height := maxf(300.0, bottom - top)
+	custom_minimum_size = Vector2(width, height)
+	size = Vector2(width, height)
+	position = Vector2((view.x - width) * 0.5, top)
+	if _scroll:
+		_scroll.custom_minimum_size = Vector2(width - 56.0, maxf(160.0, height - 150.0))
 
 
 func show_panel(you: Dictionary) -> void:
 	visible = true
+	_sig = ""
 	refresh(you)
 
 
@@ -55,41 +74,36 @@ func hide_panel() -> void:
 	visible = false
 	_picked_gem = ""
 	_bind_slot = -1
+	_sig = ""
 	closed.emit()
 
 
 func refresh(you: Dictionary) -> void:
 	_you = you
+	var next := JSON.stringify({
+		"bar": you.get("skillBar", []),
+		"eq": you.get("equipment", {}),
+		"inv": you.get("inventory", []),
+		"board": you.get("gemBoard", {}),
+		"pick": _picked_gem,
+		"slot": _bind_slot,
+	})
+	if next == _sig:
+		return
+	_sig = next
 	for child in _body.get_children():
-		child.queue_free()
+		_body.remove_child(child)
+		child.free()
 	_section("Skill bar")
 	var bar: Array = you.get("skillBar", [])
 	var keys := ["Q  1", "R  2", "T  3", "G  4", "RMB  5"]
 	for i in 5:
 		var row: Dictionary = bar[i] if i < bar.size() and typeof(bar[i]) == TYPE_DICTIONARY else {}
-		var line := HBoxContainer.new()
-		var label := Label.new()
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var skill := str(row.get("name", ""))
-		label.text = "%s   %s" % [keys[i], skill if skill != "" else "Empty"]
-		GameData.apply_font(label, 14)
-		label.modulate = Color("#f3e6c8")
-		line.add_child(label)
-		var bind := Button.new()
-		bind.text = "Bind"
-		GameData.style_button(bind)
-		var slot := i
-		bind.pressed.connect(func(): _bind_slot = slot)
-		line.add_child(bind)
-		var clear := Button.new()
-		clear.text = "Clear"
-		GameData.style_button(clear)
-		clear.pressed.connect(func(): Network.send_msg(GrimItems.bind_message(slot, null)))
-		line.add_child(clear)
-		_body.add_child(line)
+		_body.add_child(_skill_row(i, keys[i], row))
 
 	_section("Worn sockets")
 	var equipment: Dictionary = you.get("equipment", {})
+	var any_socket := false
 	for slot in GrimItems.EQUIPMENT_SLOTS:
 		var host = equipment.get(slot)
 		if typeof(host) != TYPE_DICTIONARY:
@@ -97,16 +111,21 @@ func refresh(you: Dictionary) -> void:
 		var sockets: Array = host.get("sockets", [])
 		if sockets.is_empty():
 			continue
+		any_socket = true
 		var host_label := Label.new()
 		host_label.text = "%s  ·  %s" % [str(GrimItems.SLOT_LABEL.get(slot, slot)), str(host.get("name", ""))]
+		host_label.clip_text = true
 		GameData.apply_font(host_label, 14)
 		host_label.modulate = GameData.rarity_color(str(host.get("rarity", "common")))
 		_body.add_child(host_label)
-		var sock_row := HBoxContainer.new()
-		sock_row.add_theme_constant_override("separation", 6)
+		var sock_row := HFlowContainer.new()
+		sock_row.add_theme_constant_override("h_separation", 6)
+		sock_row.add_theme_constant_override("v_separation", 6)
 		_body.add_child(sock_row)
 		for i in sockets.size():
 			sock_row.add_child(_socket_button(host, i, sockets[i]))
+	if not any_socket:
+		_body.add_child(_note("No sockets on worn gear yet."))
 
 	_section("Gems in the pack")
 	var any := false
@@ -117,21 +136,49 @@ func refresh(you: Dictionary) -> void:
 		any = true
 		_body.add_child(_gem_row(gem))
 	if not any:
-		var empty := Label.new()
-		empty.text = "No gems in the pack. Mira sells them in town."
-		GameData.apply_font(empty, 14)
-		empty.modulate = Color("#c8b49a")
-		_body.add_child(empty)
+		_body.add_child(_note("No gems in the pack. Mira sells them in town."))
 
 	_section("Socketed skills")
 	var board = you.get("gemBoard", {})
+	var any_skill := false
 	if typeof(board) == TYPE_DICTIONARY:
 		for gem in board.get("socketed", []):
 			if typeof(gem) != TYPE_DICTIONARY:
 				continue
 			if str(gem.get("gemKind", gem.get("kind", ""))) == "support":
 				continue
+			any_skill = true
 			_body.add_child(_bind_row(gem))
+	if not any_skill:
+		_body.add_child(_note("Socket a skill gem, then bind it to a key."))
+
+
+func _skill_row(slot: int, key: String, row: Dictionary) -> Control:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 6)
+	var label := Label.new()
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.clip_text = true
+	var skill := str(row.get("name", ""))
+	label.text = "%s   %s" % [key, skill if skill != "" else "Empty"]
+	GameData.apply_font(label, 14)
+	label.modulate = Color("#f0d78a") if _bind_slot == slot else Color("#f3e6c8")
+	line.add_child(label)
+	var bind := Button.new()
+	bind.text = "Bind"
+	GameData.style_button(bind, _bind_slot == slot)
+	bind.pressed.connect(func():
+		_bind_slot = slot
+		_sig = ""
+		refresh(_you)
+	)
+	line.add_child(bind)
+	var clear := Button.new()
+	clear.text = "Clear"
+	GameData.style_button(clear)
+	clear.pressed.connect(func(): Network.send_msg(GrimItems.bind_message(slot, null)))
+	line.add_child(clear)
+	return line
 
 
 func _section(text: String) -> void:
@@ -142,16 +189,26 @@ func _section(text: String) -> void:
 	_body.add_child(label)
 
 
+func _note(text: String) -> Label:
+	var empty := Label.new()
+	empty.text = text
+	empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	GameData.apply_font(empty, 14)
+	empty.modulate = Color("#c8b49a")
+	return empty
+
+
 func _socket_button(host: Dictionary, index: int, socket) -> Button:
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(72, 36)
+	btn.custom_minimum_size = Vector2(108, 36)
+	btn.clip_text = true
 	GameData.style_button(btn)
 	var gem = socket.get("gem") if typeof(socket) == TYPE_DICTIONARY else null
 	if typeof(gem) == TYPE_DICTIONARY:
 		btn.text = str(gem.get("name", "Gem"))
 		btn.tooltip_text = GrimItems.tooltip_text(gem)
 	else:
-		btn.text = "Empty"
+		btn.text = "Socket %d" % (index + 1)
 	var host_uid := GrimItems.uid_of(host)
 	btn.pressed.connect(func(): _click_socket(host_uid, index, gem))
 	return btn
@@ -166,25 +223,35 @@ func _click_socket(host_uid: String, index: int, gem) -> void:
 	if _picked_gem != "":
 		Network.send_msg(GrimItems.socket_message(_picked_gem, host_uid, index))
 		_picked_gem = ""
+		_sig = ""
 
 
 func _gem_row(gem: Dictionary) -> Control:
 	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
 	var btn := Button.new()
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn.text = "%s  ·  %s" % [str(gem.get("name", "Gem")), "support" if str(gem.get("gemKind", "")) == "support" else "skill"]
-	GameData.style_button(btn)
+	btn.clip_text = true
+	var kind := "support" if str(gem.get("gemKind", "")) == "support" else "skill"
+	btn.text = "%s  ·  %s  ·  lv %d" % [str(gem.get("name", "Gem")), kind, int(gem.get("gemLevel", 1))]
+	GameData.style_button(btn, GrimItems.uid_of(gem) == _picked_gem)
 	btn.tooltip_text = GrimItems.tooltip_text(gem)
 	var uid := GrimItems.uid_of(gem)
-	btn.pressed.connect(func(): _picked_gem = uid)
+	btn.pressed.connect(func():
+		_picked_gem = uid
+		_sig = ""
+		refresh(_you)
+	)
 	row.add_child(btn)
 	return row
 
 
 func _bind_row(gem: Dictionary) -> Control:
 	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
 	var label := Label.new()
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.clip_text = true
 	label.text = "%s  in %s" % [str(gem.get("name", "Skill")), str(gem.get("hostName", "gear"))]
 	GameData.apply_font(label, 14)
 	label.modulate = Color("#f3e6c8")
@@ -197,6 +264,7 @@ func _bind_row(gem: Dictionary) -> Control:
 		var slot := _bind_slot if _bind_slot >= 0 else 0
 		Network.send_msg(GrimItems.bind_message(slot, uid))
 		_bind_slot = -1
+		_sig = ""
 	)
 	row.add_child(bind)
 	return row

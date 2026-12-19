@@ -184,13 +184,11 @@ func _ready() -> void:
 		tree.load_tree(GameData.passives)
 
 	vendor = GrimVendorPanel.new()
-	vendor.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	vendor.position = Vector2(28, -220)
+	vendor.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_root.add_child(vendor)
 
 	gems = GrimGemPanel.new()
-	gems.set_anchors_preset(Control.PRESET_CENTER)
-	gems.position = Vector2(-230, -270)
+	gems.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_root.add_child(gems)
 
 	_layout_hud()
@@ -407,6 +405,10 @@ func _layout_hud() -> void:
 	_chat.custom_minimum_size = Vector2(minf(420.0, view.x * 0.34), 32)
 	if inventory:
 		inventory.fit_to_view(view, _mana.position.y)
+	if vendor:
+		vendor.fit_to_view(view, _mana.position.y)
+	if gems:
+		gems.fit_to_view(view, _mana.position.y)
 
 
 func _tray() -> PanelContainer:

@@ -252,7 +252,8 @@ func _paint_doll() -> void:
 
 func _paint_pack() -> void:
 	for child in _pack.get_children():
-		child.queue_free()
+		_pack.remove_child(child)
+		child.free()
 	var bg := ColorRect.new()
 	bg.color = Color(0.06, 0.04, 0.03, 0.7)
 	bg.size = _pack.custom_minimum_size
