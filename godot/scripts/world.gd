@@ -1,0 +1,890 @@
+extends Node3D
+
+const INPUT_HZ := 30.0
+
+var _hud: CanvasLayer
+var _camera: Camera3D
+var _sun: DirectionalLight3D
+var _fill: DirectionalLight3D
+var _player_light: OmniLight3D
+var _env: WorldEnvironment
+var _map_root: Node3D
+var _actor_root: Node3D
+var _fx_root: Node3D
+var _models := GrimModels.new()
+var _actors: Dictionary = {}
+var _drops: Dictionary = {}
+var _hazards: Array[Node3D] = []
+var _floaters: Array = []
+var _marker: MeshInstance3D
+
+var _keys := {"w": false, "a": false, "s": false, "d": false}
+var _attack_held := false
+var _attack_pulse := 0.0
+var _rmb_held := false
+var _rmb_cd := 0.0
+var _move_to: Variant = null
+var _focus_id := ""
+var _aim := 0.0
+var _aim_point := Vector2.ZERO
+var _interact := false
+var _pickup := ""
+var _input_acc := 0.0
+var _action_lock := 0.0
+var _attack_cd := 0.0
+var _ghost := {"x": 0.0, "y": 0.0, "speed": 0.0, "angle": 0.0}
+var _memory := GrimSim.create_memory()
+var _ghost_ready := false
+var _zone_id := ""
+var _snap_cam := true
+var _cam := Vector2.ZERO
+var _leaving := false
+
+
+func _ready() -> void:
+	_env = WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color("#c4a888")
+	environment.ambient_light_energy = 0.45
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	environment.fog_density = 0.001
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.35
+	environment.glow_bloom = 0.08
+	_env.environment = environment
+	add_child(_env)
+
+	_sun = DirectionalLight3D.new()
+	_sun.shadow_enabled = true
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	_sun.directional_shadow_max_distance = 420
+	_sun.rotation_degrees = Vector3(-48, 32, 0)
+	add_child(_sun)
+	_fill = DirectionalLight3D.new()
+	_fill.shadow_enabled = false
+	_fill.rotation_degrees = Vector3(-30, 210, 0)
+	add_child(_fill)
+	_player_light = OmniLight3D.new()
+	_player_light.light_color = Color("#c5d6ee")
+	_player_light.omni_range = 140
+	_player_light.shadow_enabled = false
+	add_child(_player_light)
+
+	_camera = Camera3D.new()
+	_camera.fov = 38
+	_camera.current = true
+	_camera.near = 1
+	_camera.far = 4000
+	add_child(_camera)
+
+	_map_root = Node3D.new()
+	add_child(_map_root)
+	_actor_root = Node3D.new()
+	add_child(_actor_root)
+	_fx_root = Node3D.new()
+	add_child(_fx_root)
+	_marker = _ring(Color("#e4c56a"), 14.0)
+	_marker.visible = false
+	_fx_root.add_child(_marker)
+
+	_hud = $HUD
+	_hud.cast_pressed.connect(_cast_slot)
+	_hud.attack_pressed.connect(func(): _attack_pulse = 0.15)
+	_hud.flask_pressed.connect(func(slot): Network.send_msg({"type": "useFlask", "slot": slot}))
+	_hud.respawn_pressed.connect(func(): Network.send_msg({"type": "respawn"}))
+	_hud.characters_pressed.connect(func(): Network.send_msg({"type": "characters"}))
+	_hud.chat_sent.connect(func(text): Network.send_msg({"type": "chat", "text": text}))
+
+	Network.message_received.connect(_on_message)
+	Network.connection_changed.connect(_on_connection)
+	if not Network.map_data.is_empty():
+		_rebuild_map(Network.map_data)
+	if not Network.world_state.is_empty():
+		_on_state(Network.world_state)
+
+
+func _exit_tree() -> void:
+	if Network.message_received.is_connected(_on_message):
+		Network.message_received.disconnect(_on_message)
+	if Network.connection_changed.is_connected(_on_connection):
+		Network.connection_changed.disconnect(_on_connection)
+
+
+func _on_connection(state: String, detail: String) -> void:
+	if state == "closed" or state == "error":
+		Network.last_error = detail if detail != "" else "The connection closed."
+		_go_login()
+
+
+func _on_message(msg: Dictionary) -> void:
+	var kind := str(msg.get("type", ""))
+	if kind == "state":
+		_on_state(msg)
+	elif kind == "events":
+		_on_events(msg.get("events", []))
+	elif kind == "roster":
+		_go("res://scenes/character_select.tscn")
+	elif kind == "auth":
+		_hud.push_log(str(msg.get("error", "")))
+
+
+func _on_state(msg: Dictionary) -> void:
+	if typeof(msg.get("map")) == TYPE_DICTIONARY:
+		_rebuild_map(msg.get("map"))
+	var zone := str(msg.get("zoneId", _zone_id))
+	if zone != _zone_id:
+		_zone_id = zone
+		_snap_cam = true
+		_move_to = null
+		_focus_id = ""
+	var you: Dictionary = msg.get("you", {})
+	if you.is_empty():
+		return
+	var pace := GrimSim.PLAYER_SPEED * float(you.get("moveSpeed", 1.0))
+	var jumped := GrimSim.note_server_sample(_memory, float(you.get("x", 0)), float(you.get("y", 0)), Time.get_ticks_msec(), pace)
+	if not _ghost_ready or jumped:
+		_ghost["x"] = float(you.get("x", 0))
+		_ghost["y"] = float(you.get("y", 0))
+		_ghost_ready = true
+		_snap_cam = true
+	_action_lock = maxf(_action_lock, float(you.get("actionLock", 0.0)))
+	_sync_actors(msg, you)
+	_sync_drops(msg.get("drops", []))
+	_sync_hazards(msg.get("hazards", []), msg.get("enemies", []))
+	var safe := GrimSim.is_safe_position(Network.map_data, float(_ghost["x"]), float(_ghost["y"])) if not Network.map_data.is_empty() else false
+	_hud.set_vitals(you, str(msg.get("zoneName", zone)), safe)
+	var bosses: Array = []
+	for enemy in msg.get("enemies", []):
+		if typeof(enemy) == TYPE_DICTIONARY and int(enemy.get("boss", 0)) == 1:
+			bosses.append(enemy)
+	var kind := "town" if zone == "grimhaven" else ""
+	AudioManager.sync_world(zone, kind, bosses, float(_ghost["x"]), float(_ghost["y"]), _focus_id)
+	_apply_mood(zone, str(Network.map_data.get("art", "")))
+
+
+func _rebuild_map(map: Dictionary) -> void:
+	Network.map_data = map
+	for child in _map_root.get_children():
+		child.queue_free()
+	var built := GrimMapBuilder.new().build(map)
+	_map_root.add_child(built)
+	var stale: Array = []
+	for id in _actors.keys():
+		if str(id).begins_with("npc:"):
+			stale.append(id)
+	for id in stale:
+		var node: Node = _actors[id]
+		_actors.erase(id)
+		node.queue_free()
+	_place_npcs(map.get("npcs", []))
+
+
+func _place_npcs(npcs) -> void:
+	if typeof(npcs) != TYPE_ARRAY:
+		return
+	for npc in npcs:
+		if typeof(npc) != TYPE_DICTIONARY:
+			continue
+		var id := "npc:" + str(npc.get("id", ""))
+		if _actors.has(id):
+			continue
+		var actor := GrimActor.new()
+		actor.actor_id = id
+		actor.setup(GameData.npc_look(str(npc.get("id", ""))), str(npc.get("name", "NPC")), _models)
+		var title := str(npc.get("name", ""))
+		var role := str(npc.get("title", ""))
+		if role != "":
+			title = "%s\n%s" % [title, role]
+		actor.set_title(title, Color("#f0d78a"))
+		actor.set_feet(float(npc.get("x", 0)), float(npc.get("y", 0)), 0.0)
+		_actor_root.add_child(actor)
+		_actors[id] = actor
+
+
+func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
+	var seen := {}
+	_touch_actor("you", GameData.class_look(str(you.get("classId", ""))), str(you.get("name", "You")), true)
+	seen["you"] = true
+	var self_actor: GrimActor = _actors["you"]
+	var moving := float(_ghost.get("speed", 0.0)) > 28.0
+	var attacking := float(you.get("swing", 0.0)) > 0.0 or int(you.get("casting", 0)) == 1 or _action_lock > 0.05
+	self_actor.play_pose(moving, attacking, bool(you.get("dead", false)))
+	self_actor.set_bar(float(you.get("hp", 0)) / maxf(1.0, float(you.get("maxHp", 1))), Color("#c4472f"))
+
+	for other in msg.get("players", []):
+		if typeof(other) != TYPE_DICTIONARY:
+			continue
+		if str(other.get("id", "")) == Network.self_id:
+			continue
+		var id := "p:" + str(other.get("id", ""))
+		seen[id] = true
+		var actor := _touch_actor(id, GameData.class_look(str(other.get("classId", ""))), str(other.get("name", "")), false)
+		actor.push_server(float(other.get("x", 0)), float(other.get("y", 0)), float(other.get("facing", 0)))
+		actor.play_pose(int(other.get("moving", 0)) == 1, float(other.get("swing", 0)) > 0.0 or int(other.get("casting", 0)) == 1, bool(other.get("dead", false)))
+		actor.set_bar(float(other.get("hp", 0)) / maxf(1.0, float(other.get("maxHp", 1))), Color("#c4472f"))
+
+	for enemy in msg.get("enemies", []):
+		if typeof(enemy) != TYPE_DICTIONARY:
+			continue
+		var id := "e:" + str(enemy.get("id", ""))
+		seen[id] = true
+		var look := GameData.enemy_look(str(enemy.get("kind", "")))
+		look = look.duplicate()
+		look["height"] = float(look.get("height", 40.0)) * float(enemy.get("scale", 1.0))
+		var label := str(enemy.get("name", enemy.get("kind", "Foe")))
+		var actor := _touch_actor(id, look, label, false)
+		var tint := str(enemy.get("nameColor", ""))
+		var color := GameData.rarity_color(str(enemy.get("rarity", "common")))
+		if tint.begins_with("#"):
+			color = Color(tint)
+		actor.set_title(label, color)
+		actor.push_server(float(enemy.get("x", 0)), float(enemy.get("y", 0)), float(enemy.get("facing", 0)))
+		actor.play_pose(false, float(enemy.get("windup", 0)) > 0.05, false)
+		actor.set_bar(float(enemy.get("hp", 0)) / maxf(1.0, float(enemy.get("maxHp", 1))), color)
+
+	for minion in msg.get("minions", []):
+		if typeof(minion) != TYPE_DICTIONARY or int(minion.get("dead", 0)) == 1:
+			continue
+		var id := "m:" + str(minion.get("id", ""))
+		seen[id] = true
+		var actor := _touch_actor(id, GameData.minion_look(str(minion.get("kind", ""))), "Skeleton", false)
+		actor.push_server(float(minion.get("x", 0)), float(minion.get("y", 0)), float(minion.get("facing", 0)))
+		actor.play_pose(true, false, false)
+		actor.set_bar(float(minion.get("hp", 0)) / maxf(1.0, float(minion.get("maxHp", 1))), Color("#d7d2c4"))
+
+	var stale: Array = []
+	for id in _actors.keys():
+		if str(id).begins_with("npc:"):
+			continue
+		if not seen.has(id):
+			stale.append(id)
+	for id in stale:
+		var node: Node = _actors[id]
+		_actors.erase(id)
+		node.queue_free()
+
+
+func _touch_actor(id: String, look: Dictionary, title: String, local: bool) -> GrimActor:
+	if _actors.has(id) and is_instance_valid(_actors[id]):
+		return _actors[id]
+	var actor := GrimActor.new()
+	actor.actor_id = id
+	actor.setup(look, title, _models)
+	actor.set_local(local)
+	_actor_root.add_child(actor)
+	_actors[id] = actor
+	return actor
+
+
+func _sync_drops(drops) -> void:
+	var seen := {}
+	if typeof(drops) == TYPE_ARRAY:
+		for drop in drops:
+			if typeof(drop) != TYPE_DICTIONARY:
+				continue
+			var id := str(drop.get("id", ""))
+			if id == "":
+				continue
+			seen[id] = true
+			var node: Node3D = _drops.get(id)
+			if node == null or not is_instance_valid(node):
+				node = _make_drop(drop)
+				_fx_root.add_child(node)
+				_drops[id] = node
+			node.position = Vector3(float(drop.get("x", 0)), 0, float(drop.get("y", 0)))
+			node.set_meta("drop", drop)
+	var gone: Array = []
+	for id in _drops.keys():
+		if not seen.has(id):
+			gone.append(id)
+	for id in gone:
+		var node: Node = _drops[id]
+		_drops.erase(id)
+		if is_instance_valid(node):
+			node.queue_free()
+
+
+func _make_drop(drop: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	var rarity := str(drop.get("rarity", "common"))
+	var color := GameData.rarity_color(rarity)
+	var height := GameData.beam_height(rarity)
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 1.2
+	mesh.bottom_radius = 2.4
+	mesh.height = height
+	var beam := MeshInstance3D.new()
+	beam.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(color.r, color.g, color.b, 0.35)
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 1.4 if rarity == "unique" else 0.7
+	beam.material_override = mat
+	beam.position.y = height * 0.5
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(beam)
+	var name := str(drop.get("name", ""))
+	if name == "":
+		name = Network.item_name(str(drop.get("itemId", "")), "Loot")
+	var label := Label3D.new()
+	label.text = name
+	label.font_size = 36
+	label.pixel_size = 0.015
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.modulate = color
+	label.outline_size = 8
+	label.position = Vector3(0, height + 4.0, 0)
+	if GameData.font:
+		label.font = GameData.font
+	root.add_child(label)
+	return root
+
+
+func _sync_hazards(hazards, enemies) -> void:
+	for node in _hazards:
+		if is_instance_valid(node):
+			node.queue_free()
+	_hazards.clear()
+	if typeof(hazards) == TYPE_ARRAY:
+		for hazard in hazards:
+			if typeof(hazard) != TYPE_DICTIONARY:
+				continue
+			_hazards.append(_disc(float(hazard.get("x", 0)), float(hazard.get("y", 0)), float(hazard.get("radius", 16)), Color(str(hazard.get("color", "#e05040")))))
+	if typeof(enemies) == TYPE_ARRAY:
+		for enemy in enemies:
+			if typeof(enemy) != TYPE_DICTIONARY or typeof(enemy.get("telegraph")) != TYPE_DICTIONARY:
+				continue
+			var mark: Dictionary = enemy.get("telegraph")
+			_hazards.append(_disc(float(mark.get("x", enemy.get("x", 0))), float(mark.get("y", enemy.get("y", 0))), float(mark.get("radius", 20)), Color(str(mark.get("color", "#e05040")))))
+
+
+func _disc(x: float, y: float, radius: float, color: Color) -> MeshInstance3D:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = 0.4
+	var inst := MeshInstance3D.new()
+	inst.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(color.r, color.g, color.b, 0.35)
+	inst.material_override = mat
+	inst.position = Vector3(x, 0.3, y)
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fx_root.add_child(inst)
+	return inst
+
+
+func _on_events(events) -> void:
+	if typeof(events) != TYPE_ARRAY:
+		return
+	for event in events:
+		if typeof(event) != TYPE_DICTIONARY:
+			continue
+		var kind := str(event.get("kind", ""))
+		match kind:
+			"chat":
+				var text := str(event.get("text", ""))
+				if bool(event.get("system", false)) or str(event.get("name", "")) == "":
+					_hud.push_log(text)
+				else:
+					_hud.push_log("%s: %s" % [event.get("name", ""), text])
+			"zone":
+				_hud.show_banner(str(event.get("name", event.get("text", ""))))
+				_hud.push_log(str(event.get("text", event.get("name", ""))))
+			"dmg":
+				_floater(float(event.get("x", 0)), float(event.get("y", 0)), str(event.get("amount", "")), Color("#f4e2a8"), 26.0)
+			"hurt":
+				_floater(float(event.get("x", 0)), float(event.get("y", 0)), str(event.get("amount", "")), Color("#ff6a5a"), 36.0)
+			"level":
+				_hud.push_log("%s reached level %s." % [event.get("name", "You"), str(event.get("level", ""))])
+			"announce":
+				_hud.push_log(str(event.get("text", "A unique item fell.")))
+			"pickup":
+				pass
+			"dialogue":
+				var lines = event.get("lines", [])
+				if typeof(lines) == TYPE_ARRAY:
+					for line in lines:
+						_hud.push_log(str(line))
+				_hud.show_banner(str(event.get("name", "")))
+			"vendor":
+				_hud.push_log("The stall is open. The full shop arrives in a later build.")
+			"death":
+				if str(event.get("id", "")) == Network.self_id:
+					_hud.show_banner("You fell.")
+
+
+func _process(dt: float) -> void:
+	var you: Dictionary = Network.you
+	_action_lock = maxf(0.0, _action_lock - dt)
+	_attack_cd = maxf(0.0, _attack_cd - dt)
+	_attack_pulse = maxf(0.0, _attack_pulse - dt)
+	_rmb_cd = maxf(0.0, _rmb_cd - dt)
+	if _rmb_held and _rmb_cd <= 0.0:
+		_rmb_cd = 0.14
+		if _slot_has_gem(4):
+			_cast_slot(4)
+		else:
+			_attack_held = true
+	if _ghost_ready and not you.is_empty() and not Network.map_data.is_empty():
+		_step_ghost(dt, you)
+		_face_you(dt, you)
+	_input_acc += dt
+	if _input_acc >= 1.0 / INPUT_HZ:
+		_input_acc = 0.0
+		_send_input(you)
+	_follow_camera(dt)
+	_tick_floaters(dt)
+	if _move_to is Vector2:
+		_marker.visible = true
+		_marker.position = Vector3((_move_to as Vector2).x, 0.4, (_move_to as Vector2).y)
+	else:
+		_marker.visible = false
+
+
+func _step_ghost(dt: float, you: Dictionary) -> void:
+	var dead := bool(you.get("dead", false))
+	var typing: bool = bool(_hud.is_typing())
+	var planted := _action_lock > 0.0 or float(you.get("castingTime", 0.0)) > 0.0
+	var weapon := _weapon(you)
+	var in_town := GrimSim.is_safe_position(Network.map_data, float(_ghost["x"]), float(_ghost["y"]))
+	var focus_in_range := false
+	if not typing and not dead and _focus_id != "":
+		var foe := _enemy(_focus_id)
+		if not foe.is_empty():
+			var dist := Vector2(float(foe.get("x", 0)) - float(_ghost["x"]), float(foe.get("y", 0)) - float(_ghost["y"])).length()
+			focus_in_range = GrimSim.in_attack_range(weapon, dist, float(foe.get("radius", 0)))
+	var swinging: bool = not typing and not dead and not in_town and _attack_cd <= 0.0 and (_attack_held or _attack_pulse > 0.0 or focus_in_range)
+	if swinging and _action_lock <= 0.0:
+		_action_lock = GrimSim.action_lock_duration(float(you.get("cooldown", 0.46)))
+		_attack_cd = float(you.get("cooldown", 0.46))
+		planted = true
+	var flags := GrimSim.screen_flags(_keys["w"], _keys["s"], _keys["a"], _keys["d"])
+	var wasd: bool = (int(flags["dx"]) != 0 or int(flags["dy"]) != 0) and not typing and not dead
+	var intent := {"kind": "idle"}
+	if dead:
+		intent = {"kind": "dead"}
+	elif wasd:
+		intent = {"kind": "wasd", "dx": flags["dx"], "dy": flags["dy"]}
+	elif _focus_id != "" and not _enemy(_focus_id).is_empty():
+		var foe2 := _enemy(_focus_id)
+		intent = {
+			"kind": "chase",
+			"tx": float(foe2.get("x", 0)),
+			"ty": float(foe2.get("y", 0)),
+			"stopRange": GrimSim.attack_stop_range(weapon),
+		}
+	elif _move_to is Vector2:
+		intent = {"kind": "moveto", "tx": (_move_to as Vector2).x, "ty": (_move_to as Vector2).y, "arrive": 8.0}
+	var result := GrimSim.step_prediction(_ghost, {"x": float(you.get("x", 0)), "y": float(you.get("y", 0))}, dt, {
+		"map": Network.map_data,
+		"radius": GrimSim.PLAYER_RADIUS,
+		"pace": GrimSim.PLAYER_SPEED * float(you.get("moveSpeed", 1.0)),
+		"speedScale": 0.0 if planted else 1.0,
+		"planted": planted,
+		"intent": intent,
+		"memory": _memory,
+	})
+	if bool(result.get("arrived", false)):
+		_move_to = null
+	var facing := _aim
+	if float(_ghost.get("speed", 0.0)) >= 28.0 and _ghost.get("angle") != null:
+		facing = float(_ghost["angle"])
+	if _actors.has("you"):
+		(_actors["you"] as GrimActor).set_feet(float(_ghost["x"]), float(_ghost["y"]), facing)
+
+
+func _face_you(dt: float, you: Dictionary) -> void:
+	var aim_from := Vector2(float(_ghost["x"]), float(_ghost["y"]))
+	if _aim_point != Vector2.ZERO:
+		_aim = atan2(_aim_point.y - aim_from.y, _aim_point.x - aim_from.x)
+	if _focus_id != "":
+		var foe := _enemy(_focus_id)
+		if not foe.is_empty():
+			_aim = atan2(float(foe.get("y", 0)) - aim_from.y, float(foe.get("x", 0)) - aim_from.x)
+	_player_light.global_position = Vector3(float(_ghost["x"]), 18, float(_ghost["y"]))
+	var town := str(Network.map_data.get("art", "")) == "kit" or _zone_id == "grimhaven"
+	_player_light.visible = not town and not bool(you.get("dead", false))
+	_player_light.light_energy = 0.0 if town else 1.4
+
+
+func _send_input(you: Dictionary) -> void:
+	if not Network.connected or you.is_empty():
+		return
+	var dead := bool(you.get("dead", false))
+	var typing: bool = bool(_hud.is_typing())
+	var flags := GrimSim.screen_flags(_keys["w"], _keys["s"], _keys["a"], _keys["d"])
+	var wasd: bool = not typing and not dead and (bool(flags["up"]) or bool(flags["down"]) or bool(flags["left"]) or bool(flags["right"]))
+	var packet := {
+		"type": "input",
+		"up": not typing and not dead and bool(flags["up"]),
+		"down": not typing and not dead and bool(flags["down"]),
+		"left": not typing and not dead and bool(flags["left"]),
+		"right": not typing and not dead and bool(flags["right"]),
+		"aim": _aim,
+		"attack": not typing and not dead and (_attack_held or _attack_pulse > 0.0),
+		"focusId": _focus_id if not dead and _focus_id != "" else null,
+		"moveTo": null if dead or wasd or not (_move_to is Vector2) else {"x": (_move_to as Vector2).x, "y": (_move_to as Vector2).y},
+		"interact": _interact,
+		"pickupId": _pickup if _pickup != "" else null,
+	}
+	_interact = false
+	_pickup = ""
+	Network.send_msg(packet)
+
+
+func _cast_slot(slot: int) -> void:
+	if not _slot_has_gem(slot):
+		return
+	var bar: Array = Network.you.get("skillBar", [])
+	var row: Dictionary = bar[slot]
+	if GrimSim.is_movement_skill(row.get("tags", [])):
+		_action_lock = 0.0
+	else:
+		var seconds := float(row.get("cooldownMs", 400)) / 1000.0
+		_action_lock = maxf(_action_lock, GrimSim.action_lock_duration(seconds))
+	var point := _aim_point if _aim_point != Vector2.ZERO else Vector2(float(_ghost["x"]), float(_ghost["y"]))
+	Network.send_msg({
+		"type": "castSkill",
+		"slot": slot,
+		"x": point.x,
+		"y": point.y,
+		"angle": _aim,
+	})
+
+
+func _slot_has_gem(slot: int) -> bool:
+	var bar = Network.you.get("skillBar", [])
+	if typeof(bar) != TYPE_ARRAY or slot < 0 or slot >= bar.size():
+		return false
+	if typeof(bar[slot]) != TYPE_DICTIONARY:
+		return false
+	return str(bar[slot].get("gemId", "")) != ""
+
+
+func _weapon(you: Dictionary) -> Dictionary:
+	var row = Network.items_by_id.get(str(you.get("weaponId", "")), {})
+	if typeof(row) == TYPE_DICTIONARY:
+		return row
+	return {}
+
+
+func _enemy(id: String) -> Dictionary:
+	for enemy in Network.world_state.get("enemies", []):
+		if typeof(enemy) == TYPE_DICTIONARY and str(enemy.get("id", "")) == id:
+			return enemy
+	return {}
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_aim_point = _ground_at(event.position)
+		return
+	if event is InputEventMouseButton:
+		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_click_left(event.position)
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_rmb_held = event.pressed
+			if event.pressed:
+				if _slot_has_gem(4):
+					_cast_slot(4)
+					_rmb_cd = 0.14
+				else:
+					_attack_held = true
+			elif not event.pressed and not _slot_has_gem(4):
+				_attack_held = false
+		return
+	if event is InputEventKey:
+		_key(event)
+
+
+func _key(event: InputEventKey) -> void:
+	var down := event.pressed
+	var typing: bool = bool(_hud.is_typing())
+	match event.keycode:
+		KEY_W, KEY_UP:
+			if not typing:
+				_keys["w"] = down
+				if down:
+					_clear_click()
+		KEY_S, KEY_DOWN:
+			if not typing:
+				_keys["s"] = down
+				if down:
+					_clear_click()
+		KEY_A, KEY_LEFT:
+			if not typing:
+				_keys["a"] = down
+				if down:
+					_clear_click()
+		KEY_D, KEY_RIGHT:
+			if not typing:
+				_keys["d"] = down
+				if down:
+					_clear_click()
+		KEY_SPACE:
+			if not typing:
+				_attack_held = down
+		KEY_ESCAPE:
+			if down:
+				_clear_click()
+				if _hud.is_typing():
+					_hud._chat.release_focus()
+		KEY_ENTER, KEY_KP_ENTER:
+			if down and not event.echo and not typing:
+				_hud.focus_chat()
+		KEY_E:
+			if down and not event.echo and not typing:
+				_press_loot()
+		KEY_F:
+			if down and not event.echo and not typing:
+				_press_talk()
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
+			if down and not event.echo and not typing:
+				_cast_slot(int(event.keycode) - KEY_1)
+		KEY_Q:
+			if down and not event.echo and not typing:
+				_cast_slot(0)
+		KEY_R:
+			if down and not event.echo and not typing:
+				_cast_slot(1)
+		KEY_T:
+			if down and not event.echo and not typing:
+				_cast_slot(2)
+		KEY_G:
+			if down and not event.echo and not typing:
+				_cast_slot(3)
+		KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5:
+			if down and not event.echo:
+				Network.send_msg({"type": "useFlask", "slot": "flask%d" % (int(event.keycode) - KEY_F1 + 1)})
+
+
+func _clear_click() -> void:
+	_move_to = null
+	_focus_id = ""
+
+
+func _click_left(screen: Vector2) -> void:
+	if bool(Network.you.get("dead", false)):
+		return
+	var ground := _ground_at(screen)
+	_aim_point = ground
+	var enemy := _pick_enemy(screen, ground)
+	if not enemy.is_empty():
+		_focus_id = str(enemy.get("id", ""))
+		_move_to = null
+		return
+	var npc := _pick_npc(ground)
+	if not npc.is_empty():
+		_focus_id = ""
+		_interact = true
+		_move_to = Vector2(float(npc.get("x", 0)), float(npc.get("y", 0)))
+		return
+	var drop := _pick_drop(ground)
+	if not drop.is_empty():
+		_focus_id = ""
+		_pickup = str(drop.get("id", ""))
+		var spot := Vector2(float(drop.get("x", 0)), float(drop.get("y", 0)))
+		if spot.distance_to(Vector2(float(_ghost["x"]), float(_ghost["y"]))) > 40.0:
+			_move_to = spot
+		return
+	_focus_id = ""
+	_move_to = ground
+
+
+func _press_loot() -> void:
+	var best: Dictionary = {}
+	var best_d := 220.0
+	var here := Vector2(float(_ghost["x"]), float(_ghost["y"]))
+	for id in _drops.keys():
+		var node: Node = _drops[id]
+		if not is_instance_valid(node):
+			continue
+		var drop: Dictionary = node.get_meta("drop", {})
+		var d := here.distance_to(Vector2(float(drop.get("x", 0)), float(drop.get("y", 0))))
+		if d < best_d:
+			best_d = d
+			best = drop
+	_pickup = str(best.get("id", "nearest"))
+	if not best.is_empty() and best_d > 36.0:
+		_focus_id = ""
+		_move_to = Vector2(float(best.get("x", 0)), float(best.get("y", 0)))
+
+
+func _press_talk() -> void:
+	_interact = true
+	var best: Dictionary = {}
+	var best_d := INF
+	var here := Vector2(float(_ghost["x"]), float(_ghost["y"]))
+	for npc in Network.map_data.get("npcs", []):
+		if typeof(npc) != TYPE_DICTIONARY:
+			continue
+		var d := here.distance_to(Vector2(float(npc.get("x", 0)), float(npc.get("y", 0))))
+		if d < best_d:
+			best_d = d
+			best = npc
+	if not best.is_empty() and best_d > 48.0:
+		_focus_id = ""
+		_move_to = Vector2(float(best.get("x", 0)), float(best.get("y", 0)))
+
+
+func _pick_enemy(screen: Vector2, ground: Vector2) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := 46.0
+	for enemy in Network.world_state.get("enemies", []):
+		if typeof(enemy) != TYPE_DICTIONARY:
+			continue
+		var feet := Vector3(float(enemy.get("x", 0)), 18.0, float(enemy.get("y", 0)))
+		if _camera.is_position_behind(feet):
+			continue
+		var projected := _camera.unproject_position(feet)
+		var screen_d := projected.distance_to(screen)
+		var ground_d := ground.distance_to(Vector2(float(enemy.get("x", 0)), float(enemy.get("y", 0))))
+		var score := minf(screen_d, ground_d)
+		var limit := 56.0 if int(enemy.get("boss", 0)) == 1 else 42.0
+		if ground_d < float(enemy.get("radius", 12)) + 18.0:
+			score = minf(score, ground_d)
+		if score < limit and score < best_d:
+			best_d = score
+			best = enemy
+	return best
+
+
+func _pick_npc(ground: Vector2) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := 28.0
+	for npc in Network.map_data.get("npcs", []):
+		if typeof(npc) != TYPE_DICTIONARY:
+			continue
+		var d := ground.distance_to(Vector2(float(npc.get("x", 0)), float(npc.get("y", 0))))
+		if d < best_d:
+			best_d = d
+			best = npc
+	return best
+
+
+func _pick_drop(ground: Vector2) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := 26.0
+	for id in _drops.keys():
+		var node: Node = _drops[id]
+		if not is_instance_valid(node):
+			continue
+		var drop: Dictionary = node.get_meta("drop", {})
+		var d := ground.distance_to(Vector2(float(drop.get("x", 0)), float(drop.get("y", 0))))
+		if d < best_d:
+			best_d = d
+			best = drop
+	return best
+
+
+func _ground_at(screen: Vector2) -> Vector2:
+	var origin := _camera.project_ray_origin(screen)
+	var dir := _camera.project_ray_normal(screen)
+	if absf(dir.y) < 0.00001:
+		return Vector2(origin.x, origin.z)
+	var t := -origin.y / dir.y
+	if t < 0.0:
+		return Vector2(float(_ghost["x"]), float(_ghost["y"]))
+	var hit := origin + dir * t
+	return Vector2(hit.x, hit.z)
+
+
+func _follow_camera(dt: float) -> void:
+	if not _ghost_ready:
+		return
+	var focus := Vector2(float(_ghost["x"]), float(_ghost["y"]))
+	var k := 1.0 if _snap_cam or dt <= 0.0 else minf(1.0, dt * 8.0)
+	_cam = _cam.lerp(focus, k)
+	_snap_cam = false
+	var dist := 210.0
+	if str(Network.map_data.get("art", "")) == "kit" or _zone_id == "grimhaven":
+		dist = 280.0
+	var eye := Vector3(1.0, 1.65, 1.0).normalized()
+	var look := Vector3(_cam.x, 14.0, _cam.y)
+	_camera.global_position = look + eye * dist
+	_camera.look_at(look, Vector3.UP)
+
+
+func _apply_mood(zone_id: String, art: String) -> void:
+	var mood := GameData.zone_mood(zone_id, art)
+	_env.environment.background_color = mood["fog"]
+	_env.environment.fog_light_color = mood["fog"]
+	_env.environment.fog_density = float(mood["density"])
+	_env.environment.ambient_light_color = mood["sky"]
+	_env.environment.ambient_light_energy = float(mood["fill"]) * 0.45
+	_sun.light_color = mood["sun"]
+	_sun.light_energy = float(mood["sun_energy"])
+	_fill.light_color = mood["ground"]
+	_fill.light_energy = float(mood["fill"]) * 0.35
+
+
+func _floater(x: float, y: float, text: String, color: Color, height: float) -> void:
+	if text == "":
+		return
+	var label := Label3D.new()
+	label.text = text
+	label.modulate = color
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.outline_size = 10
+	label.font_size = 64
+	label.pixel_size = 0.018
+	label.position = Vector3(x, height, y)
+	if GameData.font:
+		label.font = GameData.font
+	_fx_root.add_child(label)
+	_floaters.append({"node": label, "age": 0.0})
+
+
+func _tick_floaters(dt: float) -> void:
+	var keep: Array = []
+	for entry in _floaters:
+		entry["age"] = float(entry["age"]) + dt
+		var node: Label3D = entry["node"]
+		if not is_instance_valid(node):
+			continue
+		node.position.y += 22.0 * dt
+		var life := 1.0 - float(entry["age"]) / 0.85
+		node.modulate.a = clampf(life, 0.0, 1.0)
+		if float(entry["age"]) < 0.85:
+			keep.append(entry)
+		else:
+			node.queue_free()
+	_floaters = keep
+
+
+func _ring(color: Color, radius: float) -> MeshInstance3D:
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = radius * 0.75
+	mesh.outer_radius = radius
+	var inst := MeshInstance3D.new()
+	inst.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = color
+	mat.emission_enabled = true
+	mat.emission = color
+	inst.material_override = mat
+	inst.rotation.x = PI * 0.5
+	return inst
+
+
+func _go(path: String) -> void:
+	if _leaving:
+		return
+	_leaving = true
+	get_tree().call_deferred("change_scene_to_file", path)
+
+
+func _go_login() -> void:
+	_go("res://scenes/login.tscn")
