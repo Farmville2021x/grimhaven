@@ -608,8 +608,7 @@ func _send_input(you: Dictionary) -> void:
 	var typing: bool = bool(_hud.is_typing())
 	var flags := GrimSim.screen_flags(_keys["w"], _keys["s"], _keys["a"], _keys["d"])
 	var wasd: bool = not typing and not dead and (bool(flags["up"]) or bool(flags["down"]) or bool(flags["left"]) or bool(flags["right"]))
-	var packet := {
-		"type": "input",
+	var packet := GrimSim.input_packet({
 		"up": not typing and not dead and bool(flags["up"]),
 		"down": not typing and not dead and bool(flags["down"]),
 		"left": not typing and not dead and bool(flags["left"]),
@@ -620,7 +619,7 @@ func _send_input(you: Dictionary) -> void:
 		"moveTo": null if dead or wasd or not (_move_to is Vector2) else {"x": (_move_to as Vector2).x, "y": (_move_to as Vector2).y},
 		"interact": _interact,
 		"pickupId": _pickup if _pickup != "" else null,
-	}
+	})
 	_interact = false
 	_pickup = ""
 	Network.send_msg(packet)
@@ -639,13 +638,7 @@ func _cast_slot(slot: int) -> void:
 	if _actors.has("you"):
 		(_actors["you"] as GrimActor).play_skill(str(row.get("gemId", "")), str(Network.you.get("style", "sword")))
 	var point := _aim_point if _aim_point != Vector2.ZERO else Vector2(float(_ghost["x"]), float(_ghost["y"]))
-	Network.send_msg({
-		"type": "castSkill",
-		"slot": slot,
-		"x": point.x,
-		"y": point.y,
-		"angle": _aim,
-	})
+	Network.send_msg(GrimSim.cast_packet(slot, point.x, point.y, _aim))
 
 
 func _slot_has_gem(slot: int) -> bool:
@@ -744,6 +737,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_rmb_held = event.pressed
 			if event.pressed:
+				_focus_id = ""
 				if _slot_has_gem(4):
 					_cast_slot(4)
 					_rmb_cd = 0.14

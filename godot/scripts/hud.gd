@@ -487,6 +487,7 @@ func _label(parent: Node, text: String, size: int, color: Color) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.modulate = color
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	GameData.apply_font(label, size)
 	parent.add_child(label)
 	return label

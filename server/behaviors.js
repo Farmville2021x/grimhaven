@@ -28,20 +28,20 @@ const STANCES = new Set(["play_dead", "cage", "statue", "kneel", "emerge"]);
 const NO_BASIC = new Set(["kite", "pierce", "heavy", "sweep", "spin", "slam", "beam", "shockwave", "dive"]);
 
 const SUMMONS = {
-  risen: { name: "Risen", hp: 16, damage: 4, speed: 100, shape: "ghoul", tint: "#6a7058", radius: 10 },
-  hound: { name: "Hound", hp: 22, damage: 6, speed: 150, shape: "beast", tint: "#7a4a28", radius: 11 },
+  risen: { name: "Risen", hp: 16, damage: 4, speed: 51, shape: "ghoul", tint: "#6a7058", radius: 10 },
+  hound: { name: "Hound", hp: 22, damage: 6, speed: 77, shape: "beast", tint: "#7a4a28", radius: 11 },
   sleeper: {
     name: "Sleeping Dead",
     hp: 20,
     damage: 5,
-    speed: 90,
+    speed: 46,
     shape: "villager",
     tint: "#5a6858",
     radius: 11,
     kit: [{ effect: "play_dead", params: { wake: 80, pose: "corpse" } }, { effect: "melee" }],
   },
-  bell: { name: "Drowned", hp: 18, damage: 4, speed: 78, shape: "villager", tint: "#4a6870", radius: 11 },
-  fresh: { name: "Fresh Dead", hp: 36, damage: 8, speed: 72, shape: "brute", tint: "#7d8a72", radius: 12, kit: [{ effect: "melee" }] },
+  bell: { name: "Drowned", hp: 18, damage: 4, speed: 40, shape: "villager", tint: "#4a6870", radius: 11 },
+  fresh: { name: "Fresh Dead", hp: 36, damage: 8, speed: 37, shape: "brute", tint: "#7d8a72", radius: 12, kit: [{ effect: "melee" }] },
 };
 
 export function unknownEffects(enemies, affixes) {
@@ -73,7 +73,7 @@ export function compileLoadout(def, affixObjs) {
       abilities.push(ability(effect === "pierce" ? "bolt" : "bolt", {
         cooldown: p.cooldown || (effect === "pierce" ? 1.7 : 1.35),
         windup: p.windup ?? 0.28,
-        speed: p.speed || (effect === "pierce" ? 340 : 280),
+        speed: p.speed || (effect === "pierce" ? 174 : 143),
         range: p.range || 240,
         damageMult: p.damageMult || (effect === "pierce" ? 1 : 0.85),
         style: effect === "pierce" ? "bolt" : "arrow",
@@ -97,7 +97,7 @@ export function compileLoadout(def, affixObjs) {
         windup: p.windup || 0.62,
         range: p.range || 230,
         width: p.width || 26,
-        speed: 260,
+        speed: 133,
       }, source, abilities.length));
       return;
     }
@@ -579,7 +579,7 @@ function runGo(e, phase, dt, api) {
     if (effect === "dive") e.pose = "";
   } else if (effect === "bolt" || effect === "bounce") {
     api.shoot(e, data.angle, {
-      speed: params.speed || 220,
+      speed: params.speed || 113,
       range: params.range || 220,
       damageMult: params.damageMult || 0.8,
       style: params.style || "bolt",
@@ -590,7 +590,7 @@ function runGo(e, phase, dt, api) {
     const spread = params.spread || 0.32;
     for (const offset of [-spread, 0, spread]) {
       api.shoot(e, data.angle + offset, {
-        speed: params.speed || 220,
+        speed: params.speed || 113,
         range: params.range || 200,
         damageMult: params.damageMult || 0.45,
         style: "bolt",
@@ -655,7 +655,7 @@ function runGo(e, phase, dt, api) {
     hurtLine(e, e.x, e.y, data.angle, params.range || 210, params.width || 16, e.damage, api);
   } else if (effect === "shockwave") {
     api.shoot(e, data.angle, {
-      speed: params.speed || 200,
+      speed: params.speed || 102,
       range: params.range || 200,
       damageMult: params.damageMult || 1,
       style: "ash",
@@ -790,7 +790,7 @@ function spiral(e, phase, dt, api) {
     phase.data.spin = (phase.data.spin || 0) + 0.55;
     e.facing = phase.data.spin;
     api.shoot(e, phase.data.spin, {
-      speed: params.speed || 160,
+      speed: params.speed || 82,
       range: 180,
       damageMult: params.damageMult || 0.4,
       style: "bolt",

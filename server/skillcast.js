@@ -378,10 +378,10 @@ function summon(plan, api) {
   const count = 1 + (plan.mods.extraMinions || 0);
   for (let i = 0; i < count; i++) {
     const base = kind === "golem"
-      ? { hp: 120, damage: 14, speed: 90, radius: 14, range: 28, countsAs: 3 }
+      ? { hp: 120, damage: 14, speed: 46, radius: 14, range: 28, countsAs: 3 }
       : kind === "archer"
-        ? { hp: 36, damage: 7, speed: 120, radius: 8, range: 210, ranged: true }
-        : { hp: 48, damage: 8, speed: 130, radius: 8, range: 26, ranged: false };
+        ? { hp: 36, damage: 7, speed: 61, radius: 8, range: 210, ranged: true }
+        : { hp: 48, damage: 8, speed: 67, radius: 8, range: 26, ranged: false };
     const ang = api.player.facing + Math.PI + i * 0.4;
     api.summon({
       x: api.player.x + Math.cos(ang) * 24,

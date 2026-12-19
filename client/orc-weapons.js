@@ -107,7 +107,7 @@ export const ORC_WEAPON_SETS = {
 
 const CHANNEL_CLIPS = new Set(["Channel_magic"]);
 
-// World units per second. Full walk speed is 172; a cast slows that to about 95.
+// World units per second. Full run speed is 88; a cast slows that to about 49.
 export const RUN_SPEED = 120;
 
 export function resolveWeaponStyle(style, fallback = "axe") {

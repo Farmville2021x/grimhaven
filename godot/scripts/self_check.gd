@@ -62,6 +62,9 @@ func _run() -> int:
 	failed += _model_checks()
 	failed += _weapon_checks()
 	failed += _combat_checks()
+	failed += _facing_checks()
+	failed += _attack_packet_checks()
+	failed += _mouse_filter_checks()
 	failed += _theme_checks()
 	failed += _updater_checks()
 	return failed
@@ -323,9 +326,10 @@ func _combat_checks() -> int:
 	failed += _expect(data_src.contains("CAM_DIST_WILD := 395.0"), "wild camera sits near the browser framing")
 	failed += _expect(data_src.contains("CAM_DIST_TOWN := 455.0"), "town camera pulls further back")
 	failed += _expect(data_src.contains("CAM_ZOOM_MIN := 0.62") and data_src.contains("CAM_ZOOM_MAX := 2.15"), "wheel zoom can pull in and well out")
-	failed += _expect(GrimActor.play_rate(172.0, 70.0) > 2.0, "run playback catches a 172 pace")
+	failed += _expect(is_equal_approx(GrimSim.PLAYER_SPEED, 88.0), "player pace is a grounded 88")
+	failed += _expect(GrimActor.play_rate(88.0, 67.0) > 1.1 and GrimActor.play_rate(88.0, 67.0) < 1.6, "run playback stays near the stride at 88")
 	failed += _expect(GrimActor.pick_gait(10.0, "idle", 30.0, 70.0) == "idle", "slow gait stays idle")
-	failed += _expect(GrimActor.pick_gait(172.0, "idle", 30.0, 70.0) == "run", "full pace runs")
+	failed += _expect(GrimActor.pick_gait(88.0, "idle", 30.0, 67.0) == "run", "full pace runs")
 	failed += _expect(net_src.contains("PING_EVERY := 20.0") and net_src.contains("/healthz"), "health ping is every 20 seconds")
 	failed += _expect(net_src.contains("https://") and net_src.contains("/healthz"), "healthz url from https")
 	var models := GrimModels.new()
@@ -349,6 +353,89 @@ func _combat_checks() -> int:
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/world_chrome.gd").contains("unproject_position"), "life bars project in 2D")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/hud.gd").contains("toggle_fps_debug"), "F8 toggles the FPS debug readout")
 	failed += _expect(FileAccess.get_file_as_string("res://project.godot").contains("msaa_3d=1"), "MSAA stays at 2x")
+	return failed
+
+
+func _facing_checks() -> int:
+	var failed := 0
+	var dirs := {
+		"east": Vector2(1, 0),
+		"south": Vector2(0, 1),
+		"west": Vector2(-1, 0),
+		"north": Vector2(0, -1),
+		"south-east": Vector2(1, 1).normalized(),
+	}
+	for label in dirs.keys():
+		var travel: Vector2 = dirs[label]
+		var facing := atan2(travel.y, travel.x)
+		var forward := GrimActor.facing_forward(facing, 0.0)
+		var dot := Vector2(forward.x, forward.z).dot(travel)
+		failed += _expect(dot > 0.99, "facing %s points the model along travel (dot %.3f)" % [label, dot])
+	failed += _expect(is_equal_approx(GrimActor.yaw_for_facing(0.0), PI * 0.5), "east facing turns a +Z rig toward +X")
+	failed += _expect(is_equal_approx(GrimActor.yaw_for_facing(PI * 0.5), 0.0), "south facing leaves a +Z rig pointing south")
+	var models := GrimModels.new()
+	var actor := GrimActor.new()
+	root.add_child(actor)
+	actor.setup({"path": "res://assets/models/orc_warrior.glb", "fallback": "", "height": 37.8, "yaw": 0.0, "hide": [], "weapon_style": "sword", "class_id": "knight"}, "You", models)
+	var local_nose := _local_toe_forward(actor)
+	failed += _expect(local_nose.dot(Vector2(0, 1)) > 0.9, "orc bind pose toes point along local +Z")
+	actor.queue_free()
+	return failed
+
+
+func _local_toe_forward(actor: GrimActor) -> Vector2:
+	var bones := {}
+	_collect_bones(actor, bones)
+	var foot := _bone_local(bones, ["foot_l", "foot.l"])
+	var toe := _bone_local(bones, ["toe_l", "toes_l", "toe.l"])
+	if foot == Vector3.INF or toe == Vector3.INF:
+		return Vector2(0, 1)
+	var delta := toe - foot
+	return Vector2(delta.x, delta.z).normalized()
+
+
+func _bone_local(bones: Dictionary, names: Array) -> Vector3:
+	for want in names:
+		var needle := str(want).to_lower().replace(".", "_")
+		for have in bones.keys():
+			if str(have).to_lower().replace(".", "_") == needle:
+				var info: Dictionary = bones[have]
+				var skel: Skeleton3D = info["skel"]
+				return skel.get_bone_global_pose(int(info["idx"])).origin
+	return Vector3.INF
+
+
+func _collect_bones(node: Node, out: Dictionary) -> void:
+	if node is Skeleton3D:
+		var skel := node as Skeleton3D
+		for i in skel.get_bone_count():
+			out[skel.get_bone_name(i)] = {"skel": skel, "idx": i}
+	for child in node.get_children():
+		_collect_bones(child, out)
+
+
+func _attack_packet_checks() -> int:
+	var failed := 0
+	var attack := GrimSim.input_packet({"attack": true, "aim": 0.4, "focusId": null, "moveTo": null})
+	failed += _expect(str(attack.get("type")) == "input" and bool(attack.get("attack")) and attack.get("focusId") == null, "basic attack packet matches the server input handler")
+	failed += _expect(attack.has("aim") and attack.has("up") and attack.has("moveTo") and attack.has("pickupId"), "attack packet carries the fields server/index.js reads")
+	var focus := GrimSim.input_packet({"attack": false, "focusId": "e", "aim": 1.2})
+	failed += _expect(str(focus.get("focusId")) == "e" and not bool(focus.get("attack")), "clicking a foe sends focusId without a stuck attack flag")
+	var cast := GrimSim.cast_packet(0, 120.0, 80.0, 0.3)
+	failed += _expect(str(cast.get("type")) == "castSkill" and int(cast.get("slot")) == 0 and is_equal_approx(float(cast.get("x")), 120.0), "skill packet matches castSkill")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("GrimSim.input_packet"), "world sends the shared input packet")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("GrimSim.cast_packet"), "world sends the shared skill packet")
+	return failed
+
+
+func _mouse_filter_checks() -> int:
+	var failed := 0
+	var chrome_src := FileAccess.get_file_as_string("res://scripts/world_chrome.gd")
+	failed += _expect(chrome_src.contains("MOUSE_FILTER_IGNORE"), "WorldChrome ignores the mouse")
+	failed += _expect(not chrome_src.contains("MOUSE_FILTER_STOP") and not chrome_src.contains("MOUSE_FILTER_PASS"), "WorldChrome never stops or passes clicks")
+	var hud_src := FileAccess.get_file_as_string("res://scripts/hud.gd")
+	failed += _expect(hud_src.contains("_root.mouse_filter = Control.MOUSE_FILTER_IGNORE"), "HUD root ignores the mouse")
+	failed += _expect(hud_src.contains("label.mouse_filter = Control.MOUSE_FILTER_IGNORE"), "HUD labels ignore the mouse")
 	return failed
 
 

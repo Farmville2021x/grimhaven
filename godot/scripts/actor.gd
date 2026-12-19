@@ -355,7 +355,7 @@ func _process(dt: float) -> void:
 		_blend = minf(1.0, _blend + dt / 0.05)
 		global_position = _from.lerp(_to, _blend)
 	_facing = lerp_angle(_facing, _facing_target, 1.0 - exp(-10.0 * dt))
-	rotation.y = -_facing - PI * 0.5 + model_yaw
+	rotation.y = yaw_for_facing(_facing, model_yaw)
 	if _visual:
 		_visual.position = Vector3.ZERO
 	_measure_speed(dt)
@@ -633,6 +633,18 @@ func _first_exact_contains(needles: Array) -> String:
 			if short == str(needle) or short.begins_with(str(needle) + "_"):
 				return have
 	return ""
+
+
+# Gameplay angle 0 looks east (+X). Imported glTF rigs face +Z at yaw 0.
+# Same conversion as client/animate.js: PI/2 - angle + modelYaw.
+static func yaw_for_facing(facing: float, model_yaw: float = 0.0) -> float:
+	return PI * 0.5 - facing + model_yaw
+
+
+static func facing_forward(facing: float, model_yaw: float = 0.0) -> Vector3:
+	var yaw := yaw_for_facing(facing, model_yaw)
+	# Godot yaw maps local +Z to (sin(yaw), 0, cos(yaw)).
+	return Vector3(sin(yaw), 0.0, cos(yaw))
 
 
 static func pick_gait(speed: float, prev: String, walk_natural: float, run_natural: float) -> String:
