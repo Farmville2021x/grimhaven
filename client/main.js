@@ -1,10 +1,11 @@
 // What the browser does: draw the world, listen to keys, and tell the server.
 // The server (server/world.js) decides movement results, hits, and loot.
 
-import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange } from "/shared/balance.js";
+import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange, inAttackRange } from "/shared/balance.js";
+import { actionLockDuration, isMovementSkill } from "/shared/actionlock.js";
 import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS } from "/shared/codex.js";
 import { isSafePosition } from "/shared/move.js";
-import { createPredictMemory, noteServerSample, resetPredictMemory, stepCamera, stepPrediction } from "./predict.js";
+import { createPredictMemory, noteServerSample, reconcileActionLock, resetPredictMemory, stepCamera, stepPrediction } from "./predict.js";
 import { createAudio } from "./audio.js";
 import { mountHud } from "./hud.js";
 import { attachInventory } from "./inventory.js";
@@ -44,6 +45,17 @@ const skillHud = mountSkillBar({
   getAim: () => ({ angle: state.aim || 0, x: state.mouse?.x, y: state.mouse?.y }),
   send(msg) {
     if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
+  },
+  onCast(row) {
+    if (!row || !row.gemId || row.usable === false) return;
+    if (isMovementSkill(row.tags)) {
+      state.actionLock = 0;
+      state.lockPending = false;
+      return;
+    }
+    const seconds = (row.cooldownMs || 400) / 1000;
+    state.actionLock = Math.max(state.actionLock || 0, actionLockDuration(seconds));
+    state.lockPending = true;
   },
 });
 
@@ -107,6 +119,9 @@ const state = {
   pickupEdge: null,
   ghost: { x: 0, y: 0, ready: false },
   predictMemory: createPredictMemory(),
+  actionLock: 0,
+  attackCd: 0,
+  lockPending: false,
   camera: { x: 0, y: 0 },
   localAnim: 0,
   localSkillGem: null,
@@ -622,6 +637,10 @@ function applyState(msg) {
 
   const now = performance.now();
   const paceNow = PLAYER_SPEED * (msg.you.moveSpeed || 1);
+  state.actionLock = reconcileActionLock(state.actionLock, msg.you.actionLock || 0, 0, state.lockPending);
+  if ((msg.you.actionLock || 0) > 0.01) state.lockPending = false;
+  const serverCd = msg.you.attackCd || 0;
+  if (!state.lockPending || serverCd >= (state.attackCd || 0)) state.attackCd = serverCd;
   if (changedZone || firstSight) {
     resetPredictMemory(state.predictMemory, msg.you.x, msg.you.y, now);
   } else {
@@ -1024,9 +1043,27 @@ function renderBag(force) {
 function predict(dt) {
   const you = state.you;
   if (!you || !state.map || !state.ghost.ready) return;
-  const speedScale = you.castingTime > 0 ? 0.55 : 1;
-  const pace = PLAYER_SPEED * (you.moveSpeed || 1);
+  state.actionLock = Math.max(0, (state.actionLock || 0) - dt);
+  state.attackCd = Math.max(0, (state.attackCd || 0) - dt);
   const typing = isTyping();
+  const inTown = isSafePosition(state.map, state.ghost.x, state.ghost.y);
+  let focusInRange = false;
+  if (!typing && !you.dead && state.focusId && state.enemies.has(state.focusId)) {
+    const foe = state.enemies.get(state.focusId);
+    const weapon = state.itemsById[you.weaponId];
+    const dist = Math.hypot((foe.rx ?? foe.x) - state.ghost.x, (foe.ry ?? foe.y) - state.ghost.y);
+    focusInRange = inAttackRange(weapon, dist, foe.radius || 0);
+  }
+  const swinging = !typing && !you.dead && !inTown && state.attackCd <= 0 && (state.attackHeld || focusInRange);
+  if (swinging && state.actionLock <= 0) {
+    state.actionLock = actionLockDuration(you.cooldown || 0.46);
+    state.attackCd = you.cooldown || 0.46;
+    state.lockPending = true;
+  }
+  if (state.actionLock <= 0) state.lockPending = false;
+  const planted = state.actionLock > 0 || you.castingTime > 0;
+  const speedScale = planted ? 0 : 1;
+  const pace = PLAYER_SPEED * (you.moveSpeed || 1);
   const move = typing ? { dx: 0, dy: 0 } : screenKeys();
   let intent;
   if (you.dead) intent = { kind: "dead" };
@@ -1048,6 +1085,7 @@ function predict(dt) {
     radius: PLAYER_RADIUS,
     pace,
     speedScale,
+    planted,
     intent,
     memory: state.predictMemory,
   });

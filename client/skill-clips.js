@@ -159,6 +159,14 @@ export function resolveSkillPlayback(actor, gemId) {
   return { mode: "fallback", pending: !!(actor && actor.userData && actor.userData.orcSkeleton), ...info };
 }
 
+// Shared bow clips animate the orc's BowString node. The ranger owns that
+// mesh on Weapon_Bow, so the draw track is renamed onto the node that exists.
+export function remapBowTrack(name, names) {
+  if (typeof name !== "string" || !name.startsWith("BowString.")) return name;
+  if (!names || names.has("BowString") || !names.has("Weapon_Bow")) return name;
+  return `Weapon_Bow${name.slice("BowString".length)}`;
+}
+
 export function bindSkillClips(model, clips = readyClips) {
   const mixer = model && model.userData ? model.userData.mixer : null;
   const actions = model && model.userData ? model.userData.actions : null;
@@ -172,10 +180,13 @@ export function bindSkillClips(model, clips = readyClips) {
       added += 1;
       continue;
     }
-    const tracks = clip.tracks.filter((track) => {
-      const node = track.name.split(".")[0];
-      return names.has(node);
-    });
+    const tracks = clip.tracks.map((track) => {
+      const renamed = remapBowTrack(track.name, names);
+      if (renamed === track.name) return track;
+      const copy = track.clone();
+      copy.name = renamed;
+      return copy;
+    }).filter((track) => names.has(track.name.split(".")[0]));
     if (!tracks.some((track) => track.name.startsWith("pelvis."))) continue;
     const next = new THREE.AnimationClip(clip.name, clip.duration, tracks);
     if (clip.userData) next.userData = { ...clip.userData };

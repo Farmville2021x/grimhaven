@@ -177,7 +177,7 @@ test("the north road is open country beside a river, with one stone bridge", () 
       Math.hypot(b.anchor.tileX - entrance.col, b.anchor.tileY - entrance.row),
   );
   assert.equal(ranked[0].type, "plain");
-  assert.equal(ranked[0].members.length, 9);
+  assert.equal(ranked[0].members.length, 16);
   for (const pack of ranked.slice(0, 4)) assert.equal(pack.type, "plain");
   const rares = ranked.filter((pack) => pack.type === "rare");
   assert.ok(rares.length >= 1);

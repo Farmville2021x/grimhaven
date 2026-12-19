@@ -123,6 +123,9 @@ test("a plain bow shot still omits gemId", () => {
   world.consumeEvents();
   const rat = quietRat(world);
   world.debug.place(player.id, rat.x - 100, rat.y);
+  for (const enemy of world.debug.zone("graveyard").enemies()) {
+    if (Math.hypot(enemy.x - player.x, enemy.y - player.y) < 140) enemy.dead = true;
+  }
   world.handleInput(player.id, { attack: true, aim: 0, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
   world.step(0.05);
   const shots = world.snapshotFor(player.id).projectiles.filter((pr) => pr.team === "player");

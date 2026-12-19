@@ -3,6 +3,7 @@
 
 import { attackStopRange, DROP_LOCK_MS, inAttackRange, levelDamageMult, maxHpFor, maxManaFor, PLAYER_RADIUS, PLAYER_SPEED, TALK_RANGE, xpToNext, PICKUP_RANGE } from "../shared/balance.js";
 import { angleDiff, angleTo, blockedCircle, hasLineOfSight, isSafePosition, moveToward, tryMove } from "../shared/move.js";
+import { actionLockDuration, isMovementSkill } from "../shared/actionlock.js";
 import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
 import { applyRolls, rollLoot } from "./loot.js";
@@ -267,11 +268,16 @@ export function createWorld(defs) {
   }
 
   function placeNear(col, row, spots) {
-    for (let n = 0; n < 16; n++) {
-      const spot = nearestOpen(col + (n % 5) - 2, row + Math.floor(n / 5) - 1);
-      if (spots.every((other) => Math.hypot(other.x - spot.x, other.y - spot.y) > 20)) {
-        spots.push(spot);
-        return spot;
+    const minDist = 30;
+    for (let rad = 0; rad < 9; rad++) {
+      const steps = rad === 0 ? 1 : rad * 8;
+      for (let n = 0; n < steps; n++) {
+        const ang = (n / steps) * Math.PI * 2;
+        const spot = nearestOpen(Math.round(col + Math.cos(ang) * rad), Math.round(row + Math.sin(ang) * rad * 0.85));
+        if (spots.every((other) => Math.hypot(other.x - spot.x, other.y - spot.y) > minDist)) {
+          spots.push(spot);
+          return spot;
+        }
       }
     }
     const spot = nearestOpen(col, row);
@@ -340,7 +346,7 @@ export function createWorld(defs) {
       attackCooldown: scaled.attackCooldown,
       aggroRange: def.aggroRange || 160,
       xp: spec.noLoot ? spec.xp || 0 : Math.max(1, Math.round(scaled.xp * mult)),
-      respawn: spec.noRespawn ? 0 : def.respawn || 12,
+      respawn: 0,
       lootTable: spec.noLoot ? null : def.lootTable,
       noLoot: !!spec.noLoot,
       noRespawn: !!spec.noRespawn,
@@ -733,6 +739,7 @@ export function createWorld(defs) {
       attackQueued: false,
       summonCd: 0,
       casting: 0,
+      actionLock: 0,
       castAngle: 0,
       castWeaponId: null,
       swing: 0,
@@ -845,7 +852,10 @@ export function createWorld(defs) {
       whisper(p, result.error);
       return result;
     }
-    if (result.slot === "mainHand") p.casting = 0;
+    if (result.slot === "mainHand") {
+      p.casting = 0;
+      p.actionLock = 0;
+    }
     syncHeld(p);
     rebuild(p);
     // The piece that came off is no longer worn, so its gems leave the bar.
@@ -1127,6 +1137,8 @@ export function createWorld(defs) {
     const aim = clampAim(p, msg, plan.shape.range || plan.shape.distance || 220);
     p.facing = aim.angle;
     performSkill(plan, aim.angle, gemApi(p, aim));
+    if (isMovementSkill(plan.shape?.kind)) p.actionLock = 0;
+    else p.actionLock = Math.max(p.actionLock || 0, actionLockDuration(plan.cooldown));
     touch(p);
     return { ok: true, mana: paid.cost };
   }
@@ -1194,6 +1206,7 @@ export function createWorld(defs) {
     p.y = y;
     p.respawnIn = 0;
     p.casting = 0;
+    p.actionLock = 0;
     p.input.attack = false;
     p.attackQueued = false;
     p.input.focusId = null;
@@ -1333,12 +1346,14 @@ export function createWorld(defs) {
         if (weapon) shootPlayer(p, weapon, p.castAngle);
       }
     }
+    if (p.actionLock > 0) p.actionLock = Math.max(0, p.actionLock - dt);
 
     const inp = p.input;
     const weapon = tuneWeapon(p, currentWeapon(p));
     const wasd = !!(inp.up || inp.down || inp.left || inp.right);
+    armActionLock(p, weapon, wasd);
     const pace = PLAYER_SPEED * moveMult(p);
-    const speedScale = (p.casting > 0 ? 0.55 : 1) * statusSpeed(p);
+    const speedScale = ((p.actionLock > 0 || p.casting > 0) ? 0 : 1) * statusSpeed(p);
     const beforeX = p.x;
     const beforeY = p.y;
     const focus = !wasd && inp.focusId ? livingEnemy(inp.focusId) : null;
@@ -1545,6 +1560,29 @@ export function createWorld(defs) {
     return clock - p.lastAttackAt + 1e-4 >= attackInterval(p, weapon);
   }
 
+  function swingLockSeconds(p, weapon) {
+    if (!weapon) return 0;
+    if (weapon.style === "magic") return actionLockDuration((weapon.castTime ?? 0.2) * haste(p, weapon));
+    return actionLockDuration(attackInterval(p, weapon));
+  }
+
+  // Plant before this tick's step when a swing is about to fire, so the
+  // body does not slide through the first frame of the attack.
+  function armActionLock(p, weapon, wasd) {
+    if (!weapon || p.casting > 0 || p.actionLock > 0 || !attackReady(p, weapon)) return;
+    if (isSafePosition(map, p.x, p.y)) return;
+    const inp = p.input;
+    if (wasd || inp.attack || p.attackQueued) {
+      if (!(inp.attack || p.attackQueued)) return;
+    } else if (inp.focusId) {
+      const foe = livingEnemy(inp.focusId);
+      if (!foe) return;
+      const dist = Math.hypot(foe.x - p.x, foe.y - p.y);
+      if (!inAttackRange(weapon, dist, foe.radius)) return;
+    } else return;
+    p.actionLock = swingLockSeconds(p, weapon);
+  }
+
   function beginAttack(p, weapon, angle) {
     if (!attackReady(p, weapon)) return false;
     // Remember this moment. The next swing waits out the current interval.
@@ -1561,6 +1599,7 @@ export function createWorld(defs) {
     }
 
     p.facing = angle;
+    p.actionLock = Math.max(p.actionLock || 0, swingLockSeconds(p, weapon));
     p.swings += 1;
     p.swing = 0.12;
 
@@ -1706,9 +1745,10 @@ export function createWorld(defs) {
 
   function updateEnemy(e, dt) {
     if (e.dead) {
-      if (e.summoned || e.noRespawn) return;
-      e.respawnIn -= dt;
-      if (e.respawnIn <= 0) reviveEnemy(e);
+      // A cleared pack stays cleared, the way a Path of Exile zone does.
+      // Summoned bodies are removed by the zone step. Everyone else keeps
+      // the corpse record so a quest can still see that they died, and
+      // nothing puts them back on their feet.
       return;
     }
     if (e.burnUntil > clock && e.burn > 0) {
@@ -2564,6 +2604,7 @@ export function createWorld(defs) {
     p.dead = true;
     p.respawnIn = 5;
     p.casting = 0;
+    p.actionLock = 0;
     p.pact = null;
     for (const m of minions) if (m.ownerId === p.id) m.dead = true;
     pushEvent({ kind: "chat", system: true, global: true, text: `${p.name} was slain.` });
@@ -2923,6 +2964,7 @@ export function createWorld(defs) {
       ...offHandVisualFields(p),
       swing: r(Math.max(0, p.swing)),
       casting: p.casting > 0 ? 1 : 0,
+      actionLock: r(Math.max(0, p.actionLock || 0)),
       moving: p.moving ? 1 : 0,
       ailment: ailmentName(p),
     };
@@ -3455,6 +3497,7 @@ export function createWorld(defs) {
       p.lastAttackAt = -1e9;
       p.attackQueued = false;
       p.casting = 0;
+      p.actionLock = 0;
       p.summonCd = 0;
       p.swings = 0;
     },
@@ -3750,7 +3793,7 @@ export function createWorld(defs) {
 function tuneGraveyardAnchors(anchors) {
   if (!anchors.length) return;
   anchors[0].packType = "plain";
-  anchors[0].size = [9, 9];
+  anchors[0].size = [16, 16];
   for (let i = 1; i < Math.min(4, anchors.length); i++) {
     if (!anchors[i].packType) anchors[i].packType = "plain";
   }

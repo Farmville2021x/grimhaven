@@ -2,6 +2,20 @@
 // The server still owns the real position. This only decides what to draw.
 
 import { blockedCircle, moveToward, tryMove } from "../shared/move.js";
+import { actionLockDuration } from "../shared/actionlock.js";
+
+export { actionLockDuration };
+
+// The snapshot is the server's remaining plant. A cast the browser just
+// sent may not be in that snapshot yet, so a pending local plant is kept
+// until the server agrees or the window runs out.
+export function reconcileActionLock(local, server, dt, pending) {
+  const left = Math.max(0, (Number(local) || 0) - (dt > 0 ? dt : 0));
+  const remote = Math.max(0, Number(server) || 0);
+  if (remote > left) return remote;
+  if (pending && left > 0) return left;
+  return remote;
+}
 
 // Steady walking leaves the drawn character ahead of the last snapshot by
 // about speed * RTT: the keypress is still on the way, and the snapshot is
@@ -188,6 +202,26 @@ export function stepPrediction(ghost, server, dt, opts) {
     ghost.speed = 0;
     memory.wasMoving = false;
     return { snapped: false, arrived: false, error: 0 };
+  }
+
+  if (opts.planted) {
+    const err = Math.hypot(server.x - ghost.x, server.y - ghost.y);
+    if (err > SNAP_DISTANCE) {
+      ghost.x = server.x;
+      ghost.y = server.y;
+      ghost.speed = 0;
+      memory.wasMoving = false;
+      return { snapped: true, arrived: false, error: 0 };
+    }
+    extractToward(ghost, server.x, server.y, map, radius);
+    const after = Math.hypot(server.x - ghost.x, server.y - ghost.y);
+    const cap = maxLead(pace, 1);
+    if (after > cap) {
+      shiftToward(ghost, server.x, server.y, Math.min(after - cap, maxCorrection(dt)), map, radius);
+    }
+    ghost.speed = 0;
+    memory.wasMoving = false;
+    return { snapped: false, arrived: false, error: Math.hypot(server.x - ghost.x, server.y - ghost.y) };
   }
 
   const stepX = ghost.x;

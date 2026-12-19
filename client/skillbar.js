@@ -27,7 +27,7 @@ export function renderSkillBar(buttons, skillBar, { onCast } = {}) {
   });
 }
 
-export function mountSkillBar({ getState, getAim, send }) {
+export function mountSkillBar({ getState, getAim, send, onCast }) {
   const style = document.createElement("style");
   style.textContent = `
     #gem-skillbar { position: fixed; left: 50%; bottom: 118px; transform: translateX(-50%);
@@ -102,6 +102,8 @@ export function mountSkillBar({ getState, getAim, send }) {
 
   function cast(slot) {
     const aim = getAim();
+    const row = (getState()?.you?.skillBar || [])[slot];
+    onCast?.(row);
     send({ type: "castSkill", slot, x: aim.x, y: aim.y });
   }
 
