@@ -65,6 +65,7 @@ godot --headless --path . --check-only --script res://scripts/self_check.gd
 godot --headless --path . --script res://scripts/self_check.gd
 godot --headless --path . res://scenes/playtest_check.tscn
 godot --headless --path . --quit
+godot --headless --path . res://scenes/playtest_check.tscn
 ```
 
-The self-check prints `GRIMHAVEN_GODOT_OK` when the connection address, the walk directions, the facing yaw, the grounded run pace, the attack and skill packets, the HUD mouse filters, walking through a swing, the music choice, the pack, the item icons, the unique items, the passive tree, Mira's shop, the gem bench, the skill flashes, the class models, the equipped-weapon meshes, the camera distance, the enemy life bars, the health ping, the gothic theme, the Windows updater helpers, and the batched world drawing match the live game. The browser game's own check is still `npm test` in the repository folder. This desktop project does not change that.
+The self-check prints `GRIMHAVEN_GODOT_OK` when the connection address, the walk directions, the facing yaw, the grounded run pace, the attack and skill packets, the HUD mouse filters, walking through a swing, the music choice, the pack, the item icons, the unique items, the passive tree, Mira's shop, the gem bench, the skill flashes, the class models, the equipped-weapon meshes, the camera distance, the enemy life bars, the health ping, the gothic theme, the Windows updater helpers, and the batched world drawing match the live game. The playtest scene prints `GRIMHAVEN_PLAYTEST_OK` when the HUD, paperdoll, bag hover tooltips, and cursor pickup stay in place. The browser game's own check is still `npm test` in the repository folder. This desktop project does not change that.
