@@ -204,25 +204,9 @@ export function stepPrediction(ghost, server, dt, opts) {
     return { snapped: false, arrived: false, error: 0 };
   }
 
-  if (opts.planted) {
-    const err = Math.hypot(server.x - ghost.x, server.y - ghost.y);
-    if (err > SNAP_DISTANCE) {
-      ghost.x = server.x;
-      ghost.y = server.y;
-      ghost.speed = 0;
-      memory.wasMoving = false;
-      return { snapped: true, arrived: false, error: 0 };
-    }
-    extractToward(ghost, server.x, server.y, map, radius);
-    const after = Math.hypot(server.x - ghost.x, server.y - ghost.y);
-    const cap = maxLead(pace, 1);
-    if (after > cap) {
-      shiftToward(ghost, server.x, server.y, Math.min(after - cap, maxCorrection(dt)), map, radius);
-    }
-    ghost.speed = 0;
-    memory.wasMoving = false;
-    return { snapped: false, arrived: false, error: Math.hypot(server.x - ghost.x, server.y - ghost.y) };
-  }
+  // Attacks no longer plant the feet. A leftover planted flag is ignored so
+  // prediction keeps walking with the server.
+  if (opts.planted) opts = { ...opts, planted: false, speedScale: speedScale };
 
   const stepX = ghost.x;
   const stepY = ghost.y;

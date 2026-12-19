@@ -35,6 +35,32 @@ func play_menu() -> void:
 	play_track("login")
 
 
+func play_swing() -> void:
+	var player := AudioStreamPlayer.new()
+	player.stream = _swing_stream()
+	player.volume_db = linear_to_db(maxf(0.04, volume * 0.55))
+	add_child(player)
+	player.finished.connect(player.queue_free)
+	player.play()
+
+
+func _swing_stream() -> AudioStreamWAV:
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_8_BITS
+	stream.mix_rate = 22050
+	stream.stereo = false
+	var frames := 1543
+	var data := PackedByteArray()
+	data.resize(frames)
+	for i in frames:
+		var t := float(i) / 22050.0
+		var env := maxf(0.0, 1.0 - t / 0.07)
+		var sample := sin(TAU * (180.0 - 90.0 * t / 0.07) * t) * env * 0.35
+		data[i] = int(clampf(sample * 127.0 + 128.0, 0.0, 255.0))
+	stream.data = data
+	return stream
+
+
 func sync_world(zone_id: String, zone_kind: String, bosses: Array, x: float, y: float, focus_id: String) -> void:
 	var track := GrimSim.resolve_music(false, true, zone_id, zone_kind, bosses, x, y, focus_id, boss_memory)
 	play_track(track)

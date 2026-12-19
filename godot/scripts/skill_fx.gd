@@ -98,6 +98,8 @@ static func spawn(parent: Node3D, event: Dictionary, origin: Vector3, aim: Vecto
 		_cast_burst(parent, gem, origin, aim, color)
 	elif kind == "slash" or kind == "hit":
 		_slash(parent, at, float(event.get("angle", 0.0)), color, gem)
+	elif kind == "cast":
+		_bolt(parent, origin + Vector3(0, 20, 0), aim + Vector3(0, 14, 0), color, 0.32)
 	elif kind == "explosion":
 		_ring(parent, at, float(event.get("radius", 28.0)), color, 0.45)
 

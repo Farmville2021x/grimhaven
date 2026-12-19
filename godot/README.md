@@ -32,16 +32,16 @@ Start that server from the repository folder with `npm start` before you press E
 
 - Log in and create any of the five classes. Each one is shown with their real model: the orc Warrior, the hooded Reaver, the Ranger, the Mage, and the Necromancer.
 - Walk the Act 1 zones. The server moves you through a golden arch. Town, the graveyard, the road, the crypt, and the later Act 1 places all load from the live map.
-- Click the ground to walk. WASD walks the way the screen faces. Click an enemy to chase and strike. Your feet plant for a short beat when you swing or cast. A dash, leap, or blink does not plant.
+- Click the ground to walk. WASD walks the way the screen faces. Click an enemy to chase and strike. You keep walking while you swing or cast. Attack speed still comes from the weapon, gems, and gear.
 - The skill row is **1 2 3 4 5**. Those are the same five skills as **Q, R, T, G**, and the right mouse button. Left click walks, or attacks if you click a foe. Space holds the basic attack. **E** picks up loot. **F** talks. **F1–F5** drink flasks.
 - Life, mana, and experience sit in the corners. Every living enemy shows a small life bar over its head. Damage numbers rise off a hit. Loot is a colored beam: white, blue, yellow, or orange.
 - The mouse wheel zooms the camera. The default view is pulled back so a pack of monsters and the ground around them fit on screen. A tiny FPS readout sits in the top-right corner. **F8** expands it to draw calls and object counts.
 - Music follows the place. The login book, the town, the wilds, and a boss fight each loop their own track. The slider at the top right is the volume.
-- **I** opens the pack and the paper doll. Unique items show their painted pictures. Equip, unequip, move, drink a flask, and read the rarity-coloured tooltip.
+- **I** opens the pack and the paper doll. Every item shows its painted icon, rarity border, stack count, and sockets. Empty slots keep a faint watermark. Unique items show their painted pictures. Equip, unequip, move, drink a flask, and read the rarity-coloured tooltip.
 - Unique weapons sit in the hands. Duskwhisper and Widowmakers use both hands. Unique flasks hang on the hip. Unique drops keep the orange beam and show the real model on an amber ring.
 - **P** opens the passive tree. Drag to pan, wheel to zoom, click a linked point to spend. Refund and reset are free through level 10.
 - Talk to Mira to buy and sell. Talk to Bram for the tree. **Gems** sockets skill and support gems and binds them to the skill bar.
-- Blade, bow, spell, and necro skills play their clips and a short 3D flash. Judgment Leap and the other movement skills do not plant your feet.
+- Blade, bow, spell, and necro skills play their clips and a short 3D flash. You can keep moving through a swing or a normal skill.
 
 ## Run it from Godot instead
 
@@ -66,4 +66,4 @@ godot --headless --path . --script res://scripts/self_check.gd
 godot --headless --path . --quit
 ```
 
-The self-check prints `GRIMHAVEN_GODOT_OK` when the connection address, the walk directions, the facing yaw, the grounded run pace, the attack and skill packets, the HUD mouse filters, the foot-plant timing, the music choice, the pack, the unique items, the passive tree, Mira's shop, the gem bench, the skill flashes, the class models, the equipped-weapon meshes, the camera distance, the enemy life bars, the health ping, the gothic theme, the Windows updater helpers, and the batched world drawing match the live game. The browser game's own check is still `npm test` in the repository folder. This desktop project does not change that.
+The self-check prints `GRIMHAVEN_GODOT_OK` when the connection address, the walk directions, the facing yaw, the grounded run pace, the attack and skill packets, the HUD mouse filters, walking through a swing, the music choice, the pack, the item icons, the unique items, the passive tree, Mira's shop, the gem bench, the skill flashes, the class models, the equipped-weapon meshes, the camera distance, the enemy life bars, the health ping, the gothic theme, the Windows updater helpers, and the batched world drawing match the live game. The browser game's own check is still `npm test` in the repository folder. This desktop project does not change that.

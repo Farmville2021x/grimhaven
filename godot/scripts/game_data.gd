@@ -137,6 +137,47 @@ func item_icon(item: Dictionary) -> Texture2D:
 	var path := GrimItems.icon_path(item)
 	if path == "":
 		return null
+	var tex := _load_icon(path)
+	if tex:
+		return tex
+	var glyph := GrimItems.silhouette(item)
+	if glyph == "skill":
+		glyph = "gem"
+	elif glyph == "support":
+		glyph = "gem-support"
+	return _load_icon("res://assets/icons/items/%s.png" % glyph)
+
+
+func slot_icon(slot: String) -> Texture2D:
+	var glyph := "stack"
+	match slot:
+		"mainHand":
+			glyph = "sword"
+		"offHand":
+			glyph = "lantern"
+		"helmet":
+			glyph = "helmet"
+		"body":
+			glyph = "body"
+		"gloves":
+			glyph = "gloves"
+		"boots":
+			glyph = "boots"
+		"belt":
+			glyph = "belt"
+		"amulet":
+			glyph = "amulet"
+		"ring1", "ring2":
+			glyph = "ring"
+		_:
+			if slot.begins_with("flask"):
+				glyph = "flask"
+	return _load_icon("res://assets/icons/items/%s.png" % glyph)
+
+
+func _load_icon(path: String) -> Texture2D:
+	if path == "":
+		return null
 	if _icon_cache.has(path):
 		return _icon_cache[path]
 	if ResourceLoader.exists(path):
@@ -144,6 +185,12 @@ func item_icon(item: Dictionary) -> Texture2D:
 		if loaded is Texture2D:
 			_icon_cache[path] = loaded
 			return loaded
+	if FileAccess.file_exists(path):
+		var image := Image.new()
+		if image.load(path) == OK:
+			var made := ImageTexture.create_from_image(image)
+			_icon_cache[path] = made
+			return made
 	_icon_cache[path] = null
 	return null
 

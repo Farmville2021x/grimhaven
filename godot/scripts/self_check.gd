@@ -27,10 +27,8 @@ func _run() -> int:
 	failed += _expect(Sim.is_movement_skill(["Attack", "Movement"]), "movement tag")
 	failed += _expect(not Sim.is_movement_skill(["Attack", "Melee"]), "attack is not movement")
 	failed += _expect(Sim.is_movement_skill("dash") and Sim.is_movement_skill("leap") and Sim.is_movement_skill("blink"), "dash leap blink")
-	failed += _expect(not Sim.is_movement_skill("swing"), "swing plants")
-	failed += _expect(is_equal_approx(Sim.action_lock_duration(0.0), 0.28), "default plant")
-	var planted := Sim.action_lock_duration(0.46)
-	failed += _expect(planted >= 0.12 and planted <= 0.35, "plant window")
+	failed += _expect(not Sim.is_movement_skill("swing"), "swing is not a movement skill")
+	failed += _expect(is_equal_approx(Sim.PLAYER_SPEED, 88.0), "player pace stays 88 while attacking")
 	var map := {
 		"cols": 3,
 		"rows": 3,
@@ -96,6 +94,14 @@ func _inventory_checks() -> int:
 	failed += _expect(tip.contains("Not active yet"), "inactive affix marked")
 	failed += _expect(GrimItems.icon_path(item) == "res://assets/icons/uniques/shadowfang.png", "unique icon path")
 	failed += _expect(GrimItems.silhouette({"baseId": "rusty_sword"}) != "", "silhouette fallback")
+	failed += _expect(GrimItems.icon_path({"baseId": "rusty_sword", "style": "sword", "equip": "weapon"}) == "res://assets/icons/items/sword.png", "base sword uses the painted silhouette")
+	failed += _expect(_icon_tex(GrimItems.icon_path(item)) != null, "unique icon loads as Texture2D")
+	failed += _expect(_icon_tex(GrimItems.icon_path({"baseId": "rusty_sword", "style": "sword"})) != null, "sword icon loads as Texture2D")
+	failed += _expect(_icon_tex(GrimItems.icon_path({"baseId": "hunters_bow", "style": "bow"})) != null, "bow icon loads as Texture2D")
+	failed += _expect(_icon_tex(GrimItems.icon_path({"baseId": "ash_staff", "style": "magic"})) != null, "staff icon loads as Texture2D")
+	failed += _expect(_icon_tex(GrimItems.icon_path({"type": "gem", "gemKind": "skill"})) != null, "skill gem icon loads as Texture2D")
+	failed += _expect(_icon_tex(GrimItems.icon_path({"baseId": "gold", "name": "Gold"})) != null, "gold icon loads as Texture2D")
+	failed += _expect(_icon_tex("res://assets/icons/items/helmet.png") != null and _icon_tex("res://assets/icons/items/boots.png") != null, "empty slot watermarks load")
 	var you := {
 		"inventory": [
 			{"item": {"uid": "g1", "baseId": "gold", "name": "Gold", "qty": 18, "w": 1, "h": 1}, "x": 0, "y": 0, "qty": 18},
@@ -116,6 +122,10 @@ func _inventory_checks() -> int:
 	failed += _expect(str(GrimItems.flask_message("flask2").get("slot")) == "flask2", "flask message")
 	failed += _expect(FileAccess.file_exists("res://assets/icons/uniques/shadowfang.png"), "shadowfang icon synced")
 	failed += _expect(FileAccess.file_exists("res://assets/icons/uniques/kingsblood.png"), "kingsblood icon synced")
+	failed += _expect(FileAccess.file_exists("res://icons/uniques/shadowfang.png"), "shadowfang icon kept in godot/icons")
+	failed += _expect(ResourceLoader.exists("res://assets/icons/items/sword.png") or FileAccess.file_exists("res://assets/icons/items/sword.png"), "painted sword icon exists")
+	failed += _expect(ResourceLoader.exists("res://assets/icons/items/flask.png") or FileAccess.file_exists("res://assets/icons/items/flask.png"), "painted flask icon exists")
+	failed += _expect(ResourceLoader.exists("res://assets/icons/items/gem.png") or FileAccess.file_exists("res://assets/icons/items/gem.png"), "painted gem icon exists")
 	return failed
 
 
@@ -206,8 +216,8 @@ func _vendor_gem_checks() -> int:
 
 func _skill_checks() -> int:
 	var failed := 0
-	failed += _expect(GrimSkillFx.is_movement_gem("judgment_leap", ["Attack", "Movement"]), "judgment leap skips the plant")
-	failed += _expect(not GrimSkillFx.is_movement_gem("heavy_cleave", ["Attack", "Melee"]), "cleave still plants")
+	failed += _expect(GrimSkillFx.is_movement_gem("judgment_leap", ["Attack", "Movement"]), "judgment leap is a movement skill")
+	failed += _expect(not GrimSkillFx.is_movement_gem("heavy_cleave", ["Attack", "Melee"]), "cleave is not a movement skill")
 	failed += _expect(GrimSkillFx.is_blade("dread_shout") and GrimSkillFx.is_blade("pyre_brand"), "batch 3 blade skills")
 	failed += _expect(GrimSkillFx.clip_for("judgment_leap", "sword").has("Skill_sword_judgment_leap"), "leap clip name")
 	failed += _expect(GrimSkillFx.clip_for("dread_shout", "dual").has("Skill_dual_dread_shout"), "dual shout clip")
@@ -425,6 +435,9 @@ func _attack_packet_checks() -> int:
 	failed += _expect(str(cast.get("type")) == "castSkill" and int(cast.get("slot")) == 0 and is_equal_approx(float(cast.get("x")), 120.0), "skill packet matches castSkill")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("GrimSim.input_packet"), "world sends the shared input packet")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("GrimSim.cast_packet"), "world sends the shared skill packet")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("\"planted\": false"), "world prediction no longer plants on attack")
+	failed += _expect(not FileAccess.get_file_as_string("res://scripts/world.gd").contains("_action_lock"), "world no longer keeps an attack movement lock")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("height * 0.55"), "enemy pick uses the body, not only the feet")
 	return failed
 
 
@@ -467,6 +480,9 @@ func _theme_checks() -> int:
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/login.gd").contains("login-frame") and FileAccess.get_file_as_string("res://scripts/login.gd").contains("0.155"), "login uses the dragon frame and PR 38 padding")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/hud.gd").contains("apply_theme") and FileAccess.get_file_as_string("res://scripts/hud.gd").contains("_life_tray"), "hud uses the split dragon trays")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/inventory_panel.gd").contains("inventory-frame") and FileAccess.get_file_as_string("res://scripts/inventory_panel.gd").contains("fit_to_view"), "inventory uses the dragon frame and proportional scale")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/inventory_panel.gd").contains("res://ui/") and FileAccess.get_file_as_string("res://scripts/inventory_panel.gd").contains("ui-dark-iron"), "inventory uses the painted frame and dark-iron wells")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/inventory_panel.gd").contains("Watermark") and FileAccess.get_file_as_string("res://scripts/inventory_panel.gd").contains("GameData.item_icon"), "inventory paints item icons and slot watermarks")
+	failed += _expect(FileAccess.file_exists("res://ui/inventory-frame.png") and FileAccess.file_exists("res://ui/ui-dark-iron.png"), "painted inventory frame and iron live in godot/ui")
 	failed += _expect(FileAccess.file_exists("res://ui/dragon-orb-frame.png"), "PR 33 dragon orb art is in godot/ui")
 	failed += _expect(FileAccess.file_exists("res://ui/login-frame.png"), "PR 38 login frame art is in godot/ui")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/vendor_panel.gd").contains("framed_panel") and FileAccess.get_file_as_string("res://scripts/vendor_panel.gd").contains("fit_to_view"), "shop uses the ornate frame and fits the view")
@@ -696,6 +712,20 @@ func _gems_by_id() -> Dictionary:
 				if typeof(gem) == TYPE_DICTIONARY:
 					out[str(gem.get("id", key))] = gem
 	return out
+
+
+func _icon_tex(path: String) -> Texture2D:
+	if path == "":
+		return null
+	if ResourceLoader.exists(path):
+		var loaded = load(path)
+		if loaded is Texture2D:
+			return loaded
+	if FileAccess.file_exists(path):
+		var image := Image.new()
+		if image.load(path) == OK:
+			return ImageTexture.create_from_image(image)
+	return null
 
 
 func _expect(ok: bool, label: String) -> int:

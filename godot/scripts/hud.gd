@@ -122,6 +122,7 @@ func _ready() -> void:
 		flask.visible = false
 		flask.expand_icon = true
 		_style_slot(flask)
+		flask.focus_mode = Control.FOCUS_NONE
 		_bind_flask(flask, "flask%d" % (i + 1))
 		flask_row.add_child(flask)
 		_flask_buttons.append(flask)
@@ -136,6 +137,7 @@ func _ready() -> void:
 	_attack.custom_minimum_size = Vector2(52, 52)
 	_attack.expand_icon = true
 	_style_slot(_attack)
+	_attack.focus_mode = Control.FOCUS_NONE
 	_attack.pressed.connect(func(): attack_pressed.emit())
 	mana_box.add_child(_attack)
 	var hints := ["Q", "R", "T", "G", "5"]
@@ -144,6 +146,7 @@ func _ready() -> void:
 		btn.text = hints[i]
 		btn.custom_minimum_size = Vector2(48, 52)
 		_style_slot(btn)
+		btn.focus_mode = Control.FOCUS_NONE
 		_bind_skill(btn, i)
 		mana_box.add_child(btn)
 		_skill_buttons.append(btn)
@@ -479,6 +482,7 @@ func _tool(parent: Node, text: String, cb: Callable) -> void:
 	btn.text = text
 	btn.custom_minimum_size = Vector2(36, 52)
 	_style_slot(btn)
+	btn.focus_mode = Control.FOCUS_NONE
 	btn.pressed.connect(cb)
 	parent.add_child(btn)
 

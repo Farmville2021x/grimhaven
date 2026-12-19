@@ -7,6 +7,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gemArtMarkup, iconMarkup } from "../client/inventory-icons.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..");
@@ -74,6 +75,8 @@ const textures = copyTree("client/textures", "textures");
 const uiArt = overlayUiArt();
 const icons = copyTree("client/icons", "icons");
 const uniqueIcons = copyTree("client/icons/uniques", "icons/uniques");
+const keptUniques = copyUniquesIntoProject();
+const paintedIcons = await exportItemIcons();
 const music = copyTree("client/assets/music", "music");
 const data = copyTree("data", "data");
 
@@ -102,6 +105,14 @@ if (uniquePng < 23) {
   console.error(`Expected 23 unique .png icons in the synced copy, found ${uniquePng}.`);
   process.exit(1);
 }
+if (keptUniques < 23) {
+  console.error(`Expected 23 unique .png icons in godot/icons/uniques, found ${keptUniques}.`);
+  process.exit(1);
+}
+if (paintedIcons < 16) {
+  console.error(`Expected painted item icons in godot/icons/items, found ${paintedIcons}.`);
+  process.exit(1);
+}
 for (const name of ["dragon-orb-frame.png", "hud-tray-frame.png", "inventory-frame.png", "ui-dark-iron.png", "login-frame.png", "login-backdrop.jpg"]) {
   if (!existsSync(path.join(assets, "textures", name))) {
     console.error(`Missing UI art ${name} after the sync.`);
@@ -114,6 +125,7 @@ console.log(`  uniques:  ${uniqueModels} model files, ${uniqueGlb} .glb`);
 console.log(`  textures: ${textures} files`);
 console.log(`  ui art:   ${uiArt} files from the dragon HUD and login branches`);
 console.log(`  icons:    ${icons} files, ${uniqueIcons} unique pictures, ${uniquePng} .png`);
+console.log(`  painted:  ${paintedIcons} item icons, ${keptUniques} unique pictures kept in godot/icons`);
 console.log(`  music:    ${music} files`);
 console.log(`  data:     ${data} files`);
 console.log(`  fonts:    ${fonts} files`);
@@ -126,6 +138,71 @@ if (existsSync(musicDir)) {
 }
 
 console.log("Done. Open godot/ in Godot 4.4, or run the desktop export workflow.");
+
+function copyUniquesIntoProject() {
+  const from = path.join(repo, "client/icons/uniques");
+  const to = path.join(here, "icons", "uniques");
+  if (!existsSync(from)) return 0;
+  mkdirSync(to, { recursive: true });
+  let n = 0;
+  for (const name of readdirSync(from)) {
+    if (!name.endsWith(".png")) continue;
+    cpSync(path.join(from, name), path.join(to, name));
+    n += 1;
+  }
+  return n;
+}
+
+async function exportItemIcons() {
+  const sharp = (await import("sharp")).default;
+  const names = [
+    "sword", "daggers", "bow", "staff", "charm", "lantern", "shield",
+    "helmet", "body", "gloves", "boots", "belt", "amulet", "ring",
+    "flask", "coin", "stack", "gem",
+  ];
+  const projectDir = path.join(here, "icons", "items");
+  const assetDir = path.join(assets, "icons", "items");
+  mkdirSync(projectDir, { recursive: true });
+  mkdirSync(assetDir, { recursive: true });
+  let n = 0;
+  for (const name of names) {
+    const svg = name === "belt" ? beltSvg() : paintSvg(iconMarkup(name));
+    await writeIconPair(sharp, projectDir, assetDir, name, svg);
+    n += 1;
+  }
+  await writeIconPair(sharp, projectDir, assetDir, "gem-skill", paintSvg(gemArtMarkup("skill", "#e0b45a")));
+  await writeIconPair(sharp, projectDir, assetDir, "gem-support", paintSvg(gemArtMarkup("support", "#b7c4d0")));
+  n += 2;
+  return n;
+}
+
+function paintSvg(markup) {
+  return markup
+    .replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" ')
+    .replaceAll("currentColor", "#e8dcc6");
+}
+
+function beltSvg() {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+    <rect x="8" y="54" width="112" height="20" rx="3" fill="#e8dcc6"/>
+    <rect x="46" y="40" width="36" height="48" rx="4" fill="#e8dcc6"/>
+    <rect x="54" y="50" width="20" height="28" rx="2" fill="#1a120c"/>
+    <rect x="60" y="36" width="8" height="56" fill="#e8dcc6"/>
+    <circle cx="24" cy="64" r="4" fill="#1a120c"/>
+    <circle cx="104" cy="64" r="4" fill="#1a120c"/>
+  </svg>`;
+}
+
+async function writeIconPair(sharp, projectDir, assetDir, name, svg) {
+  const svgPath = path.join(projectDir, `${name}.svg`);
+  writeFileSync(svgPath, svg);
+  const png = await sharp(Buffer.from(svg), { density: 144 })
+    .resize(128, 128, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .png()
+    .toBuffer();
+  writeFileSync(path.join(projectDir, `${name}.png`), png);
+  writeFileSync(path.join(assetDir, `${name}.png`), png);
+}
 
 function gltfNeedsUnpack(file) {
   const buf = readFileSync(file);

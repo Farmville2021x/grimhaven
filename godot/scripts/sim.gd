@@ -354,21 +354,10 @@ static func step_prediction(ghost: Dictionary, server: Dictionary, dt: float, op
 		return {"snapped": false, "arrived": false}
 
 	if planted:
-		var err := Vector2(sx - float(ghost["x"]), sy - float(ghost["y"])).length()
-		if err > SNAP_DISTANCE:
-			ghost["x"] = sx
-			ghost["y"] = sy
-			ghost["speed"] = 0.0
-			memory["wasMoving"] = false
-			return {"snapped": true, "arrived": false}
-		_extract_toward(ghost, sx, sy, map, radius)
-		var after := Vector2(sx - float(ghost["x"]), sy - float(ghost["y"])).length()
-		var cap := max_lead(pace, 1.0)
-		if after > cap:
-			_shift_toward(ghost, sx, sy, minf(after - cap, _max_correction(dt)), map, radius)
-		ghost["speed"] = 0.0
-		memory["wasMoving"] = false
-		return {"snapped": false, "arrived": false}
+		# Attacks no longer freeze the feet. Keep the flag for old callers,
+		# but walk the same prediction as an unplanted step.
+		planted = false
+		speed_scale = 1.0 if not (speed_scale > 0.0) else speed_scale
 
 	var err_before := Vector2(sx - float(ghost["x"]), sy - float(ghost["y"])).length()
 	if err_before > SNAP_DISTANCE:

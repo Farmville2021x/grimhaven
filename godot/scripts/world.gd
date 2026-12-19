@@ -31,8 +31,10 @@ var _aim_point := Vector2.ZERO
 var _interact := false
 var _pickup := ""
 var _input_acc := 0.0
-var _action_lock := 0.0
+var _swing_show := 0.0
+var _prev_swing := 0.0
 var _attack_cd := 0.0
+var _attack_restart := false
 var _ghost := {"x": 0.0, "y": 0.0, "speed": 0.0, "angle": 0.0}
 var _memory := GrimSim.create_memory()
 var _ghost_ready := false
@@ -169,7 +171,12 @@ func _on_state(msg: Dictionary) -> void:
 		_ghost["y"] = float(you.get("y", 0))
 		_ghost_ready = true
 		_snap_cam = true
-	_action_lock = maxf(_action_lock, float(you.get("actionLock", 0.0)))
+	var swing := float(you.get("swing", 0.0))
+	if swing > 0.04 and swing > _prev_swing + 0.03:
+		_swing_show = 0.46
+		_attack_restart = true
+		AudioManager.play_swing()
+	_prev_swing = swing
 	_sync_actors(msg, you)
 	_sync_drops(msg.get("drops", []))
 	_sync_hazards(msg.get("hazards", []), msg.get("enemies", []))
@@ -231,10 +238,11 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 	var self_actor: GrimActor = _actors["you"]
 	var pace := float(_ghost.get("speed", 0.0))
 	var moving := pace > 28.0
-	var attacking := float(you.get("swing", 0.0)) > 0.0 or int(you.get("casting", 0)) == 1 or _action_lock > 0.05
+	var attacking := _swing_show > 0.0 or float(you.get("swing", 0.0)) > 0.0 or int(you.get("casting", 0)) == 1
 	self_actor.set_kind("player")
 	self_actor.set_speed(pace)
-	self_actor.play_pose(moving, attacking, bool(you.get("dead", false)))
+	self_actor.play_pose(moving, attacking, bool(you.get("dead", false)), _attack_restart)
+	_attack_restart = false
 	self_actor.set_bar(float(you.get("hp", 0)) / maxf(1.0, float(you.get("maxHp", 1))), Color("#c4472f"))
 	self_actor.apply_gear(_gear_visual(you, "visual"), _gear_visual(you, "offHandVisual"), _flask_visual(you), str(you.get("style", "")), _main_hand(you))
 
@@ -493,7 +501,7 @@ func _on_events(events) -> void:
 				_hud.push_log("Mira's stall is open.")
 			"skill", "skillCast":
 				_play_skill_event(event)
-			"slash", "hit", "explosion":
+			"slash", "hit", "explosion", "cast":
 				_play_skill_event(event)
 			"death":
 				if str(event.get("id", "")) == Network.self_id:
@@ -502,7 +510,7 @@ func _on_events(events) -> void:
 
 func _process(dt: float) -> void:
 	var you: Dictionary = Network.you
-	_action_lock = maxf(0.0, _action_lock - dt)
+	_swing_show = maxf(0.0, _swing_show - dt)
 	_attack_cd = maxf(0.0, _attack_cd - dt)
 	_attack_pulse = maxf(0.0, _attack_pulse - dt)
 	_rmb_cd = maxf(0.0, _rmb_cd - dt)
@@ -538,7 +546,6 @@ func _process(dt: float) -> void:
 func _step_ghost(dt: float, you: Dictionary) -> void:
 	var dead := bool(you.get("dead", false))
 	var typing: bool = bool(_hud.is_typing())
-	var planted := _action_lock > 0.0 or float(you.get("castingTime", 0.0)) > 0.0
 	var weapon := _weapon(you)
 	var in_town := GrimSim.is_safe_position(Network.map_data, float(_ghost["x"]), float(_ghost["y"]))
 	var focus_in_range := false
@@ -548,10 +555,8 @@ func _step_ghost(dt: float, you: Dictionary) -> void:
 			var dist := Vector2(float(foe.get("x", 0)) - float(_ghost["x"]), float(foe.get("y", 0)) - float(_ghost["y"])).length()
 			focus_in_range = GrimSim.in_attack_range(weapon, dist, float(foe.get("radius", 0)))
 	var swinging: bool = not typing and not dead and not in_town and _attack_cd <= 0.0 and (_attack_held or _attack_pulse > 0.0 or focus_in_range)
-	if swinging and _action_lock <= 0.0:
-		_action_lock = GrimSim.action_lock_duration(float(you.get("cooldown", 0.46)))
+	if swinging:
 		_attack_cd = float(you.get("cooldown", 0.46))
-		planted = true
 	var flags := GrimSim.screen_flags(_keys["w"], _keys["s"], _keys["a"], _keys["d"])
 	var wasd: bool = (int(flags["dx"]) != 0 or int(flags["dy"]) != 0) and not typing and not dead
 	var intent := {"kind": "idle"}
@@ -573,15 +578,16 @@ func _step_ghost(dt: float, you: Dictionary) -> void:
 		"map": Network.map_data,
 		"radius": GrimSim.PLAYER_RADIUS,
 		"pace": GrimSim.PLAYER_SPEED * float(you.get("moveSpeed", 1.0)),
-		"speedScale": 0.0 if planted else 1.0,
-		"planted": planted,
+		"speedScale": 1.0,
+		"planted": false,
 		"intent": intent,
 		"memory": _memory,
 	})
 	if bool(result.get("arrived", false)):
 		_move_to = null
 	var facing := _aim
-	if float(_ghost.get("speed", 0.0)) >= 28.0 and _ghost.get("angle") != null:
+	var attacking_now := _swing_show > 0.0 or _attack_held or _attack_pulse > 0.0
+	if not attacking_now and float(_ghost.get("speed", 0.0)) >= 28.0 and _ghost.get("angle") != null:
 		facing = float(_ghost["angle"])
 	if _actors.has("you"):
 		(_actors["you"] as GrimActor).set_feet(float(_ghost["x"]), float(_ghost["y"]), facing)
@@ -630,11 +636,6 @@ func _cast_slot(slot: int) -> void:
 		return
 	var bar: Array = Network.you.get("skillBar", [])
 	var row: Dictionary = bar[slot]
-	if GrimSim.is_movement_skill(row.get("tags", [])) or GrimSkillFx.is_movement_gem(str(row.get("gemId", "")), row.get("tags", [])):
-		_action_lock = 0.0
-	else:
-		var seconds := float(row.get("cooldownMs", 400)) / 1000.0
-		_action_lock = maxf(_action_lock, GrimSim.action_lock_duration(seconds))
 	if _actors.has("you"):
 		(_actors["you"] as GrimActor).play_skill(str(row.get("gemId", "")), str(Network.you.get("style", "sword")))
 	var point := _aim_point if _aim_point != Vector2.ZERO else Vector2(float(_ghost["x"]), float(_ghost["y"]))
@@ -734,6 +735,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			_click_left(event.position)
+			_send_input(Network.you)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_rmb_held = event.pressed
 			if event.pressed:
@@ -743,8 +745,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					_rmb_cd = 0.14
 				else:
 					_attack_held = true
+					_send_input(Network.you)
 			elif not event.pressed and not _slot_has_gem(4):
 				_attack_held = false
+				_send_input(Network.you)
 		return
 	if event is InputEventKey:
 		_key(event)
@@ -777,6 +781,7 @@ func _key(event: InputEventKey) -> void:
 		KEY_SPACE:
 			if not typing:
 				_attack_held = down
+				_send_input(Network.you)
 		KEY_ESCAPE:
 			if down:
 				_clear_click()
@@ -893,20 +898,29 @@ func _press_talk() -> void:
 
 func _pick_enemy(screen: Vector2, ground: Vector2) -> Dictionary:
 	var best: Dictionary = {}
-	var best_d := 46.0
+	var best_d := 1.0e9
+	var view_h := get_viewport().get_visible_rect().size.y
+	var pixel_scale := clampf(view_h / 900.0, 0.75, 1.6)
 	for enemy in Network.world_state.get("enemies", []):
 		if typeof(enemy) != TYPE_DICTIONARY:
 			continue
-		var feet := Vector3(float(enemy.get("x", 0)), 18.0, float(enemy.get("y", 0)))
-		if _camera.is_position_behind(feet):
+		var height := 40.0 * float(enemy.get("scale", 1.0))
+		if int(enemy.get("boss", 0)) == 1:
+			height = maxf(height, 70.0)
+		elif str(enemy.get("kind", "")) == "grave_rat":
+			height = 14.0
+		var feet := Vector3(float(enemy.get("x", 0)), 0.0, float(enemy.get("y", 0)))
+		var body := Vector3(float(enemy.get("x", 0)), height * 0.55, float(enemy.get("y", 0)))
+		if _camera.is_position_behind(feet) and _camera.is_position_behind(body):
 			continue
-		var projected := _camera.unproject_position(feet)
-		var screen_d := projected.distance_to(screen)
+		var feet_s := _camera.unproject_position(feet)
+		var body_s := _camera.unproject_position(body)
+		var screen_d := minf(feet_s.distance_to(screen), body_s.distance_to(screen))
 		var ground_d := ground.distance_to(Vector2(float(enemy.get("x", 0)), float(enemy.get("y", 0))))
-		var score := minf(screen_d, ground_d)
-		var limit := 56.0 if int(enemy.get("boss", 0)) == 1 else 42.0
-		if ground_d < float(enemy.get("radius", 12)) + 18.0:
-			score = minf(score, ground_d)
+		var limit := (64.0 if int(enemy.get("boss", 0)) == 1 else 46.0) * pixel_scale
+		var score := screen_d
+		if ground_d < float(enemy.get("radius", 12.0)) + 22.0:
+			score = minf(score, ground_d * 1.4)
 		if score < limit and score < best_d:
 			best_d = score
 			best = enemy
