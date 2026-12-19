@@ -30,28 +30,42 @@ function glbClipNames(file) {
   return (json.animations || []).map((clip) => clip.name);
 }
 
-test("Bram and Mira have their own models, and other townspeople keep the old one", () => {
+test("Bram, Mira, Sister Maud, and Reeve Hollin have their own models, and other townspeople keep the old one", () => {
   const bram = lookForNpc({ id: "bram" });
   const mira = lookForNpc({ id: "mira" });
   const maud = lookForNpc({ id: "sister_maud" });
+  const hollin = lookForNpc({ id: "reeve_hollin" });
+  const other = lookForNpc({ id: "brother_aldric" });
   assert.equal(bram.url, "/models/npc_bram.glb");
   assert.equal(mira.url, "/models/npc_mira.glb");
+  assert.equal(maud.url, "/models/npc_maud.glb");
+  assert.equal(hollin.url, "/models/npc_hollin.glb");
   assert.equal(bram.height, 40);
   assert.equal(mira.height, 36.5);
+  assert.equal(maud.height, 36.3);
+  assert.equal(hollin.height, 39.2);
   assert.equal(bram.yaw, 0);
   assert.equal(mira.yaw, 0);
+  assert.equal(maud.yaw, 0);
+  assert.equal(hollin.yaw, 0);
   assert.equal(bram.town, true);
   assert.equal(mira.town, true);
+  assert.equal(maud.town, true);
+  assert.equal(hollin.town, true);
   assert.ok(Math.abs(mira.height / bram.height - 1.75 / 1.92) < 0.002);
-  assert.equal(maud.url, "/models/bram.glb");
-  assert.equal(maud.town, undefined);
+  assert.ok(Math.abs(maud.height / bram.height - 1.74 / 1.92) < 0.002);
+  assert.ok(Math.abs(hollin.height / bram.height - 1.88 / 1.92) < 0.002);
+  assert.equal(other.url, "/models/bram.glb");
+  assert.equal(other.town, undefined);
   const urls = modelUrls();
   assert.equal(urls.includes("/models/npc_bram.glb"), true);
   assert.equal(urls.includes("/models/npc_mira.glb"), true);
+  assert.equal(urls.includes("/models/npc_maud.glb"), true);
+  assert.equal(urls.includes("/models/npc_hollin.glb"), true);
 });
 
 test("the town models ship Idle, Fidget, and Talk", () => {
-  for (const file of ["npc_bram.glb", "npc_mira.glb"]) {
+  for (const file of ["npc_bram.glb", "npc_mira.glb", "npc_maud.glb", "npc_hollin.glb"]) {
     const names = glbClipNames(path.join(root, "client/models", file)).sort();
     assert.deepEqual(names, ["Fidget", "Idle", "Talk"]);
   }
@@ -73,13 +87,21 @@ test("a glTF model that faces +Z looks south toward the square when yaw is 0", (
 test("fidgets are staggered, play once, and talk crossfades over them", () => {
   const bramWait = fidgetWait("bram", "start");
   const miraWait = fidgetWait("mira", "start");
+  const maudWait = fidgetWait("sister_maud", "start");
+  const hollinWait = fidgetWait("reeve_hollin", "start");
   assert.ok(bramWait >= FIDGET_WAIT_MIN && bramWait <= FIDGET_WAIT_MAX);
   assert.ok(miraWait >= FIDGET_WAIT_MIN && miraWait <= FIDGET_WAIT_MAX);
+  assert.ok(maudWait >= FIDGET_WAIT_MIN && maudWait <= FIDGET_WAIT_MAX);
+  assert.ok(hollinWait >= FIDGET_WAIT_MIN && hollinWait <= FIDGET_WAIT_MAX);
   assert.notEqual(bramWait, miraWait);
+  assert.notEqual(maudWait, hollinWait);
 
   const bram = createTownAnim("bram");
   const mira = createTownAnim("mira");
+  const maud = createTownAnim("sister_maud");
+  const hollin = createTownAnim("reeve_hollin");
   assert.notEqual(bram.wait, mira.wait);
+  assert.notEqual(maud.wait, hollin.wait);
 
   let step = advanceTownAnim(bram, 0, { talking: false, fidgetRemain: null });
   assert.equal(step.clip, "Idle");
@@ -162,4 +184,14 @@ test("Mira stands in front of a market stall in Grimhaven and is not placed twic
   placeTownVendor(map, { kind: "town", act: 1 }, defs.vendors);
   assert.equal(map.npcs.filter((npc) => npc.id === "mira").length, 1);
   assert.equal(map.npcs.filter((npc) => npc.role === "vendor").length, 1);
+});
+
+test("the Godot client asks for the same town models and heights", () => {
+  const src = fs.readFileSync(path.join(root, "godot/scripts/game_data.gd"), "utf8");
+  assert.match(src, /npc_id == "sister_maud"/);
+  assert.match(src, /npc_maud\.glb/);
+  assert.match(src, /"height": 36\.3/);
+  assert.match(src, /npc_id == "reeve_hollin"/);
+  assert.match(src, /npc_hollin\.glb/);
+  assert.match(src, /"height": 39\.2/);
 });
