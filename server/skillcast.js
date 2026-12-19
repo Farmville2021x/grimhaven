@@ -49,6 +49,8 @@ function skillEvent(api, plan, fields) {
     id,
     casterId: id,
     gemId: gemIdOf(plan),
+    attackRate: plan?.attackRate || 1,
+    attackAnim: plan?.attackAnim || 0,
     ...fields,
   });
 }

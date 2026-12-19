@@ -14,6 +14,8 @@ const LEAD_SLACK := 12.0
 const SNAP_DISTANCE := 640.0
 const ACTION_LOCK_MIN := 0.12
 const ACTION_LOCK_MAX := 0.35
+const ATTACK_RATE_MIN := 0.6
+const ATTACK_RATE_MAX := 2.0
 const BOSS_ENGAGE_IN := 640.0
 const BOSS_ENGAGE_OUT := 880.0
 
@@ -223,7 +225,7 @@ static func basic_attack(weapon: Dictionary) -> Dictionary:
 		"family": attack_family(style),
 		"damage": damage if damage > 0.0 else 6.0,
 		"range": reach if reach > 0.0 else fallback_range,
-		"cooldown": cooldown if cooldown > 0.0 else 0.46,
+		"cooldown": cooldown if cooldown > 0.0 else basic_attack_duration(style),
 		"arc": float(src.get("arc", 0.7 if style == "dual" else 1.2)),
 		"projectileSpeed": float(src.get("projectileSpeed", 520.0 if style == "bow" else 300.0)),
 	}
@@ -590,3 +592,115 @@ static func resolve_music(menu: bool, welcomed: bool, zone_id: String, zone_kind
 	if town:
 		return "town"
 	return "graveyard"
+
+
+static func clamp_attack_rate(rate: float) -> float:
+	if not (rate > 0.0):
+		return 1.0
+	return clampf(rate, ATTACK_RATE_MIN, ATTACK_RATE_MAX)
+
+
+static func basic_attack_duration(style: String, class_id: String = "") -> float:
+	var resolved := resolve_style(style)
+	var duration := 1.1333
+	match resolved:
+		"dual":
+			duration = 0.8
+		"bow":
+			duration = 1.4
+		"magic":
+			duration = 1.2667
+		"necro":
+			duration = 1.4333
+		_:
+			duration = 1.1333
+	if class_id == "mage":
+		match resolved:
+			"sword":
+				duration = 1.125
+			"bow":
+				duration = 1.375
+			"magic":
+				duration = 1.25
+			"necro":
+				duration = 1.4167
+	return duration
+
+
+static func style_attack_pace(style: String) -> float:
+	match resolve_style(style):
+		"dual":
+			return 0.2
+		"bow":
+			return 0.5
+		"magic":
+			return 1.0
+		"necro":
+			return 0.4
+		_:
+			return 0.46
+
+
+static func attack_playback(style: String, class_id: String, weapon_cooldown: float, style_pace: float = 0.0, haste: float = 1.0) -> Dictionary:
+	var duration := basic_attack_duration(style, class_id)
+	var pace := style_pace if style_pace > 0.0 else style_attack_pace(style)
+	var wanted := weapon_cooldown if weapon_cooldown > 0.0 else pace
+	var slow := haste if haste > 0.0 else 1.0
+	var rate := clamp_attack_rate(pace / (wanted * slow))
+	return {
+		"duration": duration,
+		"rate": rate,
+		"interval": duration / rate,
+	}
+
+
+static func skill_clip_duration(gem_id: String, style: String, class_id: String = "") -> float:
+	var resolved := resolve_style(style)
+	var sword := {
+		"basic_swing": 0.8667,
+		"heavy_cleave": 1.2667,
+		"whirling_reap": 1.4,
+		"ram_charge": 1.2,
+		"rending_strike": 1.0667,
+		"riposte": 1.2667,
+		"dread_shout": 1.1333,
+		"pyre_brand": 1.2,
+		"judgment_leap": 1.4,
+	}
+	var dual := {
+		"basic_swing": 0.8,
+		"heavy_cleave": 1.2667,
+		"whirling_reap": 1.4,
+		"ram_charge": 1.2,
+		"rending_strike": 1.0,
+		"riposte": 1.2667,
+		"dread_shout": 1.1333,
+		"pyre_brand": 1.2,
+		"judgment_leap": 1.4,
+	}
+	if resolved == "dual" and dual.has(gem_id):
+		return float(dual[gem_id])
+	if sword.has(gem_id):
+		return float(sword[gem_id])
+	match gem_id:
+		"basic_shot":
+			return 0.8
+		"split_shot":
+			return 0.8333
+		"basic_bolt":
+			return 0.7333
+		"call_skeleton":
+			return 1.0
+		"bone_volley":
+			return 0.7333
+		_:
+			return basic_attack_duration(style, class_id)
+
+
+static func skill_playback(duration: float, cooldown: float) -> Dictionary:
+	var clip := duration if duration > 0.0 else 0.45
+	var wanted := cooldown if cooldown > 0.0 else clip
+	if wanted + 0.000001 >= clip:
+		return {"duration": clip, "rate": 1.0, "cooldown": wanted}
+	var rate := clamp_attack_rate(clip / wanted)
+	return {"duration": clip, "rate": rate, "cooldown": maxf(wanted, clip / rate)}

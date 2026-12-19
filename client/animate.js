@@ -20,6 +20,7 @@ import {
   shouldResetBowDraw,
 } from "./orc-weapons.js";
 import { bladeClipInfo, resolveBladeClip } from "./blade-skills.js";
+import { basicAttackClip } from "../shared/attackTiming.js";
 import { resolveSkillPlayback } from "./skill-clips.js";
 import { syncUniqueDraw } from "./uniques.js";
 import { SKILL_RETURN_FADE, bindOrcSkillClips } from "./necro-anim.js";
@@ -101,7 +102,7 @@ export function stepActor(obj, spec, dt) {
     // The whole draw and release play through. The impact fraction stays on
     // the clip, so a swing window built with impactWindow still finds it.
     drive(obj, skill.clip, dt, {
-      rate: 1,
+      rate: spec.skillRate || 1,
       fade: 0.14,
       restart: spec.skillRestart,
       once: true,
@@ -163,17 +164,36 @@ export function stepActor(obj, spec, dt) {
   }
 
   if (attacking && !warrior) {
-    const swing = style ? styleSwing(obj, style, spec.attackRestart || (skill && skill.mode === "fallback" && spec.skillRestart), rig.attack) : spec.slam && rig.slam ? rig.slam : rig.attack;
-    const span = Math.max(0.2, (swing.to - swing.from) || 0.8);
-    const show = spec.slam ? Math.max(0.35, spec.windupMax || 0.62) : ATTACK_SHOW;
-    drive(obj, swing.clip, dt, {
-      rate: span / show,
-      fade: 0.1,
-      time: swing.from,
-      restart: spec.attackRestart || (skill && skill.mode === "fallback" && spec.skillRestart),
-      loopFrom: swing.from,
-      loopTo: swing.to,
-    });
+    const restartWanted = spec.attackRestart || (skill && skill.mode === "fallback" && spec.skillRestart);
+    const current = obj.userData.action;
+    const clipBusy = !!(current && current.isRunning() && current.getClip() && current.time < current.getClip().duration - 0.02 && obj.userData.gait === "attack");
+    if (spec.slam && rig.slam) {
+      const swing = rig.slam;
+      const span = Math.max(0.2, (swing.to - swing.from) || 0.8);
+      const show = Math.max(0.35, spec.windupMax || 0.62);
+      drive(obj, swing.clip, dt, {
+        rate: span / show,
+        fade: 0.1,
+        time: swing.from,
+        restart: restartWanted,
+        loopFrom: swing.from,
+        loopTo: swing.to,
+      });
+    } else {
+      const picked = style ? basicAttackClip(style) : { clip: rig.attack?.clip || "Attack", fallback: rig.attack?.clip || "Attack" };
+      let clipName = picked.clip;
+      if (!actionNamed(obj.userData.actions, clipName)) clipName = picked.fallback;
+      if (!actionNamed(obj.userData.actions, clipName)) clipName = rig.attack?.clip || "Attack";
+      const action = actionNamed(obj.userData.actions, clipName);
+      const duration = action?.getClip()?.duration || ATTACK_SHOW;
+      const show = Math.max(0.2, spec.attackShow || spec.attackLeft || duration);
+      drive(obj, clipName, dt, {
+        rate: duration / show,
+        fade: 0.1,
+        restart: restartWanted && !clipBusy,
+        once: true,
+      });
+    }
     plantLowerFoot(obj);
     settleBow(obj);
     obj.userData.gait = "attack";
@@ -281,9 +301,10 @@ function playBladeSkill(obj, skill, style, dt) {
   const info = bladeClipInfo(name);
   const action = actionNamed(obj.userData.actions, name);
   const duration = (action && action.getClip().duration) || info?.duration || 0;
-  if (!(duration > 0) || skill.elapsed > duration + 0.05) return false;
+  const playRate = skill.rate || 1;
+  if (!(duration > 0) || skill.elapsed > duration / playRate + 0.05) return false;
   const restart = skill.gen !== obj.userData.seenSkill || obj.userData.clip !== name;
-  driveSkill(obj, name, dt, { fade: 0.14, restart, elapsed: skill.elapsed || 0 });
+  driveSkill(obj, name, dt, { fade: 0.14, restart, elapsed: skill.elapsed || 0, rate: skill.rate || 1 });
   obj.userData.seenSkill = skill.gen;
   return true;
 }
@@ -303,7 +324,7 @@ function driveSkill(obj, clipName, dt, opts) {
   next.paused = false;
   next.setLoop(THREE.LoopOnce, 1);
   next.clampWhenFinished = true;
-  next.timeScale = 1;
+  next.timeScale = opts.rate || 1;
   if (opts.restart || obj.userData.clip !== clipName) {
     const prev = obj.userData.action;
     next.reset();
@@ -313,7 +334,7 @@ function driveSkill(obj, clipName, dt, opts) {
     obj.userData.action = next;
     obj.userData.clip = clipName;
     const dur = next.getClip().duration || 0;
-    const seek = Math.max(0, Math.min(dur, opts.elapsed || 0));
+    const seek = Math.max(0, Math.min(dur, (opts.elapsed || 0) * (opts.rate || 1)));
     if (seek > 0) next.time = seek;
   } else if (!next.isRunning()) {
     next.play();

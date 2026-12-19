@@ -62,6 +62,7 @@ func _run() -> int:
 	failed += _combat_checks()
 	failed += _facing_checks()
 	failed += _attack_packet_checks()
+	failed += _attack_timing_checks()
 	failed += _hud_playtest_checks()
 	failed += _mouse_filter_checks()
 	failed += _theme_checks()
@@ -466,6 +467,37 @@ func _attack_packet_checks() -> int:
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("\"planted\": false"), "world prediction no longer plants on attack")
 	failed += _expect(not FileAccess.get_file_as_string("res://scripts/world.gd").contains("_action_lock"), "world no longer keeps an attack movement lock")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("height * 0.55"), "enemy pick uses the body, not only the feet")
+	return failed
+
+
+func _attack_timing_checks() -> int:
+	var failed := 0
+	var sword := GrimSim.attack_playback("sword", "knight", 0.46, 0.46, 1.0)
+	failed += _expect(is_equal_approx(float(sword["duration"]), 1.1333), "sword base duration is the Attack_sword clip")
+	failed += _expect(is_equal_approx(float(sword["rate"]), 1.0), "a default sword plays its clip at 1.0")
+	failed += _expect(float(sword["interval"]) + 0.0001 >= float(sword["duration"]) / float(sword["rate"]), "sword cooldown covers the clip")
+	var dual := GrimSim.attack_playback("dual", "reaver", 0.2, 0.2, 1.0)
+	failed += _expect(float(dual["duration"]) < float(sword["duration"]), "dual basic clip is shorter than the sword clip")
+	failed += _expect(float(dual["interval"]) < float(sword["interval"]), "twin blades still finish sooner than a sword")
+	var fast := GrimSim.attack_playback("dual", "reaver", 0.17, 0.2, 0.9)
+	failed += _expect(float(fast["rate"]) > float(dual["rate"]), "attack speed raises playback rate")
+	failed += _expect(is_equal_approx(float(fast["interval"]) * float(fast["rate"]), float(fast["duration"])), "faster attacks stay locked to the clip")
+	failed += _expect(float(fast["rate"]) <= GrimSim.ATTACK_RATE_MAX + 0.0001, "playback stays inside the natural cap")
+	var spam := GrimSim.attack_playback("sword", "knight", 0.05, 0.46, 0.45)
+	failed += _expect(float(spam["rate"]) <= GrimSim.ATTACK_RATE_MAX + 0.0001, "rapid wanted speed still caps playback")
+	failed += _expect(float(spam["interval"]) + 0.0001 >= float(spam["duration"]) / GrimSim.ATTACK_RATE_MAX, "capped attacks cannot beat the sped-up clip")
+	var skill := GrimSim.skill_playback(0.8667, 0.45)
+	failed += _expect(float(skill["cooldown"]) + 0.0001 >= 0.8667 / GrimSim.ATTACK_RATE_MAX, "basic swing skill waits out its clip")
+	var world_src := FileAccess.get_file_as_string("res://scripts/world.gd")
+	failed += _expect(not world_src.contains("_swing_show = 0.46"), "world no longer shows every swing for a fixed 0.46s")
+	failed += _expect(world_src.contains("set_attack_rate"), "world syncs animation playback with attack rate")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/actor.gd").contains("attack_busy"), "actor will not restart a swing that is still playing")
+	var clips := _read_json("res://assets/data/attack-clips.json")
+	failed += _expect(typeof(clips) == TYPE_DICTIONARY and clips.has("basic"), "Godot reads the shared attack clip table")
+	if typeof(clips) == TYPE_DICTIONARY:
+		var basic: Dictionary = clips.get("basic", {})
+		var sword_row: Dictionary = basic.get("sword", {})
+		failed += _expect(is_equal_approx(float(sword_row.get("duration", 0)), 1.1333), "shared table keeps the sword clip length")
 	return failed
 
 

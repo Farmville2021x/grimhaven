@@ -7,6 +7,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { getLinkedGems, linkGroup } from "./sockets.js";
+import { skillPlayback } from "../shared/attackTiming.js";
 
 const DATA_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data");
 
@@ -421,6 +422,10 @@ export function describeSkill(player, gem, weapon, clock) {
   let cooldown = (def.cooldown || 0.4) * Math.max(0.45, 1 + combined.mods.cooldownMore);
   cooldown *= Math.max(0.7, 1 - qualityFactor(def, gem, "cooldown"));
   const style = weapon?.style || null;
+  const skillPlay = skillPlayback(def.id, style, player?.classId, cooldown);
+  cooldown = skillPlay.cooldown;
+  const attackRate = skillPlay.rate;
+  const attackAnim = skillPlay.duration;
   let usable = true;
   let reason = "";
   if (!spot) {
@@ -443,6 +448,8 @@ export function describeSkill(player, gem, weapon, clock) {
     def,
     mana,
     cooldown,
+    attackRate,
+    attackAnim,
     mods: combined.mods,
     applied: combined.applied,
     notices: combined.notices,

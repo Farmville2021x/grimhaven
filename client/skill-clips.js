@@ -200,15 +200,18 @@ export function bindReadySkillClips(model) {
   return bindSkillClips(model, readyClips);
 }
 
-function startSkill(state, ent, gemId) {
+function startSkill(state, ent, gemId, rate = 1) {
   const duration = skillCastDuration(gemId);
   if (!(duration > 0)) return;
+  const playRate = rate > 0 ? rate : 1;
   ent.skillGem = gemId;
-  ent.skillLeft = duration;
+  ent.skillRate = playRate;
+  ent.skillLeft = duration / playRate;
   ent.skillGen = (ent.skillGen || 0) + 1;
   if (ent.id != null && ent.id === state.selfId) {
     state.localSkillGem = gemId;
-    state.localSkillLeft = duration;
+    state.localSkillRate = playRate;
+    state.localSkillLeft = duration / playRate;
     state.localSkillGen = (state.localSkillGen || 0) + 1;
   }
 }
@@ -222,10 +225,10 @@ export function armSkillCast(state, event) {
   const ent = state.players && state.players.get(casterId);
   if (!ent) {
     if (!state.pendingSkills) state.pendingSkills = [];
-    state.pendingSkills.push({ id: casterId, gemId, at: nowMs() });
+    state.pendingSkills.push({ id: casterId, gemId, attackRate: Number(event.attackRate) || 1, at: nowMs() });
     return false;
   }
-  startSkill(state, ent, gemId);
+  startSkill(state, ent, gemId, Number(event.attackRate) || 1);
   return true;
 }
 
@@ -240,7 +243,7 @@ export function flushPendingSkills(state) {
       if (now - row.at < 500) keep.push(row);
       continue;
     }
-    startSkill(state, ent, row.gemId);
+    startSkill(state, ent, row.gemId, Number(row.attackRate) || 1);
   }
   state.pendingSkills = keep;
 }

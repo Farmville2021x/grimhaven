@@ -20,7 +20,7 @@ import { playSkill } from "./gemfx.js";
 import { applyPendingCasts, noteMinionSwing, noteSkillCast } from "./skill-present.js";
 import { armSkillCast, flushPendingSkills, tickSkillCasts } from "./skill-clips.js";
 import { queueSpellFx, spellGem } from "./skillfx.js";
-import { ATTACK_SHOW, advanceServerMove, noteServerMove } from "./motion.js";
+import { ATTACK_SHOW, attackShowDuration, advanceServerMove, noteServerMove } from "./motion.js";
 import { mountSkillBar } from "./skillbar.js";
 
 const canvas = document.getElementById("view");
@@ -283,7 +283,8 @@ function whoosh() {
 
 // The picture of a swing follows the server. Clicking faster does not play it sooner.
 function beginSwing() {
-  state.localAnim = ATTACK_SHOW;
+  if ((state.localAnim || 0) > 0.04) return;
+  state.localAnim = attackShowDuration(state.you);
   state.attackGen = (state.attackGen || 0) + 1;
   whoosh();
 }
@@ -685,7 +686,7 @@ function applyState(msg) {
     if (p.swing > 0.04 && p.swing > prevSwing + 0.03) {
       if (p.id === state.selfId) beginSwing();
       else {
-        ent.anim = ATTACK_SHOW;
+        ent.anim = attackShowDuration({ cooldown: p.swing, attackRate: p.attackRate });
         ent.attackGen = (ent.attackGen || 0) + 1;
       }
     }
@@ -1077,7 +1078,7 @@ function predict(dt) {
   }
   const swinging = !typing && !you.dead && !inTown && state.attackCd <= 0 && (state.attackHeld || focusInRange);
   if (swinging) {
-    state.attackCd = you.cooldown || 0.46;
+    state.attackCd = attackShowDuration(you);
   }
   state.actionLock = 0;
   state.lockPending = false;
@@ -1169,7 +1170,7 @@ function armNearestSwing(x, y) {
     }
   }
   if (!best || onPlayer) return;
-  best.anim = ATTACK_SHOW;
+  best.anim = attackShowDuration(state.you);
   best.attackGen = (best.attackGen || 0) + 1;
 }
 
@@ -1256,6 +1257,7 @@ function frame(now) {
       localAnim: state.localAnim,
       localSkillGem: state.localSkillGem,
       localSkillLeft: state.localSkillLeft,
+      localSkillRate: state.localSkillRate || 1,
       localSkillGen: state.localSkillGen || 0,
       you: state.you,
       showMinimap: state.showMinimap,

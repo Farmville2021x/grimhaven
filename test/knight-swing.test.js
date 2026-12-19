@@ -152,10 +152,11 @@ test("a Knight orc loads with a sword and swings on the server clock", async () 
       aim: 0.6,
       attacking: true,
       attackLeft: ATTACK_SHOW,
+      attackShow: ATTACK_SHOW,
       attackRestart: true,
       dead: false,
     },
-    1 / 60,
+    0.32,
   );
   assert.equal(wrap.userData.clip, "Attack_sword");
   assert.equal(wrap.userData.gait, "attack");
@@ -172,7 +173,8 @@ test("a Knight orc loads with a sword and swings on the server clock", async () 
       speed: 0,
       aim: 0.6,
       attacking: true,
-      attackLeft: ATTACK_SHOW - 1 / 60,
+      attackLeft: ATTACK_SHOW - 0.32,
+      attackShow: ATTACK_SHOW,
       attackRestart: false,
       dead: false,
     },

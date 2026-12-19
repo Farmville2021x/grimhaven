@@ -38,7 +38,7 @@ export function noteMinionSwing(minions, event) {
   if (!minions || typeof minions.get !== "function") return false;
   const minion = minions.get(event.minionId);
   if (!minion) return false;
-  minion.anim = ATTACK_SHOW;
+  minion.anim = Math.max(ATTACK_SHOW, minion.anim || 0);
   minion.attackGen = (minion.attackGen || 0) + 1;
   return true;
 }

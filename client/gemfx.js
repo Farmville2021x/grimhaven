@@ -82,6 +82,7 @@ function rememberBladeCast(state, event) {
     gemId: event.gemId,
     style: ent.style || "sword",
     gen,
+    rate: Number(event.attackRate) || 1,
     startedAt: typeof performance !== "undefined" ? performance.now() : 0,
   };
 }

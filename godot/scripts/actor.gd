@@ -61,6 +61,7 @@ var _clip_run := ""
 var _clip_death := ""
 var _clip_attack := ""
 var _rate_applied := -1.0
+var _attack_rate := 1.0
 var _near := true
 var _draw_src: MeshInstance3D
 var _draw_src_idx := -1
@@ -218,6 +219,26 @@ func set_feet(x: float, y: float, facing: float) -> void:
 	_facing_target = facing
 
 
+func set_attack_rate(rate: float) -> void:
+	_attack_rate = GrimSim.clamp_attack_rate(rate)
+
+
+func attack_busy() -> bool:
+	if _skill_hold > 0.0:
+		return true
+	if not _attacking or _anim == null:
+		return false
+	var chosen := _clip_attack if _clip_attack != "" else _pick_attack()
+	if chosen == "" or _clip != chosen:
+		return _attacking
+	if not _anim.is_playing():
+		return false
+	var clip := _anim.get_animation(chosen)
+	if clip == null:
+		return _anim.is_playing()
+	return _anim.current_animation_position < clip.length - 0.02
+
+
 func play_pose(moving: bool, attacking: bool, dead: bool, restart: bool = false) -> void:
 	_dead = dead
 	var was_attacking := _attacking
@@ -233,7 +254,8 @@ func play_pose(moving: bool, attacking: bool, dead: bool, restart: bool = false)
 		return
 	if attacking:
 		_gait = "attack"
-		_play_named(_clip_attack if _clip_attack != "" else _pick_attack(), false, 1.0, 0.1, restart or not was_attacking)
+		var busy := was_attacking and attack_busy()
+		_play_named(_clip_attack if _clip_attack != "" else _pick_attack(), false, _attack_rate, 0.1, (restart or not was_attacking) and not busy)
 		return
 	var speed := _speed_override if _speed_override >= 0.0 else _speed
 	if speed <= 1.0 and moving:
@@ -241,24 +263,27 @@ func play_pose(moving: bool, attacking: bool, dead: bool, restart: bool = false)
 	_drive_locomotion(speed)
 
 
-func play_skill(gem_id: String, style: String) -> void:
+func play_skill(gem_id: String, style: String, rate: float = 1.0) -> void:
 	if _anim == null:
 		return
+	if _skill_hold > 0.0:
+		return
+	var play_rate := GrimSim.clamp_attack_rate(rate)
 	for want in GrimSkillFx.clip_for(gem_id, style):
 		var chosen := find_clip(_anims, want)
 		if chosen == "":
 			continue
 		_clip = chosen
-		_anim.speed_scale = 1.0
-		_rate_applied = 1.0
+		_anim.speed_scale = play_rate
+		_rate_applied = play_rate
 		_anim.active = true
 		_anim.play(chosen, 0.1)
 		var anim := _anim.get_animation(chosen)
-		_skill_hold = anim.length if anim else 0.45
+		_skill_hold = (anim.length / play_rate) if anim else 0.45
 		_gait = "attack"
 		return
 	play_pose(false, true, false)
-	_skill_hold = 0.4
+	_skill_hold = 0.4 / play_rate
 
 
 func apply_gear(visual: Dictionary, off_visual: Dictionary, flask_visual: Dictionary, style: String = "", weapon: Dictionary = {}) -> void:
@@ -585,7 +610,7 @@ func _pick_attack() -> String:
 		"bow":
 			wants = PackedStringArray(["Attack_bow", "Attack"])
 		"dual":
-			wants = PackedStringArray(["Attack_dual", "Attack"])
+			wants = PackedStringArray(["Skill_dual_basic_swing", "Attack_dual", "Attack"])
 		"magic":
 			wants = PackedStringArray(["Cast_magic", "Attack_magic_bash", "Attack"])
 		"necro":
