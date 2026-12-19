@@ -22,6 +22,10 @@ const BANDITS := [
 ]
 
 var font: Font
+var items_by_id: Dictionary = {}
+var passives: Dictionary = {}
+var gems: Dictionary = {}
+var _icon_cache: Dictionary = {}
 var _cfg := ConfigFile.new()
 var _cfg_ready := false
 
@@ -29,6 +33,7 @@ var _cfg_ready := false
 func _ready() -> void:
 	_ensure()
 	_load_font()
+	_load_catalogs()
 
 
 func _ensure() -> void:
@@ -59,6 +64,60 @@ func _load_font() -> void:
 
 func model_file(file_name: String) -> String:
 	return "res://assets/models/" + file_name
+
+
+func _load_catalogs() -> void:
+	items_by_id.clear()
+	var items_doc = _read_json("res://assets/data/items.json")
+	var rows = items_doc.get("items", items_doc) if typeof(items_doc) == TYPE_DICTIONARY else items_doc
+	if typeof(rows) == TYPE_ARRAY:
+		for item in rows:
+			if typeof(item) == TYPE_DICTIONARY and str(item.get("id", "")) != "":
+				items_by_id[str(item.get("id"))] = item
+	passives = _read_json("res://assets/data/passives.json")
+	if typeof(passives) != TYPE_DICTIONARY:
+		passives = {}
+	gems = {}
+	_index_gems(_read_json("res://assets/data/gems.json"), "skill")
+	_index_gems(_read_json("res://assets/data/supports.json"), "support")
+
+
+func _index_gems(doc, kind: String) -> void:
+	if typeof(doc) == TYPE_ARRAY:
+		for gem in doc:
+			if typeof(gem) == TYPE_DICTIONARY and str(gem.get("id", "")) != "":
+				gems[str(gem.get("id"))] = gem
+	elif typeof(doc) == TYPE_DICTIONARY:
+		for key in doc.keys():
+			if str(key).begins_with("_"):
+				continue
+			var gem = doc[key]
+			if typeof(gem) == TYPE_DICTIONARY:
+				if str(gem.get("id", "")) == "":
+					gem["id"] = str(key)
+				gems[str(gem.get("id"))] = gem
+
+
+func _read_json(path: String):
+	if not FileAccess.file_exists(path):
+		return {}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return parsed if parsed != null else {}
+
+
+func item_icon(item: Dictionary) -> Texture2D:
+	var path := GrimItems.icon_path(item)
+	if path == "":
+		return null
+	if _icon_cache.has(path):
+		return _icon_cache[path]
+	if ResourceLoader.exists(path):
+		var loaded = load(path)
+		if loaded is Texture2D:
+			_icon_cache[path] = loaded
+			return loaded
+	_icon_cache[path] = null
+	return null
 
 
 func class_ids() -> PackedStringArray:

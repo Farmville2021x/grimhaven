@@ -17,17 +17,24 @@ var _facing_target := 0.0
 var _bar_fill: MeshInstance3D
 var _name_label: Label3D
 var _local := false
+var _models: GrimModels
+var _gear_key := ""
+var _glow: Array = []
+var _draw_name := ""
+var _skill_hold := 0.0
 
 
 func setup(look: Dictionary, title: String, models: GrimModels) -> void:
 	height = float(look.get("height", 40.0))
 	model_yaw = float(look.get("yaw", 0.0))
 	display_name = title
+	_models = models
 	_visual = models.spawn_look(look)
 	add_child(_visual)
 	_anim = _find_anim(_visual)
 	if _anim:
 		_anims = _collect_anims(_anim)
+		_adopt_skill_clips()
 	_name_label = Label3D.new()
 	_name_label.text = title
 	_name_label.font_size = 48
@@ -89,6 +96,8 @@ func set_feet(x: float, y: float, facing: float) -> void:
 
 
 func play_pose(moving: bool, attacking: bool, dead: bool) -> void:
+	if _skill_hold > 0.0 and not dead:
+		return
 	if dead:
 		_play("death", false)
 	elif attacking:
@@ -99,15 +108,147 @@ func play_pose(moving: bool, attacking: bool, dead: bool) -> void:
 		_play("idle", true)
 
 
+func play_skill(gem_id: String, style: String) -> void:
+	if _anim == null:
+		return
+	for want in GrimSkillFx.clip_for(gem_id, style):
+		var chosen := _find_clip(want)
+		if chosen == "":
+			continue
+		var anim := _anim.get_animation(chosen)
+		if anim:
+			anim.loop_mode = Animation.LOOP_NONE
+		_clip = chosen
+		_anim.play(chosen, 0.08)
+		_skill_hold = anim.length if anim else 0.45
+		return
+	play_pose(false, true, false)
+	_skill_hold = 0.4
+
+
+func apply_gear(visual: Dictionary, off_visual: Dictionary, flask_visual: Dictionary) -> void:
+	var key := JSON.stringify({"v": visual, "o": off_visual, "f": flask_visual})
+	if key == _gear_key:
+		return
+	_gear_key = key
+	_clear_unique()
+	_glow.clear()
+	_draw_name = ""
+	if _visual == null:
+		return
+	var skel := GrimUniques.find_skeleton(_visual)
+	var wore_weapon := false
+	if not visual.is_empty() and str(visual.get("equipped", "")) != "":
+		wore_weapon = _attach_unique(skel, visual, str(visual.get("hand", "right")), "unique_main")
+		if str(visual.get("equippedLeft", "")) != "":
+			var left := visual.duplicate()
+			left["equipped"] = visual.get("equippedLeft")
+			_attach_unique(skel, left, "left", "unique_off")
+		_draw_name = str(visual.get("draw", ""))
+	if not off_visual.is_empty() and str(off_visual.get("equipped", "")) != "":
+		_attach_unique(skel, off_visual, str(off_visual.get("hand", "left")), "unique_offhand")
+		wore_weapon = true
+	if wore_weapon:
+		GrimUniques.hide_built_in_weapons(_visual)
+	else:
+		GrimUniques.show_built_in_weapons(_visual)
+	if not flask_visual.is_empty() and str(flask_visual.get("equipped", "")) != "":
+		_attach_flask(skel, flask_visual)
+
+
+func _attach_unique(skel: Skeleton3D, visual: Dictionary, hand: String, tag: String) -> bool:
+	if _models == null:
+		return false
+	var path := GrimUniques.model_path(str(visual.get("equipped", "")))
+	var model := _models.instantiate(path)
+	if model == null:
+		return false
+	model.set_meta("unique_model", true)
+	var names := GrimUniques.LEFT_SOCKETS if hand == "left" else GrimUniques.RIGHT_SOCKETS
+	var bone := GrimUniques.find_bone(skel, names)
+	if bone < 0:
+		model.queue_free()
+		return false
+	GrimUniques.attach_to_bone(skel, bone, model, tag)
+	_glow.append_array(GrimUniques.collect_glow(model, str(visual.get("glow", "")), GrimUniques.glow_phase(tag)))
+	return true
+
+
+func _attach_flask(skel: Skeleton3D, visual: Dictionary) -> void:
+	if _models == null:
+		return
+	var path := GrimUniques.model_path(str(visual.get("equipped", "")))
+	var model := _models.instantiate(path)
+	if model == null:
+		return
+	model.set_meta("unique_model", true)
+	var bone := GrimUniques.find_bone(skel, GrimUniques.HIP_SOCKETS)
+	if bone < 0:
+		model.queue_free()
+		return
+	GrimUniques.attach_to_bone(skel, bone, model, "unique_flask")
+	_glow.append_array(GrimUniques.collect_glow(model, str(visual.get("glow", "")), GrimUniques.glow_phase("flask")))
+
+
+func _clear_unique() -> void:
+	if _visual == null:
+		return
+	var skel := GrimUniques.find_skeleton(_visual)
+	if skel == null:
+		return
+	var stale: Array = []
+	for child in skel.get_children():
+		if str(child.name).begins_with("unique_"):
+			stale.append(child)
+	for child in stale:
+		skel.remove_child(child)
+		child.queue_free()
+
+
 func _process(dt: float) -> void:
+	_skill_hold = maxf(0.0, _skill_hold - dt)
 	if not _local and _blend < 1.0:
 		_blend = minf(1.0, _blend + dt / 0.05)
 		global_position = _from.lerp(_to, _blend)
 	_facing = lerp_angle(_facing, _facing_target, 1.0 - exp(-10.0 * dt))
-	# Gameplay angle 0 looks east (+X). Godot faces -Z at rotation 0.
 	rotation.y = -_facing - PI * 0.5 + model_yaw
 	if _visual:
 		_visual.position = Vector3.ZERO
+	if _glow.size() > 0:
+		GrimUniques.apply_glow(_glow, Time.get_ticks_msec() / 1000.0)
+	if _draw_name != "" and _visual:
+		var drawn := GrimUniques.read_draw(_visual, _draw_name)
+		if drawn >= 0.0:
+			GrimUniques.write_draw(_visual, _draw_name, drawn)
+
+
+func _adopt_skill_clips() -> void:
+	if _anim == null or _models == null:
+		return
+	for pack in ["blade_skills_orc.glb", "necro_skill_clips.glb", "skill_clips_bowspell.meshopt.glb"]:
+		var node := _models.instantiate(GameData.model_file(pack))
+		if node == null:
+			continue
+		var extra := _find_anim(node)
+		if extra:
+			_copy_library(extra)
+		node.queue_free()
+	_anims = _collect_anims(_anim)
+
+
+func _copy_library(source: AnimationPlayer) -> void:
+	var dest_lib := _anim.get_animation_library("")
+	if dest_lib == null:
+		dest_lib = AnimationLibrary.new()
+		_anim.add_animation_library("", dest_lib)
+	for lib_name in source.get_animation_library_list():
+		var library := source.get_animation_library(lib_name)
+		if library == null:
+			continue
+		for anim_name in library.get_animation_list():
+			if dest_lib.has_animation(anim_name):
+				continue
+			dest_lib.add_animation(anim_name, library.get_animation(anim_name))
 
 
 func _build_bar() -> void:
@@ -177,6 +318,14 @@ func _play(pose: String, looping: bool) -> void:
 	_anim.play(chosen, 0.12)
 
 
+func _find_clip(want: String) -> String:
+	for have in _anims:
+		var short := have.get_slice("/", have.get_slice_count("/") - 1)
+		if short == want or short.to_lower() == want.to_lower():
+			return have
+	return ""
+
+
 func _pick(pose: String) -> String:
 	var wants: PackedStringArray = PackedStringArray()
 	match pose:
@@ -189,10 +338,9 @@ func _pick(pose: String) -> String:
 		_:
 			wants = PackedStringArray(["Idle", "Idle_sword", "Idle_A", "idle"])
 	for want in wants:
-		for have in _anims:
-			var short := have.get_slice("/", have.get_slice_count("/") - 1)
-			if short == want or short.to_lower() == want.to_lower():
-				return have
+		var found := _find_clip(want)
+		if found != "":
+			return found
 	var needle := "walk" if pose == "walk" else ("attack" if pose == "attack" else ("death" if pose == "death" else "idle"))
 	for have in _anims:
 		if needle in have.to_lower():

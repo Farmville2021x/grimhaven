@@ -38,10 +38,11 @@ Start that server from the repository folder with `npm start` before you press E
 - The skill row is **1 2 3 4 5**. Those are the same five skills as **Q, R, T, G**, and the right mouse button. Left click walks, or attacks if you click a foe. Space holds the basic attack. **E** picks up loot. **F** talks. **F1–F5** drink flasks.
 - Life, mana, and experience sit in the corners. Enemy health is the bar over their head. Damage numbers rise off a hit. Loot is a colored beam: white, blue, yellow, or orange.
 - Music follows the place. The login book, the town, the wilds, and a boss fight each loop their own track. The slider at the top right is the volume.
-
-## What is not in this build yet
-
-The pack, the paper doll, unique weapon models on your body, the passive tree, Mira's shop, and the gem bench are still the browser game. Pressing **I** here does nothing. Talk to Mira and the log will say the stall is for a later build. Skill effects are the server's hits and numbers, not the full browser spells.
+- **I** opens the pack and the paper doll. Unique items show their painted pictures. Equip, unequip, move, drink a flask, and read the rarity-coloured tooltip.
+- Unique weapons sit in the hands. Duskwhisper and Widowmakers use both hands. Unique flasks hang on the hip. Unique drops keep the orange beam and show the real model on an amber ring.
+- **P** opens the passive tree. Drag to pan, wheel to zoom, click a linked point to spend. Refund and reset are free through level 10.
+- Talk to Mira to buy and sell. Talk to Bram for the tree. **Gems** sockets skill and support gems and binds them to the skill bar.
+- Blade, bow, spell, and necro skills play their clips and a short 3D flash. Judgment Leap and the other movement skills do not plant your feet.
 
 ## Run it from Godot instead
 
@@ -51,7 +52,7 @@ Install [Godot 4.4](https://godotengine.org/download) (4.3 also opens the projec
 node godot/sync-assets.mjs
 ```
 
-That copies `client/models`, `client/textures`, `client/assets/music`, `client/fonts`, and `data/` into `godot/assets/`. The copy step also unpacks the Meshopt models so Godot can read them. The originals in `client/models` are not changed. Run `npm install` once before the first copy so that unpacker is present. Then open `godot/project.godot` in Godot and press Play.
+That copies `client/models`, `client/models/uniques`, `client/icons`, `client/icons/uniques`, `client/textures`, `client/assets/music`, `client/fonts`, and `data/` into `godot/assets/`. The copy step also unpacks the Meshopt models, and the unique models that store pictures as WebP, so Godot can read them. The originals in `client/` are not changed. Run `npm install` once before the first copy so that unpacker is present. Then open `godot/project.godot` in Godot and press Play.
 
 If you add or replace a model or a music file, run that same command again before you play.
 
@@ -66,4 +67,4 @@ godot --headless --path . --script res://scripts/self_check.gd
 godot --headless --path . --quit
 ```
 
-The self-check prints `GRIMHAVEN_GODOT_OK` when the connection address, the walk directions, the foot-plant timing, and the music choice match the live game. The browser game's own check is still `npm test` in the repository folder. This desktop project does not change that.
+The self-check prints `GRIMHAVEN_GODOT_OK` when the connection address, the walk directions, the foot-plant timing, the music choice, the pack, the unique items, the passive tree, Mira's shop, the gem bench, and the skill flashes match the live game. The browser game's own check is still `npm test` in the repository folder. This desktop project does not change that.
