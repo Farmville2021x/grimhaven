@@ -69,7 +69,7 @@ test("vendor stock follows the act, and leaving town refreshes it", () => {
   for (const offer of mira.offers) {
     assert.notEqual(offer.item.rarity, "rare");
     assert.notEqual(offer.item.rarity, "unique");
-    if (offer.item.rarity === "magic") assert.ok(offer.item.affixes.length <= 2);
+    if (offer.item.rarity === "magic") assert.ok(offer.item.affixes.length >= 1 && offer.item.affixes.length <= 2);
     const longest = Math.max(0, ...(offer.item.links || []).map((group) => group.length));
     assert.ok(longest <= 4);
   }
@@ -95,12 +95,12 @@ test("vendor stock follows the act, and leaving town refreshes it", () => {
       if (offer.item.rarity === "rare") {
         sawRare = true;
         assert.ok((offer.item.itemLevel || 1) <= 20);
-        assert.ok(offer.item.affixes.length >= 1 && offer.item.affixes.length <= 8);
+        assert.ok(offer.item.affixes.length >= 4 && offer.item.affixes.length <= 8);
         const prefixes = offer.item.affixes.filter((affix) => affix.kind === "prefix").length;
         const suffixes = offer.item.affixes.filter((affix) => affix.kind === "suffix").length;
         assert.ok(prefixes <= 4 && suffixes <= 4);
       }
-      if (offer.item.rarity === "magic") assert.ok(offer.item.affixes.length <= 2);
+      if (offer.item.rarity === "magic") assert.ok(offer.item.affixes.length >= 1 && offer.item.affixes.length <= 2);
     }
   }
   assert.equal(sawRare, true);

@@ -59,12 +59,17 @@ Both of you have to be on the same network. This copy of the project does not pu
 | I | Open or close your pack. Click a weapon to hold it. You use one weapon at a time |
 | Enter | Talk in chat. Enter again to send |
 | M | Show or hide the map |
+| Tab | Open a larger map overlay |
+| + / - | Zoom the map |
+| B | Open a Town Portal, or read that you are already in town |
 | P | Open the passive tree |
 | H | How to play |
 
 You start with one weapon for the class you picked. Bram does not hand out the others. Mira, in the square, sells common and magic gear for gold, and she buys what you do not need. Open your pack and click a weapon to hold it. Only that weapon is in your hand.
 
 **Stone streets are safe.** Nobody can hurt you there, and you cannot start a fight there. One step south of the gate, the ground is not safe.
+
+From any outside place, **Town Portal** (the HUD button, or **B**) opens a portal where you stand and sends you to Grimhaven. A matching portal stays in town and at that spot. Click it to return to the same zone and coordinates. Casting again from another spot replaces the old portal. The map in the top-right follows the diagonal camera, so walking up the screen walks up the map.
 
 The five kinds of weapon:
 

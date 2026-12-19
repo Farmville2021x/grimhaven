@@ -18,6 +18,14 @@ func _ready() -> void:
 		failed += _expect(hud.has_method("basic_attack_visible") and bool(hud.basic_attack_visible()), "basic attack stays on the HUD bar")
 		failed += _expect(hud.has_method("is_typing") and not bool(hud.is_typing()), "hidden chat is not typing")
 		failed += _expect(hud.has_method("top_left_blank") and bool(hud.top_left_blank()), "top-left HUD is completely blank")
+		failed += _expect(hud.has_method("town_portal_button") and hud.town_portal_button() != null, "Town Portal button is on the HUD")
+		failed += _expect(hud.has_method("minimap_visible") and bool(hud.minimap_visible()), "minimap starts visible in the top-right")
+		var portal := GrimTownPortal.new()
+		portal.setup("town:test", "Portal to The Graveyard")
+		hud.add_child(portal)
+		await get_tree().process_frame
+		failed += _expect(portal.portal_id == "town:test", "Town Portal visual builds without a script error")
+		portal.queue_free()
 		failed += _expect(hud.has_method("show_notice"), "HUD can show loot and socket notices")
 		failed += await _inventory_playtest(hud)
 		failed += await _tree_playtest(hud)
@@ -81,6 +89,7 @@ func _inventory_playtest(hud: Node) -> int:
 	inventory.hover_uid("ring-1")
 	failed += _expect(bool(inventory.tooltip_visible()), "hovering a bag item shows the tooltip")
 	failed += _expect(str(inventory.tooltip_plain_text()).contains("Copper Ring"), "bag tooltip names the hovered item")
+	failed += _expect(str(inventory.tooltip_plain_text()).contains("+12 to maximum Life"), "magic bag tooltip lists the rolled affix")
 	inventory.hover_uid("sword-worn")
 	failed += _expect(bool(inventory.tooltip_visible()) and str(inventory.tooltip_plain_text()).contains("Rusty Sword"), "hovering worn gear shows its tooltip")
 	inventory.hover_uid("flask-worn")
@@ -186,7 +195,7 @@ func _sample_you() -> Dictionary:
 		},
 		"inventory": [
 			{"item": {"uid": "gold-1", "baseId": "gold", "name": "Gold", "qty": 18, "w": 1, "h": 1, "rarity": "common"}, "x": 0, "y": 0},
-			{"item": {"uid": "ring-1", "baseId": "copper_ring", "name": "Copper Ring", "rarity": "magic", "w": 1, "h": 1, "slot": "ring"}, "x": 1, "y": 0},
+			{"item": {"uid": "ring-1", "baseId": "copper_ring", "name": "Stalwart Copper Ring", "rarity": "magic", "itemLevel": 6, "w": 1, "h": 1, "slot": "ring", "affixes": [{"text": "+12 to maximum Life", "active": true}]}, "x": 1, "y": 0},
 			{"item": {"uid": "flask-1", "baseId": "mana_flask", "name": "Mana Flask", "rarity": "common", "w": 1, "h": 1, "maxCharges": 24}, "x": 2, "y": 0},
 			{"item": {"uid": "helm-1", "baseId": "ashen_visor", "name": "Ashen Visor", "rarity": "rare", "w": 2, "h": 2, "slot": "helmet", "equip": "helmet"}, "x": 3, "y": 0},
 			{"item": {"uid": "gem-1", "type": "gem", "gemId": "heavy_cleave", "gemKind": "skill", "name": "Heavy Cleave", "rarity": "common", "w": 1, "h": 1, "color": "#d23a3a"}, "x": 5, "y": 0},

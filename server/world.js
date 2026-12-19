@@ -8,9 +8,19 @@ import { minionStats } from "../shared/minions.js";
 import { angleDiff, angleTo, blockedCircle, hasLineOfSight, isSafePosition, moveToward, tryMove } from "../shared/move.js";
 import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
+import { PORTAL_CAST_LOCK, PORTAL_RANGE, PORTAL_USE_LOCK, TOWN_ZONE_ID } from "../shared/townPortal.js";
+import {
+  fieldPortalSpot,
+  nearestPortal,
+  portalView,
+  townArrival,
+  townPlaza,
+} from "./townPortal.js";
 import { applyRolls, rollLoot } from "./loot.js";
+import { fillMissingAffixes } from "./itemgen.js";
 import {
   addItem,
+  affixesFromRolls,
   applyGearToWeapon,
   emptyEquipment,
   equipmentView,
@@ -771,6 +781,10 @@ export function createWorld(defs) {
       autoPickupT: 0,
       autoTalk: false,
       autoTalkT: 0,
+      autoPortal: false,
+      autoPortalT: 0,
+      townPortal: null,
+      portalLock: 0,
       input: blankInput(),
     };
     if (record) {
@@ -858,6 +872,10 @@ export function createWorld(defs) {
     if (msg.pickupId) {
       p.autoPickup = String(msg.pickupId).slice(0, 24);
       p.autoPickupT = 6;
+    }
+    if (msg.portal) {
+      p.autoPortal = true;
+      p.autoPortalT = 6;
     }
   }
 
@@ -1211,6 +1229,7 @@ export function createWorld(defs) {
     p.autoTalk = false;
     p.autoPickup = null;
     p.exitLock = 0.75;
+    p.portalLock = Math.max(p.portalLock || 0, PORTAL_USE_LOCK);
     p.sendMap = true;
     touch(p);
     refreshShop(p, zone);
@@ -1326,6 +1345,8 @@ export function createWorld(defs) {
     }
 
     if (p.exitLock > 0) p.exitLock -= dt;
+    if (p.portalLock > 0) p.portalLock -= dt;
+    if (p.autoPortalT > 0) p.autoPortalT -= dt;
     if (p.regenBlock > 0) p.regenBlock -= dt;
     tickStatus(p, dt, monsterApi);
     tickFlasks(p, dt, clock);
@@ -1471,6 +1492,7 @@ export function createWorld(defs) {
     }
     tryCheckpoint(p);
     tryExit(p);
+    tryAutoPortal(p);
   }
 
   function tryExit(p) {
@@ -1501,6 +1523,134 @@ export function createWorld(defs) {
     return (zone.map.exits || []).find(
       (ex) => col >= ex.col && col < ex.col + ex.w && row >= ex.row && row < ex.row + ex.h,
     );
+  }
+
+  function townZone() {
+    return zones.get(TOWN_ZONE_ID) || [...zones.values()].find((zone) => zone.spec.kind === "town") || null;
+  }
+
+  function dropMinions(p) {
+    const current = zones.get(p.zoneId);
+    if (!current) return;
+    for (const minion of current.minions) if (minion.ownerId === p.id) minion.dead = true;
+  }
+
+  function portalsIn(zone, viewer) {
+    const town = townZone();
+    const townName = town?.spec?.name || "Grimhaven";
+    const list = [];
+    for (const other of players.values()) {
+      if (!other.townPortal) continue;
+      for (const portal of portalView(other.townPortal, zone.id, townName)) {
+        list.push({
+          ...portal,
+          x: r(portal.x),
+          y: r(portal.y),
+          mine: other.id === viewer.id ? 1 : 0,
+        });
+      }
+    }
+    return list;
+  }
+
+  function castTownPortal(id) {
+    const p = players.get(id);
+    if (!p) return { ok: false, error: "You are not in the world." };
+    if (p.dead) {
+      whisper(p, "You cannot open a Town Portal while fallen.");
+      return { ok: false, error: "You cannot open a Town Portal while fallen." };
+    }
+    const current = zones.get(p.zoneId);
+    const town = townZone();
+    if (!current || !town) return { ok: false, error: "The town is missing." };
+    if (isTownZone(current)) {
+      const line = p.townPortal
+        ? `You are already in ${town.spec.name}. Click the return portal to go back to ${p.townPortal.zoneName}.`
+        : `You are already in ${town.spec.name}.`;
+      whisper(p, line);
+      return { ok: false, error: line, inTown: true };
+    }
+    if ((p.portalLock || 0) > 0) return { ok: false, error: "The portal is still settling." };
+
+    const field = fieldPortalSpot(current, p.x, p.y);
+    const plaza = townPlaza(town);
+    p.townPortal = {
+      ownerId: p.id,
+      zoneId: current.id,
+      zoneName: current.spec.name,
+      x: p.x,
+      y: p.y,
+      fieldX: field.x,
+      fieldY: field.y,
+      townX: plaza.x,
+      townY: plaza.y,
+    };
+    // The saved return point stays the exact spot you stood on. The field
+    // portal visual sits on the nearest open ground if that tile was blocked.
+    p.townPortal.x = p.x;
+    p.townPortal.y = p.y;
+    dropMinions(p);
+    const land = townArrival(town, p.townPortal);
+    arrive(p, town, land.x, land.y, `A Town Portal opens to ${town.spec.name}.`);
+    p.portalLock = PORTAL_CAST_LOCK;
+    whisper(p, `A Town Portal opens. Step through the return portal to go back to ${current.spec.name}.`);
+    touch(p);
+    return { ok: true, portal: { ...p.townPortal } };
+  }
+
+  function useTownPortal(id, msg = {}) {
+    const p = players.get(id);
+    if (!p) return { ok: false, error: "You are not in the world." };
+    if (p.dead) return { ok: false, error: "You cannot use a portal while fallen." };
+    if ((p.portalLock || 0) > 0) return { ok: false, error: "The portal is still settling." };
+    const zone = zones.get(p.zoneId);
+    const town = townZone();
+    if (!zone || !town) return { ok: false, error: "The town is missing." };
+    const wanted = typeof msg?.id === "string" ? msg.id : "";
+    const visible = portalsIn(zone, p).filter((portal) => !wanted || portal.id === wanted);
+    const hit = nearestPortal(visible, p.x, p.y, PORTAL_RANGE);
+    if (!hit) {
+      whisper(p, "Move closer to the portal.");
+      return { ok: false, error: "Move closer to the portal." };
+    }
+    const owner = players.get(hit.ownerId);
+    const saved = owner?.townPortal;
+    if (!saved) {
+      whisper(p, "That portal has gone dark.");
+      return { ok: false, error: "That portal has gone dark." };
+    }
+    if (hit.kind === "town") {
+      const dest = zones.get(saved.zoneId);
+      if (!dest) {
+        whisper(p, "The far side of the portal is gone.");
+        return { ok: false, error: "The far side of the portal is gone." };
+      }
+      dropMinions(p);
+      arrive(p, dest, saved.x, saved.y, `You return to ${dest.spec.name}.`);
+      p.portalLock = PORTAL_USE_LOCK;
+      touch(p);
+      return { ok: true, zoneId: dest.id, x: dest === zones.get(p.zoneId) ? p.x : saved.x, y: saved.y };
+    }
+    dropMinions(p);
+    const land = townArrival(town, saved);
+    arrive(p, town, land.x, land.y, `You step through to ${town.spec.name}.`);
+    p.portalLock = PORTAL_USE_LOCK;
+    touch(p);
+    return { ok: true, zoneId: town.id, x: land.x, y: land.y };
+  }
+
+  function tryAutoPortal(p) {
+    if (!p.autoPortal) return;
+    if (p.autoPortalT <= 0) {
+      p.autoPortal = false;
+      return;
+    }
+    const zone = zones.get(p.zoneId);
+    if (!zone) return;
+    const hit = nearestPortal(portalsIn(zone, p), p.x, p.y, PORTAL_RANGE);
+    if (!hit) return;
+    p.autoPortal = false;
+    useTownPortal(p.id, { id: hit.id });
   }
 
   function minionCap(p, weapon) {
@@ -2427,6 +2577,7 @@ export function createWorld(defs) {
         rarityBonus: (lootRarity && lootRarity[rarity]) || (lootRarity && lootRarity.common) || null,
         monsterLevel: e.level || 1,
         potions,
+        gearAffixes,
       });
       spawnDrops(e.x, e.y, rolled, killer);
     }
@@ -2497,6 +2648,7 @@ export function createWorld(defs) {
       if (drop.name) created.name = drop.name;
       if (drop.itemLevel) created.itemLevel = drop.itemLevel;
       if (drop.affixes?.length) created.affixes = drop.affixes;
+      else if (drop.rolls?.length) created.affixes = affixesFromRolls(drop.rolls);
       drops.push(created);
       if (def.veryRare) {
         const who = killer ? killer.name : "Someone";
@@ -2780,13 +2932,24 @@ export function createWorld(defs) {
     const def = itemsById[itemId];
     if (!def || !p) return false;
     const spec = extra && !Array.isArray(extra) ? extra : { rolls: extra };
+    const rarity = spec.rarity || def.rarity || "common";
+    const rolls = spec.rolls;
+    let affixes = spec.affixes;
+    if ((!Array.isArray(affixes) || !affixes.length) && rolls?.length) affixes = affixesFromRolls(rolls);
+    const drafted = {
+      rarity,
+      itemLevel: spec.itemLevel || def.itemLevel || 1,
+      name: spec.name,
+      affixes,
+    };
+    fillMissingAffixes(drafted, def, gearAffixes, Math.random);
     const placed = addItem(p, def, {
       qty: spec.qty || qty,
-      rolls: spec.rolls,
-      affixes: spec.affixes,
-      rarity: spec.rarity,
-      name: spec.name,
-      itemLevel: spec.itemLevel,
+      rolls,
+      affixes: drafted.affixes,
+      rarity: drafted.rarity,
+      name: drafted.name || spec.name,
+      itemLevel: drafted.itemLevel,
       uid: uid(),
       rng: Math.random,
     });
@@ -3373,6 +3536,8 @@ export function createWorld(defs) {
         ownerId: d.ownerId,
         locked: d.ownerId && d.ownerId !== viewerId && Date.now() < d.lockUntil ? 1 : 0,
         ...(d.rolls?.length ? { rolls: d.rolls } : {}),
+        ...(d.affixes?.length ? { affixes: d.affixes } : {}),
+        ...(d.itemLevel ? { itemLevel: d.itemLevel } : {}),
         ...(d.name ? { name: d.name } : {}),
         ...(d.gemItem?.gemKind === "support" || d.gemItem?.gemKind === "skill"
           ? { gemKind: d.gemItem.gemKind, name: d.name || d.gemItem.name }
@@ -3397,7 +3562,17 @@ export function createWorld(defs) {
             active: p.checkpoint && p.checkpoint.zoneId === zone.id ? 1 : 0,
           }
         : null,
+      portals: portalsIn(zone, p),
     };
+    payload.you.townPortal = p.townPortal
+      ? {
+          zoneId: p.townPortal.zoneId,
+          zoneName: p.townPortal.zoneName,
+          x: r(p.townPortal.x),
+          y: r(p.townPortal.y),
+        }
+      : null;
+    payload.you.inTown = isTownZone(zone) ? 1 : 0;
     if (p.sendMap) {
       payload.map = publicMap(zone);
       p.sendMap = false;
@@ -3543,6 +3718,7 @@ export function createWorld(defs) {
       rebuild(p, { fill: true });
     },
     give: (id, itemId, qty) => giveItem(players.get(id), itemId, qty),
+    giveDrop: (id, drop) => giveItem(players.get(id), drop.itemId, drop.qty || 1, drop),
     seedDrop: (zoneId, partial) => {
       const zone = zones.get(zoneId);
       if (!zone || !partial?.itemId) return null;
@@ -3815,6 +3991,7 @@ export function createWorld(defs) {
     }
     if (def) {
       normalizeItem(item, def);
+      fillMissingAffixes(item, def, gearAffixes, Math.random);
       if (def.slot === "flask") stampFlask(item, def, potions);
     }
     else {
@@ -3844,6 +4021,8 @@ export function createWorld(defs) {
     getLinkedGems,
     playerChat,
     respawnNow,
+    castTownPortal,
+    useTownPortal,
     chooseClass,
     allocate,
     respec,

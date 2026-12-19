@@ -16,6 +16,7 @@ import { clearBladeFx, initBladeFx, spawnBladeFx, updateBladeFx } from "./bladef
 import { fitIdleBody } from "./fit-body.js";
 import { setupGear } from "./gear.js";
 import { CAMERA_DIST, FOV, SCALE, cameraEye, screenToWorld, setCameraFrame, worldToScreen } from "./iso.js";
+import { worldToMinimap } from "/shared/minimap.js";
 import { SHADOW_MAP_SIZE, fitShadowCamera, snapShadowFocus } from "./shadow-fit.js";
 import { assetUrl } from "./asset-url.js";
 import { ACTORS, BONE_VOLLEY_URL, NECRO_CLIPS_URL, PROP_URLS, SPAWN_FX_URL, lookForEnemy, lookForMinion, lookForNpc, modelUrls, resolveClassLook, styleForLook, titleModelUrls } from "./looks.js";
@@ -68,7 +69,15 @@ const TEX_URLS = {
   cryptFloor: "/textures/crypt_floor.png",
   wood: "/textures/wood.png",
   moss: "/textures/moss.png",
-  graveyard: "/textures/graveyard_earth.png",
+  graveyard: "/textures/yard_earth_albedo.jpg",
+  yardEarthN: "/textures/yard_earth_normal.png",
+  yardEarthR: "/textures/yard_earth_rough.png",
+  yardPath: "/textures/yard_path_albedo.jpg",
+  yardPathN: "/textures/yard_path_normal.png",
+  yardPathR: "/textures/yard_path_rough.png",
+  yardStone: "/textures/yard_stone_albedo.jpg",
+  yardStoneN: "/textures/yard_stone_normal.png",
+  yardStoneR: "/textures/yard_stone_rough.png",
   cliff: "/textures/cliff.png",
   moor: "/textures/moor.png",
   millFlood: "/textures/mill_flood.png",
@@ -81,15 +90,6 @@ const TEX_URLS = {
   townAtlas: "/models/env/kit_atlas_town.jpg",
   townAtlasN: "/models/env/kit_atlas_town_n.png",
   townAtlasR: "/models/env/kit_atlas_town_r.png",
-  graveEarth: "/textures/grave_earth_albedo.jpg",
-  graveEarthN: "/textures/grave_earth_normal.png",
-  graveEarthR: "/textures/grave_earth_rough.png",
-  graveMud: "/textures/grave_mud_albedo.jpg",
-  graveMudN: "/textures/grave_mud_normal.png",
-  graveMudR: "/textures/grave_mud_rough.png",
-  gravePath: "/textures/grave_path_albedo.jpg",
-  gravePathN: "/textures/grave_path_normal.png",
-  gravePathR: "/textures/grave_path_rough.png",
 };
 
 let renderer;
@@ -126,6 +126,7 @@ let viewH = 600;
 let dpr = 1;
 const actors = new Map();
 const drops = new Map();
+const portals = new Map();
 const shots = new Map();
 const blobPool = [];
 const flames = [];
@@ -334,6 +335,7 @@ export function drawWorld(view) {
   syncActors(view, dt);
   syncBladeFx(view, dt);
   syncDrops(view, dt);
+  syncPortals(view, dt);
   pulseUniqueGlow(view.time);
   syncShots(view);
   necroEffects().update(dt, camera, (url) => templates.get(url) || null);
@@ -453,30 +455,30 @@ function tuneMood(view) {
   // The mill hall is damp earth and timber. A dried riverbed runs under the fallen wheel.
   // Gallows Road is dusk-wood: cool fog, a dark lane, warm lanterns.
   // Town is an overcast sanctuary: cool sky, grounded shadows, warm firelight, still readable.
-  const fog = gallows ? 0x1c2630 : mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x2a4150 : yard ? 0x3a5164 : crypt ? 0x1a1824 : town ? 0x243140 : 0x243848;
-  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.15 : road ? 0.9 : yard ? 1.16 : crypt ? 0.45 : town ? 0.48 : 0.85;
-  hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xa8c2d6 : yard ? 0xc5d8ee : crypt ? 0x8a84b0 : town ? 0x4b6078 : 0xa4c4ec);
-  hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x3a2c20 : barrow ? 0x2c2822 : cryptZone ? 0x3a3024 : road ? 0x2a261e : yard ? 0x454038 : town ? 0x3a3228 : crypt ? 0x2c261e : 0x3a3026);
-  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.35 : road ? 1.02 : yard ? 1.42 : crypt ? 0.5 : town ? 0.72 : 1.05;
+  const fog = gallows ? 0x1c2630 : mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x2a4150 : yard ? 0x243444 : crypt ? 0x1a1824 : town ? 0x243140 : 0x243848;
+  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.15 : road ? 0.9 : yard ? 0.82 : crypt ? 0.45 : town ? 0.48 : 0.85;
+  hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xa8c2d6 : yard ? 0x8aa0b4 : crypt ? 0x8a84b0 : town ? 0x4b6078 : 0xa4c4ec);
+  hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x3a2c20 : barrow ? 0x2c2822 : cryptZone ? 0x3a3024 : road ? 0x2a261e : yard ? 0x3a3228 : town ? 0x3a3228 : crypt ? 0x2c261e : 0x3a3026);
+  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.35 : road ? 1.02 : yard ? 1.12 : crypt ? 0.5 : town ? 0.72 : 1.05;
   if (rimLight) {
     rimLight.intensity = cryptZone ? 0.85 : town ? 0.22 : 0.15;
     rimLight.position.set(view.camera.x + 80, 110, view.camera.y + 70);
     rimLight.target.position.set(view.camera.x, 0, view.camera.y);
     rimLight.target.updateMatrixWorld();
   }
-  keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xffe2c4 : barrow ? 0xd5e0ee : cryptZone ? 0xe4eaf6 : road ? 0xc5d4e8 : yard ? 0xd7e6f8 : crypt ? 0xd0c4e8 : town ? 0x8aa4be : 0xb7d4f4);
+  keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xffe2c4 : barrow ? 0xd5e0ee : cryptZone ? 0xe4eaf6 : road ? 0xc5d4e8 : yard ? 0xc5d4e6 : crypt ? 0xd0c4e8 : town ? 0x8aa4be : 0xb7d4f4);
   if (renderer) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  scene.fog.density = gallows ? 0.00132 : mill ? 0.00048 : barrow ? 0.00215 : cryptZone ? 0.00042 : road ? 0.00108 : yard ? 0.00092 : crypt ? 0.0024 : town ? 0.00118 : 0.00105;
+  scene.fog.density = gallows ? 0.00132 : mill ? 0.00048 : barrow ? 0.00215 : cryptZone ? 0.00042 : road ? 0.00108 : yard ? 0.00105 : crypt ? 0.0024 : town ? 0.00118 : 0.00105;
   if (renderer) {
-    renderer.toneMapping = town || cryptZone ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
-    renderer.toneMappingExposure = town ? 1.18 : cryptZone ? 1.62 : 1;
+    renderer.toneMapping = town || cryptZone || yard ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    renderer.toneMappingExposure = town ? 1.18 : cryptZone ? 1.62 : yard ? 1.08 : 1;
   }
   scene.fog.color.set(fog);
   scene.background.set(fog);
   renderer.setClearColor(fog, 1);
   if (view.ghost && view.ghost.ready && !(view.you && view.you.dead)) {
     playerLight.position.set(view.ghost.x, 18, view.ghost.y);
-    playerLight.intensity = town ? 0 : gallows ? 150 : mill ? 130 : barrow ? 160 : cryptZone ? 520 : road ? 190 : yard ? 220 : crypt ? 280 : 420;
+    playerLight.intensity = town ? 0 : gallows ? 150 : mill ? 130 : barrow ? 160 : cryptZone ? 520 : road ? 190 : yard ? 140 : crypt ? 280 : 420;
     playerLight.distance = yard || road || cryptZone || barrow || mill || gallows ? 150 : 80;
     playerLight.decay = yard || road || cryptZone || barrow || mill || gallows ? 1.35 : 2;
     playerLight.color.set(town ? 0xffc090 : gallows ? 0xa9b7c6 : mill ? 0xe4d2b8 : barrow ? 0xa8b8cc : cryptZone ? 0xb9c6e2 : road ? 0xb7c6de : yard ? 0xc5d6ee : 0x9eb6dc);
@@ -522,10 +524,9 @@ function tuneMood(view) {
       if (cozy) {
         const flick = 0.9 + Math.sin(view.time * 2.2 + entry.spot.x * 0.013) * 0.1;
         const lantern = entry.spot.lantern && !fire;
-        const yardFire = yard;
-        const intensity = (lantern ? (gallows ? 3400 : mill ? 3600 : town || yardFire ? 5200 : 2800) : town || yardFire ? 6400 : 3200) * flick;
+        const intensity = (lantern ? (gallows ? 3400 : mill ? 3600 : town || yard ? 5200 : 2800) : town || yard ? 6400 : 3200) * flick;
         const color = lantern ? 0xff7820 : 0xff7820;
-        add(entry.spot.x, entry.spot.z, color, intensity, town || yardFire ? 260 : 220, town || yardFire ? 1.35 : 1.35, town || yardFire ? 36 : lantern ? 50 : 64);
+        add(entry.spot.x, entry.spot.z, color, intensity, town || yard ? 260 : 220, town || yard ? 1.35 : 1.35, yard && lantern ? 40 : town || yard ? 36 : lantern ? 50 : 64);
         if (town && n <= 3) {
           const fireLight = extraLights[n - 1];
           fireLight.castShadow = true;
@@ -910,12 +911,12 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
   const mill = mode === "mill";
   const gallows = mode === "gallows";
   const kit = mode === "kit";
-    const mat = new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: kit || yard ? 0.78 : 0.96,
     metalness: 0,
-    normalMap: kit ? maps.townCobbleN || null : yard ? maps.graveEarthN || null : null,
-    roughnessMap: kit ? maps.townCobbleR || null : yard ? maps.graveEarthR || null : null,
+    normalMap: kit ? maps.townCobbleN || null : yard ? maps.yardEarthN || null : null,
+    roughnessMap: kit ? maps.townCobbleR || null : yard ? maps.yardEarthR || null : null,
   });
   if (mat.normalMap) {
     mat.normalMap.colorSpace = THREE.NoColorSpace;
@@ -937,9 +938,8 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
     shader.uniforms.uMillFlood = { value: maps.millFlood || maps.mud || null };
     shader.uniforms.uTownCobble = { value: maps.townCobble || maps.cobble || maps.stone || null };
     shader.uniforms.uTownMud = { value: maps.townMud || maps.mud || null };
-    shader.uniforms.uGraveEarth = { value: maps.graveEarth || maps.graveyard || null };
-    shader.uniforms.uGraveMud = { value: maps.graveMud || maps.mud || null };
-    shader.uniforms.uGravePath = { value: maps.gravePath || maps.dirt || null };
+    shader.uniforms.uYardPath = { value: maps.yardPath || maps.graveyard || null };
+    shader.uniforms.uYardStone = { value: maps.yardStone || maps.cobble || null };
     shader.uniforms.uYard = { value: yard ? 1 : 0 };
     shader.uniforms.uRoad = { value: road ? 1 : 0 };
     shader.uniforms.uCryptZone = { value: cryptZone ? 1 : 0 };
@@ -973,9 +973,8 @@ uniform sampler2D uMoor;
 uniform sampler2D uMillFlood;
 uniform sampler2D uTownCobble;
 uniform sampler2D uTownMud;
-uniform sampler2D uGraveEarth;
-uniform sampler2D uGraveMud;
-uniform sampler2D uGravePath;
+uniform sampler2D uYardPath;
+uniform sampler2D uYardStone;
 uniform float uYard;
 uniform float uRoad;
 uniform float uCryptZone;
@@ -1018,29 +1017,32 @@ vec3 wood = texture2D(uWood, vWorld / 36.0).rgb;
 vec3 ground = grass;
 vec3 path = dirt;
 if (uYard > 0.5) {
+  // Player-scale photo earth, same tap pattern as Town's 92 / 210 / 54.
   vec2 yardA = vWorld / 92.0;
   vec2 yardB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 210.0);
   vec2 yardC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
   vec2 yardD = mat2(0.28, -0.96, 0.96, 0.28) * (vWorld / 147.0);
-  vec3 earth = texture2D(uGraveEarth, yardA).rgb * 0.58
-    + texture2D(uGraveEarth, yardB).rgb * 0.28
-    + texture2D(uGraveEarth, yardC).rgb * 0.14;
-  earth = mix(earth, texture2D(uGraveEarth, yardD).rgb, 0.22 + 0.16 * yardNoise(vWorld / 73.0));
+  vec3 earth = texture2D(uGrave, yardA).rgb * 0.58
+    + texture2D(uGrave, yardB).rgb * 0.28
+    + texture2D(uGrave, yardC).rgb * 0.14;
+  earth = mix(earth, texture2D(uGrave, yardD).rgb, 0.22 + 0.16 * yardNoise(vWorld / 73.0));
   float nWide = yardNoise(vWorld / 280.0);
   float nMid = yardNoise(mat2(0.66, -0.75, 0.75, 0.66) * (vWorld / 110.0));
   earth *= mix(vec3(0.86, 0.90, 0.96), vec3(1.04, 0.98, 0.90), smoothstep(0.3, 0.72, nWide));
-  earth *= 1.08 + (nMid - 0.5) * 0.11;
-  vec2 pA = vWorld / 92.0;
-  vec2 pB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 210.0);
-  vec3 worn = texture2D(uGravePath, pA).rgb * 0.64 + texture2D(uGravePath, pB).rgb * 0.36;
-  vec2 mA = vWorld / 78.0;
-  vec2 mB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 190.0);
-  vec3 mud = texture2D(uGraveMud, mA).rgb * 0.64 + texture2D(uGraveMud, mB).rgb * 0.36;
+  earth *= 0.92 + (nMid - 0.5) * 0.11;
+  vec2 pA = vWorld / 88.0;
+  vec2 pB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 196.0);
+  vec3 mud = texture2D(uYardPath, pA).rgb * 0.64 + texture2D(uYardPath, pB).rgb * 0.36;
   float wet = yardNoise(vWorld / 64.0);
-  mud *= mix(vec3(0.78, 0.74, 0.68), vec3(0.62, 0.66, 0.70), smoothstep(0.42, 0.7, wet));
-  earth = mix(earth, mud, smoothstep(0.42, 0.74, yardNoise(vWorld / 86.0)) * 0.28);
+  mud *= mix(vec3(0.82, 0.76, 0.68), vec3(0.64, 0.68, 0.72), smoothstep(0.42, 0.7, wet));
+  vec2 sA = vWorld / 92.0;
+  vec2 sB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 210.0);
+  vec2 sC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
+  stone = texture2D(uYardStone, sA).rgb * 0.58
+    + texture2D(uYardStone, sB).rgb * 0.28
+    + texture2D(uYardStone, sC).rgb * 0.14;
   ground = earth;
-  path = mix(worn, mud, 0.22);
+  path = mud;
 }
 if (uRoad > 0.5) {
   vec2 gA = vWorld / 188.0;
@@ -1128,7 +1130,18 @@ float mottle = texture2D(uGrass, vWorld / 150.0).r;
 vec3 col = (uYard > 0.5 || uRoad > 0.5 || uBarrow > 0.5 || uGallows > 0.5) ? ground : mix(ground, path, smoothstep(0.34, 0.66, mottle) * 0.42);
 float roadMask = vBlend.x;
 if (uGallows > 0.5) roadMask = clamp(vBlend.x + (yardNoise(vWorld / 120.0) - 0.5) * 0.55, 0.0, 1.0);
-col = mix(col, path, smoothstep(0.15, 0.85, roadMask));
+if (uYard > 0.5) {
+  vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 62.0) - 0.5) * 78.0;
+  float fbm = yardNoise(warp / 46.0) * 0.50 + yardNoise(warp / 21.0) * 0.32 + yardNoise(warp / 11.0) * 0.18;
+  roadMask = clamp(vBlend.x + (fbm - 0.5) * 0.85, 0.0, 1.0);
+  col = mix(col, path, smoothstep(0.22, 0.70, roadMask));
+  float flags = smoothstep(0.42, 0.68, roadMask) * smoothstep(0.38, 0.62, yardNoise(vWorld / 38.0));
+  col = mix(col, stone * vec3(0.72, 0.74, 0.70), flags * 0.55);
+  col *= mix(vec3(1.0), vec3(0.62, 0.68, 0.76), smoothstep(0.32, 0.70, yardNoise(vWorld / 64.0)) * 0.62);
+  col *= 0.86;
+} else {
+  col = mix(col, path, smoothstep(0.15, 0.85, roadMask));
+}
 col = mix(col, stone, smoothstep(0.15, 0.85, vBlend.y));
 col = mix(col, cryptC, smoothstep(0.15, 0.85, vBlend.z));
 col = mix(col, wood, smoothstep(0.15, 0.85, vBlend.w));
@@ -1237,8 +1250,8 @@ if (uMill > 0.5) {
 diffuseColor.rgb = col;`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
 if (uKit > 0.5 || uYard > 0.5) {
-  float wetPatch = smoothstep(0.4, 0.74, yardNoise(vWorld / 64.0));
-  roughnessFactor = mix(roughnessFactor, 0.24, wetPatch * 0.72);
+  float wetPatch = smoothstep(0.32, 0.72, yardNoise(vWorld / 64.0));
+  roughnessFactor = mix(roughnessFactor, uYard > 0.5 ? 0.16 : 0.24, wetPatch * (uYard > 0.5 ? 0.82 : 0.72));
 }`);
   };
   return mat;
@@ -1452,11 +1465,9 @@ function buildKitProps(map) {
         fire: prop.light === "fire",
       });
     }
-    const drawn = graveMesh(prop.model, map.art === "graveyard");
-    if (!drawn) continue;
-    const list = groups.get(drawn) || [];
+    const list = groups.get(prop.model) || [];
     list.push(prop);
-    groups.set(drawn, list);
+    groups.set(prop.model, list);
   }
   const waiting = [];
   for (const [model, list] of groups) {
@@ -1537,9 +1548,9 @@ function instanceKit(src, list, town, yard) {
   });
   for (const mesh of meshes) {
     const prev = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-    const mat = town ? townKitMaterial(prev, mesh) : yard ? graveKitMaterial(prev, mesh) : standardFrom(prev, mesh);
+    const mat = town ? townKitMaterial(prev, mesh) : standardFrom(prev, mesh);
     const inst = new THREE.InstancedMesh(mesh.geometry, mat, list.length);
-    const fireBowl = (town || yard) && /bowl|ember|brazier|torch|flame/.test((mesh.name || "") + " " + ((prev && prev.name) || ""));
+    const fireBowl = (town || yard) && /bowl|ember|brazier|torch|lantern/.test(mesh.name || "");
     inst.castShadow = !fireBowl;
     inst.receiveShadow = !fireBowl;
     inst.frustumCulled = false;
@@ -1581,46 +1592,14 @@ function townMesh(model, town, prop) {
   return TOWN_MESH[model] || model;
 }
 
-const GRAVE_MESH = {
-  headstone_a: "gy_headstone_a",
-  headstone_b: "gy_headstone_b",
-  headstone_c: "gy_headstone_c",
-  grave_open: "gy_grave_open",
-  mausoleum: "gy_mausoleum",
-  iron_fence: "gy_iron_fence",
-  tree_yew: "gy_tree_yew",
-  tree_dead: "gy_tree_dead",
-  rock_a: "gy_rock_a",
-  rock_b: "gy_rock_b",
-  rock_c: "gy_rock_c",
-  outcrop: "gy_outcrop",
-  cliff_a: "gy_cliff_a",
-  cliff_b: "gy_cliff_b",
-  cliff_end: "gy_cliff_end",
-  bush_a: "gy_bush_a",
-  bush_b: "gy_bush_b",
-  grass_tufts: "gy_grass_tufts",
-  shrine: "gy_shrine",
-  exit_arch: "gy_exit_arch",
-  torch_post: "gy_torch_post",
-  lantern_post: "gy_lantern_post",
-  signpost: "gy_signpost",
-  standing_stone: "gy_standing_stone",
-};
-
-function graveMesh(model, yard) {
-  if (!yard) return model;
-  if (model === "grass_tufts") return "";
-  return GRAVE_MESH[model] || model;
-}
-
 function placeKit(prop) {
   const town = mapRef && mapRef.art === "kit";
   const src = templates.get(envUrl(townMesh(prop.model, town, prop)));
   if (!src) return false;
   // Geometry is shared by every copy, so the roof paint runs once.
   // Town keeps the darker slate; the old lift made those roofs read as pale holes.
-  if (!town && !src.userData.roofsBright) {
+  const yard = mapRef && mapRef.art === "graveyard";
+  if (!town && !yard && !src.userData.roofsBright) {
     brightenRoofs(src);
     src.userData.roofsBright = true;
   }
@@ -1645,14 +1624,53 @@ function placeKit(prop) {
     if (child.isMesh) {
       // The fire bowl sits around its own point light. Letting that rim cast
       // shadows stamps a hard dark ring on the flagstones.
-      const fireBowl = town && (prop.light === "lantern" || prop.light === "torch") && /bowl|ember|brazier|torch/.test(child.name || "");
+      const fireBowl = (town || (mapRef && mapRef.art === "graveyard")) && (prop.light === "lantern" || prop.light === "torch") && /bowl|ember|brazier|torch|lantern/.test(child.name || "");
       child.castShadow = !fireBowl;
       child.receiveShadow = !fireBowl;
     }
   });
   if (prop.smoke) addChimneySmoke(wrap);
+  if (yard && prop.model === "yard_brazier") addYardFire(wrap);
+  if (yard && prop.model === "yard_lantern") addYardLanternGlow(wrap);
   propGroup.add(wrap);
   return true;
+}
+
+function addYardFire(parent) {
+  const coal = new THREE.MeshBasicMaterial({ color: 0xff6a18 });
+  for (let i = 0; i < 5; i++) {
+    const ember = new THREE.Mesh(new THREE.SphereGeometry(0.055, 6, 4), coal);
+    ember.position.set(Math.cos(i * 1.3) * 0.11, 1.16, Math.sin(i * 1.3) * 0.11);
+    ember.castShadow = false;
+    parent.add(ember);
+  }
+  const wispMat = new THREE.MeshBasicMaterial({
+    color: 0xff6a22,
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  for (let i = 0; i < 3; i++) {
+    for (const yaw of [0, Math.PI / 2]) {
+      const wisp = new THREE.Mesh(new THREE.PlaneGeometry(0.28 - i * 0.04, 0.62 - i * 0.08), wispMat);
+      wisp.position.set((i - 1) * 0.05, 1.36 + i * 0.03, 0);
+      wisp.rotation.y = yaw;
+      wisp.castShadow = false;
+      parent.add(wisp);
+      flames.push(wisp);
+    }
+  }
+}
+
+function addYardLanternGlow(parent) {
+  const glow = new THREE.Mesh(
+    new THREE.SphereGeometry(0.045, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffb45a }),
+  );
+  glow.position.set(0.42, 1.92, 0);
+  glow.castShadow = false;
+  parent.add(glow);
 }
 
 // Slate and thatch were painted very dark, then multiplied by shadow vertex
@@ -2696,6 +2714,66 @@ function flashActor(obj, flash) {
   }
 }
 
+function makePortal() {
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(16, 2.2, 8, 28),
+    new THREE.MeshBasicMaterial({ color: 0x7a4ad0, transparent: true, opacity: 0.92 }),
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 1.2;
+  const swirl = new THREE.Mesh(
+    new THREE.TorusGeometry(10, 2.8, 8, 24),
+    new THREE.MeshBasicMaterial({ color: 0x3a1868, transparent: true, opacity: 0.8 }),
+  );
+  swirl.rotation.x = Math.PI / 2.3;
+  swirl.position.y = 16;
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(15, 24),
+    new THREE.MeshBasicMaterial({ color: 0x2a1048, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+  );
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = 0.35;
+  const rune = new THREE.Mesh(
+    new THREE.RingGeometry(18, 21, 24),
+    new THREE.MeshBasicMaterial({ color: 0xd8b56a, transparent: true, opacity: 0.8, side: THREE.DoubleSide }),
+  );
+  rune.rotation.x = -Math.PI / 2;
+  rune.position.y = 0.5;
+  const glow = new THREE.PointLight(0x8a5cff, 1.4, 120);
+  glow.position.y = 18;
+  g.add(ring, swirl, disc, rune, glow);
+  g.userData.swirl = swirl;
+  g.userData.ring = ring;
+  g.userData.glow = glow;
+  return g;
+}
+
+function syncPortals(view, dt) {
+  const seen = new Set();
+  for (const portal of view.portals || []) {
+    seen.add(portal.id);
+    let obj = portals.get(portal.id);
+    if (!obj) {
+      obj = makePortal();
+      fxGroup.add(obj);
+      portals.set(portal.id, obj);
+    }
+    obj.position.set(portal.x, 0, portal.y);
+    obj.userData.swirl.rotation.z += dt * 1.4;
+    obj.userData.ring.rotation.z -= dt * 0.55;
+    const hover = view.hoverPortalId === portal.id;
+    obj.userData.glow.intensity = hover ? 2.2 : 1.3;
+    obj.userData.ring.material.color.set(hover ? 0xc9a6ff : 0x7a4ad0);
+    obj.scale.setScalar(hover ? 1.08 : 1);
+  }
+  for (const [id, obj] of portals) {
+    if (seen.has(id)) continue;
+    fxGroup.remove(obj);
+    portals.delete(id);
+  }
+}
+
 function syncDrops(view, dt) {
   const seen = new Set();
   for (const drop of view.drops) {
@@ -2925,7 +3003,8 @@ function paintLabels(view) {
     const label = def ? def.name : drop.name || drop.itemId;
     const gemKind = drop.gemKind || def?.gemKind;
     const gemLine = gemKind === "support" ? "Support Gem" : gemKind === "skill" ? "Skill Gem" : "";
-    const lines = [label, ...(gemLine ? [gemLine] : []), ...(drop.rolls || []).map((roll) => roll.text).filter(Boolean)];
+    const affixLines = dropAffixLines(drop);
+    const lines = [drop.name || label, ...(gemLine ? [gemLine] : []), ...affixLines];
     const stagger = (hash(Math.round(drop.x), Math.round(drop.y) + label.length) % 4) * 16;
     put(drop.x, drop.y, 36 + stagger + (lines.length - 1) * 12, (x, y) => {
       ctx.font = "13px Georgia, serif";
@@ -2960,7 +3039,25 @@ function paintLabels(view) {
     });
   }
   if (view.showMinimap) paintMinimap(view);
+  paintPortalLabel(view);
   paintSign(view);
+}
+
+function paintPortalLabel(view) {
+  if (!view.hoverPortalId) return;
+  const portal = (view.portals || []).find((row) => row.id === view.hoverPortalId);
+  if (!portal) return;
+  const p = worldToScreen(portal.x, portal.y, view.camera.x, view.camera.y, viewW, viewH);
+  const text = portal.label || "Portal";
+  labelCtx.font = "13px Georgia, serif";
+  const width = labelCtx.measureText(text).width + 16;
+  labelCtx.fillStyle = "rgba(12, 8, 10, 0.92)";
+  labelCtx.fillRect(p.x - width / 2, p.y - 62, width, 22);
+  labelCtx.strokeStyle = "#c9a6ff";
+  labelCtx.strokeRect(p.x - width / 2, p.y - 62, width, 22);
+  labelCtx.fillStyle = "#f0e2c8";
+  labelCtx.textAlign = "center";
+  labelCtx.fillText(text, p.x, p.y - 46);
 }
 
 function paintSign(view) {
@@ -2992,44 +3089,79 @@ function paintSign(view) {
 
 function paintMinimap(view) {
   const { map } = view;
-  const fit = Math.max(map.cols, map.rows);
-  const scale = Math.max(1, Math.min(3, Math.floor(168 / fit)));
-  const step = map.cols > 80 ? 2 : 1;
-  const mw = map.cols * scale;
-  const mh = map.rows * scale;
-  const ox = viewW - mw - 14;
-  const oy = 64;
+  if (!map || !view.ghost) return;
+  const overlay = !!view.minimapOverlay;
+  const compact = viewW <= 1100 || viewH <= 800;
+  const side = overlay ? Math.min(420, Math.floor(Math.min(viewW, viewH) * 0.62)) : compact ? 132 : 168;
+  const ox = overlay ? Math.floor((viewW - side) / 2) : viewW - side - 14;
+  const oy = overlay ? Math.floor((viewH - side) / 2) : 56;
   const ctx = labelCtx;
-  if (view.zoneName) {
-    ctx.font = "12px Georgia, serif";
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#f3e6c8";
-    ctx.fillText(view.zoneName, ox + mw, oy - 8);
-  }
-  ctx.fillStyle = "rgba(8, 6, 10, 0.82)";
-  ctx.fillRect(ox - 4, oy - 4, mw + 8, mh + 8);
-  ctx.strokeStyle = "#c4a46a";
-  ctx.strokeRect(ox - 4, oy - 4, mw + 8, mh + 8);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(ox, oy, side, side);
+  ctx.clip();
+  ctx.fillStyle = "rgba(8, 6, 10, 0.88)";
+  ctx.fillRect(ox, oy, side, side);
+  const zoom = Math.max(0.7, Math.min(2.4, view.minimapZoom || 1));
+  const worldSpan = Math.max(map.cols, map.rows) * map.tileSize;
+  const scale = (side / worldSpan) * zoom * (overlay ? 1.15 : 1.55);
+  const cx = ox + side / 2;
+  const cy = oy + side / 2;
+  const step = map.cols > 90 ? 2 : 1;
   for (let row = 0; row < map.rows; row += step) {
     for (let col = 0; col < map.cols; col += step) {
       const tile = map.tiles[row * map.cols + col];
+      const wx = (col + 0.5) * map.tileSize;
+      const wy = (row + 0.5) * map.tileSize;
+      const m = worldToMinimap(wx - view.ghost.x, wy - view.ghost.y);
+      const px = cx + m.x * scale;
+      const py = cy + m.y * scale;
+      if (px < ox - 4 || py < oy - 4 || px > ox + side + 4 || py > oy + side + 4) continue;
       ctx.fillStyle = tile === T.STONE ? "#5a574e" : tile === T.WALL ? "#2a241e" : tile === T.WATER ? "#1a3848" : tile === T.CRYPT ? "#3a2430" : tile === T.PATH || tile === T.BRIDGE ? "#6a5040" : tile === T.GRAVE ? "#4a4038" : tile === T.TREE ? "#16301c" : "#243222";
-      ctx.fillRect(ox + col * scale, oy + row * scale, scale * step, scale * step);
+      const s = Math.max(1.2, map.tileSize * scale * step);
+      ctx.fillRect(px - s / 2, py - s / 2, s, s);
     }
   }
-  const dot = (wx, wy, color, r) => {
+  const mark = (wx, wy, color, r) => {
+    const m = worldToMinimap(wx - view.ghost.x, wy - view.ghost.y);
+    const px = cx + m.x * scale;
+    const py = cy + m.y * scale;
+    if (px < ox || py < oy || px > ox + side || py > oy + side) return;
     ctx.fillStyle = color;
-    ctx.fillRect(ox + (wx / map.tileSize) * scale - r, oy + (wy / map.tileSize) * scale - r, r * 2, r * 2);
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fill();
   };
   for (const prop of map.props || []) {
-    if (prop.kind === "exit") dot(prop.x, prop.y, "#e0b040", 2);
-    else if (prop.kind === "shrine") dot(prop.x, prop.y, "#8fd4ff", 2);
+    if (prop.kind === "exit") mark(prop.x, prop.y, "#e0b040", 3);
+    else if (prop.kind === "shrine") mark(prop.x, prop.y, "#8fd4ff", 3);
   }
-  for (const enemy of view.enemies.values()) dot(enemy.x, enemy.y, enemy.boss ? "#d070ff" : "#c45050", enemy.boss ? 2 : 1);
+  for (const npc of map.npcs || []) mark(npc.x, npc.y, "#7dcea0", 3);
+  for (const enemy of view.enemies.values()) {
+    const color = enemy.boss ? "#d070ff" : enemy.rarity === "rare" ? "#f2d230" : enemy.rarity === "magic" ? "#3d8bff" : "#c45050";
+    mark(enemy.x, enemy.y, color, enemy.boss ? 3.4 : 2.2);
+  }
   for (const player of view.players.values()) {
-    const pos = player.id === view.selfId ? view.ghost : player;
-    dot(pos.x, pos.y, player.id === view.selfId ? "#ffd060" : "#8ec8ff", 2);
+    if (player.id === view.selfId) continue;
+    mark(player.x, player.y, "#8ec8ff", 2.6);
   }
+  for (const portal of view.portals || []) {
+    mark(portal.x, portal.y, "#b07cff", 4.4);
+  }
+  ctx.restore();
+  ctx.strokeStyle = "#c4a46a";
+  ctx.strokeRect(ox, oy, side, side);
+  ctx.font = "12px Georgia, serif";
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#f3e6c8";
+  ctx.fillText(view.zoneName || map.name || "", ox + side / 2, oy - 6);
+  ctx.fillStyle = "#ffd060";
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 7);
+  ctx.lineTo(cx + 5, cy + 5);
+  ctx.lineTo(cx - 5, cy + 5);
+  ctx.closePath();
+  ctx.fill();
 }
 
 function bar(ctx, x, y, w, ratio, color) {
@@ -3280,25 +3412,6 @@ function standardFrom(prev, mesh) {
   return keepPbrMaps(mat, prev);
 }
 
-function graveKitMaterial(prev, mesh) {
-  const mat = standardFrom(prev, mesh);
-  keepPbrMaps(mat, prev);
-  mat.transparent = false;
-  mat.opacity = 1;
-  mat.depthWrite = true;
-  mat.alphaTest = prev && prev.alphaTest ? prev.alphaTest : (prev && prev.map && prev.transparent ? 0.35 : 0);
-  if (mat.alphaTest > 0) mat.transparent = false;
-  mat.side = THREE.DoubleSide;
-  const name = prev && prev.name ? String(prev.name) : "";
-  if (/ember|flame/.test(name) || (mesh && /ember|flame/.test(mesh.name || ""))) {
-    mat.emissive = new THREE.Color(0xff6a18);
-    mat.emissiveIntensity = 2.2;
-  }
-  if (/roof/.test(name)) mat.color.set(0xf0ebe3);
-  if (/moss/.test(name)) mat.color.set(0x6b7a57);
-  return mat;
-}
-
 function townKitMaterial(prev, mesh) {
   const name = prev && prev.name ? String(prev.name) : "";
   const ownMap = !!(prev && prev.map && !(prev.map.name && String(prev.map.name).includes("kit_atlas")));
@@ -3393,6 +3506,16 @@ function tileUnder(map, x, y) {
 
 function colorHex(drop) {
   return RARITY_COLORS[drop.rarity] || "#ffffff";
+}
+
+function dropAffixLines(drop) {
+  const rows = (drop?.affixes?.length ? drop.affixes : drop?.rolls) || [];
+  const lines = [];
+  for (const row of rows) {
+    const text = typeof row === "string" ? row : row?.text;
+    if (text && !lines.includes(text)) lines.push(String(text));
+  }
+  return lines;
 }
 
 function hash(col, row) {

@@ -1,4 +1,22 @@
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+import { rollCrafted } from "./itemgen.js";
 import { potionItemId, potionTitle, rollPotionAffixes, tierForLevel } from "./potions.js";
+
+let cachedGearAffixes = null;
+
+function gearAffixPools(options) {
+  if (options?.gearAffixes) return options.gearAffixes;
+  if (cachedGearAffixes) return cachedGearAffixes;
+  try {
+    const file = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data", "gear-affixes.json");
+    cachedGearAffixes = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    cachedGearAffixes = { prefixes: [], suffixes: [] };
+  }
+  return cachedGearAffixes;
+}
 
 // Turns a loot table into a list of item drops.
 // rng is a function that returns a number from 0 up to (but not including) 1.
@@ -54,16 +72,16 @@ export function rollLoot(table, itemsById, rng, options = {}) {
     if (coinChance > 0 && rng() < coinChance) out.push({ itemId: "ancient_coin", qty: 1 });
   }
 
-  out.push(...rollGear(table, itemsById, rng, rates));
+  out.push(...rollGear(table, itemsById, rng, rates, options));
   out.push(...rollPotions(table, itemsById, rng, rates, options));
-  out.push(...rollUniques(table, itemsById, rng, rates));
+  out.push(...rollUniques(table, itemsById, rng, rates, options));
 
   if (options.pity) {
     const pool = (table.uniques || []).filter((entry) => entry.itemId && itemsById[entry.itemId]?.veryRare);
     if (pool.length) {
       const picked = pool[Math.floor(rng() * pool.length) % pool.length];
       const item = itemsById[picked.itemId];
-      out.push({ itemId: picked.itemId, qty: 1, rolls: rollUniqueAffixes(item, rng) });
+      out.push(uniqueDrop(picked.itemId, item, rng, options));
     }
   }
 
@@ -166,7 +184,7 @@ function rollPotions(table, itemsById, rng, rates, options) {
   }];
 }
 
-function rollGear(table, itemsById, rng, rates) {
+function rollGear(table, itemsById, rng, rates, options = {}) {
   const count = gearCount(rates, rng);
   if (count <= 0) return [];
   const pools = gearPools(table, itemsById);
@@ -176,9 +194,49 @@ function rollGear(table, itemsById, rng, rates) {
     const pool = poolFor(pools, tier);
     if (!pool.length) continue;
     const itemId = pool[Math.floor(rng() * pool.length) % pool.length];
-    out.push({ itemId, qty: 1 });
+    out.push(gearDrop(itemsById[itemId], itemId, tier, rng, options));
   }
   return out;
+}
+
+function gearDrop(base, itemId, tier, rng, options = {}) {
+  const rarity = tier || base?.rarity || "common";
+  const itemLevel = Math.max(1, Math.min(100, Number(options?.monsterLevel) || base?.itemLevel || 1));
+  const drop = { itemId, qty: 1, rarity, itemLevel };
+  if ((rarity === "magic" || rarity === "rare") && base) {
+    const crafted = rollCrafted(base, rarity, rng, gearAffixPools(options), itemLevel);
+    drop.affixes = crafted.affixes;
+    drop.name = crafted.name;
+  } else if (base?.name) {
+    drop.name = base.name;
+  }
+  return drop;
+}
+
+function uniqueDrop(itemId, item, rng, options = {}) {
+  const rolls = rollUniqueAffixes(item, rng);
+  const itemLevel = Math.max(1, Math.min(100, Number(options?.monsterLevel) || item?.itemLevel || 1));
+  return {
+    itemId,
+    qty: 1,
+    rarity: "unique",
+    itemLevel,
+    name: item?.name || itemId,
+    rolls,
+    affixes: uniqueAffixes(rolls),
+  };
+}
+
+function uniqueAffixes(rolls) {
+  return (rolls || []).map((roll) => ({
+    id: roll.id,
+    kind: "unique",
+    stat: roll.applies || "",
+    value: roll.value,
+    text: roll.text || "",
+    active: roll.active !== false && !!roll.applies,
+    ...(roll.style ? { style: roll.style } : {}),
+  }));
 }
 
 function gearCount(rates, rng) {
@@ -196,7 +254,7 @@ function gearCount(rates, rng) {
   return baseCount + extra;
 }
 
-function rollUniques(table, itemsById, rng, rates) {
+function rollUniques(table, itemsById, rng, rates, options = {}) {
   if (!table || table.noUniques) return [];
   const out = [];
   for (const entry of table.uniques || []) {
@@ -204,7 +262,7 @@ function rollUniques(table, itemsById, rng, rates) {
     const chance = uniqueChance(entry, rates);
     if (!(chance > 0) || rng() >= chance) continue;
     const item = itemsById[entry.itemId];
-    out.push({ itemId: entry.itemId, qty: 1, rolls: rollUniqueAffixes(item, rng) });
+    out.push(uniqueDrop(entry.itemId, item, rng, options));
   }
   return out;
 }

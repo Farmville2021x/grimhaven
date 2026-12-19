@@ -204,7 +204,9 @@ func _offer_row(offer: Dictionary, item: Dictionary) -> Control:
 	name.clip_text = true
 	name.modulate = GameData.rarity_color(str(item.get("rarity", "common")))
 	GameData.apply_font(name, 15)
-	name.tooltip_text = GrimItems.tooltip_text(item)
+	var tip := GrimItems.tooltip_text(item)
+	name.tooltip_text = tip
+	row.tooltip_text = tip
 	copy.add_child(name)
 	var meta := Label.new()
 	if GrimItems.is_gem(item):
