@@ -1,0 +1,7 @@
+# Copies made by sync-assets.mjs. The real files stay in client/ and data/.
+assets/
+
+# Godot import cache and desktop export output.
+.godot/
+build/
+*.translation

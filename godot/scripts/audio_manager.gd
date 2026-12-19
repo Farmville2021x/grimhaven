@@ -1,0 +1,111 @@
+extends Node
+
+# Loops the Act 1 tracks copied from client/assets/music.
+# Login, town, the wilds, and a boss fight each have their own loop.
+# Two players crossfade for about two seconds, the same handoff the browser uses.
+
+var volume := 0.5
+var current := ""
+var boss_memory := {"boss": false}
+var _players: Array[AudioStreamPlayer] = []
+var _which := 0
+var _fade := 1.0
+var _fading := false
+var _streams: Dictionary = {}
+
+
+func _ready() -> void:
+	for _i in 2:
+		var player := AudioStreamPlayer.new()
+		player.volume_db = -80.0
+		add_child(player)
+		_players.append(player)
+	var saved = GameData.get_setting("audio", "volume", 0.5)
+	set_volume(float(saved))
+
+
+func set_volume(value: float) -> void:
+	volume = clampf(value, 0.0, 1.0)
+	GameData.set_setting("audio", "volume", volume)
+	_apply_all()
+
+
+func play_menu() -> void:
+	boss_memory["boss"] = false
+	play_track("login")
+
+
+func sync_world(zone_id: String, zone_kind: String, bosses: Array, x: float, y: float, focus_id: String) -> void:
+	var track := GrimSim.resolve_music(false, true, zone_id, zone_kind, bosses, x, y, focus_id, boss_memory)
+	play_track(track)
+
+
+func play_track(id: String) -> void:
+	if id == current and _players[_which].playing and not _fading:
+		return
+	if id == current and _fading:
+		return
+	var stream := _stream_for(id)
+	if stream == null:
+		current = id
+		return
+	var nxt := 1 - _which
+	_players[nxt].stream = stream
+	_players[nxt].play()
+	_which = nxt
+	_fade = 0.0
+	_fading = true
+	current = id
+	_apply_all()
+
+
+func _stream_for(id: String) -> AudioStream:
+	if _streams.has(id):
+		return _streams[id]
+	for ext in ["ogg", "mp3"]:
+		var path := "res://assets/music/%s.%s" % [id, ext]
+		if not ResourceLoader.exists(path):
+			continue
+		var loaded = load(path)
+		if loaded is AudioStream:
+			var stream := loaded as AudioStream
+			_arm_loop(stream)
+			_streams[id] = stream
+			return stream
+	_streams[id] = null
+	return null
+
+
+func _arm_loop(stream: AudioStream) -> void:
+	for prop in stream.get_property_list():
+		if str(prop.get("name", "")) == "loop":
+			stream.set("loop", true)
+			return
+
+
+func _process(dt: float) -> void:
+	if not _fading:
+		return
+	_fade = minf(1.0, _fade + dt / 2.0)
+	if _fade >= 1.0:
+		_fading = false
+		_players[1 - _which].stop()
+	_apply_all()
+
+
+func _apply_all() -> void:
+	var incoming := 1.0
+	var outgoing := 0.0
+	if _fading:
+		incoming = sin(_fade * PI * 0.5)
+		outgoing = cos(_fade * PI * 0.5)
+	_apply_gain(_which, incoming)
+	_apply_gain(1 - _which, outgoing)
+
+
+func _apply_gain(index: int, amp: float) -> void:
+	var linear := amp * volume
+	if linear <= 0.001:
+		_players[index].volume_db = -80.0
+	else:
+		_players[index].volume_db = linear_to_db(linear)

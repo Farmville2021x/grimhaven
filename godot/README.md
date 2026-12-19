@@ -1,0 +1,69 @@
+# Grimhaven on your computer
+
+This is the desktop version of Grimhaven. It talks to the same game the browser uses, so your account and your characters are the same ones. You do not need to learn Godot to play it.
+
+The pictures, the music, and the zone notes stay in the original folders. A small copy step brings them into this folder when you want to run Godot yourself. Those copies are not stored a second time in git.
+
+## Download a build and double-click it
+
+You need a GitHub login that can see this repository.
+
+1. Open the repository on GitHub.
+2. Click **Actions**.
+3. Click **Godot desktop build** in the left column.
+4. Click **Run workflow**, leave the branch on `main`, and confirm.
+5. Wait until the yellow dot turns green. The first run takes a while because it packs the models.
+6. Open that run and download **Grimhaven-windows**.
+7. Unzip it. Double-click **Grimhaven.exe**.
+
+A second file, **Grimhaven.console.exe**, is only there if the window will not open and you need the error text. Use the normal exe to play.
+
+Linux and Mac builds are attached to the same run when those exports succeed. On Linux, mark `Grimhaven.x86_64` as executable and run it. On a Mac, unzip `Grimhaven.zip` and open the app. macOS may say the app is from an unidentified developer; that is because this playtest build is not signed.
+
+The game opens already pointed at `https://grimhaven.noconfig.online`. Type the account name and password you use in the browser. **Enter** logs in. **Create account** makes a new one. The book lists your saved characters. Pick a class, write a name, and press Play.
+
+To try a server running on the same computer, change the server box to:
+
+```
+http://localhost:3000
+```
+
+Start that server from the repository folder with `npm start` before you press Enter.
+
+## What you can do in this build
+
+- Log in and create any of the five classes. Each one is shown with their real model: the orc Warrior, the hooded Reaver, the Ranger, the Mage, and the Necromancer.
+- Walk the Act 1 zones. The server moves you through a golden arch. Town, the graveyard, the road, the crypt, and the later Act 1 places all load from the live map.
+- Click the ground to walk. WASD walks the way the screen faces. Click an enemy to chase and strike. Your feet plant for a short beat when you swing or cast. A dash, leap, or blink does not plant.
+- The skill row is **1 2 3 4 5**. Those are the same five skills as **Q, R, T, G**, and the right mouse button. Left click walks, or attacks if you click a foe. Space holds the basic attack. **E** picks up loot. **F** talks. **F1–F5** drink flasks.
+- Life, mana, and experience sit in the corners. Enemy health is the bar over their head. Damage numbers rise off a hit. Loot is a colored beam: white, blue, yellow, or orange.
+- Music follows the place. The login book, the town, the wilds, and a boss fight each loop their own track. The slider at the top right is the volume.
+
+## What is not in this build yet
+
+The pack, the paper doll, unique weapon models on your body, the passive tree, Mira's shop, and the gem bench are still the browser game. Pressing **I** here does nothing. Talk to Mira and the log will say the stall is for a later build. Skill effects are the server's hits and numbers, not the full browser spells.
+
+## Run it from Godot instead
+
+Install [Godot 4.4](https://godotengine.org/download) (4.3 also opens the project) and [Node.js](https://nodejs.org). In the repository folder, run this once:
+
+```bash
+node godot/sync-assets.mjs
+```
+
+That copies `client/models`, `client/textures`, `client/assets/music`, `client/fonts`, and `data/` into `godot/assets/`. The copy step also unpacks the Meshopt models so Godot can read them. The originals in `client/models` are not changed. Run `npm install` once before the first copy so that unpacker is present. Then open `godot/project.godot` in Godot and press Play.
+
+If you add or replace a model or a music file, run that same command again before you play.
+
+## Check that the scripts still parse
+
+From `godot/`, after the copy step:
+
+```bash
+godot --headless --import --quit
+godot --headless --path . --check-only --script res://scripts/self_check.gd
+godot --headless --path . --script res://scripts/self_check.gd
+godot --headless --path . --quit
+```
+
+The self-check prints `GRIMHAVEN_GODOT_OK` when the connection address, the walk directions, the foot-plant timing, and the music choice match the live game. The browser game's own check is still `npm test` in the repository folder. This desktop project does not change that.

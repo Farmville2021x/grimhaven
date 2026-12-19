@@ -1,0 +1,314 @@
+extends Node
+
+# Class models, zone mood, and the small settings file. Model paths match client/looks.js.
+
+const SAVE_PATH := "user://grimhaven.cfg"
+const FIGHTER := 37.8
+
+const RATS := ["grave_rat", "river_leech", "mire_crawler", "thornling"]
+const HOUNDS := ["feral_hound", "dire_wolf", "ash_hound"]
+const UNDEAD := [
+	"shambling_dead", "barrow_wight", "cage_dead", "bog_dead", "cave_dead", "revenant",
+	"ghoul", "bone_construct", "crypt_dead", "kneeling_dead", "plague_knight",
+	"drowned_miller", "drowned_villager", "bound_thrall",
+]
+const CASTERS := [
+	"bog_hag", "hedge_witch", "pale_cultist", "plague_doctor", "ash_wraith",
+	"inquisitor_acolyte", "bell_thrall",
+]
+const BANDITS := [
+	"bandit", "grave_robber", "deserter_bowman", "gallows_knight", "court_husk",
+	"ashen_crossbowman", "cult_miner", "ashen_guard",
+]
+
+var font: Font
+var _cfg := ConfigFile.new()
+var _cfg_ready := false
+
+
+func _ready() -> void:
+	_ensure()
+	_load_font()
+
+
+func _ensure() -> void:
+	if _cfg_ready:
+		return
+	_cfg_ready = true
+	_cfg.load(SAVE_PATH)
+
+
+func get_setting(section: String, key: String, default_value = null):
+	_ensure()
+	return _cfg.get_value(section, key, default_value)
+
+
+func set_setting(section: String, key: String, value) -> void:
+	_ensure()
+	_cfg.set_value(section, key, value)
+	_cfg.save(SAVE_PATH)
+
+
+func _load_font() -> void:
+	var path := "res://assets/fonts/Cinzel-wght.ttf"
+	if ResourceLoader.exists(path):
+		var loaded = load(path)
+		if loaded is Font:
+			font = loaded
+
+
+func model_file(file_name: String) -> String:
+	return "res://assets/models/" + file_name
+
+
+func class_ids() -> PackedStringArray:
+	return PackedStringArray(["knight", "reaver", "ranger", "mage", "necromancer"])
+
+
+func class_look(class_id: String) -> Dictionary:
+	match class_id:
+		"knight", "warrior":
+			return {
+				"path": model_file("orc_warrior.glb"),
+				"fallback": model_file("kaykit_knight.glb"),
+				"height": FIGHTER,
+				"yaw": 0.0,
+				"hide": [],
+			}
+		"reaver":
+			return {"path": model_file("reaver_hooded.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": []}
+		"ranger":
+			return {"path": model_file("ranger.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": []}
+		"mage":
+			return {"path": model_file("mage.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": []}
+		"necromancer":
+			return {"path": model_file("necromancer.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": []}
+		_:
+			return {
+				"path": model_file("kaykit_knight.glb"),
+				"fallback": "",
+				"height": 42.0,
+				"yaw": PI,
+				"hide": ["1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "2H_Sword"],
+			}
+
+
+func npc_look(npc_id: String) -> Dictionary:
+	if npc_id == "bram":
+		return {"path": model_file("npc_bram.glb"), "fallback": model_file("bram.glb"), "height": 40.0, "yaw": 0.0, "hide": []}
+	if npc_id == "mira":
+		return {"path": model_file("npc_mira.glb"), "fallback": model_file("bram.glb"), "height": 36.5, "yaw": 0.0, "hide": []}
+	return {"path": model_file("bram.glb"), "fallback": "", "height": 40.0, "yaw": PI, "hide": []}
+
+
+func enemy_look(kind: String) -> Dictionary:
+	if kind == "crypt_warden":
+		return {"path": model_file("crypt_warden.glb"), "fallback": "", "height": 74.0, "yaw": 0.0, "hide": []}
+	if kind == "old_tom":
+		return {
+			"path": model_file("reaver.glb"),
+			"fallback": "",
+			"height": 70.0,
+			"yaw": 0.0,
+			"hide": ["1H_Axe", "1H_Axe_Offhand", "Barbarian_Round_Shield", "Mug"],
+		}
+	if kind == "gallows_crow":
+		return {"path": "", "procedural": "bird", "height": 14.0, "yaw": 0.0, "hide": []}
+	if kind == "twisted_treant" or kind == "root_horror":
+		return {"path": model_file("tree_dead_large.glb"), "fallback": model_file("env/tree_dead.glb"), "height": 52.0, "yaw": 0.0, "hide": []}
+	if kind == "stone_gargoyle":
+		return {"path": model_file("pillar.glb"), "fallback": "", "height": 36.0, "yaw": 0.0, "hide": []}
+	if RATS.has(kind):
+		return {"path": model_file("grave_rat.glb"), "fallback": "", "height": 13.0, "yaw": PI, "hide": []}
+	if HOUNDS.has(kind):
+		return {"path": model_file("hound.glb"), "fallback": "", "height": 22.0, "yaw": PI, "hide": []}
+	if UNDEAD.has(kind):
+		return {"path": model_file("skeleton.glb"), "fallback": "", "height": 40.0, "yaw": 0.0, "hide": []}
+	if CASTERS.has(kind):
+		return {"path": model_file("mage.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": []}
+	return {
+		"path": model_file("bandit.glb"),
+		"fallback": "",
+		"height": 40.0,
+		"yaw": 0.0,
+		"hide": ["1H_Crossbow", "2H_Crossbow", "Throwable"],
+	}
+
+
+func minion_look(kind: String) -> Dictionary:
+	if kind == "archer" or kind == "golem":
+		return {"path": model_file("skeleton.glb"), "fallback": "", "height": 40.0, "yaw": 0.0, "hide": []}
+	return {"path": model_file("skeleton_warrior.glb"), "fallback": model_file("skeleton.glb"), "height": 40.0, "yaw": 0.0, "hide": []}
+
+
+func rarity_color(rarity: String) -> Color:
+	match rarity:
+		"magic":
+			return Color("#3d8bff")
+		"rare":
+			return Color("#f2d230")
+		"unique":
+			return Color("#ff7a18")
+		_:
+			return Color("#f4f4f4")
+
+
+func beam_height(rarity: String) -> float:
+	match rarity:
+		"magic":
+			return 78.0
+		"rare":
+			return 120.0
+		"unique":
+			return 190.0
+		_:
+			return 42.0
+
+
+func zone_mood(zone_id: String, art: String) -> Dictionary:
+	var key := art if art != "" else zone_id
+	match key:
+		"kit", "grimhaven":
+			return _mood(Color("#2a1f18"), 0.0012, Color("#c4a888"), Color("#5a4030"), Color("#ffe0b8"), 0.72, 0.8, true)
+		"graveyard":
+			return _mood(Color("#31485a"), 0.00092, Color("#b9d0e8"), Color("#3e3830"), Color("#d7e6f8"), 1.35, 1.08, false)
+		"road", "north_road":
+			return _mood(Color("#2a4150"), 0.00108, Color("#a8c2d6"), Color("#2a261e"), Color("#c5d4e8"), 1.02, 0.9, false)
+		"crypt":
+			return _mood(Color("#243244"), 0.00072, Color("#b7c4dc"), Color("#3a3024"), Color("#e4eaf6"), 1.18, 1.05, false)
+		"barrow", "barrow_downs":
+			return _mood(Color("#2a3e4e"), 0.00215, Color("#a8bdd2"), Color("#2c2822"), Color("#d5e0ee"), 1.08, 0.96, false)
+		"mill", "drowned_mill":
+			return _mood(Color("#2a3330"), 0.00048, Color("#d2c4ae"), Color("#3a2c20"), Color("#ffe2c4"), 1.08, 1.0, false)
+		"gallows", "gallows_road", "gibbet_fields":
+			return _mood(Color("#1c2630"), 0.00132, Color("#96a8b8"), Color("#241c16"), Color("#c3d0de"), 1.05, 0.92, false)
+		"chapel", "hanged_chapel", "pilgrims_rest":
+			return _mood(Color("#241c28"), 0.0014, Color("#b0a0c0"), Color("#2a221c"), Color("#e4d4c0"), 0.9, 0.7, false)
+		_:
+			return _mood(Color("#243848"), 0.00105, Color("#a4c4ec"), Color("#3a3026"), Color("#b7d4f4"), 1.05, 0.85, false)
+
+
+func _mood(fog: Color, density: float, sky: Color, ground: Color, sun: Color, sun_energy: float, fill: float, town: bool) -> Dictionary:
+	return {
+		"fog": fog,
+		"density": density,
+		"sky": sky,
+		"ground": ground,
+		"sun": sun,
+		"sun_energy": sun_energy,
+		"fill": fill,
+		"town": town,
+		"cam_dist": 280.0 if town else 210.0,
+	}
+
+
+func ground_texture(tile: int, art: String) -> String:
+	var file := ""
+	match tile:
+		GrimSim.T_GRASS, GrimSim.T_GRAVE:
+			file = "graveyard_earth.png" if art == "graveyard" else "grass.png"
+		GrimSim.T_PATH, GrimSim.T_BRIDGE:
+			file = "dirt.png"
+		GrimSim.T_STONE:
+			file = "cobble.png"
+		GrimSim.T_WALL, GrimSim.T_WELL:
+			file = "crypt.png" if art == "crypt" else "cliff.png"
+		GrimSim.T_WATER:
+			file = "mill_flood.png"
+		GrimSim.T_TREE:
+			file = "moss.png"
+		GrimSim.T_CRYPT:
+			file = "crypt_floor.png"
+		_:
+			file = "grass.png"
+	if art == "crypt" and (tile == GrimSim.T_GRASS or tile == GrimSim.T_PATH or tile == GrimSim.T_CRYPT):
+		file = "crypt_floor.png"
+	if art == "mill" and tile == GrimSim.T_GRASS:
+		file = "mud.png"
+	var path := "res://assets/textures/" + file
+	if ResourceLoader.exists(path):
+		return path
+	return ""
+
+
+func tile_tint(tile: int) -> Color:
+	match tile:
+		GrimSim.T_GRASS:
+			return Color("#3d4a32")
+		GrimSim.T_PATH:
+			return Color("#6a5340")
+		GrimSim.T_STONE:
+			return Color("#7a7368")
+		GrimSim.T_WALL, GrimSim.T_WELL:
+			return Color("#3a3530")
+		GrimSim.T_WATER:
+			return Color("#1c3a44")
+		GrimSim.T_TREE:
+			return Color("#2a3324")
+		GrimSim.T_GRAVE:
+			return Color("#4a463c")
+		GrimSim.T_CRYPT:
+			return Color("#3a4048")
+		GrimSim.T_BRIDGE:
+			return Color("#c4a15a")
+		_:
+			return Color("#333028")
+
+
+func apply_font(control: Control, size: int = 18) -> void:
+	if font:
+		control.add_theme_font_override("font", font)
+	control.add_theme_font_size_override("font_size", size)
+
+
+func style_button(button: Button, primary: bool = false) -> void:
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color("#6a3a22") if primary else Color("#2a1e16")
+	normal.border_color = Color("#e4c56a")
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(3)
+	normal.content_margin_left = 12
+	normal.content_margin_right = 12
+	normal.content_margin_top = 8
+	normal.content_margin_bottom = 8
+	var hover := normal.duplicate()
+	hover.bg_color = Color("#8a4a28") if primary else Color("#3a2a1e")
+	var pressed := normal.duplicate()
+	pressed.bg_color = Color("#4a2818")
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("focus", hover)
+	button.add_theme_color_override("font_color", Color("#f3e6c8"))
+	button.add_theme_color_override("font_hover_color", Color("#fff6df"))
+	apply_font(button, 16)
+
+
+func style_line(line: LineEdit) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color("#140e0b")
+	box.border_color = Color("#8a7044")
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(2)
+	box.content_margin_left = 10
+	box.content_margin_right = 10
+	box.content_margin_top = 8
+	box.content_margin_bottom = 8
+	line.add_theme_stylebox_override("normal", box)
+	line.add_theme_stylebox_override("focus", box)
+	line.add_theme_color_override("font_color", Color("#f3e6c8"))
+	line.add_theme_color_override("font_placeholder_color", Color("#8d7d68"))
+	apply_font(line, 16)
+
+
+func panel_box() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.08, 0.055, 0.04, 0.88)
+	box.border_color = Color("#8a7044")
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(4)
+	box.content_margin_left = 14
+	box.content_margin_right = 14
+	box.content_margin_top = 12
+	box.content_margin_bottom = 12
+	return box

@@ -1,0 +1,321 @@
+extends Control
+
+var _list: ItemList
+var _status: Label
+var _name: LineEdit
+var _blurb: Label
+var _preview: Node3D
+var _class_id := "knight"
+var _selected := -1
+var _delete_armed := false
+var _leaving := false
+var _models := GrimModels.new()
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	AudioManager.play_menu()
+	var bg := ColorRect.new()
+	bg.color = Color("#120e0c")
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+
+	var title := Label.new()
+	title.text = "The book"
+	title.position = Vector2(36, 24)
+	title.modulate = Color("#e4c56a")
+	GameData.apply_font(title, 32)
+	add_child(title)
+
+	_list = ItemList.new()
+	_list.position = Vector2(36, 80)
+	_list.custom_minimum_size = Vector2(420, 420)
+	_list.size = Vector2(420, 420)
+	GameData.apply_font(_list, 16)
+	_list.add_theme_color_override("font_color", Color("#f3e6c8"))
+	_list.item_selected.connect(_on_picked)
+	add_child(_list)
+
+	var play := Button.new()
+	play.text = "Play"
+	play.position = Vector2(36, 516)
+	GameData.style_button(play, true)
+	play.pressed.connect(_play)
+	add_child(play)
+	var delete := Button.new()
+	delete.text = "Delete"
+	delete.position = Vector2(140, 516)
+	delete.name = "Delete"
+	GameData.style_button(delete)
+	delete.pressed.connect(_delete)
+	add_child(delete)
+
+	var stage := SubViewportContainer.new()
+	stage.position = Vector2(500, 70)
+	stage.custom_minimum_size = Vector2(520, 460)
+	stage.stretch = true
+	add_child(stage)
+	var vp := SubViewport.new()
+	vp.size = Vector2i(520, 460)
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	stage.add_child(vp)
+	var world := Node3D.new()
+	vp.add_child(world)
+	var env := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color("#1b221c")
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color("#c4b49a")
+	environment.ambient_light_energy = 0.6
+	environment.fog_enabled = true
+	environment.fog_density = 0.02
+	environment.fog_light_color = Color("#1b221c")
+	env.environment = environment
+	world.add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color("#ffe0b8")
+	sun.light_energy = 1.3
+	sun.rotation_degrees = Vector3(-38, 40, 0)
+	world.add_child(sun)
+	var rim := DirectionalLight3D.new()
+	rim.light_color = Color("#8eb4d8")
+	rim.light_energy = 0.45
+	rim.rotation_degrees = Vector3(-20, 200, 0)
+	world.add_child(rim)
+	var cam := Camera3D.new()
+	cam.position = Vector3(48, 30, 62)
+	cam.fov = 32
+	cam.current = true
+	world.add_child(cam)
+	cam.look_at(Vector3(0, 16, 0), Vector3.UP)
+	var floor := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 22
+	disc.bottom_radius = 22
+	disc.height = 2
+	floor.mesh = disc
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#3a342c")
+	mat.roughness = 0.9
+	floor.material_override = mat
+	floor.position.y = -1
+	world.add_child(floor)
+	_preview = Node3D.new()
+	world.add_child(_preview)
+
+	var form := PanelContainer.new()
+	form.position = Vector2(1040, 70)
+	form.custom_minimum_size = Vector2(420, 520)
+	form.add_theme_stylebox_override("panel", GameData.panel_box())
+	add_child(form)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	form.add_child(box)
+	var create_title := Label.new()
+	create_title.text = "A new life"
+	create_title.modulate = Color("#e4c56a")
+	GameData.apply_font(create_title, 22)
+	box.add_child(create_title)
+	_name = LineEdit.new()
+	_name.placeholder_text = "Name, 3 to 16 letters or numbers"
+	_name.max_length = 16
+	GameData.style_line(_name)
+	box.add_child(_name)
+	var classes: HBoxContainer = HBoxContainer.new()
+	classes.add_theme_constant_override("separation", 6)
+	box.add_child(classes)
+	for class_id in GameData.class_ids():
+		var btn := Button.new()
+		btn.text = _class_name(class_id)
+		btn.name = class_id
+		GameData.style_button(btn, class_id == _class_id)
+		_bind_class(btn, class_id)
+		classes.add_child(btn)
+	_blurb = Label.new()
+	_blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_blurb.custom_minimum_size = Vector2(380, 160)
+	_blurb.modulate = Color("#f3e6c8")
+	GameData.apply_font(_blurb, 15)
+	box.add_child(_blurb)
+	var create := Button.new()
+	create.text = "Write this name"
+	GameData.style_button(create, true)
+	create.pressed.connect(_create)
+	box.add_child(create)
+	_status = Label.new()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.modulate = Color("#f0d0c4")
+	GameData.apply_font(_status, 14)
+	box.add_child(_status)
+
+	Network.message_received.connect(_on_message)
+	Network.connection_changed.connect(_on_connection)
+	_refresh()
+	_show_class(_class_id)
+
+
+func _process(dt: float) -> void:
+	if _preview:
+		_preview.rotate_y(dt * 0.35)
+
+
+func _exit_tree() -> void:
+	if Network.message_received.is_connected(_on_message):
+		Network.message_received.disconnect(_on_message)
+	if Network.connection_changed.is_connected(_on_connection):
+		Network.connection_changed.disconnect(_on_connection)
+
+
+func _bind_class(button: Button, class_id: String) -> void:
+	button.pressed.connect(func(): _show_class(class_id))
+
+
+func _refresh() -> void:
+	_list.clear()
+	var rows: Array = Network.roster.get("characters", [])
+	for row in rows:
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		_list.add_item("%s    %s    level %s    %s" % [
+			row.get("name", ""),
+			row.get("className", "Unchosen"),
+			str(row.get("level", 1)),
+			row.get("zoneName", ""),
+		])
+	var cap := int(Network.roster.get("cap", 6))
+	_status.text = "%d of %d names in the book." % [rows.size(), cap]
+
+
+func _on_picked(index: int) -> void:
+	_selected = index
+	_delete_armed = false
+	var rows: Array = Network.roster.get("characters", [])
+	if index >= 0 and index < rows.size() and typeof(rows[index]) == TYPE_DICTIONARY:
+		_show_class(str(rows[index].get("classId", "knight")))
+
+
+func _show_class(class_id: String) -> void:
+	if class_id == "":
+		class_id = "knight"
+	_class_id = class_id
+	for child in get_children():
+		pass
+	var form := _find_buttons()
+	for btn in form:
+		GameData.style_button(btn, str(btn.name) == class_id)
+	_blurb.text = _class_text(class_id)
+	for child in _preview.get_children():
+		child.queue_free()
+	var look := GameData.class_look(class_id)
+	var model := _models.spawn_look(look)
+	_preview.add_child(model)
+
+
+func _find_buttons() -> Array:
+	var found: Array = []
+	_walk_buttons(self, found)
+	return found
+
+
+func _walk_buttons(node: Node, found: Array) -> void:
+	if node is Button and GameData.class_ids().has(str(node.name)):
+		found.append(node)
+	for child in node.get_children():
+		_walk_buttons(child, found)
+
+
+func _class_name(class_id: String) -> String:
+	for row in Network.roster.get("classes", []):
+		if typeof(row) == TYPE_DICTIONARY and str(row.get("id", "")) == class_id:
+			return str(row.get("name", class_id))
+	match class_id:
+		"knight":
+			return "Warrior"
+		"necromancer":
+			return "Necromancer"
+		_:
+			return class_id.capitalize()
+
+
+func _class_text(class_id: String) -> String:
+	for row in Network.roster.get("classes", []):
+		if typeof(row) != TYPE_DICTIONARY or str(row.get("id", "")) != class_id:
+			continue
+		var weapon := str(row.get("starterWeaponName", ""))
+		var body := str(row.get("description", row.get("playStyle", "")))
+		if weapon != "":
+			return "%s\n\nYou begin with %s." % [body, weapon]
+		return body
+	return "This is one of the five roads out of Grimhaven."
+
+
+func _play() -> void:
+	var rows: Array = Network.roster.get("characters", [])
+	if _selected < 0 or _selected >= rows.size():
+		_status.text = "Choose a name in the book first."
+		return
+	var row: Dictionary = rows[_selected]
+	Network.send_msg({"type": "play", "characterId": int(row.get("id", 0))})
+	_status.text = "Walking into the world..."
+
+
+func _create() -> void:
+	var name := _name.text.strip_edges()
+	if not _valid_name(name):
+		_status.text = "A character name is 3 to 16 letters or numbers, with no spaces."
+		return
+	Network.send_msg({"type": "create", "name": name, "classId": _class_id})
+	_status.text = "Writing the name..."
+
+
+func _delete() -> void:
+	var rows: Array = Network.roster.get("characters", [])
+	if _selected < 0 or _selected >= rows.size():
+		_status.text = "Choose the name you want to erase."
+		return
+	if not _delete_armed:
+		_delete_armed = true
+		_status.text = "Click Delete again to erase %s." % rows[_selected].get("name", "that name")
+		return
+	_delete_armed = false
+	Network.send_msg({"type": "delete", "characterId": int(rows[_selected].get("id", 0))})
+
+
+func _valid_name(name: String) -> bool:
+	if name.length() < 3 or name.length() > 16:
+		return false
+	for i in name.length():
+		var ch := name.substr(i, 1)
+		var ok := (ch >= "a" and ch <= "z") or (ch >= "A" and ch <= "Z") or (ch >= "0" and ch <= "9")
+		if not ok:
+			return false
+	return true
+
+
+func _on_message(msg: Dictionary) -> void:
+	var kind := str(msg.get("type", ""))
+	if kind == "roster":
+		_selected = -1
+		_delete_armed = false
+		_refresh()
+	elif kind == "welcome":
+		_go("res://scenes/world.tscn")
+	elif kind == "auth":
+		_status.text = str(msg.get("error", "The book refused that."))
+	elif kind == "full":
+		_status.text = "The town is full. Wait, then press Play again."
+
+
+func _on_connection(state: String, detail: String) -> void:
+	if state == "closed" or state == "error":
+		Network.last_error = detail if detail != "" else "The connection closed."
+		_go("res://scenes/login.tscn")
+
+
+func _go(path: String) -> void:
+	if _leaving:
+		return
+	_leaving = true
+	get_tree().call_deferred("change_scene_to_file", path)
