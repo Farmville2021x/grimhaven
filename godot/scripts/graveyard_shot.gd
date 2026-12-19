@@ -27,15 +27,15 @@ func _ready() -> void:
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	environment.glow_enabled = true
-	environment.glow_intensity = 0.36
-	environment.glow_bloom = 0.06
-	environment.glow_hdr_threshold = 0.9
+	environment.glow_intensity = 0.48
+	environment.glow_bloom = 0.1
+	environment.glow_hdr_threshold = 0.72
 	var mood := GameData.zone_mood("graveyard", "graveyard")
 	environment.background_color = mood["fog"]
 	environment.fog_light_color = mood["fog"]
 	environment.fog_density = float(mood["density"])
 	environment.ambient_light_color = mood["sky"]
-	environment.ambient_light_energy = float(mood["fill"]) * 0.55
+	environment.ambient_light_energy = float(mood["fill"]) * 0.52
 	env.environment = environment
 	world.add_child(env)
 
@@ -43,11 +43,12 @@ func _ready() -> void:
 	sun.shadow_enabled = true
 	sun.light_color = mood["sun"]
 	sun.light_energy = float(mood["sun_energy"])
-	sun.rotation_degrees = Vector3(-48, 32, 0)
+	sun.rotation_degrees = Vector3(-38, 42, 0)
+	sun.shadow_blur = 0.28
 	world.add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.light_color = mood["ground"]
-	fill.light_energy = float(mood["fill"]) * 0.4
+	fill.light_energy = float(mood["fill"]) * 0.32
 	fill.rotation_degrees = Vector3(-30, 210, 0)
 	world.add_child(fill)
 

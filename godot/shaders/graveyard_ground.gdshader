@@ -69,14 +69,17 @@ void fragment() {
 	float fbm = value_noise(warped / 46.0) * 0.50 + value_noise(warped / 21.0) * 0.32 + value_noise(warped / 11.0) * 0.18;
 	pathMask = clamp(pathMask + (fbm - 0.5) * 0.85, 0.0, 1.0);
 	vec3 col = mix(earth, path, smoothstep(0.22, 0.70, pathMask));
+	float flags = smoothstep(0.42, 0.68, pathMask) * smoothstep(0.38, 0.62, value_noise(w / 38.0));
+	col = mix(col, stone * vec3(0.72, 0.74, 0.70), flags * 0.55);
 	col = mix(col, stone, stoneMask * 0.85);
-	col *= mix(vec3(1.0), vec3(0.78, 0.82, 0.88), smoothstep(0.4, 0.72, wet) * 0.45);
+	col *= mix(vec3(1.0), vec3(0.62, 0.68, 0.76), smoothstep(0.32, 0.7, wet) * 0.62);
+	col *= 0.86;
 
 	ALBEDO = col;
 	NORMAL_MAP = texture(earth_n, w / 92.0).rgb;
 	NORMAL_MAP_DEPTH = normal_depth;
 	float rough = texture(earth_r, w / 92.0).r;
-	ROUGHNESS = mix(rough, 0.24, smoothstep(0.4, 0.74, wet) * 0.72);
+	ROUGHNESS = mix(rough, 0.16, smoothstep(0.32, 0.72, wet) * 0.82);
 	METALLIC = 0.0;
-	SPECULAR = 0.55;
+	SPECULAR = 0.82;
 }

@@ -650,7 +650,8 @@ func _face_you(dt: float, you: Dictionary) -> void:
 	_player_light.global_position = Vector3(float(_ghost["x"]), 18, float(_ghost["y"]))
 	var town := str(Network.map_data.get("art", "")) == "kit" or _zone_id == "grimhaven"
 	_player_light.visible = not town and not bool(you.get("dead", false))
-	_player_light.light_energy = 0.0 if town else 1.4
+	var yard := str(Network.map_data.get("art", "")) == "graveyard"
+	_player_light.light_energy = 0.0 if town else (0.85 if yard else 1.4)
 
 
 func _send_input(you: Dictionary) -> void:
@@ -1336,12 +1337,22 @@ func _apply_mood(zone_id: String, art: String) -> void:
 	_sun.light_energy = float(mood["sun_energy"])
 	_fill.light_color = mood["ground"]
 	_fill.light_energy = float(mood["fill"]) * (0.55 if town else 0.35)
+	var yard := art == "graveyard" or zone_id == "graveyard"
 	if town:
 		_sun.rotation_degrees = Vector3(-42, 48, 0)
 		_sun.shadow_blur = 0.35
 		_env.environment.glow_intensity = 0.42
 		_env.environment.glow_bloom = 0.08
 		_env.environment.glow_hdr_threshold = 0.85
+	elif yard:
+		_sun.rotation_degrees = Vector3(-38, 42, 0)
+		_sun.shadow_blur = 0.28
+		_sun.shadow_enabled = true
+		_env.environment.ambient_light_energy = float(mood["fill"]) * 0.52
+		_env.environment.glow_intensity = 0.46
+		_env.environment.glow_bloom = 0.09
+		_env.environment.glow_hdr_threshold = 0.78
+		_fill.light_energy = float(mood["fill"]) * 0.32
 	else:
 		_sun.rotation_degrees = Vector3(-48, 32, 0)
 		_sun.shadow_blur = 0.6

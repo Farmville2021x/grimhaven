@@ -17,6 +17,11 @@ export const GRAVEYARD_MODELS = [
   "headstone_a",
   "headstone_b",
   "headstone_c",
+  "headstone_cross",
+  "headstone_ledger",
+  "yard_sarcophagus",
+  "yard_column",
+  "yard_rail",
   "grave_open",
   "mausoleum",
   "iron_fence",
@@ -26,12 +31,15 @@ export const GRAVEYARD_MODELS = [
   "yard_rock_a",
   "yard_rock_b",
   "yard_rock_c",
+  "yard_rubble",
   "yard_outcrop",
   "yard_cliff_a",
   "yard_cliff_b",
   "yard_cliff_end",
   "yard_bush_a",
   "yard_bush_b",
+  "yard_fern",
+  "yard_moss",
   "yard_grass",
   "shrine",
   "yard_gate",
@@ -42,15 +50,20 @@ export const GRAVEYARD_MODELS = [
 
 // Ground-plane bounds of each mesh, in metres, Y-up (x and z).
 const BOUNDS = {
-  headstone_a: { minX: -0.34, maxX: 0.34, minZ: -0.09, maxZ: 0.09 },
-  headstone_b: { minX: -0.42, maxX: 0.42, minZ: -0.10, maxZ: 0.10 },
-  headstone_c: { minX: -0.41, maxX: 0.41, minZ: -0.19, maxZ: 0.19 },
+  headstone_a: { minX: -0.41, maxX: 0.41, minZ: -0.11, maxZ: 0.11 },
+  headstone_b: { minX: -0.49, maxX: 0.49, minZ: -0.12, maxZ: 0.12 },
+  headstone_c: { minX: -0.48, maxX: 0.48, minZ: -0.23, maxZ: 0.23 },
+  headstone_cross: { minX: -0.41, maxX: 0.41, minZ: -0.28, maxZ: 0.28 },
+  headstone_ledger: { minX: -0.21, maxX: 0.21, minZ: -0.43, maxZ: 0.43 },
+  yard_sarcophagus: { minX: -1.02, maxX: 1.02, minZ: -0.47, maxZ: 0.47 },
+  yard_column: { minX: -0.79, maxX: 0.79, minZ: -0.49, maxZ: 0.49 },
+  yard_rail: { minX: -0.65, maxX: 0.65, minZ: -0.03, maxZ: 0.03 },
   grave_open: { minX: -1.39, maxX: 1.39, minZ: -1.26, maxZ: 1.26 },
-  mausoleum: { minX: -3.25, maxX: 3.25, minZ: -4.02, maxZ: 4.02 },
+  mausoleum: { minX: -3.23, maxX: 3.23, minZ: -3.90, maxZ: 3.90 },
   iron_fence: { minX: -1.30, maxX: 1.30, minZ: -0.05, maxZ: 0.05 },
-  yard_yew: { minX: -1.36, maxX: 1.36, minZ: -1.39, maxZ: 1.39 },
-  yard_dead: { minX: -4.05, maxX: 4.05, minZ: -3.22, maxZ: 3.22 },
-  yard_dead_b: { minX: -1.45, maxX: 1.45, minZ: -1.23, maxZ: 1.23 },
+  yard_yew: { minX: -1.32, maxX: 0.88, minZ: -0.92, maxZ: 0.94 },
+  yard_dead: { minX: -5.49, maxX: 5.49, minZ: -4.61, maxZ: 4.61 },
+  yard_dead_b: { minX: -4.82, maxX: 4.82, minZ: -4.05, maxZ: 4.05 },
   yard_rock_a: { minX: -1.10, maxX: 1.10, minZ: -0.71, maxZ: 0.71 },
   yard_rock_b: { minX: -0.90, maxX: 0.90, minZ: -0.58, maxZ: 0.58 },
   yard_rock_c: { minX: -0.75, maxX: 0.75, minZ: -0.49, maxZ: 0.49 },
@@ -58,13 +71,16 @@ const BOUNDS = {
   yard_cliff_a: { minX: -3.70, maxX: 3.70, minZ: -1.20, maxZ: 1.20 },
   yard_cliff_b: { minX: -3.60, maxX: 3.60, minZ: -1.15, maxZ: 1.15 },
   yard_cliff_end: { minX: -2.30, maxX: 2.30, minZ: -1.20, maxZ: 1.20 },
+  yard_rubble: { minX: -0.80, maxX: 0.80, minZ: -0.75, maxZ: 0.75 },
   yard_bush_a: { minX: -0.81, maxX: 0.81, minZ: -0.80, maxZ: 0.80 },
   yard_bush_b: { minX: -0.76, maxX: 0.76, minZ: -0.75, maxZ: 0.75 },
+  yard_fern: { minX: -0.48, maxX: 0.50, minZ: -0.47, maxZ: 0.55 },
+  yard_moss: { minX: -0.45, maxX: 0.45, minZ: -0.34, maxZ: 0.34 },
   yard_grass: { minX: -0.61, maxX: 0.61, minZ: -0.65, maxZ: 0.65 },
   shrine: { minX: -1.39, maxX: 1.42, minZ: -1.42, maxZ: 1.4 },
   yard_gate: { minX: -2.18, maxX: 2.18, minZ: -0.36, maxZ: 0.36 },
   yard_brazier: { minX: -0.44, maxX: 0.44, minZ: -0.45, maxZ: 0.45 },
-  yard_lantern: { minX: -0.19, maxX: 0.19, minZ: -0.19, maxZ: 0.19 },
+  yard_lantern: { minX: -0.61, maxX: 0.61, minZ: -0.31, maxZ: 0.31 },
   signpost: { minX: -1.1, maxX: 1.33, minZ: -0.73, maxZ: 0.3 },
 };
 
@@ -529,6 +545,27 @@ export function buildGraveyard(spec) {
   role[shrineI] = "";
   keep[shrineI] = 1;
 
+  // Thicken existing grave rows without cutting lanes or fight circles.
+  for (let row = 4; row < rows - 4; row++) {
+    for (let col = 4; col < cols - 4; col++) {
+      const i = idx(col, row);
+      if (tiles[i] !== T.GRASS || keep[i]) continue;
+      if (pockets.some((pocket) => Math.hypot(pocket.col - col, pocket.row - row) < pocket.clear + 2)) continue;
+      if (Math.hypot(shrine.col - col, shrine.row - row) < 4) continue;
+      let besideGrave = false;
+      let besidePath = false;
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const n = idx(col + dc, row + dr);
+        if (role[n] === "grave") besideGrave = true;
+        if (tiles[n] === T.PATH || tiles[n] === T.BRIDGE) besidePath = true;
+      }
+      if (!besideGrave || besidePath) continue;
+      if (hash(col, row) % 3 !== 0) continue;
+      tiles[i] = T.WALL;
+      role[i] = "grave";
+    }
+  }
+
   dress(tiles, role, taken, cols, rows, props);
 
   const shrinePos = { x: (shrine.col + 0.5) * TILE_SIZE, y: (shrine.row + 0.5) * TILE_SIZE };
@@ -867,9 +904,15 @@ function dress(tiles, role, taken, cols, rows, props) {
     const row = (index / cols) | 0;
     const h = hash(col, row);
     const yawJ = ((h % 100) / 100 - 0.5) * 0.28;
-    const model = ["headstone_a", "headstone_b", "headstone_c"][h % 3];
+    const graves = ["headstone_a", "headstone_b", "headstone_c", "headstone_cross", "headstone_a", "headstone_ledger"];
+    const model = graves[h % graves.length];
     const south = row + 1 < rows && role[idxSafe(cols, row + 1, col)] === "grave" && !taken[(row + 1) * cols + col];
     const east = col + 1 < cols && role[index + 1] === "grave" && !taken[index + 1];
+    if (h % 11 === 0 && east && put("yard_sarcophagus", col, row, 2, 1, yawJ * 0.4, false)) continue;
+    if (h % 13 === 0 && south && put("yard_sarcophagus", col, row, 1, 2, Math.PI / 2 + yawJ * 0.4, false)) continue;
+    if (h % 9 === 0 && east && put("yard_column", col, row, 2, 1, yawJ * 0.3, false)) continue;
+    if (h % 7 === 0 && put("yard_rail", col, row, 1, 1, yawJ, false)) continue;
+    if (model === "headstone_ledger" && south && put(model, col, row, 1, 2, yawJ * 0.4, false)) continue;
     if (south && h % 2 === 0 && put(model, col, row, 1, 2, yawJ * 0.65, false)) continue;
     if (east && put(model, col, row, 2, 1, Math.PI / 2 + yawJ * 0.65, false)) continue;
     if (south && put(model, col, row, 1, 2, yawJ * 0.65, false)) continue;
@@ -908,7 +951,8 @@ function dress(tiles, role, taken, cols, rows, props) {
       if (!alongX && put("iron_fence", col, row, 1, 2, fenceYaw, false)) continue;
     }
     if (dist[index] >= 2 && placeBig(col, row, h, yawJ)) continue;
-    if (h % 19 === 0 && put("headstone_b", col, row, 1, 1, yawJ, false)) continue;
+    if (h % 11 === 0 && put("headstone_cross", col, row, 1, 1, yawJ, false)) continue;
+    if (h % 17 === 0 && put("yard_rubble", col, row, 1, 1, yawJ, false)) continue;
     if (put("yard_rock_a", col, row, 2, 2, yawJ * 0.35, false)) continue;
     if (put("yard_rock_b", col, row, 2, 1, yawJ * 0.25, false)) continue;
     if (put("yard_rock_b", col, row, 1, 2, Math.PI / 2, false)) continue;
@@ -927,8 +971,9 @@ function scatterLife(tiles, keep, cols, rows, props, pockets) {
     for (let col = 2; col < cols - 2; col++) {
       const i = row * cols + col;
       if (isSolid(tiles[i]) || keep[i]) continue;
+      if (tiles[i] === T.PATH) continue;
       const h = hash(col, row);
-      if (pockets.some((pocket) => Math.hypot(pocket.col - col, pocket.row - row) < pocket.clear - 2)) continue;
+      if (pockets.some((pocket) => Math.hypot(pocket.col - col, pocket.row - row) < pocket.clear - 1)) continue;
       let beside = false;
       for (const [dc, dr] of [
         [1, 0],
@@ -938,30 +983,23 @@ function scatterLife(tiles, keep, cols, rows, props, pockets) {
       ]) {
         if (isSolid(tiles[(row + dr) * cols + (col + dc)])) beside = true;
       }
-      if (!beside) continue;
-      if (bushes < 160 && h % 11 === 0) {
-        props.push({
-          model: h % 2 ? "yard_bush_a" : "yard_bush_b",
-          x: (col + 0.5) * TILE_SIZE,
-          y: (row + 0.5) * TILE_SIZE,
-          yaw: ((h % 20) - 10) * 0.08,
-          scale: 0.86 + (h % 5) * 0.04,
-          overhang: true,
-          blocks: [],
-        });
-        bushes += 1;
-      } else if (tufts < 220 && h % 9 === 0) {
-        props.push({
-          model: "yard_grass",
-          x: (col + 0.5) * TILE_SIZE,
-          y: (row + 0.5) * TILE_SIZE,
-          yaw: ((h % 16) - 8) * 0.1,
-          scale: 0.7 + (h % 4) * 0.08,
-          overhang: true,
-          blocks: [],
-        });
-        tufts += 1;
-      }
+      if (beside ? h % 2 !== 0 : h % 5 !== 0) continue;
+      const plant = beside
+        ? (h % 5 === 0 ? "yard_fern" : h % 5 === 1 ? "yard_moss" : h % 5 === 2 ? "yard_bush_a" : h % 5 === 3 ? "yard_bush_b" : "yard_grass")
+        : (h % 2 ? "yard_grass" : "yard_moss");
+      if (plant.startsWith("yard_bush") && bushes >= 220) continue;
+      if (!plant.startsWith("yard_bush") && tufts >= 420) continue;
+      props.push({
+        model: plant,
+        x: (col + 0.5) * TILE_SIZE,
+        y: (row + 0.5) * TILE_SIZE,
+        yaw: ((h % 20) - 10) * 0.08,
+        scale: 1.15 + (h % 5) * 0.06,
+        overhang: true,
+        blocks: [],
+      });
+      if (plant.startsWith("yard_bush")) bushes += 1;
+      else tufts += 1;
     }
   }
 }

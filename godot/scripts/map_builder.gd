@@ -432,7 +432,7 @@ func _collect_mesh_parts(node: Node, xform: Transform3D, parts: Array) -> void:
 
 
 func _is_small(model_name: String) -> bool:
-	return model_name.begins_with("rock_") or model_name.begins_with("yard_rock_") or model_name.begins_with("bush_") or model_name.begins_with("yard_bush_") or model_name == "grass_tufts" or model_name == "yard_grass" or model_name == "crow" or model_name.begins_with("headstone_") or model_name == "barrel" or model_name == "crate" or model_name == "mill_sack"
+	return model_name.begins_with("rock_") or model_name.begins_with("yard_rock_") or model_name.begins_with("bush_") or model_name.begins_with("yard_bush_") or model_name == "grass_tufts" or model_name == "yard_grass" or model_name == "yard_fern" or model_name == "yard_moss" or model_name == "yard_rubble" or model_name == "crow" or model_name == "barrel" or model_name == "crate" or model_name == "mill_sack"
 
 
 func _casts_shadow(model_name: String) -> bool:
@@ -541,8 +541,8 @@ func _maybe_light(node: Node3D, prop: Dictionary) -> bool:
 	omni.light_specular = 0.85 if town or yard else 0.5
 	omni.shadow_enabled = false
 	var lantern := yard and (light == "lantern" or model_name == "yard_lantern")
-	# Lantern cage sits at the top of the post. Braziers keep the bowl flame.
-	omni.position = Vector3(0, 50 if lantern else (36 if town or yard else 16), 0)
+	# Lantern cage hangs off the curved arm. Braziers keep the coal bed.
+	omni.position = Vector3(9.0 if lantern else 0.0, 40.0 if lantern else (28.0 if town or yard else 16.0), 0)
 	node.add_child(omni)
 	if lantern:
 		node.add_child(_lantern_glow())
@@ -557,17 +557,17 @@ func _lantern_glow() -> Node3D:
 	root.name = "LanternGlow"
 	var cage := MeshInstance3D.new()
 	var ball := SphereMesh.new()
-	ball.radius = 2.2
-	ball.height = 4.4
+	ball.radius = 1.3
+	ball.height = 2.6
 	cage.mesh = ball
 	var glow := StandardMaterial3D.new()
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.albedo_color = Color("#ffb45a")
 	glow.emission_enabled = true
 	glow.emission = Color("#ff8a28")
-	glow.emission_energy_multiplier = 4.2
+	glow.emission_energy_multiplier = 2.4
 	cage.material_override = glow
-	cage.position = Vector3(0, 48, 0)
+	cage.position = Vector3(9.0, 40.0, 0)
 	cage.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(cage)
 	return root
@@ -576,35 +576,41 @@ func _lantern_glow() -> Node3D:
 func _flame_glow() -> Node3D:
 	var root := Node3D.new()
 	root.name = "FlameGlow"
-	var ember := MeshInstance3D.new()
-	var ball := SphereMesh.new()
-	ball.radius = 3.4
-	ball.height = 6.8
-	ember.mesh = ball
-	var glow := StandardMaterial3D.new()
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.albedo_color = Color("#ff9a32")
-	glow.emission_enabled = true
-	glow.emission = Color("#ff6a18")
-	glow.emission_energy_multiplier = 6.5
-	ember.material_override = glow
-	ember.position = Vector3(0, 28, 0)
-	ember.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(ember)
-	var tongue := MeshInstance3D.new()
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.4
-	cone.bottom_radius = 2.6
-	cone.height = 11.0
-	tongue.mesh = cone
-	var flame := glow.duplicate() as StandardMaterial3D
-	flame.albedo_color = Color("#ffb24a")
-	flame.emission = Color("#ff7a22")
-	flame.emission_energy_multiplier = 4.8
-	tongue.material_override = flame
-	tongue.position = Vector3(0, 34, 0)
-	tongue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(tongue)
+	var coal := StandardMaterial3D.new()
+	coal.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	coal.albedo_color = Color("#ff6a18")
+	coal.emission_enabled = true
+	coal.emission = Color("#ff4a10")
+	coal.emission_energy_multiplier = 5.2
+	for i in 5:
+		var ember := MeshInstance3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = 1.6
+		ball.height = 2.2
+		ember.mesh = ball
+		ember.material_override = coal
+		ember.position = Vector3(cos(i * 1.3) * 2.4, 24.5, sin(i * 1.3) * 2.4)
+		ember.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(ember)
+	var wisp_mat := StandardMaterial3D.new()
+	wisp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wisp_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wisp_mat.albedo_color = Color(1.0, 0.42, 0.12, 0.38)
+	wisp_mat.emission_enabled = true
+	wisp_mat.emission = Color("#ff6a18")
+	wisp_mat.emission_energy_multiplier = 2.4
+	wisp_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for i in 3:
+		for yaw in [0.0, 90.0]:
+			var wisp := MeshInstance3D.new()
+			var quad := QuadMesh.new()
+			quad.size = Vector2(6.4 - i * 0.8, 14.0 - i * 1.8)
+			wisp.mesh = quad
+			wisp.material_override = wisp_mat
+			wisp.position = Vector3((i - 1) * 1.1, 28.5 + i * 0.6, 0)
+			wisp.rotation_degrees.y = yaw
+			wisp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(wisp)
 	return root
 
 
