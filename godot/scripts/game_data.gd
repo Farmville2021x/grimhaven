@@ -234,6 +234,10 @@ func npc_look(npc_id: String) -> Dictionary:
 		return {"path": model_file("npc_bram.glb"), "fallback": model_file("bram.glb"), "height": 40.0, "yaw": 0.0, "hide": []}
 	if npc_id == "mira":
 		return {"path": model_file("npc_mira.glb"), "fallback": model_file("bram.glb"), "height": 36.5, "yaw": 0.0, "hide": []}
+	if npc_id == "sister_maud":
+		return {"path": model_file("npc_maud.glb"), "fallback": model_file("bram.glb"), "height": 36.3, "yaw": 0.0, "hide": []}
+	if npc_id == "reeve_hollin":
+		return {"path": model_file("npc_hollin.glb"), "fallback": model_file("bram.glb"), "height": 39.2, "yaw": 0.0, "hide": []}
 	return {"path": model_file("bram.glb"), "fallback": "", "height": 40.0, "yaw": PI, "hide": []}
 
 
