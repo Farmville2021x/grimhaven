@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CLASS_LOOKS, ORC_URL, PLATE_URL, REAVER_URL, classModelRequest, lookForEnemy, modelUrls, resolveClassLook, titleModelUrls } from "../client/looks.js";
+import { CLASS_LOOKS, ORC_URL, PLATE_URL, REAVER_URL, classModelRequest, lookForEnemy, modelUrls, resolveClassLook, styleForLook, titleModelUrls } from "../client/looks.js";
 
 test("knight and warrior both use the orc warrior, and fall back together", () => {
   assert.equal(CLASS_LOOKS.knight.url, ORC_URL);
@@ -80,6 +80,30 @@ test("the necromancer uses the orc rig, the orc height, and no KayKit hide list"
   assert.equal(look.url, "/models/necromancer.glb");
   assert.equal(look.height, CLASS_LOOKS.knight.height);
   assert.equal(look.hide, undefined);
+});
+
+test("the mage uses the orc rig, the orc height, a staff, and no KayKit hide list", () => {
+  assert.equal(CLASS_LOOKS.mage.url, "/models/mage.glb");
+  assert.equal(CLASS_LOOKS.mage.rig, "orc");
+  assert.equal(CLASS_LOOKS.mage.height, CLASS_LOOKS.knight.height);
+  assert.equal(CLASS_LOOKS.mage.weaponStyle, "magic");
+  assert.equal(CLASS_LOOKS.mage.hide, undefined);
+  assert.equal(CLASS_LOOKS.mage.fallback, undefined);
+  const look = resolveClassLook("mage", () => "ready");
+  assert.equal(look.rig, "orc");
+  assert.equal(look.url, "/models/mage.glb");
+  assert.equal(look.height, CLASS_LOOKS.knight.height);
+  assert.equal(look.weaponStyle, "magic");
+  assert.equal(look.hide, undefined);
+  assert.equal(styleForLook(look, "sword"), "sword");
+  assert.equal(styleForLook(look, null), "magic");
+  assert.equal(styleForLook(resolveClassLook("knight", () => "ready"), null), null);
+  const witch = lookForEnemy("hedge_witch");
+  assert.equal(witch.url, "/models/mage.glb");
+  assert.equal(witch.rig, "orc");
+  assert.equal(witch.weaponStyle, "magic");
+  assert.equal(witch.hide, undefined);
+  assert.equal(styleForLook(witch, undefined), "magic");
 });
 
 test("a class screen asks for the one model on screen", () => {
