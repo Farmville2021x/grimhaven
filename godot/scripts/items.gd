@@ -94,16 +94,23 @@ static func catalog_row(item: Dictionary) -> Dictionary:
 static func _items() -> Dictionary:
 	if not _catalog.is_empty():
 		return _catalog
-	var path := "res://assets/data/items.json"
-	if not FileAccess.file_exists(path):
-		return _catalog
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
-	var rows = parsed.get("items", []) if typeof(parsed) == TYPE_DICTIONARY else parsed
-	if typeof(rows) == TYPE_ARRAY:
-		for entry in rows:
-			if typeof(entry) == TYPE_DICTIONARY and str(entry.get("id", "")) != "":
-				_catalog[str(entry.get("id"))] = entry
+	_index_catalog("res://assets/data/items.json", "items")
+	_index_catalog("res://assets/data/bases.json", "bases")
 	return _catalog
+
+
+static func _index_catalog(path: String, key: String) -> void:
+	if not FileAccess.file_exists(path):
+		return
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var rows = parsed.get(key, []) if typeof(parsed) == TYPE_DICTIONARY else parsed
+	if typeof(rows) != TYPE_ARRAY:
+		return
+	for entry in rows:
+		if typeof(entry) == TYPE_DICTIONARY and str(entry.get("id", "")) != "":
+			var id := str(entry.get("id"))
+			if not _catalog.has(id):
+				_catalog[id] = entry
 
 
 static func visual_of(item: Dictionary) -> Dictionary:
@@ -135,8 +142,10 @@ static func silhouette(item: Dictionary) -> String:
 	if is_gem(item):
 		return "support" if str(item.get("gemKind", "")) == "support" else "skill"
 	var row := catalog_row(item)
-	var equip := str(row.get("equip", item.get("equip", "")))
-	var style := str(row.get("style", item.get("style", "")))
+	var id := base_id(item)
+	if id == "gold" or str(item.get("name", "")).to_lower() == "gold" or _truthy(row.get("currency", item.get("currency", false))):
+		return "coin"
+	var style := str(item.get("style", row.get("style", "")))
 	if style == "bow":
 		return "bow"
 	if style == "magic":
@@ -147,21 +156,36 @@ static func silhouette(item: Dictionary) -> String:
 		return "daggers"
 	if style == "sword":
 		return "sword"
-	if str(item.get("baseId", "")) == "gold" or str(row.get("currency", "")) != "":
-		return "coin"
-	if equip == "weapon":
+	var slot := str(item.get("slot", row.get("slot", "")))
+	var equip := str(item.get("equip", row.get("equip", "")))
+	var offhand := str(item.get("offhand", row.get("offhand", "")))
+	if equip == "weapon" or slot == "mainHand":
 		return "sword"
-	if equip == "offhand" or equip == "shield" or equip == "quiver":
-		return "shield" if str(row.get("offhand", item.get("offhand", ""))) in ["shield", "buckler"] else "lantern"
-	if equip == "helmet" or equip == "helm":
+	if slot == "offHand" or equip in ["offhand", "shield", "quiver"]:
+		return "shield" if offhand in ["shield", "buckler"] else "lantern"
+	if slot in ["helmet", "helm"] or equip in ["helmet", "helm"]:
 		return "helmet"
-	if equip == "body" or equip == "armour" or equip == "armor" or equip == "chest":
+	if slot in ["body", "armour", "armor", "chest"] or equip in ["body", "armour", "armor", "chest"]:
 		return "body"
-	if equip != "":
-		return equip
-	if str(item.get("flask", "")) != "" or int(item.get("maxCharges", 0)) > 0:
+	if slot == "gloves" or equip == "gloves":
+		return "gloves"
+	if slot == "boots" or equip == "boots":
+		return "boots"
+	if slot == "belt" or equip == "belt":
+		return "belt"
+	if slot == "amulet" or equip == "amulet":
+		return "amulet"
+	if slot == "ring" or equip == "ring":
+		return "ring"
+	if slot == "flask" or equip in ["flask", "potion"] or str(item.get("flask", row.get("flask", ""))) != "" or int(item.get("maxCharges", 0)) > 0:
 		return "flask"
+	if id.ends_with("_token") or id.ends_with("_crest") or id.ends_with("_coin"):
+		return "coin"
 	return "stack"
+
+
+static func _truthy(value) -> bool:
+	return value == true or str(value) == "true" or str(value) == "1"
 
 
 static func tooltip_lines(item: Dictionary) -> PackedStringArray:
