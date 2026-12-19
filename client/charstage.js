@@ -432,10 +432,11 @@ function buildFigure(src, look, style) {
   if (src.animations && src.animations.length) bindClips(model, src);
   hideNodes(model, look.hide);
   const baked = hasBakedWeapon(model);
-  if (baked) applyWeaponStyle(model, style || "sword");
+  const shown = style || look.weapon || "sword";
+  if (baked) applyWeaponStyle(model, shown);
   paintMeshes(model);
   const height = ((look.height || 42) / 42) * FIGURE_HEIGHT;
-  const preferred = baked ? clipFor(style || "sword", "idle") : (RIGS[look.rig] && RIGS[look.rig].idle) || "Idle";
+  const preferred = baked ? clipFor(shown, "idle") : (RIGS[look.rig] && RIGS[look.rig].idle) || "Idle";
   if (baked) fitIdleBody(model, height, preferred);
   else {
     playNamed(model, preferred);

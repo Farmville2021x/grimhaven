@@ -43,10 +43,12 @@ export const RIGS = {
     runClip: "Run",
     attack: { clip: "Attack", from: 0.08, to: 0.42 },
   },
+  // The orc warrior and the hooded reaver share this skeleton, so they share
+  // this stride. The ranger plays the same clips with human limb lengths.
   orc: ORC_RIG,
-  // The ranger plays these same clips. Human limb lengths live on the mesh.
   ranger: ORC_RIG,
   kaykitKnight: { ...HUMANOID, attack: { clip: "1H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
+  // Old Tom, the KayKit barbarian. The player reaver uses the orc rig.
   reaver: { ...HUMANOID, attack: { clip: "2H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
   mage: { ...HUMANOID, attack: { clip: "2H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
   bandit: { ...HUMANOID, attack: { clip: "Dualwield_Melee_Attack_Chop", from: 0.15, to: 0.62 } },

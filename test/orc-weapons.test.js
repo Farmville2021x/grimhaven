@@ -9,6 +9,7 @@ import {
   applyWeaponStyle,
   clipFor,
   combatClipNames,
+  equippedWeaponStyle,
   hasBakedWeapon,
   isChannelClip,
   isWeaponObject,
@@ -93,6 +94,14 @@ test("equipped style shows only its baked weapon meshes", () => {
   });
   assert.deepEqual(axe, ["Weapon_Axe"]);
   assert.equal(resolveWeaponStyle("club"), "axe");
+  assert.equal(resolveWeaponStyle("dual"), "dual");
+  assert.equal(equippedWeaponStyle("sword", { armed: false, unarmed: "dual" }), "dual");
+  assert.equal(equippedWeaponStyle("", { armed: false, unarmed: "dual" }), "dual");
+  assert.equal(equippedWeaponStyle("sword", { armed: true, unarmed: "dual" }), "sword");
+  assert.equal(equippedWeaponStyle("bow", { armed: true, unarmed: "dual" }), "bow");
+  assert.equal(equippedWeaponStyle("club", { armed: true, unarmed: "dual" }), "dual");
+  assert.equal(equippedWeaponStyle("club", { armed: false }), "axe");
+  assert.equal(equippedWeaponStyle(null), "axe");
   assert.equal(hasBakedWeapon(node("knight")), false);
 });
 
@@ -192,4 +201,46 @@ test("a rig with no helm still toggles the armor it has", () => {
   assert.equal(bow.visible, true);
   assert.equal(model.userData.gearSlots.helm, undefined);
   assert.equal(model.userData.gearSlots.belt.patch, null);
+});
+
+test("a cloak slot toggles with the rest of the armor", () => {
+  const model = node("root", {}, [
+    node("Armor_Helm", { userData: { slot: "helm", hidesBody: "Body_Under_Helm" } }),
+    node("Body_Under_Helm", { userData: { bodyPart: "helm" } }),
+    node("Armor_Cloak", { userData: { slot: "cloak", hidesBody: "Body_Under_Cloak" } }),
+    node("Body_Under_Cloak", { userData: { bodyPart: "cloak" } }),
+    node("Armor_Chest", { userData: { slot: "chest", hidesBody: "Body_Under_Chest" } }),
+    node("Body_Under_Chest", { userData: { bodyPart: "chest" } }),
+    node("Armor_Shoulders", { userData: { slot: "shoulders", hidesBody: "Body_Under_Shoulders" } }),
+    node("Armor_Gloves", { userData: { slot: "gloves", hidesBody: "Body_Under_Gloves" } }),
+    node("Armor_Belt", { userData: { slot: "belt", hidesBody: "Body_Under_Belt" } }),
+    node("Armor_Legs", { userData: { slot: "legs", hidesBody: "Body_Under_Legs" } }),
+    node("Armor_Boots", { userData: { slot: "boots", hidesBody: "Body_Under_Boots" } }),
+    node("Body", { userData: { slot: "base" } }),
+    node("Weapon_DaggerR", { userData: { slot: "weapon_dual" } }),
+  ]);
+  const setSlot = setupGear(model);
+  assert.deepEqual(Object.keys(model.userData.gearSlots).sort(), [
+    "belt",
+    "boots",
+    "chest",
+    "cloak",
+    "gloves",
+    "helm",
+    "legs",
+    "shoulders",
+  ]);
+  const cloak = model.children.find((child) => child.name === "Armor_Cloak");
+  const patch = model.children.find((child) => child.name === "Body_Under_Cloak");
+  assert.equal(cloak.visible, true);
+  assert.equal(patch.visible, false);
+  assert.equal(setSlot("cloak", false), true);
+  assert.equal(cloak.visible, false);
+  assert.equal(patch.visible, true);
+  assert.equal(setSlot("cloak", true), true);
+  assert.equal(cloak.visible, true);
+  assert.equal(patch.visible, false);
+  assert.equal(setSlot("cape", false), false);
+  assert.equal(model.children.find((child) => child.name === "Body").visible, true);
+  assert.equal(model.children.find((child) => child.name === "Weapon_DaggerR").visible, true);
 });

@@ -1,6 +1,8 @@
-// Weapon styles for the Knight orc. Clip names and meshes match
+// Weapon styles for fighters on the orc rig: axe, sword, dual, bow, magic,
+// and necro. Clip names and meshes match
 // assets-src/orc_warrior/orc_warrior_weapons.anim.json. Axe is the fallback
-// when the equipped style is missing or is not one of the five weapon styles.
+// when the equipped style is missing or is not one of those six. The hooded
+// reaver's empty hand is the twin daggers, so pass unarmed: "dual".
 
 export const ORC_WEAPON_SETS = {
   "axe": {
@@ -108,8 +110,20 @@ const CHANNEL_CLIPS = new Set(["Channel_magic"]);
 // World units per second. Full walk speed is 172; a cast slows that to about 95.
 export const RUN_SPEED = 120;
 
-export function resolveWeaponStyle(style) {
-  return Object.prototype.hasOwnProperty.call(ORC_WEAPON_SETS, style) ? style : "axe";
+export function resolveWeaponStyle(style, fallback = "axe") {
+  if (Object.prototype.hasOwnProperty.call(ORC_WEAPON_SETS, style)) return style;
+  if (Object.prototype.hasOwnProperty.call(ORC_WEAPON_SETS, fallback)) return fallback;
+  return "axe";
+}
+
+// An empty hand uses `unarmed` when that class names one. The orc's empty
+// hand stays the axe. The hooded reaver passes "dual", even when a snapshot
+// still reports the generic sword style for no weapon.
+export function equippedWeaponStyle(style, options = {}) {
+  const unarmed = options.unarmed;
+  const armed = options.armed !== false;
+  if (!armed && Object.prototype.hasOwnProperty.call(ORC_WEAPON_SETS, unarmed)) return unarmed;
+  return resolveWeaponStyle(style, unarmed || "axe");
 }
 
 export function isChannelClip(name) {

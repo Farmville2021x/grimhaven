@@ -3,6 +3,7 @@
 // here yet, they wear KayKit's knight, so either merge order works.
 
 export const ORC_URL = "/models/orc_warrior.glb";
+export const REAVER_URL = "/models/reaver_hooded.glb";
 export const PLATE_URL = "/models/kaykit_knight.glb";
 export const SKELETON_WARRIOR_URL = "/models/skeleton_warrior.glb";
 export const NECRO_CLIPS_URL = "/models/necro_skill_clips.glb";
@@ -17,11 +18,13 @@ const KNIGHT_HIDE = ["1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Ro
 export const CLASS_LOOKS = {
   knight: { url: ORC_URL, fallback: PLATE_URL, rig: "orc", fallbackRig: "kaykitKnight", height: FIGHTER_HEIGHT * MODEL_SIZE.orc },
   warrior: { url: ORC_URL, fallback: PLATE_URL, rig: "orc", fallbackRig: "kaykitKnight", height: FIGHTER_HEIGHT * MODEL_SIZE.orc },
+  // Same skeleton, rig, and fitted height as the orc warrior. An empty
+  // hand holds the twin daggers. Old Tom does not use this file.
   reaver: {
-    url: "/models/reaver.glb",
-    rig: "reaver",
-    height: 42,
-    hide: ["1H_Axe", "1H_Axe_Offhand", "Barbarian_Round_Shield", "Mug"],
+    url: REAVER_URL,
+    rig: "orc",
+    height: FIGHTER_HEIGHT * MODEL_SIZE.orc,
+    weapon: "dual",
   },
   // Same rig and fitted height as the orc Warrior. The file has baked weapons
   // and no KayKit props, and it has no helm.
@@ -53,7 +56,13 @@ export const ACTORS = {
   warden: { url: "/models/crypt_warden.glb", rig: "warden", height: 74 },
   skeleton: { url: "/models/skeleton.glb", rig: "skeleton", height: 40 },
   skeletonWarrior: { url: SKELETON_WARRIOR_URL, rig: "skeletonWarrior", height: 40, kind: "skeletonWarrior" },
-  reaver: CLASS_LOOKS.reaver,
+  // Old Tom. The player reaver is CLASS_LOOKS.reaver, not this barbarian.
+  reaver: {
+    url: "/models/reaver.glb",
+    rig: "reaver",
+    height: 42,
+    hide: ["1H_Axe", "1H_Axe_Offhand", "Barbarian_Round_Shield", "Mug"],
+  },
   mage: CLASS_LOOKS.mage,
 };
 
@@ -189,7 +198,14 @@ export function resolveClassLook(classId, stateOf) {
     if (fallback === "loading") return null;
   }
   if (state === "ready" || !row.fallback) {
-    return { url: row.url, rig: row.rig, height: row.height, hide: row.hide, key: `${classId}:${row.url}` };
+    return {
+      url: row.url,
+      rig: row.rig,
+      height: row.height,
+      hide: row.hide,
+      ...(row.weapon ? { weapon: row.weapon } : {}),
+      key: `${classId}:${row.url}`,
+    };
   }
   if (state === "loading") return null;
   return {

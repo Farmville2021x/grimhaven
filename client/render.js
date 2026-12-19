@@ -24,6 +24,7 @@ import { stepTownNpc, townNpcAim } from "./npc-anim.js";
 import {
   applyWeaponStyle,
   clipFor,
+  equippedWeaponStyle,
   hasBakedWeapon,
   keepClipExtras,
   resolveWeaponStyle,
@@ -1940,7 +1941,9 @@ function syncActors(view, dt) {
     const skillGem = skillLeft > 0 ? (self ? view.localSkillGem : player.skillGem) : null;
     const classId = self ? (view.you && view.you.classId) || player.classId || null : player.classId || null;
     const look = resolveClassLook(classId, modelState);
-    const style = player.style || (self && view.you && view.you.style) || "sword";
+    const reported = player.style || (self && view.you && view.you.style) || "";
+    const weaponId = player.weaponId || (self && view.you && view.you.weaponId) || "";
+    const style = equippedWeaponStyle(reported, { armed: !!weaponId, unarmed: look && look.weapon });
     const key = "p:" + player.id;
     let existing = actors.get(key);
     if (existing && look && existing.userData.lookKey !== look.key) {
