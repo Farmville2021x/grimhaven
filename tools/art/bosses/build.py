@@ -244,11 +244,19 @@ def sculpt_tom(sc, J):
         fore = Vector(J[f"fore_{side}"])
         hand = Vector(J[f"hand_{side}"])
 
-        sc.sphere(f"upper_{side}", shoulder, (0.28, 0.24, 0.22), "coat", (28, 24), seed=12 + sign)
-        sc.cyl(f"upper_{side}", shoulder, fore, 0.12, 0.10, "coat", (28, 36), seed=14 + sign)
-        sc.cyl(f"fore_{side}", fore, hand, 0.09, 0.075, "coat", (24, 32), seed=16 + sign)
-        sc.plate(f"fore_{side}", fore.lerp(hand, 0.2), (0.20, 0.18, 0.12), "leather", keep="band", thick=0.012, bevel=0.004, seed=18 + sign, px=(26, 18))
-        sc.box(f"hand_{side}", hand, (0.12, 0.10, 0.11), "leather", (20, 20), bevel=0.012, seed=20 + sign)
+        # Sloped coat shoulder blending into the torso, then a tapered sleeve, elbow crease, folded cuff, and glove.
+        root = Vector(J[f"clav_{side}"]).lerp(shoulder, 0.35) + Vector((0, 0.01, 0.03))
+        sc.sleeve(f"upper_{side}", root, shoulder.lerp(fore, 0.22), 0.155, 0.125, "coat", swell=0.016, seed=12 + sign, px=(32, 30))
+        sc.sleeve(f"upper_{side}", shoulder.lerp(root, 0.15), fore, 0.128, 0.10, "coat", swell=0.02, seed=14 + sign, px=(32, 40))
+        sc.sleeve(f"fore_{side}", fore + Vector((0, 0.0, 0.015)), fore.lerp(hand, 0.22), 0.118, 0.10, "coat", swell=0.01, seed=15 + sign, px=(26, 20))
+        sc.sleeve(f"fore_{side}", fore, hand.lerp(fore, 0.16), 0.098, 0.08, "coat", swell=0.014, seed=16 + sign, px=(28, 34))
+        cuff = hand.lerp(fore, 0.2)
+        sc.sleeve(f"hand_{side}", cuff, hand.lerp(fore, 0.04), 0.108, 0.096, "coat", swell=0.006, seed=18 + sign, px=(24, 16))
+        sc.sleeve(f"hand_{side}", cuff + (fore - hand).normalized() * 0.01, cuff.lerp(hand, 0.4), 0.116, 0.104, "leather", swell=0.003, seed=19 + sign, px=(22, 14))
+        shaft = (Vector(J["hand_R"]) - Vector((0.02, -0.28, 1.40))).normalized()
+        sc.sphere(f"hand_{side}", hand, (0.145, 0.12, 0.125), "leather", (22, 20), seed=20 + sign)
+        sc.sleeve(f"hand_{side}", hand - shaft * 0.055, hand + shaft * 0.07, 0.062, 0.052, "leather", swell=0.003, seed=21 + sign, px=(18, 16), segs=8)
+        sc.sphere(f"hand_{side}", hand + Vector((0.025 * sign, -0.045, -0.015)), (0.065, 0.055, 0.05), "leather", (14, 14), seed=22 + sign)
 
         sc.cyl(f"thigh_{side}", hip, knee, 0.14, 0.12, "mud", (28, 40), seed=22 + sign)
         sc.cyl(f"shin_{side}", knee, ankle, 0.11, 0.09, "mud", (24, 36), seed=24 + sign)
@@ -329,7 +337,12 @@ def sculpt_knight(sc, J):
 
     sc.tube("pelvis", belt_ring(pelvis + Vector((0, 0, 0.02)), 0.26, 0.18), 0.032, "leather", (40, 14), segs=6, seed=10)
     sc.box("pelvis", pelvis + Vector((0, -0.20, 0.02)), (0.11, 0.04, 0.08), "silver", (18, 16), bevel=0.005, seed=11)
-    sc.sheet("cloth", Vector(J["cloth"]) + Vector((0, 0.16, 0.12)), 0.92, 1.16, "crimson", curl=-0.14, sway=0.06, thick=0.008, seed=12, px=(56, 84))
+    sc.cloak("cloth", neck + Vector((0, 0.10, -0.02)), 0.58, 1.22, "crimson", folds=5, flare=0.38, seed=12, px=(64, 96))
+    sc.cloak("cloth", neck + Vector((0.16, 0.06, 0.0)), 0.16, 0.42, "crimson", folds=2, flare=0.2, seed=15, px=(24, 36))
+    sc.cloak("cloth", neck + Vector((-0.16, 0.06, 0.0)), 0.16, 0.42, "crimson", folds=2, flare=0.2, seed=16, px=(24, 36))
+    sc.tube("cloth", belt_ring(neck + Vector((0, 0.02, -0.04)), 0.15, 0.11), 0.014, "leather", (28, 12), segs=6, seed=13)
+    for sign in (1, -1):
+        sc.sphere("cloth", neck + Vector((0.11 * sign, 0.0, -0.03)), (0.032, 0.028, 0.028), "silver", (12, 12), seed=17 + sign)
 
     for side, sign in (("L", 1), ("R", -1)):
         shoulder = Vector(J[f"upper_{side}"])
@@ -340,14 +353,18 @@ def sculpt_knight(sc, J):
         fore = Vector(J[f"fore_{side}"])
         hand = Vector(J[f"hand_{side}"])
 
-        sc.plate(f"clav_{side}", shoulder + Vector((0.08 * sign, -0.02, 0.06)), (0.44, 0.38, 0.28), "plate", keep="cap", thick=0.02, bevel=0.007, seed=14 + sign, px=(44, 36), rot=(6, -18 * sign, 0))
-        sc.plate(f"clav_{side}", shoulder + Vector((0.12 * sign, -0.02, -0.04)), (0.38, 0.32, 0.18), "iron", keep="band", thick=0.014, bevel=0.005, seed=16 + sign, px=(36, 28), rot=(8, -12 * sign, 0))
-        rim = []
-        for i in range(11):
-            ang = math.pi * i / 10
-            rim.append(shoulder + Vector((0.10 * sign + math.cos(ang) * 0.17 * sign, -0.02 - math.sin(ang) * 0.14, -0.01)))
-        sc.tube(f"clav_{side}", rim, 0.02, "silver", (32, 12), segs=6, seed=18 + sign)
-        sc.tube(f"clav_{side}", [shoulder + Vector((0.12 * sign, -0.02, 0.14)), shoulder + Vector((0.18 * sign, -0.04, 0.28))], [0.026, 0.006], "silver", (16, 24), segs=6, seed=20 + sign)
+        # Three overlapping gothic lames, fitted to the shoulder instead of a round dome.
+        sc.lame(f"clav_{side}", shoulder + Vector((-0.01 * sign, -0.01, 0.06)), sign, 0.16, 0.17, 0.14, "plate", seed=14 + sign, px=(36, 28), thick=0.02)
+        sc.lame(f"clav_{side}", shoulder + Vector((0.01 * sign, -0.01, 0.0)), sign, 0.18, 0.18, 0.17, "iron", seed=16 + sign, px=(36, 28), thick=0.018)
+        sc.lame(f"clav_{side}", shoulder + Vector((0.02 * sign, -0.01, -0.06)), sign, 0.19, 0.185, 0.18, "plate", seed=18 + sign, px=(36, 28), thick=0.016)
+        for tier, (dx, dz, reach) in enumerate(((0.14, -0.06, 0.16), (0.16, -0.14, 0.17), (0.17, -0.20, 0.175))):
+            rim = []
+            for i in range(9):
+                v = i / 8 * 2 - 1
+                rim.append(shoulder + Vector((dx * sign, v * reach, dz - 0.03 * v * v)))
+            sc.tube(f"clav_{side}", rim, 0.011, "silver", (28, 12), segs=5, seed=20 + sign + tier)
+            for k, v in enumerate((-0.65, 0.0, 0.65)):
+                sc.sphere(f"clav_{side}", shoulder + Vector(((dx - 0.015) * sign, v * reach * 0.8, dz + 0.012)), (0.016, 0.016, 0.016), "bronze", (10, 10), seed=24 + sign + tier * 3 + k)
 
         sc.cyl(f"thigh_{side}", hip, knee, 0.12, 0.10, "iron_dark", (28, 40), seed=22 + sign)
         sc.plate(f"thigh_{side}", hip.lerp(knee, 0.4) + Vector((0, -0.04, 0)), (0.24, 0.14, 0.32), "plate", keep="front", thick=0.014, bevel=0.005, seed=24 + sign, px=(32, 36))

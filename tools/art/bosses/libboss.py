@@ -579,6 +579,107 @@ class Sculpt:
         self._harden(obj, thick, 0.0)
         return self._paint_obj(obj, bone, style, px, seed, mat)
 
+    def sleeve(self, bone, a, b, r0, r1, style, swell=0.018, seed=0, px=(36, 44), segs=10, mat="body"):
+        # A tapered cloth sleeve. The radius swells toward the far end so the elbow can crease.
+        a = Vector(a)
+        b = Vector(b)
+        direction = b - a
+        if direction.length < 0.02:
+            return None
+        tangent = direction.normalized()
+        up = Vector((0, 0, 1))
+        if abs(tangent.dot(up)) > 0.92:
+            up = Vector((0, 1, 0))
+        side = tangent.cross(up).normalized()
+        lift = side.cross(tangent).normalized()
+        rings_n = 7
+        bm = bmesh.new()
+        rings = []
+        for i in range(rings_n):
+            t = i / (rings_n - 1)
+            radius = r0 + (r1 - r0) * t + swell * math.sin(t * math.pi)
+            p = a.lerp(b, t)
+            ring = []
+            for s in range(segs):
+                ang = s / segs * math.tau
+                wobble = 1.0 + 0.05 * math.sin(ang * 3.0 + t * 5.0)
+                ring.append(bm.verts.new(
+                    p
+                    + side * math.cos(ang) * radius * wobble
+                    + lift * math.sin(ang) * radius * 0.9 * wobble
+                ))
+            rings.append(ring)
+        for i in range(rings_n - 1):
+            for s in range(segs):
+                bm.faces.new((rings[i][s], rings[i][(s + 1) % segs], rings[i + 1][(s + 1) % segs], rings[i + 1][s]))
+        bm.faces.new(tuple(reversed(rings[0])))
+        bm.faces.new(tuple(rings[-1]))
+        uv = self.atlas.claim(self._next(bone), px, style, seed or self._n)
+        obj = _finish(bm, self._next("sleeve"), bone, self.mats[mat], uv)
+        (self.glow if mat != "body" else self.body).append(obj)
+        return obj
+
+    def lame(self, bone, center, sign, width, depth, drop, style, seed=0, px=(40, 28), thick=0.014, mat="body"):
+        # A sloped shoulder plate: narrow at the neck, wider and lower at the outer lip.
+        nu, nv = 7, 6
+        bm = bmesh.new()
+        grid = []
+        center = Vector(center)
+        for j in range(nv):
+            v = j / (nv - 1) * 2 - 1
+            row = []
+            for i in range(nu):
+                u = i / (nu - 1)
+                x = sign * (0.01 + u * width * (1.0 - 0.15 * u))
+                y = v * depth * (0.85 + 0.15 * u)
+                # Hang the plate down the outside of the arm so the camera sees a face, not a fin edge.
+                z = 0.03 - drop * (u ** 0.9) - 0.05 * v * v
+                row.append(bm.verts.new(center + Vector((x, y, z))))
+            grid.append(row)
+        for j in range(nv - 1):
+            for i in range(nu - 1):
+                bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+        me = bpy.data.meshes.new(self._next("lame"))
+        bm.to_mesh(me)
+        bm.free()
+        obj = bpy.data.objects.new(self._next("pauldron"), me)
+        bpy.context.collection.objects.link(obj)
+        self._harden(obj, thick, 0.005)
+        return self._paint_obj(obj, bone, style, px, seed, mat)
+
+    def cloak(self, bone, origin, width, drop, style, folds=5, flare=0.28, seed=0, px=(64, 96), thick=0.008, mat="body"):
+        # A draped cloak with vertical folds, a wider hem, and a tattered lower edge.
+        nu = folds * 2 + 1
+        nv = 13
+        bm = bmesh.new()
+        grid = []
+        origin = Vector(origin)
+        for j in range(nv):
+            v = j / (nv - 1)
+            row = []
+            half = width * 0.5 * (1.0 + flare * v)
+            for i in range(nu):
+                u = i / (nu - 1) - 0.5
+                fold = math.sin(u * folds * math.pi) * (0.03 + 0.07 * v)
+                x = u * half * 2
+                z = -drop * v
+                if j == nv - 1:
+                    z += 0.05 * math.sin(i * 1.9) + 0.025 * math.sin(i * 3.3)
+                # Folds push backward so the drape reads from the side and from above.
+                y = 0.04 * v + fold
+                row.append(bm.verts.new(origin + Vector((x, y, z))))
+            grid.append(row)
+        for j in range(nv - 1):
+            for i in range(nu - 1):
+                bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+        me = bpy.data.meshes.new(self._next("cloak"))
+        bm.to_mesh(me)
+        bm.free()
+        obj = bpy.data.objects.new(self._next("drape"), me)
+        bpy.context.collection.objects.link(obj)
+        self._harden(obj, thick, 0.0)
+        return self._paint_obj(obj, bone, style, px, seed, mat)
+
     def cuirass(self, bone, center, width, depth, height, style, seed=0, px=(72, 64), thick=0.02, mat="body"):
         # A bowed breastplate: wider at the chest, narrower at the waist, with a center ridge.
         nu, nv = 9, 8
