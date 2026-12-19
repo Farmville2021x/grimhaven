@@ -235,6 +235,8 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
       else if (msg.type === "setSkillSlot") world.setSkillSlot(ws.playerId, msg);
       else if (msg.type === "chat") world.playerChat(ws.playerId, msg.text);
       else if (msg.type === "respawn") world.respawnNow(ws.playerId);
+      else if (msg.type === "townPortal") world.castTownPortal(ws.playerId);
+      else if (msg.type === "usePortal") world.useTownPortal(ws.playerId, msg);
       else if (msg.type === "quest") {
         world.questAction(ws.playerId, msg);
         saveAccount(ws);

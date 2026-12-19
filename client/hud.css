@@ -185,6 +185,7 @@
 }
 
 .grim-skill-row { position: relative; }
+.grim-tool-portal.is-quiet { opacity: 0.55; }
 
 .grim-key,
 .grim-tool {

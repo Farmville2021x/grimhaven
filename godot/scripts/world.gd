@@ -50,6 +50,9 @@ var _leaving := false
 var _zoom := 1.0
 var _zoom_target := 1.0
 var _hazard_sig := ""
+var _portals: Dictionary = {}
+var _hover_portal := ""
+var _portal_hold := ""
 
 
 func _ready() -> void:
@@ -116,6 +119,8 @@ func _ready() -> void:
 	_hud.respawn_pressed.connect(func(): Network.send_msg({"type": "respawn"}))
 	_hud.characters_pressed.connect(func(): Network.send_msg({"type": "characters"}))
 	_hud.chat_sent.connect(func(text): Network.send_msg({"type": "chat", "text": text}))
+	if _hud.has_signal("town_portal_pressed"):
+		_hud.town_portal_pressed.connect(func(): Network.send_msg({"type": "townPortal"}))
 	if typeof(Network.passives) == TYPE_DICTIONARY and not Network.passives.is_empty():
 		_hud.tree.load_tree(Network.passives)
 
@@ -192,6 +197,9 @@ func _on_state(msg: Dictionary) -> void:
 	_sync_drops(msg.get("drops", []))
 	_sync_shots(msg.get("projectiles", []))
 	_sync_hazards(msg.get("hazards", []), msg.get("enemies", []))
+	_sync_portals(msg.get("portals", []))
+	if _hud.has_method("sync_minimap"):
+		_hud.sync_minimap(Network.map_data, msg, Vector2(float(_ghost["x"]), float(_ghost["y"])), float(you.get("facing", 0.0)), str(msg.get("zoneName", zone)))
 	var safe := GrimSim.is_safe_position(Network.map_data, float(_ghost["x"]), float(_ghost["y"])) if not Network.map_data.is_empty() else false
 	_hud.set_vitals(you, str(msg.get("zoneName", zone)), safe)
 	var bosses: Array = []
@@ -218,6 +226,8 @@ func _rebuild_map(map: Dictionary) -> void:
 		_actors.erase(id)
 		node.queue_free()
 	_place_npcs(map.get("npcs", []))
+	_sync_portals([])
+	_portal_hold = ""
 
 
 func _place_npcs(npcs) -> void:
@@ -559,6 +569,13 @@ func _process(dt: float) -> void:
 	if _chrome:
 		_chrome.sync(_actors)
 		_chrome.sync_loot(_drops)
+	_hover_portal = str(_pick_portal(_aim_point).get("id", ""))
+	for id in _portals.keys():
+		var portal_node: GrimTownPortal = _portals[id] as GrimTownPortal
+		if portal_node:
+			portal_node.set_hover(str(id) == _hover_portal)
+	if _hud and _hud.has_method("sync_minimap") and _ghost_ready:
+		_hud.sync_minimap(Network.map_data, Network.world_state, Vector2(float(_ghost["x"]), float(_ghost["y"])), float(you.get("facing", 0.0)), str(Network.world_state.get("zoneName", _zone_id)))
 	_tick_pickup_hold(dt)
 	if _actors.has("you"):
 		(_actors["you"] as GrimActor).set_speed(float(_ghost.get("speed", 0.0)))
@@ -962,6 +979,21 @@ func _key(event: InputEventKey) -> void:
 		KEY_F:
 			if down and not event.echo and not typing:
 				_press_talk()
+		KEY_B:
+			if down and not event.echo and not typing:
+				Network.send_msg({"type": "townPortal"})
+		KEY_M:
+			if down and not event.echo and not typing and _hud.has_method("toggle_minimap"):
+				_hud.toggle_minimap()
+		KEY_TAB:
+			if down and not event.echo and not typing and _hud.has_method("toggle_minimap_overlay"):
+				_hud.toggle_minimap_overlay()
+		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+			if down and not event.echo and not typing and _hud.has_method("nudge_minimap_zoom"):
+				_hud.nudge_minimap_zoom(1.15)
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			if down and not event.echo and not typing and _hud.has_method("nudge_minimap_zoom"):
+				_hud.nudge_minimap_zoom(1.0 / 1.15)
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 			if down and not event.echo and not typing:
 				Network.send_msg({"type": "useFlask", "slot": "flask%d" % (int(event.keycode) - KEY_1 + 1)})
@@ -1002,6 +1034,11 @@ func _click_left(screen: Vector2) -> void:
 		_focus_id = str(enemy.get("id", ""))
 		_move_to = null
 		return
+	var portal := _pick_portal(ground)
+	if not portal.is_empty():
+		_focus_id = ""
+		_begin_portal(portal)
+		return
 	var npc := _pick_npc(ground)
 	if not npc.is_empty():
 		_focus_id = ""
@@ -1036,6 +1073,10 @@ func _press_loot() -> void:
 
 
 func _press_talk() -> void:
+	var portal := _nearest_portal(64.0)
+	if not portal.is_empty():
+		_begin_portal(portal)
+		return
 	_interact = true
 	var best: Dictionary = {}
 	var best_d := INF
@@ -1081,6 +1122,82 @@ func _pick_enemy(screen: Vector2, ground: Vector2) -> Dictionary:
 			best_d = score
 			best = enemy
 	return best
+
+
+func _sync_portals(list) -> void:
+	var seen := {}
+	if typeof(list) == TYPE_ARRAY:
+		for portal in list:
+			if typeof(portal) != TYPE_DICTIONARY:
+				continue
+			var id := str(portal.get("id", ""))
+			if id == "":
+				continue
+			seen[id] = true
+			var node: GrimTownPortal = _portals.get(id) as GrimTownPortal
+			if node == null or not is_instance_valid(node):
+				node = GrimTownPortal.new()
+				node.setup(id, str(portal.get("label", "Portal")))
+				_fx_root.add_child(node)
+				_portals[id] = node
+			node.position = Vector3(float(portal.get("x", 0)), 0.0, float(portal.get("y", 0)))
+			node.set_label(str(portal.get("label", "Portal")))
+			node.set_hover(id == _hover_portal)
+	var stale: Array = []
+	for id in _portals.keys():
+		if not seen.has(id):
+			stale.append(id)
+	for id in stale:
+		var node: Node = _portals[id]
+		_portals.erase(id)
+		if is_instance_valid(node):
+			node.queue_free()
+	if _portal_hold != "":
+		var held := _nearest_portal(64.0)
+		if not held.is_empty() and str(held.get("id", "")) == _portal_hold:
+			Network.send_msg({"type": "usePortal", "id": _portal_hold})
+			_portal_hold = ""
+			_move_to = null
+
+
+func _pick_portal(ground: Vector2) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := 28.0
+	for portal in Network.world_state.get("portals", []):
+		if typeof(portal) != TYPE_DICTIONARY:
+			continue
+		var d := ground.distance_to(Vector2(float(portal.get("x", 0)), float(portal.get("y", 0))))
+		if d < best_d:
+			best_d = d
+			best = portal
+	_hover_portal = str(best.get("id", ""))
+	return best
+
+
+func _nearest_portal(limit: float) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := limit
+	var here := Vector2(float(_ghost["x"]), float(_ghost["y"]))
+	for portal in Network.world_state.get("portals", []):
+		if typeof(portal) != TYPE_DICTIONARY:
+			continue
+		var d := here.distance_to(Vector2(float(portal.get("x", 0)), float(portal.get("y", 0))))
+		if d < best_d:
+			best_d = d
+			best = portal
+	return best
+
+
+func _begin_portal(portal: Dictionary) -> void:
+	var here := Vector2(float(_ghost["x"]), float(_ghost["y"]))
+	var at := Vector2(float(portal.get("x", 0)), float(portal.get("y", 0)))
+	_portal_hold = str(portal.get("id", ""))
+	if here.distance_to(at) <= 64.0:
+		Network.send_msg({"type": "usePortal", "id": _portal_hold})
+		_portal_hold = ""
+		_move_to = null
+		return
+	_move_to = at
 
 
 func _pick_npc(ground: Vector2) -> Dictionary:
