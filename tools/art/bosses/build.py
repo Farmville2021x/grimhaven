@@ -17,6 +17,8 @@ from libboss import (
     SIZE,
     Atlas,
     Sculpt,
+    cap,
+    ell,
     align_feet,
     bake_action,
     bake_ao,
@@ -41,13 +43,15 @@ RAW = "/tmp/boss_raw"
 PREVIEW = "/tmp/boss_preview"
 
 
-def blade(sc, bone, a, b, width, thick, style, seed, px=(44, 120)):
+def blade(sc, bone, a, b, width, thick, style, seed, px=(48, 100)):
+    # A flattened, tapered tube. Wide in one axis, thin in the other, pointed at the tip.
     a = Vector(a)
     b = Vector(b)
-    direction = b - a
-    quat = Vector((0, 0, 1)).rotation_difference(direction.normalized())
-    euler = tuple(math.degrees(v) for v in quat.to_euler("XYZ"))
-    sc.box(bone, (a + b) * 0.5, (width, thick, direction.length), style, px, rot=euler, bevel=min(0.012, thick * 0.35), seed=seed)
+    steps = (0.0, 0.18, 0.4, 0.62, 0.82, 1.0)
+    pts = [a.lerp(b, t) for t in steps]
+    radii = [width * s for s in (0.5, 0.48, 0.4, 0.28, 0.14, 0.012)]
+    flat = min(0.86, max(0.45, 1.0 - thick / max(width, 0.02)))
+    sc.tube(bone, pts, radii, style, px, segs=10, seed=seed, flat=flat)
 
 
 def warden_joints():
@@ -73,9 +77,9 @@ def warden_joints():
     J["hand_L"] = (0.72, -0.28, 1.24)
     J["hand_L_end"] = (0.76, -0.36, 1.12)
     # Sword hand sits outside the right pauldron, so the blade clears the horns.
-    J["fore_R"] = (0.68, -0.02, 1.58)
-    J["hand_R"] = (0.58, -0.08, 1.92)
-    J["hand_R_end"] = (0.70, -0.16, 2.02)
+    J["fore_R"] = (0.66, -0.12, 1.52)
+    J["hand_R"] = (0.78, -0.28, 1.58)
+    J["hand_R_end"] = (0.92, -0.40, 1.62)
     return J
 
 
@@ -83,72 +87,114 @@ def sculpt_warden(sc, J):
     chest = Vector(J["chest"])
     head = Vector(J["head"])
     pelvis = Vector(J["pelvis"])
-    sc.box("chest", chest + Vector((0, -0.08, -0.02)), (0.72, 0.46, 0.52), "iron", (128, 112), bevel=0.05, seed=1)
-    sc.box("chest", chest + Vector((0, -0.26, 0.02)), (0.46, 0.12, 0.34), "iron_dark", (72, 64), bevel=0.02, seed=11)
-    sc.box("chest", chest + Vector((0, -0.16, -0.24)), (0.76, 0.18, 0.07), "bronze", (96, 36), bevel=0.01, seed=2)
-    sc.box("chest", chest + Vector((0, 0.16, 0.0)), (0.58, 0.14, 0.42), "iron_dark", (80, 80), bevel=0.012, seed=3)
-    sc.box("chest", chest + Vector((0, -0.30, 0.08)), (0.16, 0.06, 0.34), "bronze", (36, 64), bevel=0.006, seed=4)
-    sc.box("pelvis", pelvis + Vector((0, 0.0, -0.02)), (0.58, 0.36, 0.28), "iron_dark", (80, 64), bevel=0.014, seed=5)
-    sc.box("pelvis", pelvis + Vector((0, -0.08, -0.16)), (0.64, 0.22, 0.08), "bronze", (72, 32), bevel=0.008, seed=6)
-    # Burial tabard. A plain hanging cloth reads cleaner than a twisted strip, and the
-    # hem is lighter so it separates from a dark crypt floor.
-    sc.box("pelvis", pelvis + Vector((0, -0.20, -0.18)), (0.34, 0.045, 0.46), "cloth", (64, 96), bevel=0.012, seed=7)
-    sc.box("pelvis", pelvis + Vector((0.04, -0.22, -0.46)), (0.26, 0.04, 0.18), "cloth_hem", (48, 36), rot=(10, 0, 6), bevel=0.008, seed=8)
-    sc.box("cloth", Vector(J["cloth"]) + Vector((0, 0.05, -0.12)), (0.42, 0.04, 0.40), "cloth", (64, 72), bevel=0.01, seed=10)
+    neck = Vector(J["neck"])
+
+    def torso(bm):
+        ell(bm, chest + Vector((0, -0.04, 0.02)), (0.70, 0.48, 0.56))
+        ell(bm, chest + Vector((0, -0.16, 0.04)), (0.50, 0.32, 0.42))
+        ell(bm, chest + Vector((0, 0.10, 0.0)), (0.58, 0.30, 0.46))
+        ell(bm, pelvis, (0.52, 0.38, 0.30))
+        ell(bm, pelvis + Vector((0, -0.06, -0.08)), (0.46, 0.30, 0.22))
+        cap(bm, neck, head + Vector((0, -0.02, -0.06)), 0.11, 0.13)
+    sc.volume("chest", "steel", torso, (120, 100), seed=1, voxel=0.022)
+
+    # Tarnished bronze rim, bowed out in front of the breastplate.
+    rim = []
+    for i in range(12):
+        ang = math.pi * i / 11
+        rim.append(chest + Vector((math.cos(ang) * 0.32, -0.16 - math.sin(ang) * 0.12, -0.16)))
+    sc.tube("chest", rim, 0.032, "bronze", (72, 28), segs=8, seed=2)
+
+    def tabard(bm):
+        for i in range(4):
+            ell(bm, pelvis + Vector((0.0, -0.20, -0.02 - 0.18 * i)), (0.40 - 0.04 * i, 0.07, 0.26))
+    sc.volume("pelvis", "cloth", tabard, (72, 96), seed=7, voxel=0.018)
+
+    def cape(bm):
+        origin = Vector(J["cloth"])
+        for i in range(4):
+            ell(bm, origin + Vector((math.sin(i) * 0.04, 0.06, -0.06 - 0.16 * i)), (0.36 - 0.04 * i, 0.12, 0.18))
+    sc.volume("cloth", "cloth", cape, (64, 80), seed=12, voxel=0.02)
+
     for side, sign in (("L", 1), ("R", -1)):
         shoulder = Vector(J[f"upper_{side}"])
-        sc.sphere(f"clav_{side}", shoulder + Vector((0.14 * sign, -0.02, 0.12)), (0.56, 0.46, 0.36), "iron", (96, 72), seed=11 + sign)
-        sc.box(f"clav_{side}", shoulder + Vector((0.18 * sign, -0.08, 0.26)), (0.40, 0.28, 0.10), "iron_dark", (64, 40), rot=(14, 0, 10 * sign), bevel=0.02, seed=13 + sign)
-        sc.cyl(f"clav_{side}", shoulder + Vector((0.16 * sign, -0.04, 0.28)), shoulder + Vector((0.28 * sign, -0.10, 0.52)), 0.06, 0.015, "bronze", (28, 48), seed=15 + sign)
         hip = Vector(J[f"thigh_{side}"])
         knee = Vector(J[f"shin_{side}"])
         ankle = Vector(J[f"ankle_{side}"])
         foot = Vector(J[f"foot_{side}"])
-        sc.cyl(f"thigh_{side}", hip + Vector((0, 0, -0.02)), knee, 0.16, 0.13, "iron", (64, 84), seed=20 + sign)
-        sc.box(f"thigh_{side}", (hip + knee) * 0.5 + Vector((0.04 * sign, -0.09, 0)), (0.18, 0.10, 0.34), "iron_dark", (48, 64), seed=22 + sign)
-        sc.sphere(f"shin_{side}", knee + Vector((0, -0.03, 0)), (0.18, 0.15, 0.16), "bronze", (40, 40), seed=24 + sign)
-        sc.cyl(f"shin_{side}", knee + Vector((0, 0, -0.02)), ankle, 0.12, 0.10, "iron", (56, 72), seed=26 + sign)
-        sc.box(f"shin_{side}", (knee + ankle) * 0.5 + Vector((0.05 * sign, -0.06, 0)), (0.10, 0.06, 0.28), "iron_dark", (36, 56), seed=28 + sign)
-        sc.box(f"foot_{side}", foot + Vector((0, -0.08, 0.055)), (0.20, 0.30, 0.11), "iron_dark", (48, 40), bevel=0.01, seed=30 + sign)
-        sc.box(f"foot_{side}", foot + Vector((0, -0.20, 0.07)), (0.18, 0.10, 0.06), "bronze", (36, 28), seed=32 + sign)
-    sc.cyl("upper_L", J["upper_L"], J["fore_L"], 0.13, 0.11, "iron", (56, 72), seed=40)
-    sc.sphere("fore_L", J["fore_L"], (0.16, 0.14, 0.14), "bronze", (36, 36), seed=41)
-    sc.cyl("fore_L", J["fore_L"], J["hand_L"], 0.10, 0.08, "iron_dark", (48, 64), seed=42)
-    sc.box("hand_L", Vector(J["hand_L"]) + Vector((0.02, -0.04, -0.02)), (0.12, 0.10, 0.12), "iron", (36, 36), bevel=0.008, seed=43)
-    sc.cyl("upper_R", J["upper_R"], J["fore_R"], 0.14, 0.12, "iron", (56, 72), seed=44)
-    sc.sphere("fore_R", J["fore_R"], (0.16, 0.15, 0.15), "bronze", (36, 36), seed=45)
-    sc.cyl("fore_R", J["fore_R"], J["hand_R"], 0.11, 0.09, "iron_dark", (48, 64), seed=46)
-    sc.box("hand_R", J["hand_R"], (0.12, 0.11, 0.12), "iron", (36, 36), bevel=0.008, seed=47)
-    # Horned crown and a bone jaw, so he reads as a tomb guardian rather than a living knight.
-    sc.cyl("neck", Vector(J["neck"]) + Vector((0, -0.02, -0.06)), head + Vector((0, -0.04, -0.08)), 0.11, 0.13, "bone", (36, 48), segs=8, seed=49)
-    sc.cyl("head", head + Vector((0, -0.04, -0.02)), head + Vector((0, -0.06, 0.30)), 0.23, 0.20, "iron", (96, 80), segs=8, seed=50)
-    sc.box("head", head + Vector((0, -0.06, 0.32)), (0.50, 0.46, 0.08), "bronze", (72, 32), bevel=0.016, seed=51)
-    sc.box("head", head + Vector((0, -0.22, 0.16)), (0.40, 0.10, 0.10), "iron_dark", (56, 28), bevel=0.01, seed=52)
-    sc.box("head", head + Vector((0, -0.16, -0.16)), (0.28, 0.20, 0.14), "bone", (56, 40), bevel=0.01, seed=53)
-    sc.box("head", head + Vector((-0.06, -0.20, -0.26)), (0.05, 0.04, 0.05), "bone", (24, 24), seed=54)
-    sc.box("head", head + Vector((0.06, -0.20, -0.26)), (0.05, 0.04, 0.05), "bone", (24, 24), seed=55)
+
+        def pauldron(bm, shoulder=shoulder, sign=sign):
+            ell(bm, shoulder + Vector((0.10 * sign, -0.02, 0.10)), (0.46, 0.40, 0.32))
+            ell(bm, shoulder + Vector((0.16 * sign, -0.06, 0.20)), (0.28, 0.24, 0.16))
+        sc.volume(f"clav_{side}", "steel", pauldron, (80, 64), seed=11 + sign, voxel=0.02)
+        sc.tube(
+            f"clav_{side}",
+            [shoulder + Vector((0.08 * sign, -0.02, 0.22)), shoulder + Vector((0.20 * sign, -0.08, 0.40)), shoulder + Vector((0.26 * sign, -0.06, 0.52))],
+            [0.06, 0.04, 0.015],
+            "bronze",
+            (32, 48),
+            segs=8,
+            seed=15 + sign,
+        )
+
+        def leg(bm, hip=hip, knee=knee, ankle=ankle, foot=foot):
+            cap(bm, hip, knee, 0.15, 0.12)
+            cap(bm, knee, ankle, 0.12, 0.09)
+            ell(bm, knee + Vector((0, -0.02, 0)), (0.20, 0.16, 0.18))
+            ell(bm, foot + Vector((0, -0.10, 0.06)), (0.20, 0.32, 0.14))
+            ell(bm, foot + Vector((0, -0.22, 0.05)), (0.16, 0.12, 0.10))
+        sc.volume(f"thigh_{side}", "steel", leg, (72, 96), seed=20 + sign, voxel=0.02)
+
+    def arm(side, seed):
+        upper = Vector(J[f"upper_{side}"])
+        fore = Vector(J[f"fore_{side}"])
+        hand = Vector(J[f"hand_{side}"])
+
+        def build(bm, upper=upper, fore=fore, hand=hand):
+            cap(bm, upper, fore, 0.13, 0.11)
+            cap(bm, fore, hand, 0.10, 0.08)
+            ell(bm, fore, (0.18, 0.16, 0.16))
+            ell(bm, hand, (0.14, 0.12, 0.13))
+        sc.volume(f"upper_{side}", "steel", build, (64, 72), seed=seed, voxel=0.018)
+        sc.sphere(f"fore_{side}", Vector(J[f"fore_{side}"]), (0.16, 0.14, 0.14), "bronze", (36, 36), seed=seed + 3)
+
+    arm("L", 40)
+    arm("R", 44)
+
+    def helm(bm):
+        ell(bm, head + Vector((0, -0.02, 0.08)), (0.44, 0.46, 0.50))
+        ell(bm, head + Vector((0, -0.06, 0.24)), (0.40, 0.38, 0.28))
+        ell(bm, head + Vector((0, -0.14, -0.08)), (0.30, 0.22, 0.18))
+        ell(bm, head + Vector((0, -0.16, -0.18)), (0.26, 0.18, 0.14))
+    sc.volume("head", "steel", helm, (100, 90), seed=50, voxel=0.018)
+    band = []
+    for i in range(16):
+        ang = i / 16 * math.tau
+        band.append(head + Vector((math.cos(ang) * 0.20, -0.04 + math.sin(ang) * 0.18, 0.22)))
+    band.append(band[0])
+    sc.tube("head", band, 0.028, "bronze", (64, 28), segs=6, seed=51)
     for sign in (1, -1):
-        base = head + Vector((0.16 * sign, 0.04, 0.30))
-        mid = head + Vector((0.34 * sign, 0.08, 0.52))
-        tip = head + Vector((0.42 * sign, 0.02, 0.74))
-        sc.tube("head", [base, mid, tip], [0.075, 0.05, 0.018], "bone", (40, 72), seed=56 + sign)
-    sc.cyl("head", head + Vector((0, -0.02, 0.40)), head + Vector((0, -0.06, 0.70)), 0.045, 0.012, "bronze", (28, 56), seed=58)
-    sc.box("head", head + Vector((0, -0.30, 0.045)), (0.30, 0.05, 0.07), "iron_dark", (40, 24), seed=58)
-    sc.box("head", head + Vector((0, -0.345, 0.05)), (0.22, 0.025, 0.028), "iron", (28, 20), mat="eye", seed=59)
+        base = head + Vector((0.12 * sign, 0.02, 0.30))
+        mid = head + Vector((0.28 * sign, 0.04, 0.52))
+        tip = head + Vector((0.38 * sign, -0.02, 0.72))
+        sc.tube("head", [base, mid, tip], [0.07, 0.045, 0.012], "bone", (36, 64), segs=8, seed=56 + sign)
+    sc.tube("head", [head + Vector((0, -0.02, 0.36)), head + Vector((0, -0.04, 0.58))], [0.04, 0.01], "bronze", (24, 40), segs=6, seed=58)
+    sc.sphere("head", head + Vector((-0.07, -0.26, 0.06)), (0.07, 0.05, 0.05), "steel", (24, 24), mat="eye", seed=59)
+    sc.sphere("head", head + Vector((0.07, -0.26, 0.06)), (0.07, 0.05, 0.05), "steel", (24, 24), mat="eye", seed=60)
+
     grip = Vector(J["hand_R"])
-    direction = Vector((0.42, -0.28, 0.86)).normalized()
-    guard = grip + direction * 0.16
-    tip = grip + direction * 1.48
+    direction = Vector((0.72, -0.48, 0.42)).normalized()
+    guard = grip + direction * 0.14
+    tip = grip + direction * 1.25
     side = direction.cross(Vector((0, 0, 1)))
     if side.length < 1e-4:
         side = Vector((1, 0, 0))
     side.normalize()
-    sc.cyl("hand_R", grip - direction * 0.08, guard, 0.05, 0.042, "leather", (32, 40), segs=6, seed=70)
-    sc.sphere("hand_R", grip - direction * 0.10, (0.09, 0.09, 0.09), "bronze", (28, 28), seed=71)
-    sc.cyl("hand_R", guard - side * 0.30, guard + side * 0.30, 0.055, 0.04, "bronze", (56, 28), segs=6, seed=72)
-    blade(sc, "hand_R", guard + direction * 0.06, tip - direction * 0.18, 0.22, 0.05, "blade", 73)
-    blade(sc, "hand_R", tip - direction * 0.28, tip, 0.10, 0.035, "blade", 75, px=(28, 48))
-    blade(sc, "hand_R", guard + direction * 0.1, tip - direction * 0.22, 0.05, 0.02, "steel", 74, px=(24, 90))
+    sc.tube("hand_R", [grip - direction * 0.08, guard], [0.045, 0.038], "leather", (28, 36), segs=8, seed=70)
+    sc.sphere("hand_R", grip - direction * 0.1, (0.09, 0.09, 0.09), "bronze", (28, 28), seed=71)
+    sc.tube("hand_R", [guard - side * 0.22, guard + side * 0.22], 0.04, "bronze", (48, 24), segs=8, seed=72)
+    blade(sc, "hand_R", guard + direction * 0.04, tip, 0.20, 0.045, "blade", 73)
+    blade(sc, "hand_R", guard + direction * 0.08, tip - direction * 0.08, 0.06, 0.02, "steel", 74, px=(24, 80))
 
 
 def tom_joints():
@@ -185,96 +231,120 @@ def sculpt_tom(sc, J):
     head = Vector(J["head"])
     pelvis = Vector(J["pelvis"])
     spine = Vector(J["spine"])
-    sc.sphere("spine", spine + Vector((0, -0.10, -0.02)), (0.62, 0.46, 0.40), "leather", (96, 80), seed=1)
-    sc.box("chest", chest + Vector((0, -0.06, 0.06)), (0.70, 0.36, 0.36), "shirt", (100, 80), bevel=0.012, seed=2)
-    sc.box("chest", chest + Vector((0, 0.16, 0.02)), (0.78, 0.20, 0.40), "hat", (80, 72), bevel=0.012, seed=3)
-    sc.box("pelvis", pelvis + Vector((0, 0.02, 0.0)), (0.64, 0.42, 0.30), "mud", (80, 64), bevel=0.012, seed=4)
-    # Coat tails and a muddy apron. The pale shirt is the part that reads in a dark yard.
-    sc.ribbon(
-        "chest",
-        [chest + Vector((0.22, 0.10, -0.05)), chest + Vector((0.30, 0.16, -0.32)), pelvis + Vector((0.34, 0.12, -0.55))],
-        [0.16, 0.18, 0.12],
-        "hat",
-        (48, 100),
-        thick=0.03,
-        seed=5,
-    )
-    sc.ribbon(
-        "chest",
-        [chest + Vector((-0.22, 0.10, -0.05)), chest + Vector((-0.32, 0.14, -0.34)), pelvis + Vector((-0.28, 0.10, -0.58))],
-        [0.16, 0.18, 0.11],
-        "hat",
-        (48, 100),
-        thick=0.03,
-        seed=6,
-    )
-    sc.ribbon(
-        "pelvis",
-        [pelvis + Vector((0, -0.20, 0.16)), pelvis + Vector((0.02, -0.24, -0.16)), pelvis + Vector((-0.02, -0.20, -0.42))],
-        [0.32, 0.36, 0.30],
-        "mud",
-        (80, 110),
-        thick=0.035,
-        seed=7,
-    )
-    sc.tube(
-        "pelvis",
-        [pelvis + Vector((-0.28, -0.08, 0.06)), pelvis + Vector((0, -0.16, 0.02)), pelvis + Vector((0.28, -0.06, 0.06))],
-        0.035,
-        "rope",
-        (48, 32),
-        segs=5,
-        seed=8,
-    )
+
+    def body(bm):
+        ell(bm, spine + Vector((0, -0.08, 0.0)), (0.66, 0.50, 0.42))
+        ell(bm, chest + Vector((0, -0.08, 0.04)), (0.62, 0.40, 0.36))
+        ell(bm, chest + Vector((0, 0.10, 0.02)), (0.70, 0.36, 0.40))
+        ell(bm, pelvis, (0.58, 0.42, 0.32))
+        cap(bm, Vector(J["neck"]), head + Vector((0, 0.02, -0.08)), 0.12, 0.11)
+    sc.volume("chest", "coat", body, (110, 90), seed=1, voxel=0.022)
+    # Lighter shirt and a tan apron, both rounded, so he is not one dark mass.
+    sc.sphere("chest", chest + Vector((0, -0.16, 0.08)), (0.36, 0.22, 0.24), "shirt", (72, 56), seed=2)
+
+    def apron(bm):
+        for i in range(4):
+            t = (i + 0.3) / 4
+            ell(bm, pelvis + Vector((math.sin(i) * 0.02, -0.22, 0.06 - 0.16 * i)), (0.38 - 0.04 * i, 0.12, 0.18))
+    sc.volume("pelvis", "leather", apron, (72, 80), seed=7, voxel=0.02)
+
+    def tails(bm):
+        for sign in (1, -1):
+            for i in range(3):
+                ell(bm, chest + Vector((0.26 * sign, 0.10, -0.06 - 0.18 * i)), (0.18, 0.12, 0.18))
+    sc.volume("chest", "coat", tails, (64, 72), seed=5, voxel=0.022)
+
     for side, sign in (("L", 1), ("R", -1)):
         shoulder = Vector(J[f"upper_{side}"])
-        sc.sphere(f"upper_{side}", shoulder + Vector((0.04 * sign, -0.02, 0.04)), (0.28, 0.24, 0.22), "hat", (56, 48), seed=10 + sign)
         hip = Vector(J[f"thigh_{side}"])
         knee = Vector(J[f"shin_{side}"])
         ankle = Vector(J[f"ankle_{side}"])
         foot = Vector(J[f"foot_{side}"])
-        sc.cyl(f"thigh_{side}", hip, knee, 0.18, 0.14, "mud", (64, 80), seed=12 + sign)
-        sc.sphere(f"shin_{side}", knee, (0.16, 0.14, 0.14), "leather", (36, 36), seed=14 + sign)
-        sc.cyl(f"shin_{side}", knee, ankle, 0.13, 0.11, "leather", (56, 64), seed=16 + sign)
-        sc.box(f"foot_{side}", foot + Vector((0, -0.08, 0.06)), (0.22, 0.32, 0.12), "mud", (48, 40), bevel=0.01, seed=18 + sign)
-    sc.cyl("upper_L", J["upper_L"], J["fore_L"], 0.14, 0.12, "hat", (56, 64), seed=30)
-    sc.cyl("fore_L", J["fore_L"], J["hand_L"], 0.11, 0.10, "leather", (48, 56), seed=31)
-    sc.box("hand_L", J["hand_L"], (0.12, 0.10, 0.11), "leather", (32, 32), seed=32)
-    sc.cyl("upper_R", J["upper_R"], J["fore_R"], 0.15, 0.13, "hat", (56, 64), seed=33)
-    sc.cyl("fore_R", J["fore_R"], J["hand_R"], 0.12, 0.10, "leather", (48, 56), seed=34)
-    sc.box("hand_R", J["hand_R"], (0.13, 0.11, 0.12), "leather", (32, 32), seed=35)
-    # Heavy brow, bulbous nose, battered slouch hat.
-    sc.sphere("head", head + Vector((0, -0.02, 0.02)), (0.40, 0.36, 0.36), "skin", (80, 72), seed=40)
-    sc.box("head", head + Vector((0, -0.16, 0.10)), (0.36, 0.12, 0.10), "hat", (48, 28), seed=41)
-    sc.sphere("head", head + Vector((0, -0.22, 0.0)), (0.12, 0.14, 0.12), "skin", (32, 32), seed=42)
-    sc.box("head", head + Vector((0, -0.10, -0.12)), (0.28, 0.16, 0.16), "skin", (48, 36), seed=43)
-    sc.sphere("head", head + Vector((0.03, 0.02, 0.22)), (0.42, 0.40, 0.26), "hat", (72, 56), seed=44)
-    sc.box("head", head + Vector((0.06, -0.04, 0.14)), (0.92, 0.78, 0.05), "hat", (96, 48), rot=(12, -8, 6), bevel=0.008, seed=45)
-    sc.box("head", head + Vector((0.28, -0.16, 0.06)), (0.22, 0.28, 0.04), "hat", (36, 36), rot=(28, 0, 12), seed=46)
-    # Shovel: wood shaft through both hands, iron-shod blade on the ground.
+
+        def pauldron(bm, shoulder=shoulder):
+            ell(bm, shoulder + Vector((0.04 * sign, -0.02, 0.04)), (0.32, 0.28, 0.26))
+        sc.volume(f"upper_{side}", "coat", pauldron, (48, 48), seed=10 + sign, voxel=0.02)
+
+        def leg(bm, hip=hip, knee=knee, ankle=ankle, foot=foot):
+            cap(bm, hip, knee, 0.16, 0.13)
+            cap(bm, knee, ankle, 0.12, 0.10)
+            ell(bm, foot + Vector((0, -0.10, 0.06)), (0.22, 0.34, 0.15))
+        sc.volume(f"thigh_{side}", "mud", leg, (64, 80), seed=20 + sign, voxel=0.02)
+
+    def arm(side, seed):
+        upper = Vector(J[f"upper_{side}"])
+        fore = Vector(J[f"fore_{side}"])
+        hand = Vector(J[f"hand_{side}"])
+
+        def build(bm, upper=upper, fore=fore, hand=hand):
+            cap(bm, upper, fore, 0.13, 0.11)
+            cap(bm, fore, hand, 0.10, 0.085)
+            ell(bm, hand, (0.13, 0.11, 0.12))
+        sc.volume(f"fore_{side}", "leather", build, (56, 64), seed=seed, voxel=0.018)
+    arm("L", 30)
+    arm("R", 33)
+
+    def face(bm):
+        ell(bm, head + Vector((0, -0.02, 0.02)), (0.36, 0.32, 0.34))
+        ell(bm, head + Vector((0, -0.14, 0.08)), (0.30, 0.14, 0.10))
+        ell(bm, head + Vector((0, -0.18, 0.0)), (0.12, 0.14, 0.12))
+        ell(bm, head + Vector((0, -0.10, -0.12)), (0.28, 0.18, 0.16))
+    sc.volume("head", "skin", face, (72, 64), seed=40, voxel=0.016)
+    # Round crown and a drooping brim. The brim is a tube around an ellipse, lower in front.
+    def hat(bm):
+        crown = head + Vector((0.02, -0.04, 0.18))
+        ell(bm, crown, (0.36, 0.34, 0.32))
+        ell(bm, crown + Vector((0.05, -0.02, 0.04)), (0.24, 0.20, 0.16))
+        # One continuous brim: two surfaces, a little apart, sagging toward the front.
+        segs = 24
+        levels = ((0.18, 0.05), (0.30, 0.0), (0.42, -0.06), (0.50, -0.14))
+        sheets = []
+        for lift in (0.0, -0.025):
+            rings = []
+            for rad, zoff in levels:
+                ring = []
+                for s in range(segs):
+                    ang = s / segs * math.tau
+                    front = max(0.0, -math.sin(ang))
+                    side = abs(math.cos(ang))
+                    co = head + Vector((
+                        math.cos(ang) * rad,
+                        math.sin(ang) * rad * 0.82,
+                        0.06 + zoff - 0.10 * front - 0.04 * side + lift,
+                    ))
+                    ring.append(bm.verts.new(co))
+                rings.append(ring)
+            for i in range(len(rings) - 1):
+                for s in range(segs):
+                    a, b = rings[i][s], rings[i][(s + 1) % segs]
+                    c, d = rings[i + 1][(s + 1) % segs], rings[i + 1][s]
+                    bm.faces.new((a, b, c, d))
+            sheets.append(rings)
+        # Close the outer edge so the brim has a rounded lip.
+        outer_a, outer_b = sheets[0][-1], sheets[1][-1]
+        for s in range(segs):
+            bm.faces.new((outer_a[s], outer_a[(s + 1) % segs], outer_b[(s + 1) % segs], outer_b[s]))
+    sc.volume("head", "felt", hat, (96, 72), seed=44, voxel=0.014)
+
     grip_top = Vector((0.02, -0.28, 1.40))
-    grip_low = Vector(J["hand_R"])
-    blade_neck = Vector((0.12, -0.92, 0.20))
-    sc.cyl("hand_R", grip_top, blade_neck, 0.045, 0.05, "wood", (36, 120), segs=6, seed=50)
-    sc.cyl("hand_R", blade_neck + Vector((0, 0.04, 0.06)), blade_neck + Vector((0, -0.02, -0.02)), 0.07, 0.08, "iron", (32, 32), segs=6, seed=51)
-    blade(sc, "hand_R", blade_neck + Vector((0, -0.02, -0.02)), blade_neck + Vector((0.02, -0.16, -0.16)), 0.46, 0.035, "steel", 52, px=(80, 48))
-    blade(sc, "hand_R", blade_neck + Vector((0, -0.04, -0.04)), blade_neck + Vector((0.02, -0.14, -0.12)), 0.10, 0.02, "iron_dark", 53, px=(28, 40))
-    # Hip lantern. The flame is emissive; the cage is iron.
+    blade_neck = Vector((0.12, -0.95, 0.18))
+    sc.tube("hand_R", [grip_top, Vector(J["hand_L"]), Vector(J["hand_R"]), blade_neck], [0.04, 0.042, 0.045, 0.05], "wood", (32, 100), segs=8, seed=50)
+    sc.sphere("hand_R", blade_neck, (0.12, 0.10, 0.10), "iron", (28, 28), seed=51)
+    # Wide shovel blade, flat, sitting on the ground in front of him.
+    blade(sc, "hand_R", blade_neck + Vector((0, -0.02, -0.02)), blade_neck + Vector((0.02, -0.20, -0.16)), 0.42, 0.04, "steel", 52, px=(72, 40))
+
     lamp = Vector(J["lantern"])
-    for ox, oy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-        sc.cyl(
+    for ox, oy, seed in ((-1, 0, 60), (1, 0, 61), (0, -1, 62), (0, 1, 63)):
+        sc.tube(
             "lantern",
-            lamp + Vector((ox * 0.06, oy * 0.05, -0.08)),
-            lamp + Vector((ox * 0.06, oy * 0.05, 0.08)),
-            0.012,
+            [lamp + Vector((ox * 0.055, oy * 0.045, -0.07)), lamp + Vector((ox * 0.055, oy * 0.045, 0.07))],
             0.012,
             "iron",
-            (20, 36),
-            segs=4,
-            seed=60 + ox + oy,
+            (20, 28),
+            segs=5,
+            seed=seed,
         )
-    sc.box("lantern", lamp + Vector((0, 0, 0.09)), (0.16, 0.14, 0.025), "iron_dark", (32, 24), seed=66)
-    sc.sphere("lantern", lamp + Vector((0, -0.04, 0.0)), (0.10, 0.08, 0.12), "shirt", (24, 24), mat="flame", seed=67)
+    sc.sphere("lantern", lamp + Vector((0, -0.02, 0.0)), (0.11, 0.09, 0.13), "shirt", (24, 24), mat="flame", seed=67)
 
 
 def knight_joints():
@@ -309,102 +379,133 @@ def sculpt_knight(sc, J):
     chest = Vector(J["chest"])
     head = Vector(J["head"])
     pelvis = Vector(J["pelvis"])
-    sc.box("chest", chest + Vector((0, -0.07, 0.0)), (0.66, 0.42, 0.50), "iron_dark", (120, 100), bevel=0.018, seed=1)
-    sc.box("chest", chest + Vector((0.04, -0.16, 0.06)), (0.28, 0.10, 0.22), "iron", (48, 48), rot=(0, 0, -8), bevel=0.008, seed=2)
-    sc.box("chest", chest + Vector((0, -0.28, 0.02)), (0.10, 0.05, 0.36), "bronze", (28, 64), seed=3)
-    sc.box("pelvis", pelvis + Vector((0, 0.0, -0.02)), (0.56, 0.34, 0.26), "iron", (72, 56), bevel=0.012, seed=4)
-    sc.ribbon(
-        "pelvis",
-        [pelvis + Vector((0, -0.16, 0.08)), pelvis + Vector((0, -0.18, -0.22)), pelvis + Vector((0.04, -0.14, -0.40))],
-        [0.22, 0.24, 0.16],
-        "crimson",
-        (64, 90),
-        thick=0.028,
-        seed=5,
+    neck = Vector(J["neck"])
+
+    def torso(bm):
+        ell(bm, chest + Vector((0, -0.06, 0.02)), (0.66, 0.46, 0.54))
+        ell(bm, chest + Vector((0, -0.16, 0.06)), (0.42, 0.26, 0.40))
+        ell(bm, chest + Vector((0, 0.10, 0.0)), (0.56, 0.28, 0.44))
+        ell(bm, pelvis, (0.50, 0.36, 0.28))
+        cap(bm, neck, head + Vector((0, -0.02, -0.06)), 0.11, 0.12)
+    sc.volume("chest", "steel", torso, (110, 96), seed=1, voxel=0.02)
+    # A bright bronze ridge down the breastplate.
+    sc.tube(
+        "chest",
+        [chest + Vector((0, -0.22, 0.16)), chest + Vector((0, -0.24, 0.0)), chest + Vector((0, -0.18, -0.14))],
+        [0.035, 0.04, 0.03],
+        "bronze",
+        (28, 56),
+        segs=8,
+        seed=3,
     )
-    sc.ribbon(
-        "cloth",
-        [
-            Vector(J["cloth"]) + Vector((0, 0.02, 0.08)),
-            Vector(J["cloth"]) + Vector((0.02, 0.08, -0.28)),
-            Vector(J["cloth_end"]),
-        ],
-        [0.46, 0.50, 0.28],
-        "crimson",
-        (96, 120),
-        thick=0.035,
-        seed=6,
-    )
-    sc.box("clav_L", Vector(J["upper_L"]) + Vector((-0.02, -0.08, -0.20)), (0.10, 0.04, 0.42), "crimson", (36, 64), bevel=0.008, seed=8)
-    sc.box("clav_R", Vector(J["upper_R"]) + Vector((0.02, -0.08, -0.20)), (0.10, 0.04, 0.42), "crimson", (36, 64), bevel=0.008, seed=9)
-    sc.box("cloth", Vector(J["cloth_end"]) + Vector((-0.12, 0.08, 0.08)), (0.14, 0.03, 0.18), "crimson", (32, 36), rot=(16, 0, -10), seed=7)
+
+    def cloak(bm):
+        for i in range(5):
+            ell(bm, Vector(J["cloth"]) + Vector((0.0, 0.10, 0.06 - 0.18 * i)), (0.52 - 0.04 * i, 0.08, 0.22))
+        for i in range(3):
+            ell(bm, pelvis + Vector((0, -0.18, 0.0 - 0.14 * i)), (0.34 - 0.04 * i, 0.07, 0.18))
+    sc.volume("cloth", "crimson", cloak, (80, 100), seed=5, voxel=0.018)
+
     for side, sign in (("L", 1), ("R", -1)):
         shoulder = Vector(J[f"upper_{side}"])
-        sc.sphere(f"clav_{side}", shoulder + Vector((0.12 * sign, -0.02, 0.10)), (0.48, 0.40, 0.30), "iron_dark", (80, 64), seed=10 + sign)
-        sc.cyl(f"clav_{side}", shoulder + Vector((0.14 * sign, -0.04, 0.22)), shoulder + Vector((0.26 * sign, -0.08, 0.42)), 0.05, 0.012, "iron", (24, 40), seed=12 + sign)
         hip = Vector(J[f"thigh_{side}"])
         knee = Vector(J[f"shin_{side}"])
         ankle = Vector(J[f"ankle_{side}"])
         foot = Vector(J[f"foot_{side}"])
-        sc.cyl(f"thigh_{side}", hip, knee, 0.15, 0.12, "iron", (60, 76), seed=14 + sign)
-        sc.box(f"thigh_{side}", (hip + knee) * 0.5 + Vector((0.05 * sign, -0.07, 0)), (0.12, 0.07, 0.30), "iron_dark", (40, 56), seed=16 + sign)
-        sc.sphere(f"shin_{side}", knee + Vector((0, -0.02, 0)), (0.16, 0.14, 0.15), "iron", (36, 36), seed=18 + sign)
-        sc.cyl(f"shin_{side}", knee, ankle, 0.11, 0.09, "iron_dark", (52, 64), seed=20 + sign)
-        sc.box(f"foot_{side}", foot + Vector((0, -0.08, 0.055)), (0.18, 0.28, 0.11), "iron", (44, 36), bevel=0.008, seed=22 + sign)
-    sc.cyl("upper_L", J["upper_L"], J["fore_L"], 0.12, 0.10, "iron_dark", (52, 64), seed=30)
-    sc.cyl("fore_L", J["fore_L"], J["hand_L"], 0.09, 0.08, "iron", (44, 56), seed=31)
-    sc.box("hand_L", J["hand_L"], (0.11, 0.09, 0.11), "iron_dark", (32, 32), seed=32)
-    sc.cyl("upper_R", J["upper_R"], J["fore_R"], 0.13, 0.11, "iron_dark", (52, 64), seed=33)
-    sc.cyl("fore_R", J["fore_R"], J["hand_R"], 0.10, 0.085, "iron", (44, 56), seed=34)
-    sc.box("hand_R", J["hand_R"], (0.12, 0.10, 0.11), "iron_dark", (32, 32), seed=35)
-    # Barred executioner helm.
-    sc.cyl("neck", Vector(J["neck"]), head + Vector((0, -0.02, -0.08)), 0.11, 0.12, "iron_dark", (32, 40), segs=8, seed=39)
-    sc.cyl("head", head + Vector((0, -0.04, -0.04)), head + Vector((0, -0.05, 0.28)), 0.22, 0.21, "iron_dark", (96, 80), segs=8, seed=40)
-    sc.box("head", head + Vector((0, -0.04, 0.30)), (0.48, 0.46, 0.08), "iron", (72, 32), bevel=0.012, seed=41)
-    sc.box("head", head + Vector((0, -0.24, 0.06)), (0.36, 0.08, 0.20), "iron", (56, 36), bevel=0.008, seed=42)
-    for i, x in enumerate((-0.12, -0.06, 0.0, 0.06, 0.12)):
-        sc.box("head", head + Vector((x, -0.27, 0.04)), (0.02, 0.035, 0.22), "iron", (20, 36), seed=43 + i)
-    # Coiled rope over the left shoulder, with the noose hanging on the chest.
+
+        def pauldron(bm, shoulder=shoulder, sign=sign):
+            ell(bm, shoulder + Vector((0.08 * sign, -0.02, 0.08)), (0.42, 0.36, 0.30))
+        sc.volume(f"clav_{side}", "steel", pauldron, (72, 56), seed=10 + sign, voxel=0.02)
+        sc.tube(
+            f"clav_{side}",
+            [shoulder + Vector((0.06 * sign, -0.02, 0.18)), shoulder + Vector((0.16 * sign, -0.06, 0.34))],
+            [0.045, 0.012],
+            "bronze",
+            (24, 36),
+            segs=6,
+            seed=12 + sign,
+        )
+
+        def leg(bm, hip=hip, knee=knee, ankle=ankle, foot=foot):
+            cap(bm, hip, knee, 0.14, 0.11)
+            cap(bm, knee, ankle, 0.11, 0.085)
+            ell(bm, knee, (0.16, 0.14, 0.15))
+            ell(bm, foot + Vector((0, -0.10, 0.055)), (0.18, 0.30, 0.13))
+        sc.volume(f"thigh_{side}", "steel", leg, (64, 80), seed=20 + sign, voxel=0.02)
+
+    def arm(side, seed):
+        upper = Vector(J[f"upper_{side}"])
+        fore = Vector(J[f"fore_{side}"])
+        hand = Vector(J[f"hand_{side}"])
+
+        def build(bm, upper=upper, fore=fore, hand=hand):
+            cap(bm, upper, fore, 0.12, 0.10)
+            cap(bm, fore, hand, 0.09, 0.075)
+            ell(bm, hand, (0.12, 0.10, 0.11))
+        sc.volume(f"upper_{side}", "steel", build, (56, 64), seed=seed, voxel=0.018)
+    arm("L", 30)
+    arm("R", 33)
+
+    def helm(bm):
+        ell(bm, head + Vector((0, -0.03, 0.08)), (0.40, 0.42, 0.46))
+        ell(bm, head + Vector((0, -0.04, 0.26)), (0.36, 0.34, 0.22))
+        ell(bm, head + Vector((0, -0.16, 0.02)), (0.32, 0.18, 0.22))
+    sc.volume("head", "steel", helm, (90, 80), seed=40, voxel=0.016)
+    # Rounded visor bars, not a flat grated box.
+    for i, x in enumerate((-0.10, -0.05, 0.0, 0.05, 0.10)):
+        top = head + Vector((x, -0.20, 0.12))
+        bot = head + Vector((x * 0.8, -0.24, -0.04))
+        sc.tube("head", [top, bot], 0.012, "bronze", (16, 28), segs=5, seed=43 + i)
+    # Light hemp rope, thick enough to read, coiled on the left shoulder and hanging in front.
     shoulder = Vector(J["upper_L"])
     coil = []
-    for i in range(18):
-        t = i / 17
-        ang = t * 2.15 * math.tau
-        coil.append(shoulder + Vector((math.cos(ang) * 0.11, -0.04 + math.sin(ang) * 0.07, 0.10 + t * 0.02)))
-    sc.tube("clav_L", coil, 0.028, "rope", (56, 48), segs=5, seed=50)
+    for i in range(16):
+        t = i / 15
+        ang = t * 1.8 * math.tau
+        coil.append(shoulder + Vector((0.14 + math.cos(ang) * 0.11, -0.16 + math.sin(ang) * 0.07, 0.16)))
+    sc.tube("clav_L", coil, 0.05, "rope", (56, 40), segs=7, seed=50)
     sc.tube(
         "chest",
-        [shoulder + Vector((0.08, -0.10, 0.02)), chest + Vector((-0.16, -0.16, 0.05)), chest + Vector((-0.06, -0.20, -0.12))],
-        0.026,
+        [shoulder + Vector((0.06, -0.12, 0.02)), chest + Vector((-0.08, -0.22, 0.08)), chest + Vector((0.02, -0.26, -0.16))],
+        [0.036, 0.034, 0.03],
         "rope",
         (36, 64),
-        segs=5,
+        segs=7,
         seed=51,
     )
-    loop = []
-    center = chest + Vector((-0.02, -0.22, -0.02))
-    for i in range(14):
-        ang = i / 13 * math.tau
-        loop.append(center + Vector((math.cos(ang) * 0.09, -0.02, math.sin(ang) * 0.11)))
-    sc.tube("chest", loop, 0.022, "rope", (40, 40), segs=5, seed=52)
-    # Notched executioner blade. The edge is three separate plates so the gaps read as chips.
+    # A short noose, open at the bottom, hanging on the chest rather than a closed ring.
+    knot = chest + Vector((-0.02, -0.22, 0.02))
+    sc.tube(
+        "chest",
+        [
+            knot + Vector((-0.07, -0.02, 0.06)),
+            knot + Vector((0.0, -0.04, 0.10)),
+            knot + Vector((0.07, -0.02, 0.05)),
+            knot + Vector((0.04, -0.03, -0.06)),
+            knot + Vector((-0.04, -0.03, -0.10)),
+        ],
+        0.026,
+        "rope",
+        (36, 40),
+        segs=6,
+        seed=52,
+    )
+
     grip = Vector(J["hand_R"])
-    direction = Vector((0.28, -0.72, -0.42)).normalized()
-    length = 0.98
-    guard = grip + direction * 0.14
+    direction = Vector((0.35, -0.78, -0.38)).normalized()
+    length = 0.92
+    guard = grip + direction * 0.12
     tip = grip + direction * length
     side = direction.cross(Vector((0, 0, 1)))
     if side.length < 1e-4:
         side = Vector((1, 0, 0))
     side.normalize()
-    sc.cyl("hand_R", grip - direction * 0.06, guard, 0.048, 0.04, "leather", (28, 36), segs=6, seed=60)
-    sc.cyl("hand_R", guard - side * 0.16, guard + side * 0.16, 0.04, 0.04, "iron", (40, 24), segs=6, seed=61)
-    blade(sc, "hand_R", guard + direction * 0.04, tip - direction * 0.12, 0.32, 0.055, "blade", 62, px=(64, 100))
-    blade(sc, "hand_R", tip - direction * 0.18, tip, 0.16, 0.04, "steel", 66, px=(28, 40))
-    for i, t in enumerate((0.28, 0.48, 0.70)):
-        a = guard + direction * (length * t)
-        b = a + direction * (length * 0.12)
-        blade(sc, "hand_R", a + side * 0.09, b + side * 0.11, 0.045, 0.02, "steel", 63 + i, px=(24, 36))
+    sc.tube("hand_R", [grip - direction * 0.05, guard], [0.042, 0.036], "leather", (24, 32), segs=7, seed=60)
+    sc.tube("hand_R", [guard - side * 0.16, guard + side * 0.16], 0.032, "bronze", (40, 20), segs=7, seed=61)
+    # Wide cleaver, pinched once so the edge reads as notched.
+    pts = [guard.lerp(tip, t) for t in (0.05, 0.22, 0.4, 0.58, 0.78, 1.0)]
+    radii = [0.16, 0.17, 0.11, 0.15, 0.10, 0.02]
+    sc.tube("hand_R", pts, radii, "blade", (64, 90), segs=8, seed=62, flat=0.78)
 
 
 def idle_pose(t):

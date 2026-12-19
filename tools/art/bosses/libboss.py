@@ -15,24 +15,28 @@ from mathutils import Euler, Matrix, Vector
 SIZE = 512
 FPS = 24
 
+# Midtones stay high on purpose. The crypt and the chapel are dim, and the
+# client keeps metalness near zero, so the paint itself has to carry the highlight.
 STYLES = {
-    "iron": dict(base=(62, 66, 74), hi=(132, 138, 148), lo=(34, 36, 42), fleck=(138, 82, 52), flecks=7, scratch=True),
-    "iron_dark": dict(base=(40, 42, 48), hi=(96, 100, 108), lo=(20, 22, 26), fleck=(110, 64, 42), flecks=6, scratch=True),
-    "bronze": dict(base=(128, 98, 58), hi=(176, 146, 92), lo=(78, 56, 32), fleck=(86, 104, 70), flecks=8, scratch=True),
-    "rust": dict(base=(112, 68, 44), hi=(154, 96, 62), lo=(68, 40, 28), fleck=(70, 48, 36), flecks=8, scratch=True),
-    "steel": dict(base=(154, 152, 146), hi=(206, 204, 196), lo=(86, 84, 80), fleck=(140, 86, 56), flecks=5, scratch=True),
-    "blade": dict(base=(108, 96, 88), hi=(168, 158, 146), lo=(52, 42, 38), fleck=(150, 78, 46), flecks=8, scratch=True),
-    "cloth": dict(base=(68, 56, 64), hi=(118, 104, 110), lo=(36, 28, 36), fleck=(86, 72, 64), flecks=4, scratch=False),
-    "cloth_hem": dict(base=(108, 100, 88), hi=(156, 146, 128), lo=(70, 64, 54), fleck=(80, 70, 58), flecks=5, scratch=False),
-    "crimson": dict(base=(104, 32, 40), hi=(156, 64, 70), lo=(58, 18, 26), fleck=(70, 36, 32), flecks=4, scratch=False),
-    "leather": dict(base=(96, 66, 42), hi=(142, 102, 68), lo=(54, 36, 24), fleck=(70, 56, 36), flecks=6, scratch=False),
-    "mud": dict(base=(74, 58, 40), hi=(108, 88, 62), lo=(42, 34, 26), fleck=(62, 70, 42), flecks=9, scratch=False),
-    "shirt": dict(base=(142, 132, 116), hi=(186, 176, 156), lo=(96, 88, 74), fleck=(110, 96, 74), flecks=4, scratch=False),
-    "skin": dict(base=(154, 112, 90), hi=(196, 156, 128), lo=(102, 70, 56), fleck=(120, 78, 64), flecks=3, scratch=False),
-    "bone": dict(base=(186, 174, 146), hi=(220, 210, 186), lo=(124, 112, 90), fleck=(140, 124, 100), flecks=4, scratch=True),
-    "wood": dict(base=(96, 66, 40), hi=(132, 94, 58), lo=(54, 36, 22), fleck=(70, 50, 32), flecks=5, scratch=False),
-    "rope": dict(base=(142, 118, 78), hi=(176, 152, 108), lo=(90, 72, 46), fleck=(110, 90, 58), flecks=4, scratch=False),
-    "hat": dict(base=(36, 32, 30), hi=(72, 66, 60), lo=(18, 16, 16), fleck=(80, 64, 44), flecks=5, scratch=False),
+    "iron": dict(base=(132, 136, 146), hi=(214, 218, 226), lo=(78, 80, 90), fleck=(176, 112, 70), flecks=6, scratch=True),
+    "iron_dark": dict(base=(108, 112, 122), hi=(186, 190, 200), lo=(64, 66, 74), fleck=(160, 96, 60), flecks=6, scratch=True),
+    "bronze": dict(base=(196, 148, 74), hi=(244, 206, 128), lo=(132, 90, 46), fleck=(120, 150, 96), flecks=7, scratch=True),
+    "rust": dict(base=(168, 104, 68), hi=(214, 146, 96), lo=(110, 64, 42), fleck=(120, 78, 52), flecks=6, scratch=True),
+    "steel": dict(base=(176, 178, 184), hi=(236, 236, 232), lo=(112, 114, 122), fleck=(186, 120, 74), flecks=5, scratch=True),
+    "blade": dict(base=(168, 170, 176), hi=(242, 242, 236), lo=(96, 98, 106), fleck=(190, 110, 64), flecks=6, scratch=True),
+    "cloth": dict(base=(126, 148, 142), hi=(188, 214, 200), lo=(74, 96, 90), fleck=(150, 140, 110), flecks=4, scratch=False),
+    "cloth_hem": dict(base=(186, 176, 150), hi=(228, 218, 190), lo=(120, 108, 86), fleck=(140, 120, 90), flecks=4, scratch=False),
+    "crimson": dict(base=(168, 52, 62), hi=(226, 112, 108), lo=(102, 32, 42), fleck=(140, 70, 60), flecks=4, scratch=False),
+    "leather": dict(base=(176, 128, 78), hi=(226, 178, 120), lo=(118, 80, 48), fleck=(140, 110, 70), flecks=5, scratch=False),
+    "mud": dict(base=(150, 118, 78), hi=(198, 164, 114), lo=(96, 74, 48), fleck=(110, 130, 78), flecks=7, scratch=False),
+    "shirt": dict(base=(196, 184, 160), hi=(236, 226, 204), lo=(140, 126, 104), fleck=(160, 140, 110), flecks=3, scratch=False),
+    "skin": dict(base=(190, 146, 116), hi=(228, 186, 154), lo=(130, 92, 72), fleck=(160, 110, 86), flecks=3, scratch=False),
+    "bone": dict(base=(214, 200, 168), hi=(242, 232, 206), lo=(150, 136, 110), fleck=(170, 150, 120), flecks=4, scratch=True),
+    "wood": dict(base=(156, 110, 68), hi=(206, 156, 100), lo=(96, 66, 40), fleck=(120, 86, 52), flecks=4, scratch=False),
+    "rope": dict(base=(214, 184, 124), hi=(244, 224, 176), lo=(160, 128, 78), fleck=(180, 150, 96), flecks=4, scratch=False),
+    "hat": dict(base=(118, 90, 66), hi=(176, 142, 106), lo=(72, 54, 40), fleck=(140, 110, 74), flecks=5, scratch=False),
+    "felt": dict(base=(124, 96, 72), hi=(186, 152, 114), lo=(78, 58, 44), fleck=(150, 118, 80), flecks=4, scratch=False),
+    "coat": dict(base=(132, 100, 74), hi=(188, 150, 112), lo=(82, 60, 44), fleck=(120, 96, 64), flecks=5, scratch=False),
 }
 
 
@@ -103,13 +107,13 @@ def paint_swatch(img, rect, style_name, seed):
             fleck,
             0.45,
         )
-    grad = np.linspace(1.22, 0.66, h, dtype=np.float32)[:, None, None]
+    grad = np.linspace(1.16, 0.9, h, dtype=np.float32)[:, None, None]
     img[y : y + h, x : x + w, :3] *= grad
-    # Soft corner shade. A hard edge would read as an ink outline.
+    # A soft lighter rim, the way a painted plate catches light. Not an ink line.
     yy = np.linspace(-1, 1, h)[:, None]
     xx = np.linspace(-1, 1, w)[None, :]
-    vig = 1 - 0.16 * np.clip(xx * xx + yy * yy - 0.35, 0, 1)
-    img[y : y + h, x : x + w, :3] *= vig[..., None]
+    edge = np.clip(np.sqrt(xx * xx + yy * yy) - 0.45, 0, 1)
+    img[y : y + h, x : x + w, :3] *= (1 + 0.34 * edge)[..., None]
     np.clip(img[y : y + h, x : x + w, :3], 0, 1, out=img[y : y + h, x : x + w, :3])
     img[y : y + h, x : x + w, 3] = 1
 
@@ -166,7 +170,7 @@ class Atlas:
         raw = np.array(ao_img.pixels[:], dtype=np.float32).reshape((self.size, self.size, 4))
         ao = np.flipud(raw[..., 0])
         ao = _blur(ao, 2)
-        factor = np.clip(0.50 + 0.50 * ao, 0.35, 1.05)
+        factor = np.clip(0.84 + 0.16 * ao, 0.72, 1.06)
         self.px[..., :3] *= factor[..., None]
         np.clip(self.px[..., :3], 0, 1, out=self.px[..., :3])
         flat = np.ascontiguousarray(np.flipud(self.px).reshape(-1), dtype=np.float32)
@@ -218,6 +222,27 @@ def _uv_faces(bm, uvrect):
             loop[layer].uv = (su0 + (su1 - su0) * (px - minx) / dx, sv0 + (sv1 - sv0) * (py - miny) / dy)
 
 
+def _uv_bounds(bm, uvrect):
+    # One paint swatch stretched over the whole sculpt, so strokes follow the form
+    # instead of repeating as a stripe on every tiny face.
+    bm.verts.ensure_lookup_table()
+    layer = bm.loops.layers.uv.new("UVMap") if len(bm.loops.layers.uv) == 0 else bm.loops.layers.uv[0]
+    xs = [v.co.x for v in bm.verts]
+    zs = [v.co.z for v in bm.verts]
+    minx, maxx = min(xs), max(xs)
+    minz, maxz = min(zs), max(zs)
+    dx = max(1e-4, maxx - minx)
+    dz = max(1e-4, maxz - minz)
+    u0, v0, u1, v1 = uvrect
+    for face in bm.faces:
+        for loop in face.loops:
+            co = loop.vert.co
+            loop[layer].uv = (
+                u0 + (u1 - u0) * (0.08 + 0.84 * (co.x - minx) / dx),
+                v0 + (v1 - v0) * (0.08 + 0.84 * (co.z - minz) / dz),
+            )
+
+
 def _finish(bm, name, bone, mat, uvrect):
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     _uv_faces(bm, uvrect)
@@ -267,7 +292,7 @@ class Sculpt:
         (self.glow if mat != "body" else self.body).append(obj)
         return obj
 
-    def cyl(self, bone, a, b, r0, r1, style, px=(56, 64), segs=8, mat="body", seed=0):
+    def cyl(self, bone, a, b, r0, r1, style, px=(56, 64), segs=12, mat="body", seed=0):
         a = Vector(a)
         b = Vector(b)
         direction = b - a
@@ -281,7 +306,7 @@ class Sculpt:
         (self.glow if mat != "body" else self.body).append(obj)
         return obj
 
-    def sphere(self, bone, center, size, style, px=(64, 64), rot=(0, 0, 0), segs=(10, 8), mat="body", seed=0):
+    def sphere(self, bone, center, size, style, px=(64, 64), rot=(0, 0, 0), segs=(16, 12), mat="body", seed=0):
         transform = Matrix.Translation(Vector(center)) @ Euler(tuple(math.radians(a) for a in rot), "XYZ").to_matrix().to_4x4() @ Matrix.Diagonal(Vector(size).to_4d())
         bm = bmesh.new()
         bmesh.ops.create_uvsphere(bm, u_segments=segs[0], v_segments=segs[1], radius=0.5, matrix=transform)
@@ -290,7 +315,7 @@ class Sculpt:
         (self.glow if mat != "body" else self.body).append(obj)
         return obj
 
-    def tube(self, bone, points, radius, style, px=(48, 48), segs=6, mat="body", seed=0):
+    def tube(self, bone, points, radius, style, px=(48, 48), segs=8, mat="body", seed=0, flat=0.0):
         pts = [Vector(p) for p in points]
         radii = radius if isinstance(radius, (list, tuple)) else [radius] * len(pts)
         bm = bmesh.new()
@@ -313,7 +338,8 @@ class Sculpt:
             ring = []
             for s in range(segs):
                 ang = s / segs * math.tau
-                ring.append(bm.verts.new(p + (side * math.cos(ang) + lift * math.sin(ang)) * radii[i]))
+                thin = max(0.08, 1.0 - flat)
+                ring.append(bm.verts.new(p + side * math.cos(ang) * radii[i] + lift * math.sin(ang) * radii[i] * thin))
             rings.append(ring)
         bm.verts.ensure_lookup_table()
         for i in range(len(rings) - 1):
@@ -373,6 +399,81 @@ class Sculpt:
         (self.glow if mat != "body" else self.body).append(obj)
         return obj
 
+    def volume(self, bone, style, builder, px=(96, 80), seed=0, mat="body", voxel=0.02):
+        # Several rounded forms, fused and smoothed, then weighted to one bone.
+        # This is the same ellipsoid-then-remesh path the player body uses.
+        bm = bmesh.new()
+        builder(bm)
+        if not bm.verts:
+            bm.free()
+            return None
+        me = bpy.data.meshes.new(self._next("volmesh"))
+        bm.to_mesh(me)
+        bm.free()
+        obj = bpy.data.objects.new(self._next("vol"), me)
+        bpy.context.collection.objects.link(obj)
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        try:
+            obj.data.remesh_voxel_size = voxel
+            obj.data.remesh_voxel_adaptivity = 0.15
+            bpy.ops.object.voxel_remesh()
+            smooth = obj.modifiers.new("Smooth", "SMOOTH")
+            smooth.factor = 0.5
+            smooth.iterations = 4
+            bpy.ops.object.modifier_apply(modifier=smooth.name)
+            before = len(obj.data.polygons)
+            if before > 1800:
+                dec = obj.modifiers.new("Decimate", "DECIMATE")
+                dec.ratio = min(0.45, 1600 / before)
+                dec.use_collapse_triangulate = True
+                bpy.ops.object.modifier_apply(modifier=dec.name)
+        except Exception as exc:
+            print("  volume remesh skipped:", exc)
+        uv = self.atlas.claim(self._next(bone), px, style, seed or self._n)
+        baked = bmesh.new()
+        baked.from_mesh(obj.data)
+        bmesh.ops.recalc_face_normals(baked, faces=list(baked.faces))
+        _uv_bounds(baked, uv)
+        baked.to_mesh(obj.data)
+        baked.free()
+        obj.data.materials.append(self.mats[mat])
+        group = obj.vertex_groups.new(name=bone)
+        group.add(list(range(len(obj.data.vertices))), 1.0, "REPLACE")
+        for poly in obj.data.polygons:
+            poly.use_smooth = True
+        (self.glow if mat != "body" else self.body).append(obj)
+        return obj
+
+
+def ell(bm, center, radii, seg=16, ring=10):
+    # radii are full widths, matching the old box sizes, so a chest of 0.6 is 0.6 across.
+    scale = Vector(radii) * 0.5
+    transform = Matrix.Translation(Vector(center)) @ Matrix.Diagonal(scale.to_4d())
+    bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=ring, radius=1.0, matrix=transform)
+
+
+def cap(bm, a, b, ra, rb, seg=12):
+    a = Vector(a)
+    b = Vector(b)
+    direction = b - a
+    length = max(0.02, direction.length)
+    quat = Vector((0, 0, 1)).rotation_difference(direction.normalized())
+    transform = Matrix.Translation((a + b) * 0.5) @ quat.to_matrix().to_4x4()
+    bmesh.ops.create_cone(
+        bm,
+        cap_ends=True,
+        cap_tris=False,
+        segments=seg,
+        radius1=ra,
+        radius2=rb,
+        depth=length,
+        matrix=transform,
+    )
+    ell(bm, a, (ra * 2, ra * 2, ra * 2), seg=seg, ring=8)
+    ell(bm, b, (rb * 2, rb * 2, rb * 2), seg=seg, ring=8)
+
 
 def new_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -404,8 +505,8 @@ def make_materials(atlas_image):
     tex.image = atlas_image
     tex.interpolation = "Closest" if False else "Linear"
     body.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-    eye, _ = principled("Eye", (0.08, 0.22, 0.18), (0.25, 0.72, 0.55), 1.15)
-    flame, _ = principled("Flame", (0.45, 0.16, 0.04), (1.0, 0.48, 0.12), 3.2)
+    eye, _ = principled("Eye", (0.16, 0.42, 0.38), (0.45, 1.0, 0.82), 1.8)
+    flame, _ = principled("Flame", (0.85, 0.42, 0.1), (1.0, 0.62, 0.16), 2.6)
     return {"body": body, "eye": eye, "flame": flame}
 
 
