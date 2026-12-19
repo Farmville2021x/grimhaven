@@ -1,7 +1,7 @@
 // What the browser does: draw the world, listen to keys, and tell the server.
 // The server (server/world.js) decides movement results, hits, and loot.
 
-import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange, inAttackRange } from "/shared/balance.js";
+import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange, enemyIsTrivial, enemyNameplate, inAttackRange } from "/shared/balance.js";
 import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS } from "/shared/codex.js";
 import { isSafePosition } from "/shared/move.js";
 import { createPredictMemory, noteServerSample, reconcileActionLock, resetPredictMemory, stepCamera, stepPrediction } from "./predict.js";
@@ -109,6 +109,7 @@ const state = {
   mouseSkillHeld: false,
   mouseSkillAt: 0,
   focusId: null,
+  hoverId: null,
   moveTo: null,
   interactEdge: false,
   pickupEdge: null,
@@ -368,6 +369,8 @@ window.addEventListener("contextmenu", (ev) => ev.preventDefault());
 canvas.addEventListener("mousemove", (ev) => {
   state.mouse = worldFromEvent(ev);
   if (state.ghost.ready) state.aim = Math.atan2(state.mouse.y - state.ghost.y, state.mouse.x - state.ghost.x);
+  const hovered = pickEnemy(pointerFromEvent(ev));
+  state.hoverId = hovered ? hovered.id : null;
 });
 canvas.addEventListener("mousedown", (ev) => {
   if (!state.welcomed || (state.you && state.you.dead)) return;
@@ -965,7 +968,8 @@ function updateHud() {
   ui.bossbar.classList.toggle("hidden", !boss);
   if (boss) {
     const def = state.enemyDefs[boss.kind];
-    ui.bossName.textContent = def?.name || "Crypt Warden";
+    ui.bossName.textContent = enemyNameplate(def?.name || boss.name || "Crypt Warden", boss.level || 1);
+    ui.bossName.style.color = enemyIsTrivial(you.level || 1, boss.level || 1) ? "#8a8478" : "";
     ui.bossFill.style.width = `${(boss.hp / boss.maxHp) * 100}%`;
     ui.bossBlurb.textContent = def?.blurb || "";
   }
@@ -1253,6 +1257,7 @@ function frame(now) {
       itemsById: state.itemsById,
       enemyDefs: state.enemyDefs,
       focusId: state.focusId,
+      hoverId: state.hoverId,
       localAnim: state.localAnim,
       localSkillGem: state.localSkillGem,
       localSkillLeft: state.localSkillLeft,

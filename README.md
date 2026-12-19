@@ -125,7 +125,7 @@ To add a weapon, copy a whole `{ ... }` block, give it a new `id`, and put it in
 
 ### Make a monster tougher, or add one
 
-Open `data/enemies.json`. `hp` is health. `damage` is how hard it hits. `xp` is the experience for the killing blow. `respawn` is how many seconds it stays dead. `kit` is how it fights: `charge`, `leap`, `kite`, `burrow`, and the other building blocks in `server/behaviors.js`.
+Open `data/enemies.json`. `hp` is health. `damage` is how hard it hits. Each spawned monster takes a `level` from its zone, and its `xp` is computed from that level and its tier (plain, magic, rare, or boss). A monster 15 or more levels below you gives no experience. `respawn` is how many seconds it stays dead. `kit` is how it fights: `charge`, `leap`, `kite`, `burrow`, and the other building blocks in `server/behaviors.js`.
 
 Monsters now come in packs, and each one can be plain (white), magic (blue), or rare (yellow). The multipliers and the list of extra powers are in `data/affixes.json`. Pack size and the mix of white, blue, and yellow packs are in `data/packs.json`. Act 1 zones use the full pack size, 9 to 25 monsters. The zone list itself — names, levels, gates, and which monsters live there — is in `data/zones/`.
 

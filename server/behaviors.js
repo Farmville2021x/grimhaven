@@ -957,6 +957,7 @@ function summonSpec(kind, owner, index) {
     masterId: owner.id,
     xp: 0,
     summoned: true,
+    level: owner.level || 1,
   };
 }
 
@@ -980,6 +981,7 @@ function bannerSpec(owner, params) {
     xp: 2,
     summoned: true,
     kit: [],
+    level: owner.level || 1,
   };
 }
 

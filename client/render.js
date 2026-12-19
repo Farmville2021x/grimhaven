@@ -9,6 +9,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { clone as cloneScene } from "three/addons/utils/SkeletonUtils.js";
 import { T } from "/shared/tiles.js";
 import { RARITY_COLORS } from "/shared/codex.js";
+import { enemyIsTrivial, enemyNameplate } from "/shared/balance.js";
 import { stepActor } from "./animate.js";
 import { attachBladeClips, bladeClipFor, isBladeGem } from "./blade-skills.js";
 import { clearBladeFx, initBladeFx, spawnBladeFx, updateBladeFx } from "./bladefx.js";
@@ -2665,12 +2666,13 @@ function paintLabels(view) {
     });
   }
   for (const enemy of view.enemies.values()) {
-    if (!(enemy.boss || enemy.hp < enemy.maxHp || enemy.id === view.focusId)) continue;
+    if (!(enemy.boss || enemy.hp < enemy.maxHp || enemy.id === view.focusId || enemy.id === view.hoverId)) continue;
     const def = view.enemyDefs[enemy.kind];
     const lift = (enemy.boss ? 120 : enemy.kind === "grave_rat" ? 42 : 78) * LIFT;
     put(enemy.rx ?? enemy.x, enemy.ry ?? enemy.y, lift, (x, y) => {
-      ctx.fillStyle = enemy.boss ? "#e2c0f0" : enemy.nameColor || "#e4d8c4";
-      ctx.fillText(def?.name || enemy.kind, x, y);
+      const trivial = enemyIsTrivial(view.you?.level || 1, enemy.level || 1);
+      ctx.fillStyle = trivial ? "#8a8478" : enemy.boss ? "#e2c0f0" : enemy.nameColor || "#e4d8c4";
+      ctx.fillText(enemyNameplate(enemy.name || def?.name || enemy.kind, enemy.level || 1), x, y);
       let barY = y + 8;
       if (enemy.affixes?.length) {
         ctx.font = "11px Georgia, serif";
