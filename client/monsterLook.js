@@ -325,11 +325,11 @@ export function paintMonsterName(ctx, enemy, def, x, y, detailed) {
   const lift = (enemy.boss ? 78 : 28) + (showBar ? 10 : 0) + lines.length * 11;
   ctx.font = "bold 12px Georgia, serif";
   ctx.textAlign = "center";
-  const name = enemy.name || def?.name || enemy.kind || "Monster";
+  const name = `${enemy.name || def?.name || enemy.kind || "Monster"}  Lv. ${Math.max(1, enemy.level || 1)}`;
   const labelW = ctx.measureText(name).width;
   ctx.fillStyle = "rgba(0,0,0,0.55)";
   ctx.fillRect(x - labelW / 2 - 4, y - lift - 11, labelW + 8, 14);
-  ctx.fillStyle = enemy.boss ? "#e2c0f0" : enemy.nameColor || "#f4f1ea";
+  ctx.fillStyle = enemy.trivial ? "#8a8478" : enemy.boss ? "#e2c0f0" : enemy.nameColor || "#f4f1ea";
   ctx.fillText(name, x, y - lift);
   if (!showBar) return;
   const barY = y - lift + 6;

@@ -29,6 +29,9 @@ func _run() -> int:
 	failed += _expect(Sim.is_movement_skill("dash") and Sim.is_movement_skill("leap") and Sim.is_movement_skill("blink"), "dash leap blink")
 	failed += _expect(not Sim.is_movement_skill("swing"), "swing is not a movement skill")
 	failed += _expect(is_equal_approx(Sim.PLAYER_SPEED, 88.0), "player pace stays 88 while attacking")
+	failed += _expect(Sim.XP_UNDERLEVEL_CUTOFF == 15, "underlevel XP cutoff is 15")
+	failed += _expect(Sim.enemy_nameplate("Grave Rat", 2) == "Grave Rat  Lv. 2", "enemy nameplate shows Lv.")
+	failed += _expect(Sim.enemy_is_trivial(16, 1) and not Sim.enemy_is_trivial(15, 1), "trivial enemies are 15 or more levels below")
 	var map := {
 		"cols": 3,
 		"rows": 3,
@@ -390,6 +393,9 @@ func _combat_checks() -> int:
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("CAM_DIST_WILD"), "world uses the pulled-back camera")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/map_builder.gd").contains("MultiMeshInstance3D"), "repeated props batch into MultiMesh")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/world_chrome.gd").contains("unproject_position"), "life bars project in 2D")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("enemy_nameplate"), "enemy nameplates include level")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("enemy_is_trivial"), "trivial enemies grey out on the nameplate")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/world_chrome.gd").contains("display_name.length()"), "nameplates widen for the level label")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/hud.gd").contains("toggle_fps_debug"), "F8 toggles the FPS debug readout")
 	failed += _expect(FileAccess.get_file_as_string("res://project.godot").contains("msaa_3d=1"), "MSAA stays at 2x")
 	return failed

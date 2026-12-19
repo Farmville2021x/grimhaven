@@ -9,6 +9,7 @@ const PLAYER_SPEED := 88.0
 const PLAYER_RADIUS := 10.0
 const PICKUP_RANGE := 44.0
 const TALK_RANGE := 56.0
+const XP_UNDERLEVEL_CUTOFF := 15
 const LEAD_SEC := 0.5
 const LEAD_SLACK := 12.0
 const SNAP_DISTANCE := 640.0
@@ -238,6 +239,14 @@ static func attack_stop_range(weapon: Dictionary) -> float:
 	if style == "sword" or style == "dual":
 		return reach * 0.7
 	return minf(reach * 0.86, 250.0)
+
+
+static func enemy_is_trivial(player_level: int, enemy_level: int) -> bool:
+	return player_level - enemy_level >= XP_UNDERLEVEL_CUTOFF
+
+
+static func enemy_nameplate(foe_name: String, level: int) -> String:
+	return "%s  Lv. %d" % [foe_name if foe_name != "" else "Monster", maxi(1, level)]
 
 
 static func in_attack_range(weapon: Dictionary, distance: float, enemy_radius: float = 0.0) -> bool:

@@ -282,12 +282,16 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 		if not is_equal_approx(scaled, float(look.get("height", 40.0))):
 			look = look.duplicate()
 			look["height"] = scaled
-		var label := str(enemy.get("name", enemy.get("kind", "Foe")))
+		var foe_name := str(enemy.get("name", enemy.get("kind", "Foe")))
+		var foe_level := int(enemy.get("level", 1))
+		var label := GrimSim.enemy_nameplate(foe_name, foe_level)
 		var actor := _touch_actor(id, look, label, false)
 		var tint := str(enemy.get("nameColor", ""))
 		var color := GameData.rarity_color(str(enemy.get("rarity", "common")))
 		if tint.begins_with("#"):
 			color = Color(tint)
+		if GrimSim.enemy_is_trivial(int(you.get("level", 1)), foe_level):
+			color = Color("#8a8478")
 		actor.set_kind("enemy", int(enemy.get("boss", 0)) == 1)
 		actor.set_title(label, color)
 		actor.push_server(float(enemy.get("x", 0)), float(enemy.get("y", 0)), float(enemy.get("facing", 0)))

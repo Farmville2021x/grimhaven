@@ -167,6 +167,12 @@ func _make_loot_pill() -> Button:
 func _paint_slot(slot: Control, actor: GrimActor, screen: Vector2) -> void:
 	var wide := 78.0 if actor.is_boss() else 58.0
 	var tall := 8.0 if actor.is_boss() else 6.0
+	var show_name := actor.wants_name()
+	if show_name:
+		var text_w := 18.0 + float(actor.display_name.length()) * 7.2
+		if GameData.font:
+			text_w = GameData.font.get_string_size(actor.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 16.0
+		wide = maxf(wide, text_w)
 	slot.visible = true
 	slot.size = Vector2(wide + 8.0, 30.0)
 	slot.position = Vector2(screen.x - slot.size.x * 0.5, screen.y - 26.0)
@@ -174,7 +180,6 @@ func _paint_slot(slot: Control, actor: GrimActor, screen: Vector2) -> void:
 	var border := slot.get_node("Border") as ColorRect
 	var track := slot.get_node("Track") as ColorRect
 	var fill := slot.get_node("Fill") as ColorRect
-	var show_name := actor.wants_name()
 	name.visible = show_name
 	if show_name:
 		name.text = actor.display_name

@@ -21,6 +21,49 @@ export function xpToNext(level) {
   return 886 + (lv - EARLY_CAP) * 8;
 }
 
+// Monsters this many levels or more below the player grant no experience.
+export const XP_UNDERLEVEL_CUTOFF = 15;
+
+// A same-level common kill is worth about half a bar, so rewards stay paced
+// with xpToNext as the cost of a level rises.
+export const XP_COMMON_SHARE = 0.5;
+
+export const XP_TIER_MULT = {
+  common: 1,
+  magic: 3,
+  rare: 8,
+  miniBoss: 10,
+  actBoss: 14,
+};
+
+export function monsterBaseXp(level) {
+  return Math.max(1, Math.round(xpToNext(level) * XP_COMMON_SHARE));
+}
+
+export function monsterXpValue(level, opts = {}) {
+  const lv = Math.max(1, level | 0);
+  let mult = XP_TIER_MULT.common;
+  if (opts.actBoss) mult = XP_TIER_MULT.actBoss;
+  else if (opts.miniBoss || opts.boss) mult = XP_TIER_MULT.miniBoss;
+  else if (opts.rarityMult > 0) mult = opts.rarityMult;
+  else if (opts.rarity === "rare") mult = XP_TIER_MULT.rare;
+  else if (opts.rarity === "magic") mult = XP_TIER_MULT.magic;
+  return Math.max(1, Math.round(monsterBaseXp(lv) * mult));
+}
+
+export function xpFromKill(playerLevel, enemyLevel, enemyXp) {
+  if ((playerLevel | 0) - (enemyLevel | 0) >= XP_UNDERLEVEL_CUTOFF) return 0;
+  return Math.max(0, enemyXp | 0);
+}
+
+export function enemyIsTrivial(playerLevel, enemyLevel) {
+  return (playerLevel | 0) - (enemyLevel | 0) >= XP_UNDERLEVEL_CUTOFF;
+}
+
+export function enemyNameplate(name, level) {
+  return `${name || "Monster"}  Lv. ${Math.max(1, level | 0)}`;
+}
+
 export function maxHpFor(level) {
   const lv = Math.max(1, level | 0);
   if (lv <= EARLY_CAP) return 100 + (lv - 1) * 12;

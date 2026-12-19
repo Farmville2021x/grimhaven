@@ -33,6 +33,8 @@ func _ready() -> void:
 		await get_tree().process_frame
 		failed += _expect(world.get_node_or_null("HUD") != null, "world scene boots with the HUD")
 		failed += _expect(world.get_node_or_null("WorldChrome") != null, "world scene boots with 2D chrome")
+		failed += _expect(GrimSim.enemy_nameplate("Grave Rat", 1) == "Grave Rat  Lv. 1", "playtest nameplate shows enemy level")
+		failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("enemy_nameplate"), "world writes Lv. on enemy nameplates")
 		var live_hud = world.get_node_or_null("HUD")
 		if live_hud and live_hud.has_method("top_left_blank"):
 			failed += _expect(bool(live_hud.top_left_blank()), "world top-left stays blank")

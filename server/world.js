@@ -1,7 +1,7 @@
 // The running game. Positions, hits, loot, and chat are decided here.
 // Browsers only send keys and mouse aim. They cannot decide that a hit landed.
 
-import { attackStopRange, DROP_LOCK_MS, inAttackRange, levelDamageMult, maxHpFor, maxManaFor, PLAYER_RADIUS, PLAYER_SPEED, TALK_RANGE, xpToNext, PICKUP_RANGE } from "../shared/balance.js";
+import { attackStopRange, DROP_LOCK_MS, inAttackRange, levelDamageMult, maxHpFor, maxManaFor, monsterXpValue, PLAYER_RADIUS, PLAYER_SPEED, TALK_RANGE, xpFromKill, xpToNext, PICKUP_RANGE } from "../shared/balance.js";
 import { resolveBasicAttack } from "../shared/basicAttack.js";
 import { attackPlayback } from "../shared/attackTiming.js";
 import { angleDiff, angleTo, blockedCircle, hasLineOfSight, isSafePosition, moveToward, tryMove } from "../shared/move.js";
@@ -232,7 +232,7 @@ export function createWorld(defs) {
           affixIds: member.affixIds,
           packId: pack.id,
           difficulty: plan.difficulty,
-          level,
+          level: member.rarity === "rare" ? Math.min((spec.levelMax || level) + 1, level + 1) : level,
         });
         enemies.push(enemy);
         made.push(enemy);
@@ -250,7 +250,8 @@ export function createWorld(defs) {
       y: (zone.map.boss.row + 0.5) * zone.map.tileSize,
     };
     const open = nearestOpen(zone.map.boss.col, zone.map.boss.row);
-    enemies.push(makeEnemy(def, open.x || spot.x, open.y || spot.y, { level: zone.spec.levelMax || 1 }));
+    const bossLevel = (zone.spec.levelMax || 1) + (def.actBoss ? 2 : 1);
+    enemies.push(makeEnemy(def, open.x || spot.x, open.y || spot.y, { level: bossLevel }));
   }
 
   function levelFor(spec, index, count) {
@@ -312,8 +313,11 @@ export function createWorld(defs) {
     const scaled = scaleMonster(def, spec.rarity || "common", affixObjs, affixes, spec.difficulty || {});
     const loadout = compileLoadout(def, affixObjs);
     const boss = !!(def.miniBoss || def.actBoss);
-    const level = boss ? spec.level || def.level || 1 : spec.level || 1;
+    const zoneLevel = activeZone?.spec?.levelMin || 1;
+    const level = Math.max(1, (spec.level || def.level || zoneLevel) | 0);
     const mult = !boss && level > 1 ? 1 + (level - 1) * 0.08 : 1;
+    const rarity = spec.rarity || "common";
+    const rarityXp = affixes?.rarities?.[rarity]?.xp;
     const scale = spec.banner ? 1 : def.displayScale || scaled.scale || 1;
     const enemy = {
       id: uid(),
@@ -346,7 +350,7 @@ export function createWorld(defs) {
       attackRange: def.attackRange || 28,
       attackCooldown: scaled.attackCooldown,
       aggroRange: def.aggroRange || 160,
-      xp: spec.noLoot ? spec.xp || 0 : Math.max(1, Math.round(scaled.xp * mult)),
+      xp: enemyXpFor(def, level, spec, rarity, rarityXp),
       respawn: 0,
       lootTable: spec.noLoot ? null : def.lootTable,
       noLoot: !!spec.noLoot,
@@ -362,7 +366,7 @@ export function createWorld(defs) {
       boltSpeed: def.boltSpeed || 240,
       boltRange: def.boltRange || 280,
       boltCooldown: def.boltCooldown || def.attackCooldown || 1.4,
-      rarity: spec.rarity || "common",
+      rarity,
       affixIds,
       affixNames: affixObjs.map((affix) => affix.name),
       scale,
@@ -378,6 +382,16 @@ export function createWorld(defs) {
     if (def.slamRadius) enemy.passives = {};
     else initMonster(enemy);
     return enemy;
+  }
+
+  function enemyXpFor(def, level, spec, rarity, rarityXp) {
+    if (spec.summoned && !spec.banner) return 0;
+    return monsterXpValue(level, {
+      rarity,
+      miniBoss: !!(def.miniBoss || def.actBoss),
+      actBoss: !!def.actBoss,
+      rarityMult: rarityXp,
+    });
   }
 
   function spawnFighter(spec) {
@@ -413,7 +427,7 @@ export function createWorld(defs) {
       bannerDrAmount: spec.bannerDrAmount,
       xp: spec.xp || 0,
       difficulty: activeZone?.plan?.difficulty || {},
-      level: 1,
+      level: spec.level || activeZone?.spec?.levelMin || 1,
     });
     if (spec.banner) {
       enemy.banner = true;
@@ -2323,7 +2337,7 @@ export function createWorld(defs) {
       if (mods.soulMax) killer.souls = Math.min(mods.soulMax, (killer.souls || 0) + 1);
       if (mods.predatorTime) killer.predatorUntil = clock + mods.predatorTime;
       if (grantFlaskCharges(killer, itemsById, potions)) touch(killer);
-      addXp(killer, e.xp);
+      addXp(killer, xpFromKill(killer.level, e.level || 1, e.xp || 0));
       if (questData) {
         const noted = registerKill(questData, killer, difficultyId, {
           kind: e.kind,
@@ -3250,6 +3264,8 @@ export function createWorld(defs) {
           wither: e.witherTouchUntil > clock ? (e.witherStacks || 0) : 0,
           witherMax: e.witherMax || 0,
           rarity: e.rarity || "common",
+          level: e.level || 1,
+          xp: e.xp || 0,
           affixes: e.affixNames || [],
           scale: e.scale || 1,
           nameColor: e.nameColor || "",
