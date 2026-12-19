@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "url";
 import { WebSocket } from "ws";
 import { RARITY_COLORS, RARITIES } from "../shared/codex.js";
+import { attackFamily, resolveBasicAttack } from "../shared/basicAttack.js";
 import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
 import { loadDefs } from "../server/defs.js";
@@ -902,6 +903,101 @@ function join(port, name) {
     ws.on("error", reject);
   });
 }
+
+test("every weapon family, unique, starter, and unarmed swing damages a foe", () => {
+  const defs = loadDefs(root);
+  const weapons = defs.items.filter((item) => item.equip === "weapon" || item.slot === "mainHand");
+  assert.ok(weapons.length >= 10, "catalog has weapons");
+  for (const item of weapons) {
+    const resolved = resolveBasicAttack(item);
+    assert.ok(resolved.damage > 0, `${item.id} damage`);
+    assert.ok(resolved.range > 0, `${item.id} range`);
+    assert.ok(["sword", "dual", "bow", "magic", "necro"].includes(resolved.style), `${item.id} style ${resolved.style}`);
+  }
+  assert.equal(resolveBasicAttack(null).id, "unarmed");
+  assert.equal(attackFamily("bow"), "bow");
+  assert.equal(attackFamily("staff"), "caster");
+  assert.equal(attackFamily("scepter"), "caster");
+  assert.equal(attackFamily("axe"), "melee");
+
+  const world = createWorld(defs);
+  const player = world.addPlayer("Ada");
+  world.chooseClass(player.id, "knight");
+  world.consumeEvents();
+  park(world);
+  world.debug.enter(player.id, "graveyard");
+  const spot = findClearing(world.debug.map);
+  world.debug.place(player.id, spot.x, spot.y);
+
+  function strike(weaponId) {
+    if (weaponId) world.debug.equipItem(player.id, weaponId);
+    else {
+      const held = player.equipment?.mainHand;
+      if (held) {
+        const off = world.unequipItem(player.id, { slot: "mainHand" });
+        assert.equal(off.ok, true, off.error || "unequip");
+      }
+    }
+    world.debug.resetCombat(player.id);
+    world.debug.clearCombat();
+    const rat = world.debug.zone("graveyard").enemies().find((enemy) => enemy.kind === "grave_rat");
+    rat.dead = false;
+    rat.hp = rat.maxHp;
+    rat.maxHp = Math.max(rat.maxHp, 400);
+    rat.hp = rat.maxHp;
+    rat.speed = 0;
+    rat.attackCd = 999;
+    rat.respawnIn = 0;
+    const reach = resolveBasicAttack(weaponId ? defs.itemsById[weaponId] : null);
+    const dist = reach.style === "sword" || reach.style === "dual" ? 22 : 70;
+    rat.x = spot.x + dist;
+    rat.y = spot.y;
+    world.debug.place(player.id, spot.x, spot.y);
+    const before = rat.hp;
+    world.handleInput(player.id, { attack: true, aim: 0, focusId: null, moveTo: null, up: false, down: false, left: false, right: false });
+    let sawShot = 0;
+    let sawSlash = false;
+    for (let i = 0; i < 36; i++) {
+      world.step(0.05);
+      sawShot = Math.max(sawShot, world.debug.projectiles().filter((pr) => pr.team === "player").length);
+      if (world.consumeEvents().some((event) => event.kind === "slash" || event.kind === "cast" || event.kind === "hit")) sawSlash = true;
+    }
+    return { before, hp: rat.hp, sawShot, sawSlash, swings: world.debug.player(player.id).swings, style: reach.style };
+  }
+
+  const families = [
+    ["rusty_sword", "melee"],
+    ["oaken_maul", "melee"],
+    ["twin_daggers", "melee"],
+    ["hunters_bow", "bow"],
+    ["ash_staff", "caster"],
+    ["grave_charm", "caster"],
+    ["shadowfang", "melee"],
+    ["crowfeather_bow", "bow"],
+    ["rimeheart_staff", "caster"],
+    ["gravetenders_scepter", "caster"],
+  ];
+  for (const [weaponId, family] of families) {
+    const result = strike(weaponId);
+    assert.ok(result.swings >= 1, `${weaponId} swung`);
+    assert.ok(result.hp < result.before, `${weaponId} damaged the rat (${result.before} -> ${result.hp})`);
+    if (family === "bow" || family === "caster") {
+      assert.ok(result.sawShot >= 1, `${weaponId} fired a projectile`);
+    } else {
+      assert.equal(result.sawSlash, true, `${weaponId} showed a slash`);
+    }
+  }
+
+  for (const weaponId of Object.values(defs.game.starterWeapons)) {
+    const result = strike(weaponId);
+    assert.ok(result.hp < result.before, `starter ${weaponId} damaged the rat`);
+  }
+
+  const unarmed = strike(null);
+  assert.equal(player.weaponId, null);
+  assert.ok(unarmed.swings >= 1, "unarmed swung");
+  assert.ok(unarmed.hp < unarmed.before, `unarmed damaged the rat (${unarmed.before} -> ${unarmed.hp})`);
+});
 
 function waitFor(fn, ms = 2500) {
   const start = Date.now();

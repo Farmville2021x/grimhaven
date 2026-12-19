@@ -87,7 +87,7 @@ func _ready() -> void:
 	root.add_child(_pack)
 
 	_hint = Label.new()
-	_hint.text = "Drag or click to move gear. Hold Alt to see sockets. A gem in your pack sits on an empty socket."
+	_hint.text = "Click a gem, then click gear or a socket. Right-click a filled socket to unsocket."
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	GameData.apply_font(_hint, 12)
@@ -247,7 +247,10 @@ func _paint_doll() -> void:
 	for slot in _slots.keys():
 		var btn: Button = _slots[slot]
 		var item = equipment.get(slot)
-		_paint_button(btn, item if typeof(item) == TYPE_DICTIONARY else {}, str(GrimItems.SLOT_LABEL.get(slot, slot)))
+		var worn: Dictionary = item if typeof(item) == TYPE_DICTIONARY else {}
+		_paint_button(btn, worn, str(GrimItems.SLOT_LABEL.get(slot, slot)))
+		_paint_sockets(btn, worn)
+		_mark_socket_target(btn, worn)
 
 
 func _paint_pack() -> void:
@@ -286,6 +289,8 @@ func _paint_pack() -> void:
 		btn.focus_mode = Control.FOCUS_NONE
 		GameData.style_button(btn)
 		_paint_button(btn, item, "")
+		_paint_sockets(btn, item)
+		_mark_socket_target(btn, item)
 		var uid := GrimItems.uid_of(item)
 		btn.pressed.connect(func(): _click_pack_item(uid, int(entry.get("x", 0)), int(entry.get("y", 0))))
 		btn.gui_input.connect(func(event): _pack_item_gui(uid, event))
@@ -333,9 +338,6 @@ func _paint_button(btn: Button, item: Dictionary, empty_label: String) -> void:
 	var qty := int(item.get("qty", 1))
 	if qty > 1:
 		_corner_label(btn, str(qty), false)
-	var sockets: Array = item.get("sockets", [])
-	if sockets.size() > 0:
-		_corner_label(btn, str(sockets.size()), true)
 
 
 func _slot_of(btn: Button) -> String:
@@ -347,7 +349,7 @@ func _slot_of(btn: Button) -> String:
 
 func _clear_marks(btn: Button) -> void:
 	for child in btn.get_children():
-		if str(child.name) in ["Watermark", "Qty", "Sockets"]:
+		if str(child.name) in ["Watermark", "Qty", "Sockets", "SocketRow"]:
 			btn.remove_child(child)
 			child.free()
 
@@ -406,7 +408,7 @@ func _click_pack_item(uid: String, x: int, y: int) -> void:
 	if _held_uid != "" and _held_uid != uid:
 		var held := GrimItems.item_of(GrimItems.find_pack(_you, _held_uid))
 		var host := GrimItems.item_of(GrimItems.find_pack(_you, uid))
-		if GrimItems.is_gem(held) and host.get("sockets", []).size() > 0:
+		if GrimItems.is_gem(held) and GrimItems.sockets_of(host).size() > 0:
 			_socket_first_empty(held, host)
 			return
 		Network.send_msg(GrimItems.move_message(_held_uid, x, y))
@@ -414,6 +416,7 @@ func _click_pack_item(uid: String, x: int, y: int) -> void:
 		return
 	_held_uid = uid
 	_held_slot = ""
+	refresh(_you)
 
 
 func _click_slot(slot: String) -> void:
@@ -425,6 +428,7 @@ func _click_slot(slot: String) -> void:
 			return
 		Network.send_msg(GrimItems.equip_message(_held_uid, slot))
 		_held_uid = ""
+		refresh(_you)
 		return
 	var item = _you.get("equipment", {}).get(slot)
 	if typeof(item) == TYPE_DICTIONARY:
@@ -472,13 +476,148 @@ func _unequip_to(slot: String, x: int, y: int) -> void:
 
 
 func _socket_first_empty(gem: Dictionary, host: Dictionary) -> void:
-	var sockets: Array = host.get("sockets", [])
+	var index := GrimItems.first_empty_socket(host)
+	if index < 0:
+		_hint.text = "That item has no empty socket."
+		return
+	_socket_into(gem, host, index)
+
+
+func _socket_into(gem: Dictionary, host: Dictionary, index: int) -> void:
+	if gem.is_empty() or host.is_empty():
+		return
+	var sockets := GrimItems.sockets_of(host)
+	if index < 0 or index >= sockets.size():
+		_hint.text = "That socket is not there."
+		return
+	if not GrimItems.socket_empty(sockets[index]):
+		_hint.text = "That socket is already full."
+		return
+	Network.send_msg(GrimItems.socket_message(GrimItems.uid_of(gem), GrimItems.uid_of(host), index))
+	_held_uid = ""
+	_hint.text = "Socketing %s into %s." % [str(gem.get("name", "gem")), str(host.get("name", "gear"))]
+
+
+func _unsocket(host: Dictionary, index: int) -> void:
+	var sockets := GrimItems.sockets_of(host)
+	if index < 0 or index >= sockets.size():
+		return
+	var gem := GrimItems.socket_gem(sockets[index])
+	if gem.is_empty():
+		return
+	var spot := GrimItems.find_free(_you, gem)
+	if spot.x < 0:
+		_hint.text = "Your pack is full."
+		_hud_notice("Your pack is full.")
+		return
+	Network.send_msg(GrimItems.unsocket_message(GrimItems.uid_of(host), index, spot.x, spot.y))
+	_hint.text = "Unsocketing %s." % str(gem.get("name", "gem"))
+
+
+func _hud_notice(text: String) -> bool:
+	var hud := get_parent()
+	while hud and not hud.has_method("show_notice"):
+		hud = hud.get_parent()
+	if hud and hud.has_method("show_notice"):
+		hud.show_notice(text)
+		return true
+	return false
+
+
+func _held_gem() -> Dictionary:
+	if _held_uid == "":
+		return {}
+	var held := GrimItems.item_of(GrimItems.find_pack(_you, _held_uid))
+	return held if GrimItems.is_gem(held) else {}
+
+
+func _mark_socket_target(btn: Button, item: Dictionary) -> void:
+	var gem := _held_gem()
+	if gem.is_empty() or item.is_empty():
+		return
+	if GrimItems.can_socket_into(gem, item):
+		btn.modulate = Color("#ffe7a0")
+		btn.tooltip_text = "Socket %s into %s" % [str(gem.get("name", "gem")), str(item.get("name", "gear"))]
+
+
+func _paint_sockets(btn: Button, item: Dictionary) -> void:
+	var sockets := GrimItems.sockets_of(item)
+	if sockets.is_empty() or item.is_empty():
+		return
+	var row := HBoxContainer.new()
+	row.name = "SocketRow"
+	row.mouse_filter = Control.MOUSE_FILTER_STOP
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 2)
+	row.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	row.offset_left = 2
+	row.offset_right = -2
+	row.offset_top = -16
+	row.offset_bottom = -2
+	btn.add_child(row)
+	var host_uid := GrimItems.uid_of(item)
 	for i in sockets.size():
-		if typeof(sockets[i]) == TYPE_DICTIONARY and sockets[i].get("gem") == null:
-			Network.send_msg(GrimItems.socket_message(GrimItems.uid_of(gem), GrimItems.uid_of(host), i))
-			_held_uid = ""
-			return
-	_hint.text = "That item has no empty socket."
+		row.add_child(_socket_dot(item, host_uid, i, sockets[i]))
+	_paint_links(btn, item)
+
+
+func _socket_dot(host: Dictionary, host_uid: String, index: int, socket) -> Button:
+	var gem := GrimItems.socket_gem(socket)
+	var empty := gem.is_empty()
+	var dot := Button.new()
+	dot.custom_minimum_size = Vector2(12, 12)
+	dot.focus_mode = Control.FOCUS_NONE
+	dot.mouse_filter = Control.MOUSE_FILTER_STOP
+	dot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var color := GrimItems.socket_color_for(gem, empty)
+	var box := StyleBoxFlat.new()
+	box.bg_color = color if not empty else Color(0.08, 0.07, 0.06, 0.95)
+	box.border_color = color
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(6 if str(gem.get("gemKind", "")) != "support" else 2)
+	dot.add_theme_stylebox_override("normal", box)
+	var hover := box.duplicate() as StyleBoxFlat
+	hover.border_color = Color("#f6e2a8")
+	dot.add_theme_stylebox_override("hover", hover)
+	dot.add_theme_stylebox_override("pressed", hover)
+	dot.add_theme_stylebox_override("focus", hover)
+	dot.tooltip_text = str(gem.get("name", "Empty socket")) if not empty else "Empty %s socket" % GrimItems.socket_attr_name(index, host)
+	dot.pressed.connect(func(): _click_socket(host_uid, index))
+	dot.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+			_unsocket(host, index)
+			dot.accept_event()
+	)
+	return dot
+
+
+func _click_socket(host_uid: String, index: int) -> void:
+	var host := GrimItems.host_by_uid(_you, host_uid)
+	if host.is_empty():
+		return
+	var gem := _held_gem()
+	if not gem.is_empty():
+		_socket_into(gem, host, index)
+		return
+	_unsocket(host, index)
+
+
+func _paint_links(btn: Button, item: Dictionary) -> void:
+	var links = item.get("links", [])
+	if typeof(links) != TYPE_ARRAY or links.is_empty():
+		return
+	var mark := Label.new()
+	mark.name = "Sockets"
+	mark.text = "L"
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	GameData.apply_font(mark, 10)
+	mark.modulate = Color("#f0d78a")
+	mark.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	mark.offset_left = -16
+	mark.offset_right = -2
+	mark.offset_top = 1
+	mark.offset_bottom = 14
+	btn.add_child(mark)
 
 
 func _cell_at(pos: Vector2) -> Vector2i:

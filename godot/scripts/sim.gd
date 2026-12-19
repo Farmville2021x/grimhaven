@@ -173,17 +173,75 @@ static func screen_flags(up: bool, down: bool, left: bool, right: bool) -> Dicti
 	}
 
 
+static func resolve_style(style: String) -> String:
+	match style.strip_edges().to_lower():
+		"dual", "dagger", "daggers", "claw", "claws":
+			return "dual"
+		"bow", "crossbow":
+			return "bow"
+		"magic", "staff":
+			return "magic"
+		"necro", "wand", "scepter", "sceptre":
+			return "necro"
+		"sword", "axe", "mace", "club", "greatsword", "maul", "":
+			return "sword"
+		_:
+			return "sword"
+
+
+static func attack_family(style: String) -> String:
+	var resolved := resolve_style(style)
+	if resolved == "bow":
+		return "bow"
+	if resolved == "magic" or resolved == "necro":
+		return "caster"
+	return "melee"
+
+
+static func basic_attack(weapon: Dictionary) -> Dictionary:
+	var src := weapon if not weapon.is_empty() else {}
+	var style := resolve_style(str(src.get("style", "sword" if src.is_empty() else src.get("style", ""))))
+	if src.is_empty():
+		style = "sword"
+	var fallback_range := 46.0
+	match style:
+		"dual":
+			fallback_range = 38.0
+		"bow":
+			fallback_range = 320.0
+		"magic":
+			fallback_range = 300.0
+		"necro":
+			fallback_range = 230.0
+	var damage := float(src.get("damage", 0))
+	var reach := float(src.get("range", 0))
+	var cooldown := float(src.get("cooldown", 0))
+	return {
+		"id": str(src.get("id", src.get("itemId", src.get("baseId", "unarmed")))),
+		"name": str(src.get("name", "Unarmed" if src.is_empty() else "Attack")),
+		"style": style,
+		"family": attack_family(style),
+		"damage": damage if damage > 0.0 else 6.0,
+		"range": reach if reach > 0.0 else fallback_range,
+		"cooldown": cooldown if cooldown > 0.0 else 0.46,
+		"arc": float(src.get("arc", 0.7 if style == "dual" else 1.2)),
+		"projectileSpeed": float(src.get("projectileSpeed", 520.0 if style == "bow" else 300.0)),
+	}
+
+
 static func attack_stop_range(weapon: Dictionary) -> float:
-	var reach := float(weapon.get("range", 40))
-	var style := str(weapon.get("style", ""))
+	var resolved := basic_attack(weapon)
+	var reach := float(resolved.get("range", 40))
+	var style := str(resolved.get("style", ""))
 	if style == "sword" or style == "dual":
 		return reach * 0.7
 	return minf(reach * 0.86, 250.0)
 
 
 static func in_attack_range(weapon: Dictionary, distance: float, enemy_radius: float = 0.0) -> bool:
-	var reach := float(weapon.get("range", 40))
-	var style := str(weapon.get("style", ""))
+	var resolved := basic_attack(weapon)
+	var reach := float(resolved.get("range", 40))
+	var style := str(resolved.get("style", ""))
 	if style == "sword" or style == "dual":
 		return distance <= reach + enemy_radius * 0.3
 	return distance <= reach

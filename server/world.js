@@ -2,6 +2,7 @@
 // Browsers only send keys and mouse aim. They cannot decide that a hit landed.
 
 import { attackStopRange, DROP_LOCK_MS, inAttackRange, levelDamageMult, maxHpFor, maxManaFor, PLAYER_RADIUS, PLAYER_SPEED, TALK_RANGE, xpToNext, PICKUP_RANGE } from "../shared/balance.js";
+import { resolveBasicAttack } from "../shared/basicAttack.js";
 import { angleDiff, angleTo, blockedCircle, hasLineOfSight, isSafePosition, moveToward, tryMove } from "../shared/move.js";
 import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
@@ -1249,11 +1250,16 @@ export function createWorld(defs) {
   function currentWeapon(p) {
     const held = p.equipment?.mainHand;
     const id = held?.itemId || held?.baseId || p.weaponId;
-    const base = itemsById[id];
-    if (!base || base.equip !== "weapon") return null;
-    const rolls = held?.rolls;
-    const weapon = rolls?.length ? applyRolls(base, rolls) : { ...base };
-    return applyGearToWeapon(weapon, gearWithFlask(p));
+    const base = id ? itemsById[id] : null;
+    let weapon = null;
+    if (base && (base.equip === "weapon" || base.slot === "mainHand")) {
+      const rolls = held?.rolls;
+      weapon = rolls?.length ? applyRolls(base, rolls) : { ...base };
+      weapon = applyGearToWeapon(weapon, gearWithFlask(p));
+    } else if (held && (held.equip === "weapon" || held.style || held.damage)) {
+      weapon = { ...held };
+    }
+    return resolveBasicAttack(weapon);
   }
 
   function zoneAwake(zone) {
@@ -1602,7 +1608,6 @@ export function createWorld(defs) {
       if (p.summonCd <= 0 && alive < cap) {
         summon(p, weapon);
         p.summonCd = (weapon.summonCooldown ?? 6) * Math.max(0.25, 1 - (p.mods?.summonSpeed || 0));
-        return true;
       }
     }
 
@@ -2931,7 +2936,7 @@ export function createWorld(defs) {
   }
 
   function publicPlayer(p) {
-    const weapon = itemsById[p.weaponId];
+    const weapon = resolveBasicAttack(itemsById[p.weaponId] || currentWeapon(p));
     return {
       id: p.id,
       name: p.name,
@@ -2944,7 +2949,7 @@ export function createWorld(defs) {
       dead: !!p.dead,
       weaponId: p.weaponId,
       classId: p.classId || null,
-      style: weapon?.style || "sword",
+      style: weapon.style || "sword",
       ...dropVisualFields(weapon?.id, itemsById),
       ...offHandVisualFields(p),
       ...flaskVisualFields(p),

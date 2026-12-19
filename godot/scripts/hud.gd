@@ -7,6 +7,10 @@ signal respawn_pressed
 signal characters_pressed
 signal chat_sent(text: String)
 
+# Chat stays in the scene so it can come back later. Flip this to true to
+# restore the history, the input bar, and Enter-to-speak.
+const CHAT_ENABLED := false
+
 var _root: Control
 var _life: GrimOrb
 var _mana: GrimOrb
@@ -16,18 +20,18 @@ var _life_tray: PanelContainer
 var _mana_tray: PanelContainer
 var _xp: ProgressBar
 var _xp_fill: ColorRect
-var _who: Label
-var _zone: Label
-var _safe: Label
-var _gold: Label
 var _log: Label
 var _banner: Label
+var _notice: Label
+var _notice_left := 0.0
 var _death: Control
 var _death_text: Label
 var _chat: LineEdit
 var _volume: HSlider
 var _skill_buttons: Array[Button] = []
 var _flask_buttons: Array[Button] = []
+var _flask_fills: Array[ColorRect] = []
+var _flask_keys: Array[Label] = []
 var _attack: Button
 var _lines: PackedStringArray = PackedStringArray()
 var inventory: GrimInventoryPanel
@@ -48,14 +52,6 @@ func _ready() -> void:
 	add_child(_root)
 	GameData.apply_theme(_root)
 
-	_who = _label(_root, "Grimhaven", 22, Color("#f3e6c8"))
-	_who.position = Vector2(24, 16)
-	_zone = _label(_root, "", 16, Color("#e4c56a"))
-	_zone.position = Vector2(24, 46)
-	_safe = _label(_root, "", 15, Color("#9dca8a"))
-	_safe.position = Vector2(24, 70)
-	_gold = _label(_root, "", 15, Color("#f0d78a"))
-	_gold.position = Vector2(24, 92)
 	_fps = _label(_root, "", 13, Color(0.89, 0.84, 0.72, 0.72))
 	_fps.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -86,6 +82,13 @@ func _ready() -> void:
 	_banner.custom_minimum_size = Vector2(560, 40)
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
+	_notice = _label(_root, "", 16, Color("#f6e2a8"))
+	_notice.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_notice.position = Vector2(-280, 68)
+	_notice.custom_minimum_size = Vector2(560, 28)
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice.visible = false
+
 	_life_read = _label(_root, "Life", 14, Color("#f7f1e6"))
 	_mana_read = _label(_root, "Mana", 14, Color("#f7f1e6"))
 	_mana_read.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -113,17 +116,11 @@ func _ready() -> void:
 	_xp.modulate = Color("#e4c56a")
 	life_box.add_child(_xp)
 	var flask_row := HBoxContainer.new()
+	flask_row.name = "FlaskRow"
 	flask_row.add_theme_constant_override("separation", 4)
 	life_box.add_child(flask_row)
 	for i in 5:
-		var flask := Button.new()
-		flask.text = str(i + 1)
-		flask.custom_minimum_size = Vector2(42, 48)
-		flask.visible = false
-		flask.expand_icon = true
-		_style_slot(flask)
-		flask.focus_mode = Control.FOCUS_NONE
-		_bind_flask(flask, "flask%d" % (i + 1))
+		var flask := _make_flask_slot(i)
 		flask_row.add_child(flask)
 		_flask_buttons.append(flask)
 
@@ -133,14 +130,16 @@ func _ready() -> void:
 	mana_box.add_theme_constant_override("separation", 4)
 	_mana_tray.add_child(mana_box)
 	_attack = Button.new()
+	_attack.name = "BasicAttack"
 	_attack.text = "RMB"
 	_attack.custom_minimum_size = Vector2(52, 52)
 	_attack.expand_icon = true
 	_style_slot(_attack)
 	_attack.focus_mode = Control.FOCUS_NONE
+	_attack.tooltip_text = "Basic attack. Hold Space, click a foe, or right-click."
 	_attack.pressed.connect(func(): attack_pressed.emit())
 	mana_box.add_child(_attack)
-	var hints := ["Q", "R", "T", "G", "5"]
+	var hints := ["Q", "R", "T", "G", "RMB"]
 	for i in 5:
 		var btn := Button.new()
 		btn.text = hints[i]
@@ -159,12 +158,15 @@ func _ready() -> void:
 	_tool(tools, "☰", func(): characters_pressed.emit())
 
 	_log = _label(_root, "", 14, Color("#f3e6c8"))
+	_log.name = "ChatLog"
 	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_chat = LineEdit.new()
+	_chat.name = "ChatInput"
 	_chat.placeholder_text = "Press Enter to speak"
 	GameData.style_line(_chat)
 	_chat.text_submitted.connect(_on_chat)
 	_root.add_child(_chat)
+	_set_chat_enabled(CHAT_ENABLED)
 
 	_death = PanelContainer.new()
 	_death.set_anchors_preset(Control.PRESET_CENTER)
@@ -214,6 +216,11 @@ func toggle_fps_debug() -> void:
 
 
 func _process(dt: float) -> void:
+	if _notice_left > 0.0:
+		_notice_left = maxf(0.0, _notice_left - dt)
+		if _notice_left <= 0.0 and _notice:
+			_notice.visible = false
+			_notice.text = ""
 	_fps_acc += dt
 	if _fps_acc < 0.25:
 		return
@@ -234,7 +241,50 @@ func _paint_fps() -> void:
 
 
 func is_typing() -> bool:
-	return _chat != null and _chat.has_focus()
+	return CHAT_ENABLED and _chat != null and _chat.visible and _chat.has_focus()
+
+
+func chat_hidden() -> bool:
+	return not CHAT_ENABLED and (_chat == null or not _chat.visible) and (_log == null or not _log.visible)
+
+
+func top_left_blank() -> bool:
+	if _root == null:
+		return false
+	for child in _root.get_children():
+		if not (child is Label):
+			continue
+		var label := child as Label
+		if label == _banner or label == _notice or label == _fps or label == _log:
+			continue
+		if not label.visible:
+			continue
+		if label.text.strip_edges() == "":
+			continue
+		if label.position.x >= 0.0 and label.position.x < 220.0 and label.position.y < 100.0:
+			return false
+	return true
+
+
+func show_notice(text: String) -> void:
+	var line := text.strip_edges()
+	if line == "" or _notice == null:
+		return
+	_notice.text = line
+	_notice.visible = true
+	_notice_left = 3.4
+
+
+func flask_slot_count() -> int:
+	var shown := 0
+	for btn in _flask_buttons:
+		if btn != null and btn.visible:
+			shown += 1
+	return shown
+
+
+func basic_attack_visible() -> bool:
+	return _attack != null and _attack.visible
 
 
 func blocks_world() -> bool:
@@ -293,11 +343,18 @@ func show_dialogue(npc_name: String, lines) -> void:
 
 
 func focus_chat() -> void:
-	if _chat:
+	if CHAT_ENABLED and _chat and _chat.visible:
 		_chat.grab_focus()
 
 
+func release_chat() -> void:
+	if _chat:
+		_chat.release_focus()
+
+
 func push_log(text: String) -> void:
+	if not CHAT_ENABLED or _log == null:
+		return
 	if text.strip_edges() == "":
 		return
 	_lines.append(text)
@@ -310,15 +367,8 @@ func show_banner(text: String) -> void:
 	_banner.text = text
 
 
-func set_vitals(you: Dictionary, zone_name: String, safe: bool) -> void:
+func set_vitals(you: Dictionary, _zone_name: String, _safe: bool) -> void:
 	_you = you
-	var name := str(you.get("name", ""))
-	var cls := str(you.get("className", ""))
-	var level := int(you.get("level", 1))
-	_who.text = "%s   ·   %s   ·   level %d" % [name, cls if cls != "" else "Unchosen", level]
-	_zone.text = zone_name
-	_safe.text = "The stone streets are safe." if safe else ""
-	_gold.text = "%d gold" % GrimItems.gold_of(you)
 	var hp := float(you.get("hp", 0))
 	var max_hp := maxf(1.0, float(you.get("maxHp", 1)))
 	_life.set_values(hp / max_hp, "%d" % int(maxf(0.0, hp)))
@@ -351,18 +401,20 @@ func set_vitals(you: Dictionary, zone_name: String, safe: bool) -> void:
 
 func _paint_weapon(you: Dictionary) -> void:
 	var weapon = you.get("equipment", {}).get("mainHand")
+	var resolved := GrimSim.basic_attack(weapon if typeof(weapon) == TYPE_DICTIONARY else {})
 	if typeof(weapon) != TYPE_DICTIONARY:
-		_attack.icon = null
-		_attack.text = "RMB"
+		_attack.icon = GameData.slot_icon("mainHand")
+		_attack.text = "" if _attack.icon else "RMB"
+		_attack.tooltip_text = "Unarmed. Basic attack, range %d." % int(resolved.get("range", 40))
 		return
 	var tex := GameData.item_icon(weapon)
 	_attack.icon = tex
 	_attack.text = "RMB" if tex == null else ""
-	_attack.tooltip_text = GrimItems.tooltip_text(weapon)
+	_attack.tooltip_text = "%s\nBasic attack. Hold Space, click a foe, or right-click." % GrimItems.tooltip_text(weapon)
 
 
 func _paint_skills(bar) -> void:
-	var hints := ["Q", "R", "T", "G", "5"]
+	var hints := ["Q", "R", "T", "G", "RMB"]
 	for i in _skill_buttons.size():
 		var btn := _skill_buttons[i]
 		var row: Dictionary = {}
@@ -382,19 +434,98 @@ func _paint_skills(bar) -> void:
 func _paint_flasks(flasks, equipment) -> void:
 	for i in _flask_buttons.size():
 		var btn := _flask_buttons[i]
-		if typeof(flasks) != TYPE_ARRAY or i >= flasks.size() or typeof(flasks[i]) != TYPE_DICTIONARY:
-			btn.visible = false
-			continue
-		var row: Dictionary = flasks[i]
-		var name := str(row.get("name", ""))
-		btn.visible = name != ""
+		btn.visible = true
+		var row: Dictionary = {}
+		if typeof(flasks) == TYPE_ARRAY and i < flasks.size() and typeof(flasks[i]) == TYPE_DICTIONARY:
+			row = flasks[i]
 		var worn = equipment.get("flask%d" % (i + 1)) if typeof(equipment) == TYPE_DICTIONARY else null
+		var filled := typeof(worn) == TYPE_DICTIONARY or str(row.get("name", "")) != ""
+		var charges := int(row.get("charges", worn.get("charges", 0) if typeof(worn) == TYPE_DICTIONARY else 0))
+		var max_charges := int(row.get("maxCharges", worn.get("maxCharges", 0) if typeof(worn) == TYPE_DICTIONARY else 0))
 		var tex: Texture2D = GameData.item_icon(worn) if typeof(worn) == TYPE_DICTIONARY else null
+		if tex == null and filled:
+			tex = GameData.slot_icon("flask1")
 		btn.icon = tex
-		btn.text = "" if tex else (name if name.length() <= 10 else "F%d" % (i + 1))
-		btn.tooltip_text = "%s  %s/%s" % [name, str(row.get("charges", "")), str(row.get("maxCharges", ""))]
-		if typeof(worn) == TYPE_DICTIONARY:
-			btn.tooltip_text = GrimItems.tooltip_text(worn)
+		btn.text = ""
+		btn.modulate = Color(1, 1, 1, 0.55) if filled and charges <= 0 else Color.WHITE
+		if i < _flask_fills.size() and _flask_fills[i]:
+			var ratio := 0.0 if max_charges <= 0 else clampf(float(charges) / float(max_charges), 0.0, 1.0)
+			_flask_fills[i].visible = filled
+			_flask_fills[i].anchor_right = ratio
+			_flask_fills[i].offset_left = 3.0
+			_flask_fills[i].offset_right = -3.0
+			_flask_fills[i].color = _flask_fill_color(worn, row)
+		if not filled:
+			btn.tooltip_text = "Flask %d is empty. Press %d." % [i + 1, i + 1]
+		elif typeof(worn) == TYPE_DICTIONARY:
+			btn.tooltip_text = "%s\n%d / %d charges. Press %d." % [GrimItems.tooltip_text(worn), charges, max_charges, i + 1]
+		else:
+			btn.tooltip_text = "%s  %d/%d. Press %d." % [str(row.get("name", "Flask")), charges, max_charges, i + 1]
+
+
+func _make_flask_slot(index: int) -> Button:
+	var flask := Button.new()
+	flask.name = "Flask%d" % (index + 1)
+	flask.text = ""
+	flask.custom_minimum_size = Vector2(42, 48)
+	flask.visible = true
+	flask.expand_icon = true
+	flask.clip_contents = true
+	_style_slot(flask)
+	flask.focus_mode = Control.FOCUS_NONE
+	_bind_flask(flask, "flask%d" % (index + 1))
+	var key := Label.new()
+	key.name = "Hotkey"
+	key.text = str(index + 1)
+	key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	key.position = Vector2(3, 1)
+	GameData.apply_font(key, 11)
+	key.modulate = Color("#f0d78a")
+	flask.add_child(key)
+	_flask_keys.append(key)
+	var track := ColorRect.new()
+	track.name = "ChargeTrack"
+	track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	track.color = Color(0.08, 0.06, 0.05, 0.9)
+	track.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	track.offset_left = 3
+	track.offset_right = -3
+	track.offset_top = -7
+	track.offset_bottom = -3
+	flask.add_child(track)
+	var fill := ColorRect.new()
+	fill.name = "ChargeFill"
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fill.color = Color("#c4472f")
+	fill.anchor_left = 0.0
+	fill.anchor_right = 1.0
+	fill.anchor_top = 1.0
+	fill.anchor_bottom = 1.0
+	fill.offset_left = 3
+	fill.offset_right = -3
+	fill.offset_top = -7
+	fill.offset_bottom = -3
+	fill.visible = false
+	flask.add_child(fill)
+	_flask_fills.append(fill)
+	return flask
+
+
+func _flask_fill_color(worn, row: Dictionary) -> Color:
+	var kind := ""
+	if typeof(worn) == TYPE_DICTIONARY:
+		kind = str(worn.get("flask", ""))
+		if kind == "":
+			kind = str(GrimItems.catalog_row(worn).get("flask", ""))
+	if kind == "":
+		kind = str(row.get("flask", ""))
+	if kind == "mana":
+		return Color("#3d7ad6")
+	if kind == "utility":
+		return Color("#d7c56a")
+	if kind == "hybrid":
+		return Color("#c898c8")
+	return Color("#c4472f")
 
 
 func _bind_flask(button: Button, slot_name: String) -> void:
@@ -406,11 +537,26 @@ func _bind_skill(button: Button, slot: int) -> void:
 
 
 func _on_chat(text: String) -> void:
-	_chat.clear()
-	_chat.release_focus()
+	if _chat:
+		_chat.clear()
+		_chat.release_focus()
+	if not CHAT_ENABLED:
+		return
 	var clean := text.strip_edges()
 	if clean != "":
 		chat_sent.emit(clean)
+
+
+func _set_chat_enabled(enabled: bool) -> void:
+	if _log:
+		_log.visible = enabled
+	if _chat:
+		_chat.visible = enabled
+		_chat.editable = enabled
+		_chat.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
+		_chat.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
+		if not enabled:
+			_chat.release_focus()
 
 
 func _layout_hud() -> void:
@@ -429,18 +575,24 @@ func _layout_hud() -> void:
 	_life.position = Vector2(pad * 0.35, view.y - dragon - pad * 0.2)
 	_mana.position = Vector2(view.x - dragon - pad * 0.35, view.y - dragon - pad * 0.2)
 	var tray_h := dock + (28.0 if view.x <= 1100.0 else 44.0)
-	var tray_w := 280.0 if view.x > 1100.0 else 230.0
+	var flask_w := 34.0 if view.x <= 1100.0 else 42.0
+	var flask_h := 40.0 if view.x <= 1100.0 else 48.0
+	for btn in _flask_buttons:
+		btn.custom_minimum_size = Vector2(flask_w, flask_h)
+	var tray_w := maxf(280.0 if view.x > 1100.0 else 230.0, flask_w * 5.0 + 28.0)
 	_life_tray.size = Vector2(tray_w, tray_h)
 	_life_tray.position = Vector2(_life.position.x + dragon * 0.72, view.y - tray_h - 18.0)
-	_mana_tray.size = Vector2(tray_w + 70.0, tray_h)
+	_mana_tray.size = Vector2((tray_w + 70.0) if view.x > 1100.0 else (tray_w + 48.0), tray_h)
 	_mana_tray.position = Vector2(_mana.position.x - _mana_tray.size.x + dragon * 0.28, view.y - tray_h - 18.0)
 	_life_read.position = Vector2(_life_tray.position.x + 12.0, _life_tray.position.y - 22.0)
 	_mana_read.position = Vector2(_mana_tray.position.x + _mana_tray.size.x - 140.0, _mana_tray.position.y - 22.0)
 	_mana_read.custom_minimum_size = Vector2(128, 20)
-	_log.position = Vector2(24, view.y - dragon - 92.0)
-	_log.custom_minimum_size = Vector2(minf(460.0, view.x * 0.36), 70)
-	_chat.position = Vector2(24, view.y - dragon - 28.0)
-	_chat.custom_minimum_size = Vector2(minf(420.0, view.x * 0.34), 32)
+	if _log:
+		_log.position = Vector2(24, view.y - dragon - 92.0)
+		_log.custom_minimum_size = Vector2(minf(460.0, view.x * 0.36), 70)
+	if _chat:
+		_chat.position = Vector2(24, view.y - dragon - 28.0)
+		_chat.custom_minimum_size = Vector2(minf(420.0, view.x * 0.34), 32)
 	if inventory:
 		inventory.fit_to_view(view, _mana.position.y)
 	if vendor:

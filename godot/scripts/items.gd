@@ -80,6 +80,7 @@ static func gold_of(you: Dictionary) -> int:
 
 
 static var _catalog: Dictionary = {}
+static var _gems: Dictionary = {}
 
 
 static func catalog_row(item: Dictionary) -> Dictionary:
@@ -203,9 +204,15 @@ static func tooltip_lines(item: Dictionary) -> PackedStringArray:
 		for roll in item.get("rolls", []):
 			if typeof(roll) == TYPE_DICTIONARY and str(roll.get("text", "")) != "":
 				lines.append(str(roll.get("text")))
-	var sockets: Array = item.get("sockets", [])
+	var sockets: Array = sockets_of(item)
 	if sockets.size() > 0:
 		lines.append("%d sockets" % sockets.size())
+		for i in sockets.size():
+			var gem := socket_gem(sockets[i])
+			if gem.is_empty():
+				lines.append("Socket %d  ·  empty  ·  %s" % [i + 1, socket_attr_name(i, item)])
+			else:
+				lines.append("Socket %d  ·  %s" % [i + 1, str(gem.get("name", "Gem"))])
 		for group in item.get("links", []):
 			if typeof(group) == TYPE_ARRAY and group.size() > 1:
 				lines.append("%d linked" % group.size())
@@ -326,3 +333,168 @@ static func flask_message(slot: String) -> Dictionary:
 
 static func bind_message(slot: int, gem_uid) -> Dictionary:
 	return {"type": "setSkillSlot", "slot": slot, "gemItemId": gem_uid}
+
+
+static func sockets_of(item: Dictionary) -> Array:
+	var sockets = item.get("sockets", [])
+	if typeof(sockets) != TYPE_ARRAY:
+		return []
+	return sockets
+
+
+static func socket_gem(socket) -> Dictionary:
+	if typeof(socket) != TYPE_DICTIONARY:
+		return {}
+	var gem = socket.get("gem")
+	if typeof(gem) == TYPE_DICTIONARY:
+		return gem
+	return {}
+
+
+static func socket_empty(socket) -> bool:
+	return socket_gem(socket).is_empty()
+
+
+static func first_empty_socket(host: Dictionary) -> int:
+	var sockets := sockets_of(host)
+	for i in sockets.size():
+		if socket_empty(sockets[i]):
+			return i
+	return -1
+
+
+static func host_by_uid(you: Dictionary, uid: String) -> Dictionary:
+	if uid == "":
+		return {}
+	var equipment = you.get("equipment", {})
+	if typeof(equipment) == TYPE_DICTIONARY:
+		for slot in equipment.keys():
+			var worn = equipment.get(slot)
+			if typeof(worn) == TYPE_DICTIONARY and uid_of(worn) == uid:
+				return worn
+	return item_of(find_pack(you, uid))
+
+
+static func gem_attr(gem: Dictionary) -> String:
+	var tags: Array = gem.get("tags", [])
+	if tags.is_empty():
+		var gem_id := str(gem.get("gemId", ""))
+		var row := _gem_row(gem_id)
+		if not row.is_empty():
+			tags = row.get("tags", [])
+	var joined := ""
+	for tag in tags:
+		joined += " " + str(tag).to_lower()
+	if joined.contains("minion") or joined.contains("spell") or joined.contains("curse"):
+		return "int"
+	if joined.contains("bow") or joined.contains("projectile") or joined.contains("trap"):
+		return "dex"
+	if joined.contains("attack") or joined.contains("melee") or joined.contains("slam") or joined.contains("strike"):
+		return "str"
+	if str(gem.get("gemKind", "")) == "support":
+		return "white"
+	return "white"
+
+
+static func socket_attr_name(index: int, host: Dictionary) -> String:
+	var sockets := sockets_of(host)
+	if index >= 0 and index < sockets.size():
+		var gem := socket_gem(sockets[index])
+		if not gem.is_empty():
+			match gem_attr(gem):
+				"str":
+					return "Strength"
+				"dex":
+					return "Dexterity"
+				"int":
+					return "Intelligence"
+				_:
+					return "White"
+	return "White"
+
+
+static func socket_color_for(gem: Dictionary, empty: bool = false) -> Color:
+	if empty or gem.is_empty():
+		return Color("#d8d0c4")
+	var painted := str(gem.get("color", ""))
+	if painted.begins_with("#"):
+		return Color(painted)
+	match gem_attr(gem):
+		"str":
+			return Color("#d23a3a")
+		"dex":
+			return Color("#3caf5a")
+		"int":
+			return Color("#3c78e6")
+		_:
+			return Color("#d8d0c4")
+
+
+static func can_socket_into(gem: Dictionary, host: Dictionary) -> bool:
+	if not is_gem(gem) or host.is_empty() or is_gem(host):
+		return false
+	return first_empty_socket(host) >= 0
+
+
+static func loot_label_color(drop: Dictionary) -> Color:
+	var item_id := str(drop.get("itemId", "")).to_lower()
+	var name := str(drop.get("name", "")).to_lower()
+	if item_id == "gold" or name == "gold" or item_id.ends_with("_token") or item_id.ends_with("_crest") or item_id.ends_with("_coin"):
+		return Color("#e0b45a")
+	var gem_kind := str(drop.get("gemKind", ""))
+	if gem_kind != "" or item_id.begins_with("gem_"):
+		var gem_id := item_id.trim_prefix("gem_")
+		var row := _gem_row(gem_id)
+		var painted := str(drop.get("color", ""))
+		if painted == "":
+			painted = str(row.get("color", ""))
+		if painted.begins_with("#"):
+			var tint := Color(painted)
+			if tint.g > tint.r and tint.g > tint.b:
+				return Color("#3dcf8a")
+			if tint.b > tint.r and tint.b >= tint.g:
+				return Color("#4aa3ff")
+			if tint.r > 0.55 and tint.g < 0.45:
+				return Color("#e24b4b")
+			return Color("#2ec4b6")
+		return Color("#2ec4b6") if gem_kind != "support" else Color("#7ddec8")
+	match str(drop.get("rarity", "common")):
+		"magic":
+			return Color("#3d8bff")
+		"rare":
+			return Color("#f2d230")
+		"unique":
+			return Color("#ff7a18")
+		_:
+			return Color("#f4f0e6")
+
+
+static func _gem_row(gem_id: String) -> Dictionary:
+	if gem_id == "":
+		return {}
+	var row = _gem_catalog().get(gem_id, {})
+	if typeof(row) == TYPE_DICTIONARY:
+		return row
+	return {}
+
+
+static func _gem_catalog() -> Dictionary:
+	if not _gems.is_empty():
+		return _gems
+	for path in ["res://assets/data/gems.json", "res://assets/data/supports.json"]:
+		if not FileAccess.file_exists(path):
+			continue
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if typeof(parsed) == TYPE_ARRAY:
+			for gem in parsed:
+				if typeof(gem) == TYPE_DICTIONARY and str(gem.get("id", "")) != "":
+					_gems[str(gem.get("id"))] = gem
+		elif typeof(parsed) == TYPE_DICTIONARY:
+			for key in parsed.keys():
+				if str(key).begins_with("_"):
+					continue
+				var gem = parsed[key]
+				if typeof(gem) == TYPE_DICTIONARY:
+					var id := str(gem.get("id", key))
+					_gems[id] = gem
+	return _gems

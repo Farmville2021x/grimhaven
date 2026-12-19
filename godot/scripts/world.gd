@@ -16,6 +16,7 @@ var _models := GrimModels.new()
 var _actors: Dictionary = {}
 var _drops: Dictionary = {}
 var _hazards: Array[Node3D] = []
+var _shots: Dictionary = {}
 var _floaters: Array = []
 var _marker: MeshInstance3D
 
@@ -30,6 +31,8 @@ var _aim := 0.0
 var _aim_point := Vector2.ZERO
 var _interact := false
 var _pickup := ""
+var _pickup_hold := ""
+var _pickup_hold_t := 0.0
 var _input_acc := 0.0
 var _swing_show := 0.0
 var _prev_swing := 0.0
@@ -104,6 +107,7 @@ func _ready() -> void:
 	_chrome.name = "WorldChrome"
 	add_child(_chrome)
 	_chrome.bind_camera(_camera)
+	_chrome.loot_pressed.connect(_begin_pickup_id)
 	_hud.cast_pressed.connect(_cast_slot)
 	_hud.attack_pressed.connect(func(): _attack_pulse = 0.15)
 	_hud.flask_pressed.connect(func(slot): Network.send_msg({"type": "useFlask", "slot": slot}))
@@ -179,6 +183,7 @@ func _on_state(msg: Dictionary) -> void:
 	_prev_swing = swing
 	_sync_actors(msg, you)
 	_sync_drops(msg.get("drops", []))
+	_sync_shots(msg.get("projectiles", []))
 	_sync_hazards(msg.get("hazards", []), msg.get("enemies", []))
 	var safe := GrimSim.is_safe_position(Network.map_data, float(_ghost["x"]), float(_ghost["y"])) if not Network.map_data.is_empty() else false
 	_hud.set_vitals(you, str(msg.get("zoneName", zone)), safe)
@@ -370,20 +375,6 @@ func _make_drop(drop: Dictionary) -> Node3D:
 	beam.position.y = height * 0.5
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(beam)
-	var name := str(drop.get("name", ""))
-	if name == "":
-		name = Network.item_name(str(drop.get("itemId", "")), "Loot")
-	var label := Label3D.new()
-	label.text = name
-	label.font_size = 36
-	label.pixel_size = 0.015
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.modulate = color
-	label.outline_size = 8
-	label.position = Vector3(0, height + 4.0, 0)
-	if GameData.font:
-		label.font = GameData.font
-	root.add_child(label)
 	var visual = drop.get("visual")
 	if typeof(visual) != TYPE_DICTIONARY:
 		var catalog = GameData.items_by_id.get(str(drop.get("itemId", "")), {})
@@ -474,6 +465,8 @@ func _on_events(events) -> void:
 				var text := str(event.get("text", ""))
 				if bool(event.get("system", false)) or str(event.get("name", "")) == "":
 					_hud.push_log(text)
+					if _hud.has_method("show_notice") and _hud.chat_hidden():
+						_hud.show_notice(text)
 				else:
 					_hud.push_log("%s: %s" % [event.get("name", ""), text])
 			"zone":
@@ -534,6 +527,8 @@ func _process(dt: float) -> void:
 	GrimActor.view_camera = _camera
 	if _chrome:
 		_chrome.sync(_actors)
+		_chrome.sync_loot(_drops)
+	_tick_pickup_hold(dt)
 	if _actors.has("you"):
 		(_actors["you"] as GrimActor).set_speed(float(_ghost.get("speed", 0.0)))
 	if _move_to is Vector2:
@@ -624,7 +619,7 @@ func _send_input(you: Dictionary) -> void:
 		"focusId": _focus_id if not dead and _focus_id != "" else null,
 		"moveTo": null if dead or wasd or not (_move_to is Vector2) else {"x": (_move_to as Vector2).x, "y": (_move_to as Vector2).y},
 		"interact": _interact,
-		"pickupId": _pickup if _pickup != "" else null,
+		"pickupId": _pickup if _pickup != "" else (_pickup_hold if _pickup_hold != "" else null),
 	})
 	_interact = false
 	_pickup = ""
@@ -652,17 +647,26 @@ func _slot_has_gem(slot: int) -> bool:
 
 
 func _weapon(you: Dictionary) -> Dictionary:
+	var held := _main_hand(you)
+	if not held.is_empty():
+		var catalog = Network.items_by_id.get(str(held.get("itemId", held.get("baseId", you.get("weaponId", "")))), {})
+		if typeof(catalog) == TYPE_DICTIONARY and not catalog.is_empty():
+			var merged: Dictionary = catalog.duplicate()
+			for key in held.keys():
+				merged[key] = held[key]
+			return GrimSim.basic_attack(merged)
+		return GrimSim.basic_attack(held)
 	var row = Network.items_by_id.get(str(you.get("weaponId", "")), {})
-	if typeof(row) == TYPE_DICTIONARY:
-		return row
-	return {}
+	if typeof(row) == TYPE_DICTIONARY and not row.is_empty():
+		return GrimSim.basic_attack(row)
+	return GrimSim.basic_attack({})
 
 
 func _main_hand(row: Dictionary) -> Dictionary:
 	var equipment = row.get("equipment", {})
 	if typeof(equipment) == TYPE_DICTIONARY and typeof(equipment.get("mainHand")) == TYPE_DICTIONARY:
 		return equipment.get("mainHand")
-	return _weapon(row)
+	return {}
 
 
 func _gear_visual(row: Dictionary, key: String) -> Dictionary:
@@ -693,6 +697,81 @@ func _flask_visual(you: Dictionary) -> Dictionary:
 		if str(visual.get("socket", "")) == "pelvis" and str(visual.get("equipped", "")) != "":
 			return visual
 	return {}
+
+
+func _sync_shots(projectiles) -> void:
+	var seen := {}
+	if typeof(projectiles) == TYPE_ARRAY:
+		for pr in projectiles:
+			if typeof(pr) != TYPE_DICTIONARY:
+				continue
+			var id := str(pr.get("id", ""))
+			if id == "":
+				continue
+			seen[id] = true
+			var node: Node3D = _shots.get(id)
+			if node == null or not is_instance_valid(node):
+				node = _make_shot(pr)
+				_fx_root.add_child(node)
+				_shots[id] = node
+			node.position = Vector3(float(pr.get("x", 0)), 14.0, float(pr.get("y", 0)))
+			var vx := float(pr.get("vx", 0))
+			var vy := float(pr.get("vy", 0))
+			if absf(vx) + absf(vy) > 0.01:
+				node.look_at(node.global_position + Vector3(vx, 0.0, vy), Vector3.UP)
+	var gone: Array = []
+	for id in _shots.keys():
+		if not seen.has(id):
+			gone.append(id)
+	for id in gone:
+		var node: Node = _shots[id]
+		_shots.erase(id)
+		if is_instance_valid(node):
+			node.queue_free()
+
+
+func _make_shot(pr: Dictionary) -> Node3D:
+	var style := str(pr.get("style", "bow"))
+	var family := GrimSim.attack_family(style)
+	var color := Color("#f0e2c0")
+	if family == "caster":
+		color = Color("#b8e0b0") if GrimSim.resolve_style(style) == "necro" else Color("#e4d8ff")
+	elif str(pr.get("team", "")) == "enemy":
+		color = Color("#d090ff")
+	var mesh := SphereMesh.new()
+	mesh.radius = 3.4 if family == "caster" else 1.8
+	mesh.height = mesh.radius * 2.0
+	if family == "bow":
+		var arrow := CylinderMesh.new()
+		arrow.top_radius = 0.35
+		arrow.bottom_radius = 0.7
+		arrow.height = 10.0
+		var shaft := MeshInstance3D.new()
+		shaft.mesh = arrow
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = color
+		mat.emission_enabled = true
+		mat.emission = color
+		shaft.material_override = mat
+		shaft.rotation_degrees = Vector3(90, 0, 0)
+		shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var root := Node3D.new()
+		root.add_child(shaft)
+		return root
+	var inst := MeshInstance3D.new()
+	inst.mesh = mesh
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = color
+	glow.emission_enabled = true
+	glow.emission = color
+	glow.emission_energy_multiplier = 1.8
+	inst.material_override = glow
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var bolt := Node3D.new()
+	bolt.add_child(inst)
+	return bolt
 
 
 func _play_skill_event(event: Dictionary) -> void:
@@ -786,7 +865,7 @@ func _key(event: InputEventKey) -> void:
 			if down:
 				_clear_click()
 				if _hud.is_typing():
-					_hud._chat.release_focus()
+					_hud.release_chat()
 				else:
 					_hud.close_panels()
 		KEY_I:
@@ -796,7 +875,7 @@ func _key(event: InputEventKey) -> void:
 			if down and not event.echo and not typing:
 				_hud.toggle_tree()
 		KEY_ENTER, KEY_KP_ENTER:
-			if down and not event.echo and not typing:
+			if down and not event.echo and not typing and _hud.has_method("chat_hidden") and not _hud.chat_hidden():
 				_hud.focus_chat()
 		KEY_E:
 			if down and not event.echo and not typing:
@@ -806,7 +885,7 @@ func _key(event: InputEventKey) -> void:
 				_press_talk()
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 			if down and not event.echo and not typing:
-				_cast_slot(int(event.keycode) - KEY_1)
+				Network.send_msg({"type": "useFlask", "slot": "flask%d" % (int(event.keycode) - KEY_1 + 1)})
 		KEY_Q:
 			if down and not event.echo and not typing:
 				_cast_slot(0)
@@ -830,6 +909,8 @@ func _key(event: InputEventKey) -> void:
 func _clear_click() -> void:
 	_move_to = null
 	_focus_id = ""
+	_pickup_hold = ""
+	_pickup_hold_t = 0.0
 
 
 func _click_left(screen: Vector2) -> void:
@@ -848,13 +929,9 @@ func _click_left(screen: Vector2) -> void:
 		_interact = true
 		_move_to = Vector2(float(npc.get("x", 0)), float(npc.get("y", 0)))
 		return
-	var drop := _pick_drop(ground)
+	var drop := _pick_drop(screen, ground)
 	if not drop.is_empty():
-		_focus_id = ""
-		_pickup = str(drop.get("id", ""))
-		var spot := Vector2(float(drop.get("x", 0)), float(drop.get("y", 0)))
-		if spot.distance_to(Vector2(float(_ghost["x"]), float(_ghost["y"]))) > 40.0:
-			_move_to = spot
+		_begin_pickup(drop)
 		return
 	_focus_id = ""
 	_move_to = ground
@@ -873,10 +950,10 @@ func _press_loot() -> void:
 		if d < best_d:
 			best_d = d
 			best = drop
-	_pickup = str(best.get("id", "nearest"))
-	if not best.is_empty() and best_d > 36.0:
-		_focus_id = ""
-		_move_to = Vector2(float(best.get("x", 0)), float(best.get("y", 0)))
+	if best.is_empty():
+		_pickup = "nearest"
+		return
+	_begin_pickup(best)
 
 
 func _press_talk() -> void:
@@ -940,18 +1017,81 @@ func _pick_npc(ground: Vector2) -> Dictionary:
 	return best
 
 
-func _pick_drop(ground: Vector2) -> Dictionary:
+func _begin_pickup_id(drop_id: String) -> void:
+	if _drops.has(drop_id) and is_instance_valid(_drops[drop_id]):
+		var drop: Dictionary = (_drops[drop_id] as Node).get_meta("drop", {})
+		if not drop.is_empty():
+			_begin_pickup(drop)
+			_send_input(Network.you)
+			return
+	_pickup = drop_id
+	_pickup_hold = drop_id
+	_pickup_hold_t = 6.0
+	_send_input(Network.you)
+
+
+func _begin_pickup(drop: Dictionary) -> void:
+	_focus_id = ""
+	var drop_id := str(drop.get("id", ""))
+	_pickup = drop_id
+	_pickup_hold = drop_id
+	_pickup_hold_t = 6.0
+	var spot := Vector2(float(drop.get("x", 0)), float(drop.get("y", 0)))
+	var here := Vector2(float(_ghost["x"]), float(_ghost["y"]))
+	if spot.distance_to(here) > GrimSim.PICKUP_RANGE - 6.0:
+		_move_to = spot
+	else:
+		_move_to = null
+
+
+func _tick_pickup_hold(dt: float) -> void:
+	if _pickup_hold == "":
+		return
+	_pickup_hold_t = maxf(0.0, _pickup_hold_t - dt)
+	if _pickup_hold_t <= 0.0 or not _drops.has(_pickup_hold):
+		_pickup_hold = ""
+		return
+	var node: Node = _drops[_pickup_hold]
+	if not is_instance_valid(node):
+		_pickup_hold = ""
+		return
+	var drop: Dictionary = node.get_meta("drop", {})
+	var spot := Vector2(float(drop.get("x", 0)), float(drop.get("y", 0)))
+	var here := Vector2(float(_ghost["x"]), float(_ghost["y"]))
+	if spot.distance_to(here) > GrimSim.PICKUP_RANGE - 6.0:
+		_move_to = spot
+	elif _move_to is Vector2 and (_move_to as Vector2).distance_to(spot) < 8.0:
+		_move_to = null
+
+
+func _pick_drop(screen: Vector2, ground: Vector2) -> Dictionary:
 	var best: Dictionary = {}
-	var best_d := 26.0
+	var best_d := 1.0e9
+	var view_h := get_viewport().get_visible_rect().size.y
+	var pixel_scale := clampf(view_h / 900.0, 0.75, 1.6)
 	for id in _drops.keys():
 		var node: Node = _drops[id]
 		if not is_instance_valid(node):
 			continue
 		var drop: Dictionary = node.get_meta("drop", {})
-		var d := ground.distance_to(Vector2(float(drop.get("x", 0)), float(drop.get("y", 0))))
-		if d < best_d:
-			best_d = d
-			best = drop
+		var rarity := str(drop.get("rarity", "common"))
+		var tall := GameData.beam_height(rarity)
+		var feet := Vector3(float(drop.get("x", 0)), 0.0, float(drop.get("y", 0)))
+		var tip := Vector3(float(drop.get("x", 0)), tall, float(drop.get("y", 0)))
+		if _camera.is_position_behind(feet) and _camera.is_position_behind(tip):
+			continue
+		var feet_s := _camera.unproject_position(feet)
+		var tip_s := _camera.unproject_position(tip)
+		var min_y := minf(feet_s.y, tip_s.y) - 18.0 * pixel_scale
+		var max_y := maxf(feet_s.y, tip_s.y) + 16.0 * pixel_scale
+		var dx := absf(screen.x - feet_s.x)
+		var ground_d := ground.distance_to(Vector2(float(drop.get("x", 0)), float(drop.get("y", 0))))
+		var on_beam := dx < 28.0 * pixel_scale and screen.y >= min_y and screen.y <= max_y
+		if on_beam or ground_d < 36.0:
+			var score := dx + ground_d * 0.15
+			if score < best_d:
+				best_d = score
+				best = drop
 	return best
 
 

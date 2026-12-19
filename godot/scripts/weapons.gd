@@ -30,6 +30,17 @@ static func class_style(class_id: String) -> String:
 static func resolve_style(style: String, fallback: String = "axe") -> String:
 	if STYLES.has(style):
 		return style
+	var key := style.strip_edges().to_lower()
+	if key in ["axe", "mace", "club", "greatsword", "maul", "sword"]:
+		return "sword"
+	if key in ["dagger", "daggers", "claw", "claws"]:
+		return "dual"
+	if key == "crossbow":
+		return "bow"
+	if key == "staff":
+		return "magic"
+	if key in ["wand", "scepter", "sceptre"]:
+		return "necro"
 	if STYLES.has(fallback):
 		return fallback
 	return "axe"
