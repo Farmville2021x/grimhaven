@@ -98,6 +98,7 @@ func _prepare_meshes(root: Node) -> void:
 		mesh.visible = true
 		mesh.extra_cull_margin = 4.0
 		mesh.ignore_occlusion_culling = true
+		mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		if mesh.mesh:
 			for i in mesh.mesh.get_surface_count():
 				var mat := mesh.get_active_material(i)

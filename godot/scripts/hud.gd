@@ -35,6 +35,9 @@ var tree: GrimTreePanel
 var vendor: GrimVendorPanel
 var gems: GrimGemPanel
 var _you: Dictionary = {}
+var _fps: Label
+var _fps_debug := false
+var _fps_acc := 0.0
 
 
 func _ready() -> void:
@@ -53,6 +56,13 @@ func _ready() -> void:
 	_safe.position = Vector2(24, 70)
 	_gold = _label(_root, "", 15, Color("#f0d78a"))
 	_gold.position = Vector2(24, 92)
+	_fps = _label(_root, "", 13, Color(0.89, 0.84, 0.72, 0.72))
+	_fps.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_fps.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_fps.position = Vector2(-168, 72)
+	_fps.custom_minimum_size = Vector2(148, 18)
+	set_process(true)
 
 	var vol_label := _label(_root, "Music", 14, Color("#e4c56a"))
 	vol_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -193,6 +203,31 @@ func _ready() -> void:
 
 	_layout_hud()
 	get_viewport().size_changed.connect(_layout_hud)
+
+
+func toggle_fps_debug() -> void:
+	_fps_debug = not _fps_debug
+	_paint_fps()
+
+
+func _process(dt: float) -> void:
+	_fps_acc += dt
+	if _fps_acc < 0.25:
+		return
+	_fps_acc = 0.0
+	_paint_fps()
+
+
+func _paint_fps() -> void:
+	if _fps == null:
+		return
+	var fps := int(round(Performance.get_monitor(Performance.TIME_FPS)))
+	if _fps_debug:
+		var draws := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		var objects := int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+		_fps.text = "FPS %d   draws %d   obj %d" % [fps, draws, objects]
+	else:
+		_fps.text = "FPS %d" % fps
 
 
 func is_typing() -> bool:
