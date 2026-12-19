@@ -310,6 +310,9 @@ func _model_checks() -> int:
 			failed += _expect(GrimActor.find_clip(clips, "Idle_%s" % style) != "" or GrimActor.find_clip(clips, "Idle") != "", "%s has a style idle clip" % class_id)
 			failed += _expect(GrimActor.find_clip(clips, "Walk_%s" % style) != "" or GrimActor.find_clip(clips, "Walk") != "", "%s has a style walk clip" % class_id)
 			failed += _expect(GrimActor.find_clip(clips, "Run_%s" % style) != "" or GrimActor.find_clip(clips, "Run") != "", "%s has a style run clip" % class_id)
+			if str(class_id) == "necromancer":
+				failed += _expect(GrimActor.find_clip(clips, "Cast_necro") != "", "necromancer has Cast_necro")
+				failed += _expect(GrimActor.find_clip(clips, "Summon_necro") != "", "necromancer has Summon_necro")
 			var idle_name := GrimActor.find_clip(clips, "Idle_%s" % style)
 			if idle_name == "":
 				idle_name = GrimActor.find_clip(clips, "Idle")
@@ -327,6 +330,35 @@ func _model_checks() -> int:
 		failed += _expect(int(body["visible"]) >= 4, "orc body pieces are present")
 		failed += _expect(float(body["height"]) > 1.0 and float(body["height"]) < 3.5, "orc bind pose is about two metres")
 		orc.free()
+	var warrior := models.spawn_look({"path": "res://assets/models/skeleton_warrior.glb", "fallback": "", "height": 40.0, "yaw": 0.0, "hide": []})
+	failed += _expect(warrior != null, "skeleton warrior spawned")
+	if warrior:
+		var skel_anim := GrimActor.find_anim(warrior)
+		failed += _expect(skel_anim != null, "skeleton warrior has an AnimationPlayer")
+		if skel_anim:
+			GrimActor.prepare_player(skel_anim)
+			var skel_clips := GrimActor.collect_anims(skel_anim)
+			for want in ["Spawn", "Idle", "Walk", "Attack", "Death"]:
+				failed += _expect(GrimActor.find_clip(skel_clips, want) != "", "skeleton warrior has %s" % want)
+		warrior.free()
+	var necro_actor := GrimActor.new()
+	root.add_child(necro_actor)
+	necro_actor.setup(_class_look("necromancer"), "Nyx", models)
+	failed += _expect(GrimActor.find_clip(necro_actor.get("_anims"), "Skill_necro_call_skeleton") != "" or GrimActor.find_clip(necro_actor.get("_anims"), "Summon_necro") != "", "necromancer can play a Call Skeleton cast")
+	necro_actor.play_pose(false, true, false, true)
+	failed += _expect(str(necro_actor.get("_clip")).contains("Cast_necro") or str(necro_actor.get("_clip")).contains("Summon_necro"), "necromancer basic attack plays a necro cast clip")
+	necro_actor.play_skill("call_skeleton", "necro", 1.0)
+	failed += _expect(str(necro_actor.get("_clip")).contains("call_skeleton") or str(necro_actor.get("_clip")).contains("Summon_necro") or str(necro_actor.get("_clip")).contains("Cast_necro"), "Call Skeleton plays a cast clip")
+	necro_actor.queue_free()
+	var risen := GrimActor.new()
+	root.add_child(risen)
+	risen.setup({"path": "res://assets/models/skeleton_warrior.glb", "fallback": "res://assets/models/skeleton.glb", "height": 40.0, "yaw": 0.0, "hide": []}, "Skeleton", models)
+	risen.set_kind("minion")
+	risen.play_spawn()
+	failed += _expect(str(risen.get("_clip")).contains("Spawn"), "a newly raised skeleton plays Spawn")
+	risen.play_minion(false, false, true)
+	failed += _expect(str(risen.get("_clip")).contains("Death"), "a fallen skeleton plays Death")
+	risen.queue_free()
 	return failed
 
 
@@ -498,6 +530,12 @@ func _attack_timing_checks() -> int:
 	failed += _expect(not world_src.contains("_swing_show = 0.46"), "world no longer shows every swing for a fixed 0.46s")
 	failed += _expect(world_src.contains("set_attack_rate"), "world syncs animation playback with attack rate")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/actor.gd").contains("attack_busy"), "actor will not restart a swing that is still playing")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/actor.gd").contains("play_spawn"), "skeleton minions can play Spawn")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("play_minion"), "world drives skeleton walk, attack, and death")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/skill_fx.gd").contains("spawn_rise"), "Call Skeleton plays a rise VFX")
+	failed += _expect(is_equal_approx(GrimSim.basic_attack_duration("necro", "necromancer"), 1.4333), "necro basic attack uses the Cast_necro clip length")
+	var necro_play := GrimSim.attack_playback("necro", "necromancer", 0.4, 0.4, 1.0)
+	failed += _expect(float(necro_play["interval"]) + 0.0001 >= float(necro_play["duration"]) / float(necro_play["rate"]), "necro cooldown covers the cast clip")
 	var clips := _read_json("res://assets/data/attack-clips.json")
 	failed += _expect(typeof(clips) == TYPE_DICTIONARY and clips.has("basic"), "Godot reads the shared attack clip table")
 	if typeof(clips) == TYPE_DICTIONARY:

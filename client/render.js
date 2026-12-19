@@ -2214,8 +2214,8 @@ function syncActors(view, dt) {
       speed: minion.dead ? 0 : minion.speed || 0,
       moveAngle: Math.atan2(minion.vy || 0, minion.vx || 0),
       aim: minion.facing || 0,
-      attacking: (minion.anim || 0) > 0,
-      attackLeft: minion.anim || 0,
+      attacking: (minion.anim || 0) > 0 || (minion.swing || 0) > 0,
+      attackLeft: minion.anim || minion.swing || 0,
       attackGen: minion.attackGen || 0,
       dead: !!minion.dead,
       flash: 0,
@@ -2721,7 +2721,7 @@ function syncShots(view) {
   const handled = syncSpellShots(view.projectiles, fxGroup, (id) => actors.get("p:" + id), now);
   const seen = new Set();
   (view.projectiles || []).forEach((pr, index) => {
-    if (pr.fx === "bone") return;
+    if (pr.fx === "bone" && templates.get(BONE_VOLLEY_URL)) return;
     const id = pr.id || "s" + index;
     if (handled.has(id) || handled.has(pr.id)) {
       const old = shots.get(id);

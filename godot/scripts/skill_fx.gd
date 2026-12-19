@@ -102,6 +102,21 @@ static func spawn(parent: Node3D, event: Dictionary, origin: Vector3, aim: Vecto
 		_bolt(parent, origin + Vector3(0, 20, 0), aim + Vector3(0, 14, 0), color, 0.32)
 	elif kind == "explosion":
 		_ring(parent, at, float(event.get("radius", 28.0)), color, 0.45)
+	elif kind == "summon":
+		spawn_rise(parent, Vector3(float(event.get("x", origin.x)), 0.0, float(event.get("y", origin.z))))
+
+
+static func spawn_rise(parent: Node3D, at: Vector3) -> void:
+	if parent == null:
+		return
+	var dirt := Color("#3a2a22")
+	var necro := Color("#7dcc8a")
+	var bone := Color("#d8d0c0")
+	_ring(parent, at, 16.0, dirt, 0.7)
+	_ring(parent, at + Vector3(0, 0.4, 0), 11.0, necro, 0.85)
+	_puff(parent, at + Vector3(0, 6, 0), necro, 18.0)
+	_puff(parent, at + Vector3(2, 14, -1), bone, 10.0)
+	_puff(parent, at + Vector3(-2, 10, 2), Color("#4a3a58"), 14.0)
 
 
 static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vector3, color: Color) -> void:

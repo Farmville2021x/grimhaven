@@ -4,6 +4,7 @@
 import { attackStopRange, DROP_LOCK_MS, inAttackRange, levelDamageMult, maxHpFor, maxManaFor, monsterXpValue, PLAYER_RADIUS, PLAYER_SPEED, TALK_RANGE, xpFromKill, xpToNext, PICKUP_RANGE } from "../shared/balance.js";
 import { resolveBasicAttack } from "../shared/basicAttack.js";
 import { attackPlayback } from "../shared/attackTiming.js";
+import { minionStats } from "../shared/minions.js";
 import { angleDiff, angleTo, blockedCircle, hasLineOfSight, isSafePosition, moveToward, tryMove } from "../shared/move.js";
 import { isSafeTile, isSolid } from "../shared/tiles.js";
 import { mulberry32 } from "../shared/rng.js";
@@ -1060,37 +1061,7 @@ export function createWorld(defs) {
         });
       },
       summon(spec) {
-        let x = spec.x;
-        let y = spec.y;
-        if (blockedCircle(map, x, y, spec.radius || 8)) {
-          x = p.x;
-          y = p.y;
-        }
-        minions.push({
-          id: uid(),
-          ownerId: p.id,
-          x,
-          y,
-          hp: spec.hp,
-          maxHp: spec.maxHp,
-          baseHp: spec.maxHp,
-          baseDamage: spec.damage,
-          baseSpeed: spec.speed,
-          radius: spec.radius || 8,
-          damage: spec.damage,
-          speed: spec.speed,
-          attackCd: 0.25,
-          attackRange: spec.attackRange || 26,
-          facing: p.facing,
-          dead: false,
-          ranged: !!spec.ranged,
-          countsAs: spec.countsAs || 1,
-          explodeOnDeath: !!spec.explodeOnDeath,
-          explodeDamage: spec.explodeDamage || 0,
-          explodeRadius: spec.explodeRadius || 46,
-          color: spec.color || "#c8e0c0",
-          kind: spec.kind === "archer" || spec.kind === "golem" ? spec.kind : "skeleton",
-        });
+        spawnOwnedMinion(p, spec);
       },
       killMinion: (m) => finishMinion(m, true),
       dot(enemy, row) {
@@ -1657,6 +1628,7 @@ export function createWorld(defs) {
         summon(p, weapon);
         p.summonCd = (weapon.summonCooldown ?? 6) * Math.max(0.25, 1 - (p.mods?.summonSpeed || 0));
       }
+      pushEvent({ kind: "cast", x: p.x, y: p.y, style: "necro", id: p.id, angle });
     }
 
     if (weapon.style === "sword" || weapon.style === "dual") melee(p, weapon, angle);
@@ -1730,45 +1702,77 @@ export function createWorld(defs) {
       nearRange: mods.nearRange || 100,
       burn: info.burn,
       slow: info.slow,
+      ...(weapon.style === "necro" ? { fx: "bone" } : {}),
     });
   }
 
-  function summon(p, weapon) {
-    const count = minions.filter((m) => m.ownerId === p.id).length;
-    const ang = p.facing + Math.PI + count * 0.45;
-    let x = p.x + Math.cos(ang) * 22;
-    let y = p.y + Math.sin(ang) * 22;
-    if (blockedCircle(map, x, y, 8)) {
+  function spawnOwnedMinion(p, spec = {}) {
+    const kind = spec.kind === "archer" || spec.kind === "golem" ? spec.kind : "skeleton";
+    const weapon = currentWeapon(p);
+    const stats = minionStats(kind, { level: p.level, weapon });
+    let x = spec.x;
+    let y = spec.y;
+    if (x == null || y == null) {
+      const count = minions.filter((m) => m.ownerId === p.id).length;
+      const ang = p.facing + Math.PI + count * 0.45;
+      x = p.x + Math.cos(ang) * 22;
+      y = p.y + Math.sin(ang) * 22;
+    }
+    if (blockedCircle(map, x, y, spec.radius || stats.radius)) {
       x = p.x;
       y = p.y;
     }
     const mods = p.mods || {};
-    const life = Math.max(0.2, 1 + (mods.minionLife || 0));
-    const dmg = Math.max(0.2, 1 + (mods.minionDamage || 0));
+    const ownerLife = Math.max(0.2, 1 + (mods.minionLife || 0) + (p.flaskBuff?.minionLifePct || 0) / 100);
+    const ownerDmg = Math.max(0.2, 1 + (mods.minionDamage || 0) + (p.flaskBuff?.minionDamagePct || 0) / 100);
     const spd = Math.max(0.4, 1 + (mods.minionSpeed || 0));
-    const baseHp = weapon.minionHp || 40;
-    const baseDamage = (weapon.minionDamage || 6) * takeStrikeFactor(p, "necro");
-    const baseSpeed = weapon.minionSpeed || 145;
-    minions.push({
+    const gemLife = Math.max(0.35, spec.lifeMul || 1);
+    const gemDmg = Math.max(0.35, spec.damageMul || 1);
+    const strike = spec.strike == null ? 1 : spec.strike;
+    const baseHp = stats.hp * gemLife;
+    const baseDamage = stats.damage * gemDmg * strike;
+    const baseSpeed = stats.speed;
+    const maxHp = Math.max(1, Math.round(baseHp * ownerLife));
+    const body = {
       id: uid(),
       ownerId: p.id,
       x,
       y,
-      hp: Math.max(1, Math.round(baseHp * life)),
-      maxHp: Math.max(1, Math.round(baseHp * life)),
+      hp: maxHp,
+      maxHp,
       baseHp,
       baseDamage,
       baseSpeed,
-      radius: 8,
-      damage: baseDamage * dmg,
+      radius: spec.radius || stats.radius,
+      damage: baseDamage * ownerDmg,
       speed: baseSpeed * spd,
-      attackCd: 0.25,
-      attackRange: 26,
+      attackCd: 0.2,
+      attackRange: spec.attackRange || stats.attackRange,
+      attackCooldown: stats.attackCooldown,
+      aggroRange: stats.aggroRange,
+      leashRange: stats.leashRange,
+      spawnUntil: clock + (stats.spawnLock || 0),
+      swing: 0,
       facing: p.facing,
       dead: false,
+      ranged: spec.ranged != null ? !!spec.ranged : !!stats.ranged,
+      countsAs: spec.countsAs || stats.countsAs || 1,
+      explodeOnDeath: !!spec.explodeOnDeath,
+      explodeDamage: spec.explodeDamage || 0,
+      explodeRadius: spec.explodeRadius || 46,
+      color: spec.color || "#c8e0c0",
+      kind,
+    };
+    minions.push(body);
+    pushEvent({ kind: "summon", x, y, ownerId: p.id, minionId: body.id });
+    return body;
+  }
+
+  function summon(p, weapon) {
+    spawnOwnedMinion(p, {
       kind: "skeleton",
+      strike: takeStrikeFactor(p, "necro"),
     });
-    pushEvent({ kind: "summon", x, y, ownerId: p.id });
   }
 
   function updateEnemy(e, dt) {
@@ -1917,6 +1921,17 @@ export function createWorld(defs) {
     return best;
   }
 
+  function minionFoe(m, owner) {
+    const range = m.aggroRange || 280;
+    const focusId = owner?.input?.focusId;
+    const focused = focusId ? livingEnemy(focusId) : null;
+    if (focused) {
+      const dist = Math.hypot(focused.x - m.x, focused.y - m.y);
+      if (dist <= range && hasLineOfSight(map, m.x, m.y, focused.x, focused.y)) return focused;
+    }
+    return nearestEnemyTo(m, range);
+  }
+
   function updateMinion(m, dt) {
     if (m.dead) return;
     const owner = players.get(m.ownerId);
@@ -1925,12 +1940,19 @@ export function createWorld(defs) {
       return;
     }
     if (m.attackCd > 0) m.attackCd -= dt;
+    if (m.swing > 0) m.swing -= dt;
+    if (m.spawnUntil > clock) {
+      m.facing = owner.facing;
+      return;
+    }
     const ownerSafe = isSafePosition(map, owner.x, owner.y);
-    const foe = ownerSafe ? null : nearestEnemyTo(m, 230);
+    const foe = ownerSafe ? null : minionFoe(m, owner);
+    const leash = m.leashRange || 440;
     if (foe) {
       const dist = Math.hypot(foe.x - m.x, foe.y - m.y);
       m.facing = angleTo(m.x, m.y, foe.x, foe.y);
       const haste = m.commandUntil > clock ? 0.65 : 1;
+      const cool = (m.attackCooldown || (m.ranged ? 0.82 : 0.48)) * haste;
       if (m.ranged) {
         if (dist > m.attackRange) moveToward(m, foe.x, foe.y, m.speed, dt, map);
         else if (dist < 64) {
@@ -1954,19 +1976,23 @@ export function createWorld(defs) {
             ownerId: owner.id,
             dead: false,
             color: m.color || "#c8e8a0",
+            fx: "bone",
           });
-          m.attackCd = 0.95 * haste;
+          m.attackCd = cool;
+          m.swing = 0.45;
           pushEvent({ kind: "skill", fx: "bone", x: m.x, y: m.y, angle: m.facing, color: m.color || "#c8e8a0" });
         }
       } else if (dist > m.attackRange) moveToward(m, foe.x, foe.y, m.speed, dt, map);
       else if (m.attackCd <= 0) {
-        const hit = Math.max(1, Math.round(m.damage * (0.9 + Math.random() * 0.2)));
+        const hit = Math.max(1, Math.round(m.damage * (0.92 + Math.random() * 0.16)));
         damageEnemy(foe, hit, owner.id, { fromMinion: true, style: "necro", kind: "melee", fromX: m.x, fromY: m.y, minion: m });
-        m.attackCd = 0.55 * haste;
+        m.attackCd = cool;
+        m.swing = 0.5;
         pushEvent({ kind: "slash", x: m.x, y: m.y, angle: m.facing, style: "necro", hit: true, minionId: m.id });
       }
     } else if (Math.hypot(owner.x - m.x, owner.y - m.y) > 36) {
-      moveToward(m, owner.x, owner.y, m.speed * 0.95, dt, map);
+      const pace = Math.hypot(owner.x - m.x, owner.y - m.y) > leash ? m.speed * 1.08 : m.speed * 0.98;
+      moveToward(m, owner.x, owner.y, pace, dt, map);
       m.facing = angleTo(m.x, m.y, owner.x, owner.y);
     }
   }
@@ -3318,6 +3344,9 @@ export function createWorld(defs) {
           radius: m.radius,
           kind: m.kind || "skeleton",
           dead: m.dead ? 1 : 0,
+          speed: r(m.dead ? 0 : m.speed || 0),
+          swing: r(Math.max(0, m.swing || 0)),
+          spawning: m.spawnUntil > clock ? 1 : 0,
         })),
       projectiles: projectiles
         .filter((pr) => !pr.dead)

@@ -67,6 +67,9 @@ var _draw_src: MeshInstance3D
 var _draw_src_idx := -1
 var _draw_dst: Array = []
 var _title_color := Color("#f3e6c8")
+var _spawning := false
+var _spawn_hold := 0.0
+var _minion_attack_hold := 0.0
 
 
 func setup(look: Dictionary, title: String, models: GrimModels) -> void:
@@ -263,6 +266,34 @@ func play_pose(moving: bool, attacking: bool, dead: bool, restart: bool = false)
 	_drive_locomotion(speed)
 
 
+func play_spawn() -> void:
+	if _anim == null or _dead:
+		return
+	var chosen := find_clip(_anims, "Spawn")
+	if chosen == "":
+		return
+	_spawning = true
+	_gait = "spawn"
+	_play_named(chosen, false, 1.0, 0.08, true)
+	var clip := _anim.get_animation(chosen)
+	_spawn_hold = clip.length if clip else 1.05
+
+
+func play_minion(moving: bool, attacking: bool, dead: bool, restart: bool = false) -> void:
+	if dead:
+		_spawning = false
+		_spawn_hold = 0.0
+		play_pose(false, false, true)
+		return
+	if _spawning:
+		if _spawn_hold > 0.0:
+			return
+		_spawning = false
+	if attacking:
+		_minion_attack_hold = 0.55
+	play_pose(moving, attacking or _minion_attack_hold > 0.0, false, restart)
+
+
 func play_skill(gem_id: String, style: String, rate: float = 1.0) -> void:
 	if _anim == null:
 		return
@@ -377,6 +408,10 @@ func _clear_unique() -> void:
 
 func _process(dt: float) -> void:
 	_skill_hold = maxf(0.0, _skill_hold - dt)
+	_spawn_hold = maxf(0.0, _spawn_hold - dt)
+	_minion_attack_hold = maxf(0.0, _minion_attack_hold - dt)
+	if _spawning and _spawn_hold <= 0.0:
+		_spawning = false
 	if not _local and _blend < 1.0:
 		_blend = minf(1.0, _blend + dt / 0.05)
 		global_position = _from.lerp(_to, _blend)
@@ -391,7 +426,11 @@ func _process(dt: float) -> void:
 		_anim.active = _near or _local
 	if not _near and not _local:
 		return
-	if _skill_hold <= 0.0 and not _dead:
+	if _spawning:
+		if _anim and not _anim.is_playing() and _spawn_hold <= 0.0:
+			_spawning = false
+			_drive_locomotion(_speed_override if _speed_override >= 0.0 else _speed)
+	elif _skill_hold <= 0.0 and not _dead:
 		if _attacking:
 			if _anim and not _anim.is_playing():
 				_drive_locomotion(_speed_override if _speed_override >= 0.0 else _speed)

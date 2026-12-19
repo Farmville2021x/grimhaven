@@ -38,6 +38,8 @@ var _swing_show := 0.0
 var _prev_swing := 0.0
 var _attack_cd := 0.0
 var _attack_restart := false
+var _minion_swing: Dictionary = {}
+var _risen: Dictionary = {}
 var _ghost := {"x": 0.0, "y": 0.0, "speed": 0.0, "angle": 0.0}
 var _memory := GrimSim.create_memory()
 var _ghost_ready := false
@@ -300,15 +302,27 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 		actor.set_bar(hp / maxf(1.0, float(enemy.get("maxHp", 1))), color)
 
 	for minion in msg.get("minions", []):
-		if typeof(minion) != TYPE_DICTIONARY or int(minion.get("dead", 0)) == 1:
+		if typeof(minion) != TYPE_DICTIONARY:
 			continue
 		var id := "m:" + str(minion.get("id", ""))
+		var dead := int(minion.get("dead", 0)) == 1
+		if dead and not _actors.has(id):
+			continue
 		seen[id] = true
+		var born := not _actors.has(id)
 		var actor := _touch_actor(id, GameData.minion_look(str(minion.get("kind", ""))), "Skeleton", false)
 		actor.set_kind("minion")
 		actor.push_server(float(minion.get("x", 0)), float(minion.get("y", 0)), float(minion.get("facing", 0)))
-		actor.play_pose(false, false, false)
-		actor.set_bar(float(minion.get("hp", 0)) / maxf(1.0, float(minion.get("maxHp", 1))), Color("#d7d2c4"))
+		if born and not dead:
+			actor.play_spawn()
+			_rise_fx(Vector3(float(minion.get("x", 0)), 0.0, float(minion.get("y", 0))), id)
+		var swinging := float(minion.get("swing", 0.0)) > 0.0 or float(_minion_swing.get(id, 0.0)) > 0.0
+		var minion_moving := float(minion.get("speed", 0.0)) > 18.0
+		actor.play_minion(minion_moving, swinging, dead, swinging and float(_minion_swing.get(id, 0.0)) > 0.4)
+		if dead:
+			actor.hide_life()
+		else:
+			actor.set_bar(float(minion.get("hp", 0)) / maxf(1.0, float(minion.get("maxHp", 1))), Color("#d7d2c4"))
 
 	var stale: Array = []
 	for id in _actors.keys():
@@ -507,6 +521,10 @@ func _on_events(events) -> void:
 				_play_skill_event(event)
 			"slash", "hit", "explosion", "cast":
 				_play_skill_event(event)
+				if str(event.get("minionId", "")) != "":
+					_minion_swing["m:" + str(event.get("minionId", ""))] = 0.55
+			"summon":
+				_rise_fx(Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))), "m:" + str(event.get("minionId", event.get("ownerId", ""))))
 			"death":
 				if str(event.get("id", "")) == Network.self_id:
 					_hud.show_banner("You fell.")
@@ -516,6 +534,8 @@ func _process(dt: float) -> void:
 	var you: Dictionary = Network.you
 	_swing_show = maxf(0.0, _swing_show - dt)
 	_attack_cd = maxf(0.0, _attack_cd - dt)
+	for swing_id in _minion_swing.keys():
+		_minion_swing[swing_id] = maxf(0.0, float(_minion_swing[swing_id]) - dt)
 	_attack_pulse = maxf(0.0, _attack_pulse - dt)
 	_rmb_cd = maxf(0.0, _rmb_cd - dt)
 	if _rmb_held and _rmb_cd <= 0.0:
@@ -759,11 +779,12 @@ func _make_shot(pr: Dictionary) -> Node3D:
 	var mesh := SphereMesh.new()
 	mesh.radius = 3.4 if family == "caster" else 1.8
 	mesh.height = mesh.radius * 2.0
-	if family == "bow":
+	if family == "bow" or GrimSim.resolve_style(style) == "necro" or str(pr.get("fx", "")) == "bone":
 		var arrow := CylinderMesh.new()
-		arrow.top_radius = 0.35
-		arrow.bottom_radius = 0.7
-		arrow.height = 10.0
+		var necro := GrimSim.resolve_style(style) == "necro" or str(pr.get("fx", "")) == "bone"
+		arrow.top_radius = 0.55 if necro else 0.35
+		arrow.bottom_radius = 1.15 if necro else 0.7
+		arrow.height = 12.0 if necro else 10.0
 		var shaft := MeshInstance3D.new()
 		shaft.mesh = arrow
 		var mat := StandardMaterial3D.new()
@@ -771,11 +792,21 @@ func _make_shot(pr: Dictionary) -> Node3D:
 		mat.albedo_color = color
 		mat.emission_enabled = true
 		mat.emission = color
+		mat.emission_energy_multiplier = 2.1 if necro else 1.0
 		shaft.material_override = mat
 		shaft.rotation_degrees = Vector3(90, 0, 0)
 		shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var root := Node3D.new()
 		root.add_child(shaft)
+		if necro:
+			var glow := MeshInstance3D.new()
+			var orb := SphereMesh.new()
+			orb.radius = 2.2
+			orb.height = 4.4
+			glow.mesh = orb
+			glow.material_override = mat
+			glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(glow)
 		return root
 	var inst := MeshInstance3D.new()
 	inst.mesh = mesh
@@ -790,6 +821,32 @@ func _make_shot(pr: Dictionary) -> Node3D:
 	var bolt := Node3D.new()
 	bolt.add_child(inst)
 	return bolt
+
+
+func _rise_fx(at: Vector3, key: String) -> void:
+	if key != "" and _risen.has(key):
+		return
+	if key != "":
+		_risen[key] = true
+	GrimSkillFx.spawn_rise(_fx_root, at)
+	var node := _models.instantiate("res://assets/models/fx_skeleton_spawn.glb")
+	if node == null:
+		return
+	_fx_root.add_child(node)
+	node.position = at
+	node.scale = Vector3.ONE * 18.0
+	var anim := GrimActor.find_anim(node)
+	if anim:
+		GrimActor.prepare_player(anim)
+		var clip := GrimActor.find_clip(GrimActor.collect_anims(anim), "Spawn_FX")
+		if clip != "":
+			anim.play(clip)
+	get_tree().create_timer(1.35).timeout.connect(func():
+		if is_instance_valid(node):
+			node.queue_free()
+		if key != "":
+			_risen.erase(key)
+	)
 
 
 func _play_skill_event(event: Dictionary) -> void:
