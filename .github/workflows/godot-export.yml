@@ -56,7 +56,8 @@ jobs:
           set -euo pipefail
           mkdir -p ../godot/build/windows
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-H windowsgui -s -w" -o ../godot/build/windows/GrimhavenLauncher.exe .
-          file ../godot/build/windows/GrimhavenLauncher.exe | grep -q "PE32+ executable (GUI)"
+          file ../godot/build/windows/GrimhavenLauncher.exe
+          file ../godot/build/windows/GrimhavenLauncher.exe | grep -qE "PE32\+ executable.*\(GUI\)"
 
       - name: Stamp version.json with this commit
         id: stamp
