@@ -35,9 +35,7 @@ static func icon_path(rel: String) -> String:
 
 
 static func is_built_in_weapon(node_name: String) -> bool:
-	if node_name.begins_with("Weapon_"):
-		return true
-	return node_name.begins_with("1H_") or node_name.begins_with("2H_") or node_name == "Knife" or node_name.begins_with("Throwable")
+	return GrimWeapons.is_weapon_name(node_name)
 
 
 static func glow_factor(time: float, phase: float = 0.0) -> float:
@@ -86,17 +84,11 @@ static func attach_to_bone(skel: Skeleton3D, bone_idx: int, model: Node3D, tag: 
 
 
 static func hide_built_in_weapons(root: Node) -> void:
-	if root is Node3D and is_built_in_weapon(root.name) and not _under_unique(root):
-		(root as Node3D).visible = false
-	for child in root.get_children():
-		hide_built_in_weapons(child)
+	GrimWeapons.hide_all(root)
 
 
-static func show_built_in_weapons(root: Node) -> void:
-	if root is Node3D and is_built_in_weapon(root.name) and not _under_unique(root):
-		(root as Node3D).visible = true
-	for child in root.get_children():
-		show_built_in_weapons(child)
+static func show_built_in_weapons(root: Node, style: String = "axe") -> void:
+	GrimWeapons.apply_style(root, style)
 
 
 static func _under_unique(node: Node) -> bool:

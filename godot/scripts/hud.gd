@@ -7,9 +7,15 @@ signal respawn_pressed
 signal characters_pressed
 signal chat_sent(text: String)
 
+var _root: Control
 var _life: GrimOrb
 var _mana: GrimOrb
+var _life_read: Label
+var _mana_read: Label
+var _life_tray: PanelContainer
+var _mana_tray: PanelContainer
 var _xp: ProgressBar
+var _xp_fill: ColorRect
 var _who: Label
 var _zone: Label
 var _safe: Label
@@ -33,47 +39,22 @@ var _you: Dictionary = {}
 
 func _ready() -> void:
 	layer = 10
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(root)
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
+	GameData.apply_theme(_root)
 
-	_who = _label(root, "Grimhaven", 22, Color("#f3e6c8"))
+	_who = _label(_root, "Grimhaven", 22, Color("#f3e6c8"))
 	_who.position = Vector2(24, 16)
-	_zone = _label(root, "", 16, Color("#e4c56a"))
+	_zone = _label(_root, "", 16, Color("#e4c56a"))
 	_zone.position = Vector2(24, 46)
-	_safe = _label(root, "", 15, Color("#9dca8a"))
+	_safe = _label(_root, "", 15, Color("#9dca8a"))
 	_safe.position = Vector2(24, 70)
-	_gold = _label(root, "", 15, Color("#f0d78a"))
+	_gold = _label(_root, "", 15, Color("#f0d78a"))
 	_gold.position = Vector2(24, 92)
 
-	var chars := Button.new()
-	chars.text = "Characters"
-	chars.position = Vector2(24, 118)
-	GameData.style_button(chars)
-	chars.pressed.connect(func(): characters_pressed.emit())
-	root.add_child(chars)
-
-	var pack_btn := Button.new()
-	pack_btn.text = "Pack  I"
-	pack_btn.position = Vector2(148, 118)
-	GameData.style_button(pack_btn)
-	pack_btn.pressed.connect(toggle_inventory)
-	root.add_child(pack_btn)
-	var tree_btn := Button.new()
-	tree_btn.text = "Tree  P"
-	tree_btn.position = Vector2(248, 118)
-	GameData.style_button(tree_btn)
-	tree_btn.pressed.connect(toggle_tree)
-	root.add_child(tree_btn)
-	var gem_btn := Button.new()
-	gem_btn.text = "Gems"
-	gem_btn.position = Vector2(348, 118)
-	GameData.style_button(gem_btn)
-	gem_btn.pressed.connect(toggle_gems)
-	root.add_child(gem_btn)
-
-	var vol_label := _label(root, "Music", 14, Color("#e4c56a"))
+	var vol_label := _label(_root, "Music", 14, Color("#e4c56a"))
 	vol_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	vol_label.position = Vector2(-220, 18)
 	vol_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -87,104 +68,90 @@ func _ready() -> void:
 	_volume.position = Vector2(-190, 42)
 	_volume.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_volume.value_changed.connect(func(v): AudioManager.set_volume(float(v) / 100.0))
-	root.add_child(_volume)
+	_root.add_child(_volume)
 
-	_banner = _label(root, "", 28, Color("#f0d78a"))
+	_banner = _label(_root, "", 28, Color("#f0d78a"))
 	_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_banner.position = Vector2(-280, 28)
 	_banner.custom_minimum_size = Vector2(560, 40)
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-	var left := Control.new()
-	left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	left.position = Vector2(28, -168)
-	left.custom_minimum_size = Vector2(280, 150)
-	left.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	root.add_child(left)
+	_life_read = _label(_root, "Life", 14, Color("#f7f1e6"))
+	_mana_read = _label(_root, "Mana", 14, Color("#f7f1e6"))
+	_mana_read.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
 	_life = GrimOrb.new()
 	_life.caption = "Life"
 	_life.fill = Color("#a83228")
-	_life.position = Vector2(0, 0)
-	left.add_child(_life)
+	_root.add_child(_life)
+	_mana = GrimOrb.new()
+	_mana.caption = "Mana"
+	_mana.fill = Color("#2f5fb5")
+	_root.add_child(_mana)
+
+	_life_tray = _tray()
+	_root.add_child(_life_tray)
+	var life_box := VBoxContainer.new()
+	life_box.add_theme_constant_override("separation", 4)
+	_life_tray.add_child(life_box)
 	_xp = ProgressBar.new()
 	_xp.min_value = 0
 	_xp.max_value = 1
 	_xp.value = 0
 	_xp.show_percentage = false
-	_xp.custom_minimum_size = Vector2(240, 14)
-	_xp.position = Vector2(128, 96)
+	_xp.custom_minimum_size = Vector2(180, 6)
 	_xp.modulate = Color("#e4c56a")
-	left.add_child(_xp)
+	life_box.add_child(_xp)
 	var flask_row := HBoxContainer.new()
-	flask_row.position = Vector2(128, 118)
-	flask_row.add_theme_constant_override("separation", 6)
-	left.add_child(flask_row)
+	flask_row.add_theme_constant_override("separation", 4)
+	life_box.add_child(flask_row)
 	for i in 5:
 		var flask := Button.new()
-		flask.text = "F%d" % (i + 1)
-		flask.custom_minimum_size = Vector2(42, 32)
+		flask.text = str(i + 1)
+		flask.custom_minimum_size = Vector2(42, 48)
 		flask.visible = false
 		flask.expand_icon = true
-		GameData.style_button(flask)
+		_style_slot(flask)
 		_bind_flask(flask, "flask%d" % (i + 1))
 		flask_row.add_child(flask)
 		_flask_buttons.append(flask)
 
-	var right := Control.new()
-	right.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	right.position = Vector2(-150, -168)
-	right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	right.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	root.add_child(right)
-	_mana = GrimOrb.new()
-	_mana.caption = "Mana"
-	_mana.fill = Color("#2f5fb5")
-	right.add_child(_mana)
-
-	var bar := HBoxContainer.new()
-	bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	bar.position = Vector2(-360, -92)
-	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	bar.add_theme_constant_override("separation", 8)
-	root.add_child(bar)
+	_mana_tray = _tray()
+	_root.add_child(_mana_tray)
+	var mana_box := HBoxContainer.new()
+	mana_box.add_theme_constant_override("separation", 4)
+	_mana_tray.add_child(mana_box)
 	_attack = Button.new()
-	_attack.text = "Attack\nLMB"
-	_attack.custom_minimum_size = Vector2(92, 64)
+	_attack.text = "RMB"
+	_attack.custom_minimum_size = Vector2(52, 52)
 	_attack.expand_icon = true
-	GameData.style_button(_attack, true)
+	_style_slot(_attack)
 	_attack.pressed.connect(func(): attack_pressed.emit())
-	bar.add_child(_attack)
-	var hints := ["1  Q", "2  R", "3  T", "4  G", "5  RMB"]
+	mana_box.add_child(_attack)
+	var hints := ["Q", "R", "T", "G", "5"]
 	for i in 5:
 		var btn := Button.new()
-		btn.text = "Empty\n%s" % hints[i]
-		btn.custom_minimum_size = Vector2(108, 64)
-		GameData.style_button(btn)
+		btn.text = hints[i]
+		btn.custom_minimum_size = Vector2(48, 52)
+		_style_slot(btn)
 		_bind_skill(btn, i)
-		bar.add_child(btn)
+		mana_box.add_child(btn)
 		_skill_buttons.append(btn)
+	var tools := HBoxContainer.new()
+	tools.add_theme_constant_override("separation", 4)
+	mana_box.add_child(tools)
+	_tool(tools, "I", toggle_inventory)
+	_tool(tools, "P", toggle_tree)
+	_tool(tools, "Gems", toggle_gems)
+	_tool(tools, "☰", func(): characters_pressed.emit())
 
-	_log = _label(root, "", 14, Color("#f3e6c8"))
-	_log.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_log.position = Vector2(24, -250)
-	_log.custom_minimum_size = Vector2(460, 70)
-	_log.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_log = _label(_root, "", 14, Color("#f3e6c8"))
 	_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_chat = LineEdit.new()
 	_chat.placeholder_text = "Press Enter to speak"
-	_chat.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_chat.position = Vector2(24, -176)
-	_chat.custom_minimum_size = Vector2(420, 36)
-	_chat.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	GameData.style_line(_chat)
 	_chat.text_submitted.connect(_on_chat)
-	root.add_child(_chat)
-
-	var hint := _label(root, "Left click walks or attacks  ·  Right click casts  ·  1–5 skills  ·  Q R T G  ·  I pack  ·  P tree  ·  E loot  ·  F talk", 13, Color("#c8b49a"))
-	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	hint.position = Vector2(-460, -22)
-	hint.custom_minimum_size = Vector2(920, 20)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_root.add_child(_chat)
 
 	_death = PanelContainer.new()
 	_death.set_anchors_preset(Control.PRESET_CENTER)
@@ -192,7 +159,7 @@ func _ready() -> void:
 	_death.custom_minimum_size = Vector2(360, 160)
 	_death.add_theme_stylebox_override("panel", GameData.panel_box())
 	_death.visible = false
-	root.add_child(_death)
+	_root.add_child(_death)
 	var death_box := VBoxContainer.new()
 	death_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_death.add_child(death_box)
@@ -207,13 +174,10 @@ func _ready() -> void:
 	death_box.add_child(wake)
 
 	inventory = GrimInventoryPanel.new()
-	inventory.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	inventory.position = Vector2(-790, -260)
-	inventory.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	root.add_child(inventory)
+	_root.add_child(inventory)
 
 	tree = GrimTreePanel.new()
-	root.add_child(tree)
+	_root.add_child(tree)
 	if typeof(Network.passives) == TYPE_DICTIONARY and not Network.passives.is_empty():
 		tree.load_tree(Network.passives)
 	elif not GameData.passives.is_empty():
@@ -222,12 +186,15 @@ func _ready() -> void:
 	vendor = GrimVendorPanel.new()
 	vendor.set_anchors_preset(Control.PRESET_CENTER_LEFT)
 	vendor.position = Vector2(28, -220)
-	root.add_child(vendor)
+	_root.add_child(vendor)
 
 	gems = GrimGemPanel.new()
 	gems.set_anchors_preset(Control.PRESET_CENTER)
 	gems.position = Vector2(-230, -270)
-	root.add_child(gems)
+	_root.add_child(gems)
+
+	_layout_hud()
+	get_viewport().size_changed.connect(_layout_hud)
 
 
 func is_typing() -> bool:
@@ -319,9 +286,11 @@ func set_vitals(you: Dictionary, zone_name: String, safe: bool) -> void:
 	var hp := float(you.get("hp", 0))
 	var max_hp := maxf(1.0, float(you.get("maxHp", 1)))
 	_life.set_values(hp / max_hp, "%d" % int(maxf(0.0, hp)))
+	_life_read.text = "Life %d/%d" % [int(maxf(0.0, hp)), int(max_hp)]
 	var mana := float(you.get("mana", 0))
 	var max_mana := maxf(1.0, float(you.get("maxMana", 1)))
 	_mana.set_values(mana / max_mana if float(you.get("maxMana", 0)) > 0.0 else 0.0, "%d" % int(mana))
+	_mana_read.text = "Mana %d/%d" % [int(mana), int(max_mana)]
 	var xp := float(you.get("xp", 0))
 	var xp_next := maxf(1.0, float(you.get("xpNext", 1)))
 	_xp.value = clampf(xp / xp_next, 0.0, 1.0)
@@ -348,16 +317,16 @@ func _paint_weapon(you: Dictionary) -> void:
 	var weapon = you.get("equipment", {}).get("mainHand")
 	if typeof(weapon) != TYPE_DICTIONARY:
 		_attack.icon = null
-		_attack.text = "Attack\nLMB"
+		_attack.text = "RMB"
 		return
 	var tex := GameData.item_icon(weapon)
 	_attack.icon = tex
-	_attack.text = "Attack\nLMB" if tex == null else ""
+	_attack.text = "RMB" if tex == null else ""
 	_attack.tooltip_text = GrimItems.tooltip_text(weapon)
 
 
 func _paint_skills(bar) -> void:
-	var hints := ["1  Q", "2  R", "3  T", "4  G", "5  RMB"]
+	var hints := ["Q", "R", "T", "G", "5"]
 	for i in _skill_buttons.size():
 		var btn := _skill_buttons[i]
 		var row: Dictionary = {}
@@ -365,14 +334,12 @@ func _paint_skills(bar) -> void:
 			row = bar[i]
 		var skill := str(row.get("name", ""))
 		if skill == "":
-			btn.text = "Empty\n%s" % hints[i]
+			btn.text = hints[i]
 			btn.modulate = Color(1, 1, 1, 0.65)
 		else:
 			var cd := int(row.get("cooldownRemainingMs", 0))
-			var extra := ""
-			if cd > 50:
-				extra = "  %0.1fs" % (float(cd) / 1000.0)
-			btn.text = "%s%s\n%s" % [skill, extra, hints[i]]
+			btn.text = hints[i] if cd <= 50 else "%0.1f" % (float(cd) / 1000.0)
+			btn.tooltip_text = skill
 			btn.modulate = Color(1, 1, 1, 0.55) if not bool(row.get("usable", true)) else Color.WHITE
 
 
@@ -408,6 +375,75 @@ func _on_chat(text: String) -> void:
 	var clean := text.strip_edges()
 	if clean != "":
 		chat_sent.emit(clean)
+
+
+func _layout_hud() -> void:
+	if _root == null:
+		return
+	var view := get_viewport().get_visible_rect().size
+	var glass := clampf(view.y * 0.124, 88.0, 136.0)
+	var dock := clampf(view.y * 0.08, 58.0, 84.0)
+	if view.x <= 1100.0:
+		glass = clampf(view.y * 0.114, 74.0, 92.0)
+		dock = clampf(view.y * 0.074, 52.0, 70.0)
+	var dragon := glass / 0.45
+	var pad := dragon * 0.34
+	_life.size = Vector2(dragon, dragon)
+	_mana.size = Vector2(dragon, dragon)
+	_life.position = Vector2(pad * 0.35, view.y - dragon - pad * 0.2)
+	_mana.position = Vector2(view.x - dragon - pad * 0.35, view.y - dragon - pad * 0.2)
+	var tray_h := dock + (28.0 if view.x <= 1100.0 else 44.0)
+	var tray_w := 280.0 if view.x > 1100.0 else 230.0
+	_life_tray.size = Vector2(tray_w, tray_h)
+	_life_tray.position = Vector2(_life.position.x + dragon * 0.72, view.y - tray_h - 18.0)
+	_mana_tray.size = Vector2(tray_w + 70.0, tray_h)
+	_mana_tray.position = Vector2(_mana.position.x - _mana_tray.size.x + dragon * 0.28, view.y - tray_h - 18.0)
+	_life_read.position = Vector2(_life_tray.position.x + 12.0, _life_tray.position.y - 22.0)
+	_mana_read.position = Vector2(_mana_tray.position.x + _mana_tray.size.x - 140.0, _mana_tray.position.y - 22.0)
+	_mana_read.custom_minimum_size = Vector2(128, 20)
+	_log.position = Vector2(24, view.y - dragon - 92.0)
+	_log.custom_minimum_size = Vector2(minf(460.0, view.x * 0.36), 70)
+	_chat.position = Vector2(24, view.y - dragon - 28.0)
+	_chat.custom_minimum_size = Vector2(minf(420.0, view.x * 0.34), 32)
+	if inventory:
+		inventory.fit_to_view(view, _mana.position.y)
+
+
+func _tray() -> PanelContainer:
+	var tray := PanelContainer.new()
+	tray.mouse_filter = Control.MOUSE_FILTER_STOP
+	tray.add_theme_stylebox_override("panel", GrimhavenTheme.framed_panel("tray"))
+	return tray
+
+
+func _style_slot(button: Button) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color("#120e0b")
+	box.border_color = Color("#b8924e")
+	box.border_width_top = 1
+	box.border_width_left = 1
+	box.border_width_bottom = 1
+	box.border_width_right = 1
+	box.content_margin_left = 4
+	box.content_margin_right = 4
+	box.content_margin_top = 4
+	box.content_margin_bottom = 4
+	button.add_theme_stylebox_override("normal", box)
+	var hover := box.duplicate() as StyleBoxFlat
+	hover.border_color = Color("#f0d090")
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", box)
+	button.add_theme_color_override("font_color", Color("#f0e2c4"))
+	GameData.apply_font(button, 12)
+
+
+func _tool(parent: Node, text: String, cb: Callable) -> void:
+	var btn := Button.new()
+	btn.text = text
+	btn.custom_minimum_size = Vector2(36, 52)
+	_style_slot(btn)
+	btn.pressed.connect(cb)
+	parent.add_child(btn)
 
 
 func _label(parent: Node, text: String, size: int, color: Color) -> Label:

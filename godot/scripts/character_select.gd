@@ -14,6 +14,7 @@ var _models := GrimModels.new()
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	GameData.apply_theme(self)
 	AudioManager.play_menu()
 	var bg := ColorRect.new()
 	bg.color = Color("#120e0c")
@@ -210,7 +211,44 @@ func _show_class(class_id: String) -> void:
 		child.queue_free()
 	var look := GameData.class_look(class_id)
 	var model := _models.spawn_look(look)
+	GrimWeapons.apply_style(model, str(look.get("weapon_style", GrimWeapons.class_style(class_id))))
 	_preview.add_child(model)
+	_play_idle(model, str(look.get("weapon_style", "sword")))
+
+
+func _play_idle(root: Node, style: String) -> void:
+	var anim := _find_anim(root)
+	if anim == null:
+		return
+	var wants := PackedStringArray(["Idle_sword", "Idle", "Idle_A"])
+	match style:
+		"dual":
+			wants = PackedStringArray(["Idle_dual", "Idle"])
+		"bow":
+			wants = PackedStringArray(["Idle_bow", "Idle"])
+		"magic":
+			wants = PackedStringArray(["Idle_magic", "Idle"])
+		"necro":
+			wants = PackedStringArray(["Idle_necro", "Idle"])
+		"axe":
+			wants = PackedStringArray(["Idle", "Idle_A"])
+	for want in wants:
+		if anim.has_animation(want):
+			anim.play(want)
+			return
+	var names := anim.get_animation_list()
+	if names.size() > 0:
+		anim.play(names[0])
+
+
+func _find_anim(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node
+	for child in node.get_children():
+		var found := _find_anim(child)
+		if found:
+			return found
+	return null
 
 
 func _find_buttons() -> Array:

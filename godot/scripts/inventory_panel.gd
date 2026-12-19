@@ -1,10 +1,10 @@
 class_name GrimInventoryPanel
-extends PanelContainer
+extends Control
 
 signal closed
 
-const CELL := 36.0
-const GAP := 3.0
+var cell := 32.0
+var gap := 3.0
 
 var _you: Dictionary = {}
 var _held_uid := ""
@@ -15,49 +15,85 @@ var _gold: Label
 var _pack: Control
 var _slots: Dictionary = {}
 var _hint: Label
+var _shell: PanelContainer
+var _frame: TextureRect
+var _doll: Control
+var _flask_row: HBoxContainer
+var _banner: PanelContainer
 
 
 func _ready() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	custom_minimum_size = Vector2(760, 520)
-	add_theme_stylebox_override("panel", GameData.panel_box())
+	GameData.apply_theme(self)
+	_frame = TextureRect.new()
+	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_frame.stretch_mode = TextureRect.STRETCH_SCALE
+	if ResourceLoader.exists("res://assets/textures/inventory-frame.png"):
+		_frame.texture = load("res://assets/textures/inventory-frame.png")
+	add_child(_frame)
+
+	_shell = PanelContainer.new()
+	_shell.mouse_filter = Control.MOUSE_FILTER_STOP
+	var iron := StyleBoxTexture.new()
+	if ResourceLoader.exists("res://assets/textures/ui-dark-iron.png"):
+		iron.texture = load("res://assets/textures/ui-dark-iron.png")
+	iron.content_margin_left = 56
+	iron.content_margin_right = 56
+	iron.content_margin_top = 78
+	iron.content_margin_bottom = 56
+	_shell.add_theme_stylebox_override("panel", iron)
+	add_child(_shell)
+
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 8)
-	add_child(root)
+	_shell.add_child(root)
 
+	_banner = PanelContainer.new()
+	var banner_box := StyleBoxFlat.new()
+	banner_box.bg_color = Color("#2a2016")
+	banner_box.border_color = Color("#f0d090")
+	banner_box.border_width_top = 2
+	banner_box.border_width_bottom = 2
+	banner_box.content_margin_left = 12
+	banner_box.content_margin_right = 12
+	banner_box.content_margin_top = 6
+	banner_box.content_margin_bottom = 6
+	_banner.add_theme_stylebox_override("panel", banner_box)
+	root.add_child(_banner)
 	var head := HBoxContainer.new()
-	root.add_child(head)
+	_banner.add_child(head)
 	var title := Label.new()
-	title.text = "Pack"
+	title.text = "INVENTORY"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	GameData.apply_font(title, 22)
-	title.modulate = Color("#e4c56a")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	GameData.apply_font(title, 18)
+	title.modulate = Color("#f6e2a8")
 	head.add_child(title)
 	_gold = Label.new()
-	GameData.apply_font(_gold, 16)
+	GameData.apply_font(_gold, 14)
 	_gold.modulate = Color("#f0d78a")
 	head.add_child(_gold)
 	var close := Button.new()
-	close.text = "Close"
+	close.text = "×"
+	close.custom_minimum_size = Vector2(28, 28)
 	GameData.style_button(close)
 	close.pressed.connect(func(): hide_panel())
 	head.add_child(close)
 
-	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 16)
-	root.add_child(body)
-	body.add_child(_build_doll())
+	_doll = _build_doll()
+	root.add_child(_doll)
 	_pack = Control.new()
-	_pack.custom_minimum_size = Vector2(GrimItems.GRID_COLS * (CELL + GAP), GrimItems.GRID_ROWS * (CELL + GAP) + 8)
 	_pack.mouse_filter = Control.MOUSE_FILTER_STOP
-	body.add_child(_pack)
+	root.add_child(_pack)
 
 	_hint = Label.new()
-	_hint.text = "Click an item, then a slot or a pack cell. Right click equips, unequips, or drinks a flask. Gems drop onto empty sockets."
+	_hint.text = "Drag or click to move gear. Hold Alt to see sockets. A gem in your pack sits on an empty socket."
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	GameData.apply_font(_hint, 13)
-	_hint.modulate = Color("#c8b49a")
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	GameData.apply_font(_hint, 12)
+	_hint.modulate = Color("#a89880")
 	root.add_child(_hint)
 
 	_tip = PanelContainer.new()
@@ -71,11 +107,70 @@ func _ready() -> void:
 	_tip_label.custom_minimum_size = Vector2(240, 0)
 	GameData.apply_font(_tip_label, 14)
 	_tip.add_child(_tip_label)
+	fit_to_view(get_viewport().get_visible_rect().size, 0.0)
 
 
 func show_panel(you: Dictionary) -> void:
 	visible = true
+	fit_to_view(get_viewport().get_visible_rect().size, 0.0)
 	refresh(you)
+
+
+func fit_to_view(view: Vector2, mana_top: float) -> void:
+	var limit := view.y - 16.0
+	if mana_top > 0.0:
+		limit = minf(limit, mana_top - 16.0)
+	var size := 32.0
+	while size > 14.0:
+		cell = size
+		gap = maxf(2.0, roundf(size * 3.0 / 32.0))
+		var width := minf(view.x * 0.46, view.x - 32.0)
+		var height := _panel_height()
+		if height + 64.0 <= limit - 16.0 and width >= _panel_width():
+			break
+		size -= 1.0
+	_apply_scale()
+	var panel := Vector2(_panel_width(), _panel_height())
+	self.size = panel
+	position = Vector2(view.x - panel.x - 16.0, 16.0 + 14.0)
+	_shell.position = Vector2.ZERO
+	_shell.size = panel
+	_frame.position = Vector2(-24, -14)
+	_frame.size = panel + Vector2(48, 64)
+
+
+func _panel_width() -> float:
+	return GrimItems.GRID_COLS * cell + (GrimItems.GRID_COLS - 1) * gap + cell * 56.0 / 32.0 * 2.0
+
+
+func _panel_height() -> float:
+	var pad := cell * (78.0 + 56.0) / 32.0
+	return pad + cell * 0.9 + cell * 4.6 + 8.0 + cell * 1.45 + GrimItems.GRID_ROWS * cell + (GrimItems.GRID_ROWS - 1) * gap + 36.0
+
+
+func _apply_scale() -> void:
+	var iron := _shell.get_theme_stylebox("panel")
+	if iron is StyleBoxTexture:
+		var box := iron as StyleBoxTexture
+		box.content_margin_left = cell * 56.0 / 32.0
+		box.content_margin_right = cell * 56.0 / 32.0
+		box.content_margin_top = cell * 78.0 / 32.0
+		box.content_margin_bottom = cell * 56.0 / 32.0
+	_pack.custom_minimum_size = Vector2(GrimItems.GRID_COLS * cell + (GrimItems.GRID_COLS - 1) * gap, GrimItems.GRID_ROWS * cell + (GrimItems.GRID_ROWS - 1) * gap)
+	if _doll:
+		_doll.custom_minimum_size = Vector2(_panel_width() - cell * 3.5, cell * 4.6)
+	if _flask_row:
+		_flask_row.custom_minimum_size = Vector2(0, cell * 1.45)
+	for slot in _slots.keys():
+		var btn: Button = _slots[slot]
+		if str(slot).begins_with("flask"):
+			btn.custom_minimum_size = Vector2(cell * 1.15, cell * 1.45)
+		elif str(slot) == "mainHand" or str(slot) == "offHand":
+			btn.custom_minimum_size = Vector2(cell * 1.45, cell * 3.4)
+		elif str(slot) == "body":
+			btn.custom_minimum_size = Vector2(cell * 1.85, cell * 2.2)
+		else:
+			btn.custom_minimum_size = Vector2(cell * 0.95, cell * 0.95)
 
 
 func hide_panel() -> void:
@@ -95,25 +190,42 @@ func refresh(you: Dictionary) -> void:
 
 func _build_doll() -> Control:
 	var wrap := VBoxContainer.new()
-	wrap.custom_minimum_size = Vector2(250, 360)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
-	wrap.add_child(grid)
-	var order := ["", "helmet", "amulet", "mainHand", "body", "offHand", "gloves", "belt", "boots", "ring1", "", "ring2"]
-	for slot in order:
-		if slot == "":
-			var spacer := Control.new()
-			spacer.custom_minimum_size = Vector2(72, 72)
-			grid.add_child(spacer)
-			continue
-		grid.add_child(_slot_button(slot, Vector2(72, 72)))
-	var flasks := HBoxContainer.new()
-	flasks.add_theme_constant_override("separation", 6)
-	wrap.add_child(flasks)
+	wrap.custom_minimum_size = Vector2(280, 180)
+	var row1 := HBoxContainer.new()
+	row1.alignment = BoxContainer.ALIGNMENT_CENTER
+	row1.add_theme_constant_override("separation", 6)
+	wrap.add_child(row1)
+	row1.add_child(_slot_button("mainHand", Vector2(52, 120)))
+	var mid := VBoxContainer.new()
+	mid.add_theme_constant_override("separation", 4)
+	row1.add_child(mid)
+	var top := HBoxContainer.new()
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_theme_constant_override("separation", 4)
+	mid.add_child(top)
+	top.add_child(_slot_button("helmet", Vector2(36, 36)))
+	top.add_child(_slot_button("amulet", Vector2(36, 36)))
+	var rings := HBoxContainer.new()
+	rings.alignment = BoxContainer.ALIGNMENT_CENTER
+	rings.add_theme_constant_override("separation", 4)
+	mid.add_child(rings)
+	rings.add_child(_slot_button("ring1", Vector2(32, 32)))
+	rings.add_child(_slot_button("body", Vector2(64, 72)))
+	rings.add_child(_slot_button("ring2", Vector2(32, 32)))
+	var low := HBoxContainer.new()
+	low.alignment = BoxContainer.ALIGNMENT_CENTER
+	low.add_theme_constant_override("separation", 4)
+	mid.add_child(low)
+	low.add_child(_slot_button("gloves", Vector2(36, 36)))
+	low.add_child(_slot_button("belt", Vector2(48, 28)))
+	low.add_child(_slot_button("boots", Vector2(36, 36)))
+	row1.add_child(_slot_button("offHand", Vector2(52, 120)))
+	_flask_row = HBoxContainer.new()
+	_flask_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_flask_row.add_theme_constant_override("separation", 6)
+	wrap.add_child(_flask_row)
 	for slot in GrimItems.FLASK_SLOTS:
-		flasks.add_child(_slot_button(slot, Vector2(44, 56)))
+		_flask_row.add_child(_slot_button(slot, Vector2(40, 48)))
 	return wrap
 
 
@@ -149,12 +261,12 @@ func _paint_pack() -> void:
 	_pack.add_child(bg)
 	for y in GrimItems.GRID_ROWS:
 		for x in GrimItems.GRID_COLS:
-			var cell := ColorRect.new()
-			cell.color = Color(0.16, 0.12, 0.09, 0.55)
-			cell.position = Vector2(x * (CELL + GAP), y * (CELL + GAP))
-			cell.size = Vector2(CELL, CELL)
-			cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_pack.add_child(cell)
+			var well := ColorRect.new()
+			well.color = Color(0.16, 0.12, 0.09, 0.55)
+			well.position = Vector2(x * (cell + gap), y * (cell + gap))
+			well.size = Vector2(cell, cell)
+			well.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_pack.add_child(well)
 	for entry in _you.get("inventory", []):
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
@@ -164,8 +276,8 @@ func _paint_pack() -> void:
 		var btn := Button.new()
 		var w := maxi(1, int(item.get("w", 1)))
 		var h := maxi(1, int(item.get("h", 1)))
-		btn.position = Vector2(int(entry.get("x", 0)) * (CELL + GAP), int(entry.get("y", 0)) * (CELL + GAP))
-		btn.custom_minimum_size = Vector2(w * CELL + (w - 1) * GAP, h * CELL + (h - 1) * GAP)
+		btn.position = Vector2(int(entry.get("x", 0)) * (cell + gap), int(entry.get("y", 0)) * (cell + gap))
+		btn.custom_minimum_size = Vector2(w * cell + (w - 1) * gap, h * cell + (h - 1) * gap)
 		btn.size = btn.custom_minimum_size
 		GameData.style_button(btn)
 		_paint_button(btn, item, "")
@@ -278,7 +390,7 @@ func _socket_first_empty(gem: Dictionary, host: Dictionary) -> void:
 
 
 func _cell_at(pos: Vector2) -> Vector2i:
-	return Vector2i(int(pos.x / (CELL + GAP)), int(pos.y / (CELL + GAP)))
+	return Vector2i(int(pos.x / (cell + gap)), int(pos.y / (cell + gap)))
 
 
 func _hover_slot(slot: String) -> void:
@@ -303,3 +415,8 @@ func _hide_tip() -> void:
 func _process(_dt: float) -> void:
 	if _tip.visible:
 		_tip.position = get_local_mouse_position() + Vector2(18, 18)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED and visible:
+		fit_to_view(get_viewport().get_visible_rect().size, 0.0)

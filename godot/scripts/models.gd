@@ -31,9 +31,13 @@ func spawn_look(look: Dictionary) -> Node3D:
 		node = _bird()
 	if node == null:
 		node = _stand_in(float(look.get("height", 40.0)))
+	_prepare_meshes(node)
 	_hide_named(node, look.get("hide", []))
 	fit_height(node, float(look.get("height", 40.0)))
 	_shadows(node)
+	var style := str(look.get("weapon_style", ""))
+	if style != "" or GrimWeapons.has_baked_weapons(node):
+		GrimWeapons.apply_style(node, style if style != "" else "axe")
 	return node
 
 
@@ -61,7 +65,7 @@ func _collect(node: Node, xform: Transform3D, result: Dictionary) -> void:
 	var here := xform
 	if node is Node3D:
 		here = xform * (node as Node3D).transform
-	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null and not _under_weapon(node):
 		var ab: AABB = here * (node as MeshInstance3D).mesh.get_aabb()
 		if not bool(result["has"]):
 			result["box"] = ab
@@ -86,6 +90,36 @@ func _shadows(root: Node) -> void:
 		(root as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for child in root.get_children():
 		_shadows(child)
+
+
+func _prepare_meshes(root: Node) -> void:
+	if root is MeshInstance3D:
+		var mesh := root as MeshInstance3D
+		mesh.visible = true
+		mesh.extra_cull_margin = 4.0
+		mesh.ignore_occlusion_culling = true
+		if mesh.mesh:
+			for i in mesh.mesh.get_surface_count():
+				var mat := mesh.get_active_material(i)
+				if mat is BaseMaterial3D:
+					var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+					copy.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+					if copy.albedo_color.a < 0.99:
+						copy.albedo_color.a = 1.0
+					mesh.set_surface_override_material(i, copy)
+	if root is Node3D and str(root.name) != "":
+		(root as Node3D).visible = true
+	for child in root.get_children():
+		_prepare_meshes(child)
+
+
+func _under_weapon(node: Node) -> bool:
+	var current := node
+	while current:
+		if GrimWeapons.is_weapon_name(str(current.name)):
+			return true
+		current = current.get_parent()
+	return false
 
 
 func _stand_in(height: float) -> Node3D:

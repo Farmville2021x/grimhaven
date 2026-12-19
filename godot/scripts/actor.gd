@@ -22,6 +22,8 @@ var _gear_key := ""
 var _glow: Array = []
 var _draw_name := ""
 var _skill_hold := 0.0
+var _weapon_style := "axe"
+var _class_id := ""
 
 
 func setup(look: Dictionary, title: String, models: GrimModels) -> void:
@@ -29,6 +31,8 @@ func setup(look: Dictionary, title: String, models: GrimModels) -> void:
 	model_yaw = float(look.get("yaw", 0.0))
 	display_name = title
 	_models = models
+	_class_id = str(look.get("class_id", ""))
+	_weapon_style = str(look.get("weapon_style", GrimWeapons.class_style(_class_id)))
 	_visual = models.spawn_look(look)
 	add_child(_visual)
 	_anim = _find_anim(_visual)
@@ -126,11 +130,16 @@ func play_skill(gem_id: String, style: String) -> void:
 	_skill_hold = 0.4
 
 
-func apply_gear(visual: Dictionary, off_visual: Dictionary, flask_visual: Dictionary) -> void:
-	var key := JSON.stringify({"v": visual, "o": off_visual, "f": flask_visual})
+func apply_gear(visual: Dictionary, off_visual: Dictionary, flask_visual: Dictionary, style: String = "", weapon: Dictionary = {}) -> void:
+	var resolved := style
+	if resolved == "":
+		resolved = GrimWeapons.style_for_item(weapon, _weapon_style if _weapon_style != "" else GrimWeapons.class_style(_class_id))
+	resolved = GrimWeapons.resolve_style(resolved, _weapon_style if _weapon_style != "" else "axe")
+	var key := JSON.stringify({"v": visual, "o": off_visual, "f": flask_visual, "s": resolved})
 	if key == _gear_key:
 		return
 	_gear_key = key
+	_weapon_style = resolved
 	_clear_unique()
 	_glow.clear()
 	_draw_name = ""
@@ -149,9 +158,9 @@ func apply_gear(visual: Dictionary, off_visual: Dictionary, flask_visual: Dictio
 		_attach_unique(skel, off_visual, str(off_visual.get("hand", "left")), "unique_offhand")
 		wore_weapon = true
 	if wore_weapon:
-		GrimUniques.hide_built_in_weapons(_visual)
+		GrimWeapons.hide_all(_visual)
 	else:
-		GrimUniques.show_built_in_weapons(_visual)
+		GrimWeapons.apply_style(_visual, resolved)
 	if not flask_visual.is_empty() and str(flask_visual.get("equipped", "")) != "":
 		_attach_flask(skel, flask_visual)
 
