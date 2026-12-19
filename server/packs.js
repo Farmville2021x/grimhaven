@@ -176,7 +176,8 @@ function pickIndexes(rng, length, count) {
 function slotOffset(index, count, role) {
   if (count <= 1) return { dx: 0, dy: 0 };
   const back = role === "ranged" || role === "caster" || role === "support";
-  const ring = back ? 2 : 1.15;
+  // Larger packs stand on a wider ring so bodies do not share a tile.
+  const ring = (back ? 1.7 : 1.15) + Math.max(0, count - 8) * 0.07;
   const angle = -Math.PI / 2 + (index / count) * Math.PI * 2;
   return {
     dx: Math.round(Math.cos(angle) * ring),

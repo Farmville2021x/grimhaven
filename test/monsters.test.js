@@ -156,10 +156,10 @@ test("pack mixer hits the mix, keeps rares apart, and can use full or small size
   assert.equal(planned.packs.length, 8);
   for (const pack of planned.packs) {
     const size = pack.members.length;
-    if (pack.type === "plain") assert.ok(size >= 9 && size <= 14);
-    if (pack.type === "blue") assert.ok(size >= 10 && size <= 18);
+    if (pack.type === "plain") assert.ok(size >= 15 && size <= 23);
+    if (pack.type === "blue") assert.ok(size >= 16 && size <= 28);
     if (pack.type === "rare") {
-      assert.ok(size >= 18 && size <= 25);
+      assert.ok(size >= 26 && size <= 34);
       const rares = pack.members.filter((member) => member.rarity === "rare");
       const blues = pack.members.filter((member) => member.rarity === "magic");
       assert.equal(rares.length, 1);

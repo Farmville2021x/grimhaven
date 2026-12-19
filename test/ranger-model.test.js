@@ -16,7 +16,8 @@ import { bodyBounds, fitIdleBody } from "../client/fit-body.js";
 import { setupGear } from "../client/gear.js";
 import { CLASS_LOOKS } from "../client/looks.js";
 import { ATTACK_SHOW } from "../client/motion.js";
-import { applyWeaponStyle, clipFor, keepClipExtras } from "../client/orc-weapons.js";
+import { BOW_MESH_NAME, BOW_NODE_NAME, applyWeaponStyle, clipFor, keepClipExtras } from "../client/orc-weapons.js";
+import { bindSkillClips, markOrcSkeleton, remapBowTrack } from "../client/skill-clips.js";
 import { tracksForRig } from "../client/rig-clips.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -261,3 +262,60 @@ test("a ranger loads at the orc's height, holds a bow, and ignores a missing hel
   assert.equal(wrap.userData.clip, "Attack_bow");
   assert.equal(wrap.userData.gait, "attack");
 });
+
+test("the ranger bow mesh name is the node the client shows for a bow", () => {
+  const doc = glbJson(path.join(root, "client/models/ranger.glb"));
+  const nodes = new Map(doc.nodes.map((node) => [node.name, node]));
+  const bowNode = nodes.get(BOW_NODE_NAME);
+  assert.ok(bowNode, "ranger.glb needs a Weapon_Bow node");
+  assert.equal(nodes.has("BowString"), false, "the ranger bakes the string onto Weapon_Bow");
+  const meshName = doc.meshes[bowNode.mesh].name;
+  assert.equal(meshName, BOW_MESH_NAME);
+  assert.equal(bowNode.extras.weaponStyle, "bow");
+  assert.equal(bowNode.extras.slot, "weapon_bow");
+  const names = new Set(doc.nodes.map((node) => node.name));
+  assert.equal(remapBowTrack("BowString.morphTargetInfluences", names), "Weapon_Bow.morphTargetInfluences");
+  assert.equal(remapBowTrack("BowString.morphTargetInfluences", new Set(["BowString", "Weapon_Bow"])), "BowString.morphTargetInfluences");
+});
+
+test("equipping a bow shows the ranger bow, and another weapon hides it", async () => {
+  stubImages();
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  const buf = await readFile(path.join(root, "client/models/ranger.glb"));
+  const arrayBuffer = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  const gltf = await new Promise((resolve, reject) => loader.parse(arrayBuffer, "", resolve, reject));
+  const model = gltf.scene;
+  assert.equal(applyWeaponStyle(model, "bow"), "bow");
+  const bow = model.getObjectByName(BOW_NODE_NAME);
+  assert.equal(bow.visible, true);
+  assert.equal(bow.frustumCulled, false);
+  bow.geometry.computeBoundingSphere();
+  assert.ok(bow.geometry.boundingSphere.radius > 0.4, "the bow mesh should have a real size in the hand");
+  assert.equal(model.getObjectByName("Weapon_Sword").visible, false);
+  assert.equal(applyWeaponStyle(model, "sword"), "sword");
+  assert.equal(bow.visible, false);
+  assert.equal(model.getObjectByName("Weapon_Sword").visible, true);
+  assert.equal(applyWeaponStyle(model, "bow"), "bow");
+  assert.equal(bow.visible, true);
+
+  bindClips(model, gltf.animations);
+  assert.equal(markOrcSkeleton(model), true);
+  const clips = await loadGlb(path.join(root, "client/models/skill_clips_bowspell.meshopt.glb"));
+  assert.equal(bindSkillClips(model, clips.animations) >= 1, true);
+  const shot = model.userData.actions.Skill_bow_basic_shot;
+  assert.ok(shot, "the shared bow clip should bind onto Weapon_Bow");
+  const draw = shot.getClip().tracks.some((track) => track.name.startsWith("Weapon_Bow.morph"));
+  assert.equal(draw, true);
+  shot.play();
+  model.userData.mixer.setTime(shot.getClip().duration * 0.5);
+  assert.ok(bow.morphTargetInfluences[bow.morphTargetDictionary.Draw] > 0.05, "the string should draw");
+});
+
+async function loadGlb(file) {
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  const buf = await readFile(file);
+  const arrayBuffer = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  return new Promise((resolve, reject) => loader.parse(arrayBuffer, "", resolve, reject));
+}
