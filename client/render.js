@@ -2869,7 +2869,8 @@ function paintLabels(view) {
     const label = def ? def.name : drop.name || drop.itemId;
     const gemKind = drop.gemKind || def?.gemKind;
     const gemLine = gemKind === "support" ? "Support Gem" : gemKind === "skill" ? "Skill Gem" : "";
-    const lines = [label, ...(gemLine ? [gemLine] : []), ...(drop.rolls || []).map((roll) => roll.text).filter(Boolean)];
+    const affixLines = dropAffixLines(drop);
+    const lines = [drop.name || label, ...(gemLine ? [gemLine] : []), ...affixLines];
     const stagger = (hash(Math.round(drop.x), Math.round(drop.y) + label.length) % 4) * 16;
     put(drop.x, drop.y, 36 + stagger + (lines.length - 1) * 12, (x, y) => {
       ctx.font = "13px Georgia, serif";
@@ -3318,6 +3319,16 @@ function tileUnder(map, x, y) {
 
 function colorHex(drop) {
   return RARITY_COLORS[drop.rarity] || "#ffffff";
+}
+
+function dropAffixLines(drop) {
+  const rows = (drop?.affixes?.length ? drop.affixes : drop?.rolls) || [];
+  const lines = [];
+  for (const row of rows) {
+    const text = typeof row === "string" ? row : row?.text;
+    if (text && !lines.includes(text)) lines.push(String(text));
+  }
+  return lines;
 }
 
 function hash(col, row) {
