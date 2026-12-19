@@ -5,6 +5,16 @@ extends Node
 const SAVE_PATH := "user://grimhaven.cfg"
 const FIGHTER := 37.8
 
+# Perspective camera pulled back to the browser client's SCALE 3.15 framing.
+# At 900 px and FOV 40 that is about 393 world units; town sits a little further
+# so chapel roofs stay in frame. Wheel zoom is a multiplier on that distance.
+const CAM_FOV := 40.0
+const CAM_DIST_WILD := 395.0
+const CAM_DIST_TOWN := 455.0
+const CAM_ZOOM_MIN := 0.62
+const CAM_ZOOM_MAX := 2.15
+const CAM_ZOOM_STEP := 1.12
+
 const RATS := ["grave_rat", "river_leech", "mire_crawler", "thornling"]
 const HOUNDS := ["feral_hound", "dire_wolf", "ash_hound"]
 const UNDEAD := [
@@ -277,7 +287,7 @@ func _mood(fog: Color, density: float, sky: Color, ground: Color, sun: Color, su
 		"sun_energy": sun_energy,
 		"fill": fill,
 		"town": town,
-		"cam_dist": 280.0 if town else 210.0,
+		"cam_dist": CAM_DIST_TOWN if town else CAM_DIST_WILD,
 	}
 
 

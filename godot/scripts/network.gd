@@ -23,10 +23,19 @@ var passives: Dictionary = {}
 var last_error := ""
 var _outbox: Array[String] = []
 var _want_open := false
+var _ping: HTTPRequest
+var _ping_wait := 0.0
+const PING_EVERY := 20.0
 
 
 func _ready() -> void:
 	http_base = str(GameData.get_setting("session", "url", DEFAULT_HTTP))
+	_ping = HTTPRequest.new()
+	_ping.name = "HealthPing"
+	_ping.timeout = 8.0
+	_ping.use_threads = true
+	add_child(_ping)
+	_ping.request_completed.connect(_on_ping)
 
 
 func connect_to(base: String) -> void:
@@ -56,6 +65,8 @@ func connect_to(base: String) -> void:
 		_close_socket()
 		return
 	connection_changed.emit("connecting", ws_url)
+	_ping_wait = PING_EVERY
+	_send_healthz()
 
 
 func send_msg(msg: Dictionary) -> void:
@@ -81,7 +92,8 @@ func _close_socket() -> void:
 	connected = false
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	_tick_ping(dt)
 	if socket == null:
 		return
 	socket.poll()
@@ -99,6 +111,8 @@ func _process(_dt: float) -> void:
 			if typeof(parsed) != TYPE_DICTIONARY:
 				continue
 			_route(parsed)
+	elif state == WebSocketPeer.STATE_CLOSING:
+		return
 	elif state == WebSocketPeer.STATE_CLOSED and _want_open:
 		var why := str(socket.get_close_reason())
 		var code := socket.get_close_code()
@@ -106,9 +120,45 @@ func _process(_dt: float) -> void:
 		socket = null
 		connected = false
 		if why.is_empty():
-			why = "The connection closed (%s)." % code
+			why = "The connection closed (%s). The server may have gone to sleep. Sign in again." % code
 		last_error = why
 		connection_changed.emit("closed", why)
+
+
+static func healthz_url(base: String) -> String:
+	var root := base.strip_edges()
+	if root == "":
+		root = DEFAULT_HTTP
+	if root.begins_with("wss://"):
+		root = "https://" + root.substr(6)
+	elif root.begins_with("ws://"):
+		root = "http://" + root.substr(5)
+	root = root.trim_suffix("/")
+	return root + "/healthz"
+
+
+func _tick_ping(dt: float) -> void:
+	if not _want_open and not connected:
+		return
+	_ping_wait += dt
+	if _ping_wait < PING_EVERY:
+		return
+	_ping_wait = 0.0
+	_send_healthz()
+
+
+func _send_healthz() -> void:
+	if _ping == null:
+		return
+	if _ping.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		return
+	var err := _ping.request(healthz_url(http_base))
+	if err != OK:
+		return
+
+
+func _on_ping(_result: int, _code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	pass
 
 
 func _route(msg: Dictionary) -> void:

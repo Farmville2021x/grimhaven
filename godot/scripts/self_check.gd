@@ -61,6 +61,7 @@ func _run() -> int:
 	failed += _skill_checks()
 	failed += _model_checks()
 	failed += _weapon_checks()
+	failed += _combat_checks()
 	failed += _theme_checks()
 	return failed
 
@@ -253,6 +254,25 @@ func _model_checks() -> int:
 		failed += _expect(float(stats["height"]) < 55.0, "%s fitted body is not stuck in quantized space" % class_id)
 		var fitted := models._merged_aabb(node)
 		failed += _expect(fitted.size.y > 8.0, "%s fitted height is visible in the world" % class_id)
+		var anim := GrimActor.find_anim(node)
+		failed += _expect(anim != null, "%s has an AnimationPlayer" % class_id)
+		if anim:
+			GrimActor.prepare_player(anim)
+			var clips := GrimActor.collect_anims(anim)
+			failed += _expect(clips.size() >= 8, "%s clip list is populated" % class_id)
+			var style := str(look.get("weapon_style", "sword"))
+			failed += _expect(GrimActor.find_clip(clips, "Idle_%s" % style) != "" or GrimActor.find_clip(clips, "Idle") != "", "%s has a style idle clip" % class_id)
+			failed += _expect(GrimActor.find_clip(clips, "Walk_%s" % style) != "" or GrimActor.find_clip(clips, "Walk") != "", "%s has a style walk clip" % class_id)
+			failed += _expect(GrimActor.find_clip(clips, "Run_%s" % style) != "" or GrimActor.find_clip(clips, "Run") != "", "%s has a style run clip" % class_id)
+			var idle_name := GrimActor.find_clip(clips, "Idle_%s" % style)
+			if idle_name == "":
+				idle_name = GrimActor.find_clip(clips, "Idle")
+			var idle := anim.get_animation(idle_name)
+			failed += _expect(idle != null and idle.loop_mode == Animation.LOOP_LINEAR, "%s idle loops" % class_id)
+			var death_name := GrimActor.find_clip(clips, "Death")
+			if death_name != "":
+				var death := anim.get_animation(death_name)
+				failed += _expect(death != null and death.loop_mode == Animation.LOOP_NONE, "%s death does not loop" % class_id)
 		node.free()
 	var orc := models.instantiate("res://assets/models/orc_warrior.glb")
 	failed += _expect(orc != null, "orc_warrior instantiates")
@@ -294,6 +314,39 @@ func _weapon_checks() -> int:
 	return failed
 
 
+func _combat_checks() -> int:
+	var failed := 0
+	var data_src := FileAccess.get_file_as_string("res://scripts/game_data.gd")
+	var net_src := FileAccess.get_file_as_string("res://scripts/network.gd")
+	failed += _expect(data_src.contains("CAM_FOV := 40.0"), "camera fov is 40")
+	failed += _expect(data_src.contains("CAM_DIST_WILD := 395.0"), "wild camera sits near the browser framing")
+	failed += _expect(data_src.contains("CAM_DIST_TOWN := 455.0"), "town camera pulls further back")
+	failed += _expect(data_src.contains("CAM_ZOOM_MIN := 0.62") and data_src.contains("CAM_ZOOM_MAX := 2.15"), "wheel zoom can pull in and well out")
+	failed += _expect(GrimActor.play_rate(172.0, 70.0) > 2.0, "run playback catches a 172 pace")
+	failed += _expect(GrimActor.pick_gait(10.0, "idle", 30.0, 70.0) == "idle", "slow gait stays idle")
+	failed += _expect(GrimActor.pick_gait(172.0, "idle", 30.0, 70.0) == "run", "full pace runs")
+	failed += _expect(net_src.contains("PING_EVERY := 20.0") and net_src.contains("/healthz"), "health ping is every 20 seconds")
+	failed += _expect(net_src.contains("https://") and net_src.contains("/healthz"), "healthz url from https")
+	var models := GrimModels.new()
+	var actor := GrimActor.new()
+	var look := {"path": "res://assets/models/grave_rat.glb", "fallback": "", "height": 13.0, "yaw": PI, "hide": [], "kind": "enemy"}
+	actor.setup(look, "Grave Rat", models)
+	actor.set_kind("enemy")
+	actor.set_bar(1.0, Color.WHITE)
+	failed += _expect(actor.life_bar() != null and actor.life_bar().name == "LifeBar", "enemy life bar node exists")
+	failed += _expect(actor.life_bar().visible, "living enemy shows a life bar at full health")
+	failed += _expect(actor.life_bar().position.y > 10.0, "life bar sits above the rat")
+	actor.set_bar(0.4, Color.WHITE)
+	failed += _expect(actor.life_bar().visible, "damaged enemy keeps the life bar")
+	actor.play_pose(false, false, true)
+	failed += _expect(not actor.life_bar().visible, "dead enemy hides the life bar")
+	actor.free()
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/vendor_panel.gd").contains("fit_to_view"), "shop can fit the view")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/gem_panel.gd").contains("fit_to_view"), "gem bench can fit the view")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("CAM_DIST_WILD"), "world uses the pulled-back camera")
+	return failed
+
+
 func _theme_checks() -> int:
 	var failed := 0
 	failed += _expect(FileAccess.file_exists("res://theme/grimhaven_theme.tres"), "theme resource exists")
@@ -324,7 +377,8 @@ func _theme_checks() -> int:
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/inventory_panel.gd").contains("inventory-frame") and FileAccess.get_file_as_string("res://scripts/inventory_panel.gd").contains("fit_to_view"), "inventory uses the dragon frame and proportional scale")
 	failed += _expect(FileAccess.file_exists("res://ui/dragon-orb-frame.png"), "PR 33 dragon orb art is in godot/ui")
 	failed += _expect(FileAccess.file_exists("res://ui/login-frame.png"), "PR 38 login frame art is in godot/ui")
-	failed += _expect(FileAccess.get_file_as_string("res://scripts/vendor_panel.gd").contains("framed_panel"), "shop uses the ornate frame")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/vendor_panel.gd").contains("framed_panel") and FileAccess.get_file_as_string("res://scripts/vendor_panel.gd").contains("fit_to_view"), "shop uses the ornate frame and fits the view")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/gem_panel.gd").contains("fit_to_view") and FileAccess.get_file_as_string("res://scripts/network.gd").contains("/healthz"), "gem bench fits the view and the client pings healthz")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/orb.gd").contains("dragon-orb-frame"), "orbs use the dragon frame")
 	return failed
 

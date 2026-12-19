@@ -794,6 +794,42 @@ test("a raw style message does not change the equipped weapon", { timeout: 10000
   }
 });
 
+test("malformed play messages do not stop the server", { timeout: 10000 }, async () => {
+  const server = await startServer({ port: 0 });
+  const sockets = [];
+  try {
+    const ada = await join(server.port, "Ada");
+    sockets.push(ada.ws);
+    await waitFor(() => ada.welcome && ada.states.length);
+    const junk = [
+      "[]",
+      "null",
+      "{",
+      JSON.stringify(["input", { up: true }]),
+      JSON.stringify({ type: "input", moveTo: "nope", aim: "sideways", focusId: { bad: true } }),
+      JSON.stringify({ type: "vendorBuy" }),
+      JSON.stringify({ type: "vendorSell" }),
+      JSON.stringify({ type: "socketGem", from: 12, item: null, socketIndex: "x" }),
+      JSON.stringify({ type: "unsocketGem", item: {}, socketIndex: -4, x: "a", y: "b" }),
+      JSON.stringify({ type: "castSkill", slot: "nope", x: null, y: null, angle: "east" }),
+      JSON.stringify({ type: "setSkillSlot", slot: 99, gemItemId: { uid: 1 } }),
+      JSON.stringify({ type: "equip", from: { uid: "x" }, slot: 3 }),
+      JSON.stringify({ type: "chat", text: { hello: true } }),
+      JSON.stringify({ type: "useFlask", slot: ["flask1"] }),
+    ];
+    for (const packet of junk) ada.ws.send(packet);
+    ada.ws.send(JSON.stringify({ type: "input", down: true, up: false, left: false, right: false, aim: 1.2, attack: false }));
+    await waitFor(() => ada.states.length >= 4);
+    const health = await fetch(`http://127.0.0.1:${server.port}/healthz`);
+    assert.equal(health.status, 200);
+    assert.deepEqual(await health.json(), { ok: true });
+    assert.equal(ada.ws.readyState, WebSocket.OPEN);
+  } finally {
+    for (const ws of sockets) ws.terminate();
+    await server.close();
+  }
+});
+
 test("two browsers see each other move and can chat", { timeout: 10000 }, async () => {
   const server = await startServer({ port: 0 });
   const sockets = [];

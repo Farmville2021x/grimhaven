@@ -39,6 +39,8 @@ var _zone_id := ""
 var _snap_cam := true
 var _cam := Vector2.ZERO
 var _leaving := false
+var _zoom := 1.0
+var _zoom_target := 1.0
 
 
 func _ready() -> void:
@@ -75,7 +77,7 @@ func _ready() -> void:
 	add_child(_player_light)
 
 	_camera = Camera3D.new()
-	_camera.fov = 38
+	_camera.fov = GameData.CAM_FOV
 	_camera.current = true
 	_camera.near = 1
 	_camera.far = 4000
@@ -208,6 +210,7 @@ func _place_npcs(npcs) -> void:
 		if role != "":
 			title = "%s\n%s" % [title, role]
 		actor.set_title(title, Color("#f0d78a"))
+		actor.set_kind("npc")
 		actor.set_feet(float(npc.get("x", 0)), float(npc.get("y", 0)), 0.0)
 		_actor_root.add_child(actor)
 		_actors[id] = actor
@@ -218,8 +221,11 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 	_touch_actor("you", GameData.class_look(str(you.get("classId", ""))), str(you.get("name", "You")), true)
 	seen["you"] = true
 	var self_actor: GrimActor = _actors["you"]
-	var moving := float(_ghost.get("speed", 0.0)) > 28.0
+	var pace := float(_ghost.get("speed", 0.0))
+	var moving := pace > 28.0
 	var attacking := float(you.get("swing", 0.0)) > 0.0 or int(you.get("casting", 0)) == 1 or _action_lock > 0.05
+	self_actor.set_kind("player")
+	self_actor.set_speed(pace)
 	self_actor.play_pose(moving, attacking, bool(you.get("dead", false)))
 	self_actor.set_bar(float(you.get("hp", 0)) / maxf(1.0, float(you.get("maxHp", 1))), Color("#c4472f"))
 	self_actor.apply_gear(_gear_visual(you, "visual"), _gear_visual(you, "offHandVisual"), _flask_visual(you), str(you.get("style", "")), _main_hand(you))
@@ -232,6 +238,7 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 		var id := "p:" + str(other.get("id", ""))
 		seen[id] = true
 		var actor := _touch_actor(id, GameData.class_look(str(other.get("classId", ""))), str(other.get("name", "")), false)
+		actor.set_kind("player")
 		actor.push_server(float(other.get("x", 0)), float(other.get("y", 0)), float(other.get("facing", 0)))
 		actor.play_pose(int(other.get("moving", 0)) == 1, float(other.get("swing", 0)) > 0.0 or int(other.get("casting", 0)) == 1, bool(other.get("dead", false)))
 		actor.set_bar(float(other.get("hp", 0)) / maxf(1.0, float(other.get("maxHp", 1))), Color("#c4472f"))
@@ -251,10 +258,12 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 		var color := GameData.rarity_color(str(enemy.get("rarity", "common")))
 		if tint.begins_with("#"):
 			color = Color(tint)
+		actor.set_kind("enemy", int(enemy.get("boss", 0)) == 1)
 		actor.set_title(label, color)
 		actor.push_server(float(enemy.get("x", 0)), float(enemy.get("y", 0)), float(enemy.get("facing", 0)))
-		actor.play_pose(false, float(enemy.get("windup", 0)) > 0.05, false)
-		actor.set_bar(float(enemy.get("hp", 0)) / maxf(1.0, float(enemy.get("maxHp", 1))), color)
+		var hp := float(enemy.get("hp", 0))
+		actor.play_pose(false, float(enemy.get("windup", 0)) > 0.05, hp <= 0.0)
+		actor.set_bar(hp / maxf(1.0, float(enemy.get("maxHp", 1))), color)
 
 	for minion in msg.get("minions", []):
 		if typeof(minion) != TYPE_DICTIONARY or int(minion.get("dead", 0)) == 1:
@@ -262,8 +271,9 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 		var id := "m:" + str(minion.get("id", ""))
 		seen[id] = true
 		var actor := _touch_actor(id, GameData.minion_look(str(minion.get("kind", ""))), "Skeleton", false)
+		actor.set_kind("minion")
 		actor.push_server(float(minion.get("x", 0)), float(minion.get("y", 0)), float(minion.get("facing", 0)))
-		actor.play_pose(true, false, false)
+		actor.play_pose(false, false, false)
 		actor.set_bar(float(minion.get("hp", 0)) / maxf(1.0, float(minion.get("maxHp", 1))), Color("#d7d2c4"))
 
 	var stale: Array = []
@@ -285,6 +295,8 @@ func _touch_actor(id: String, look: Dictionary, title: String, local: bool) -> G
 	actor.actor_id = id
 	actor.setup(look, title, _models)
 	actor.set_local(local)
+	if local:
+		actor.set_kind("player")
 	_actor_root.add_child(actor)
 	_actors[id] = actor
 	return actor
@@ -485,6 +497,8 @@ func _process(dt: float) -> void:
 		_send_input(you)
 	_follow_camera(dt)
 	_tick_floaters(dt)
+	if _actors.has("you"):
+		(_actors["you"] as GrimActor).set_speed(float(_ghost.get("speed", 0.0)))
 	if _move_to is Vector2:
 		_marker.visible = true
 		_marker.position = Vector3((_move_to as Vector2).x, 0.4, (_move_to as Vector2).y)
@@ -686,6 +700,12 @@ func _enemy(id: String) -> Dictionary:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		_aim_point = _ground_at(event.position)
+		return
+	if event is InputEventMouseButton and event.pressed and (event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		if _hud.blocks_world():
+			return
+		var step := GameData.CAM_ZOOM_STEP if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else 1.0 / GameData.CAM_ZOOM_STEP
+		_zoom_target = clampf(_zoom_target * step, GameData.CAM_ZOOM_MIN, GameData.CAM_ZOOM_MAX)
 		return
 	if _hud.blocks_world() and event is InputEventMouseButton:
 		return
@@ -914,9 +934,13 @@ func _follow_camera(dt: float) -> void:
 	var k := 1.0 if _snap_cam or dt <= 0.0 else minf(1.0, dt * 8.0)
 	_cam = _cam.lerp(focus, k)
 	_snap_cam = false
-	var dist := 210.0
+	_zoom = lerpf(_zoom, _zoom_target, 1.0 if dt <= 0.0 else minf(1.0, dt * 10.0))
+	var dist := GameData.CAM_DIST_WILD
 	if str(Network.map_data.get("art", "")) == "kit" or _zone_id == "grimhaven":
-		dist = 280.0
+		dist = GameData.CAM_DIST_TOWN
+	dist *= _zoom
+	_sun.directional_shadow_max_distance = maxf(420.0, dist * 1.35)
+	_camera.far = maxf(4000.0, dist * 6.0)
 	var eye := Vector3(1.0, 1.65, 1.0).normalized()
 	var look := Vector3(_cam.x, 14.0, _cam.y)
 	_camera.global_position = look + eye * dist

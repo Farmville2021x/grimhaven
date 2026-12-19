@@ -133,6 +133,7 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
 
   wss.on("connection", (ws) => {
     ws.on("message", async (buf, isBinary) => {
+      try {
       if (isBinary || buf.length > 6000) return;
       let msg;
       try {
@@ -140,7 +141,7 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
       } catch {
         return;
       }
-      if (!msg || typeof msg !== "object") return;
+      if (!msg || typeof msg !== "object" || Array.isArray(msg)) return;
 
       if (!ws.playerId && !ws.accountId && (msg.type === "join" || msg.type === "login" || msg.type === "register")) {
         if (msg.type === "join") {
@@ -246,6 +247,9 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
         ws.send(JSON.stringify({ type: "treeResult", ok: !!result?.ok, error: result?.error || "" }));
         if (result?.ok) saveAccount(ws);
       }
+      } catch (err) {
+        console.error("Grimhaven dropped a bad message.", err && err.message ? err.message : err);
+      }
     });
 
     ws.on("close", () => {
@@ -265,31 +269,35 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
   }, 15000);
 
   const timer = setInterval(() => {
-    const now = Date.now();
-    acc += now - last;
-    last = now;
-    let steps = 0;
-    while (acc >= STEP_MS && steps < 4) {
-      world.step(STEP_SEC);
-      acc -= STEP_MS;
-      steps += 1;
-    }
-    if (steps === 4) acc = 0;
-
-    const pending = world.consumeEvents();
-    for (const client of wss.clients) {
-      if (client.readyState !== 1 || !client.playerId) continue;
-      if (pending.length) {
-        const zoneId = world.zoneOf(client.playerId);
-        const mine = pending.filter((event) => {
-          if (event.to && event.to !== client.playerId) return false;
-          if (!event.global && event.zoneId && zoneId && event.zoneId !== zoneId) return false;
-          return true;
-        });
-        if (mine.length) client.send(JSON.stringify({ type: "events", events: mine }));
+    try {
+      const now = Date.now();
+      acc += now - last;
+      last = now;
+      let steps = 0;
+      while (acc >= STEP_MS && steps < 4) {
+        world.step(STEP_SEC);
+        acc -= STEP_MS;
+        steps += 1;
       }
-      const snap = world.snapshotFor(client.playerId);
-      if (snap) client.send(JSON.stringify({ type: "state", ...snap }));
+      if (steps === 4) acc = 0;
+
+      const pending = world.consumeEvents();
+      for (const client of wss.clients) {
+        if (client.readyState !== 1 || !client.playerId) continue;
+        if (pending.length) {
+          const zoneId = world.zoneOf(client.playerId);
+          const mine = pending.filter((event) => {
+            if (event.to && event.to !== client.playerId) return false;
+            if (!event.global && event.zoneId && zoneId && event.zoneId !== zoneId) return false;
+            return true;
+          });
+          if (mine.length) client.send(JSON.stringify({ type: "events", events: mine }));
+        }
+        const snap = world.snapshotFor(client.playerId);
+        if (snap) client.send(JSON.stringify({ type: "state", ...snap }));
+      }
+    } catch (err) {
+      console.error("Grimhaven recovered from a tick error.", err && err.message ? err.message : err);
     }
   }, STEP_MS);
 
