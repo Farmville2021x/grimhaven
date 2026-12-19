@@ -35,9 +35,11 @@ import { adoptFxScene, FX_URLS, syncSpellShots, tickSpellFx } from "./skillfx.js
 import {
   UNIQUE_DROP_SCALE,
   applyGlowPulse,
+  attachUniqueFlask,
   attachUniqueModel,
   collectGlow,
   findHandSocket,
+  findHipSocket,
   glowPhase,
   normalizeVisual,
   restoreBuiltInWeapons,
@@ -1959,7 +1961,7 @@ function syncActors(view, dt) {
       existing.userData.attackClip = null;
     }
     const visuals = uniqueVisuals(player, view, self);
-    const uniqueKey = `${visuals.main?.equippedUrl || ""}|${visuals.off?.equippedUrl || ""}`;
+    const uniqueKey = `${visuals.main?.equippedUrl || ""}|${visuals.main?.equippedLeftUrl || ""}|${visuals.off?.equippedUrl || ""}|${visuals.flask?.equippedUrl || ""}`;
     touch(
       key,
       () => (look ? spawnFromLook(look, style) : null),
@@ -2225,16 +2227,41 @@ function uniqueVisuals(player, view, self) {
   return {
     main: normalizeVisual(mainRaw),
     off: normalizeVisual(offRaw),
+    flask: firstFlaskVisual(player, view, self, catalog),
   };
+}
+
+// One flask on the hip. The belt can hold five, and stacking them on the
+// same hip clips. The first unique flask in flask1 through flask5 is the one shown.
+function firstFlaskVisual(player, view, self, catalog) {
+  if (player.flaskVisual) return normalizeVisual(player.flaskVisual);
+  const equipment = self && view.you ? view.you.equipment : null;
+  if (!equipment) return null;
+  for (const slot of ["flask1", "flask2", "flask3", "flask4", "flask5"]) {
+    const item = equipment[slot];
+    if (!item) continue;
+    const id = item.baseId || item.itemId || "";
+    const visual = normalizeVisual(item.visual || (catalog[id] && catalog[id].visual));
+    if (visual && visual.socket === "pelvis" && visual.equippedUrl) return visual;
+  }
+  return null;
 }
 
 function equippedParts(actor, visuals) {
   const parts = [];
-  for (const row of [visuals.main, visuals.off]) {
-    if (!row || !row.equippedUrl) continue;
-    const hand = row.hand === "left" ? "left" : "right";
-    if (!findHandSocket(actor, hand)) continue;
-    parts.push({ ...row, hand });
+  const add = (row, hand, url) => {
+    if (!row || !url) return;
+    if (!findHandSocket(actor, hand)) return;
+    parts.push({ ...row, hand, equippedUrl: url, equipped: url });
+  };
+  if (visuals.main && visuals.main.socket !== "pelvis") {
+    const hand = visuals.main.hand === "left" ? "left" : "right";
+    add(visuals.main, hand, visuals.main.equippedUrl);
+    if (visuals.main.equippedLeftUrl) add(visuals.main, "left", visuals.main.equippedLeftUrl);
+  }
+  if (visuals.off && visuals.off.socket !== "pelvis") {
+    const hand = visuals.off.hand === "left" ? "left" : "right";
+    add(visuals.off, hand, visuals.off.equippedUrl);
   }
   return parts;
 }
@@ -2243,8 +2270,10 @@ function ensureActorUnique(actor, visuals, uniqueKey) {
   const data = actor.userData;
   if (data.uniqueKey === uniqueKey) {
     if (uniqueKey && data.bakedWeapons && data.uniqueStyle !== data.weaponStyle) {
-      const extra = suppressBuiltInWeapons(actor);
-      if (extra.length) data.uniqueHold = (data.uniqueHold || []).concat(extra);
+      if (data.uniqueHold) {
+        const extra = suppressBuiltInWeapons(actor);
+        if (extra.length) data.uniqueHold = data.uniqueHold.concat(extra);
+      }
       data.uniqueStyle = data.weaponStyle;
     }
     return;
@@ -2252,8 +2281,10 @@ function ensureActorUnique(actor, visuals, uniqueKey) {
   clearActorUnique(actor);
   data.uniqueKey = uniqueKey;
   const parts = equippedParts(actor, visuals);
-  if (!parts.length) return;
-  data.uniqueHold = suppressBuiltInWeapons(actor);
+  const flask = visuals.flask && visuals.flask.equippedUrl && findHipSocket(actor) ? visuals.flask : null;
+  if (!parts.length && !flask) return;
+  // A flask on the hip does not replace the weapon in the hand.
+  data.uniqueHold = parts.length ? suppressBuiltInWeapons(actor) : null;
   data.uniqueDraw = parts.map((row) => row.draw).find(Boolean) || "";
   data.uniqueStyle = data.weaponStyle || null;
   data.uniqueToken = (data.uniqueToken || 0) + 1;
@@ -2264,7 +2295,15 @@ function ensureActorUnique(actor, visuals, uniqueKey) {
       if (data.uniqueToken !== token) return;
       const clone = cloneUnique(src);
       if (!attachUniqueModel(actor, clone, row.hand)) return;
-      data.glow = (data.glow || []).concat(collectGlow(clone, row.glow, glowPhase(row.equipped)));
+      data.glow = (data.glow || []).concat(collectGlow(clone, row.glow, glowPhase(row.equippedUrl)));
+    });
+  }
+  if (flask) {
+    loadUniqueTemplate(flask.equippedUrl, (src) => {
+      if (data.uniqueToken !== token) return;
+      const clone = cloneUnique(src);
+      if (!attachUniqueFlask(actor, clone)) return;
+      data.glow = (data.glow || []).concat(collectGlow(clone, flask.glow, glowPhase(flask.equippedUrl)));
     });
   }
 }

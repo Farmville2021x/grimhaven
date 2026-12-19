@@ -128,6 +128,13 @@
       "description": "A black blade that drinks the light. The extra melee damage works today. The double strike, longer bleeds, and life leech are written on the blade, but they are not active yet.",
       "equip": "weapon",
       "style": "sword",
+      "visual": {
+        "icon": "uniques/shadowfang.png",
+        "equipped": "uniques/shadowfang_equipped.glb",
+        "drop": "uniques/shadowfang_drop.glb",
+        "hand": "right",
+        "glow": "shadowfang_glow"
+      },
       "damage": 26,
       "cooldown": 0.43,
       "range": 52,
@@ -174,6 +181,13 @@
       "description": "A heavy grave-steel blade. The wider swing and the slower attacks work today. Heavy Cleave and Judgment Leap are not in the game yet, so those lines are not active.",
       "equip": "weapon",
       "style": "sword",
+      "visual": {
+        "icon": "uniques/cairn_cleaver.png",
+        "equipped": "uniques/cairn_cleaver_equipped.glb",
+        "drop": "uniques/cairn_cleaver_drop.glb",
+        "hand": "right",
+        "glow": "cairn_cleaver_glow"
+      },
       "damage": 36,
       "cooldown": 0.42,
       "range": 54,
@@ -273,6 +287,14 @@
       "description": "A quiet pair of hooked knives. The extra attack speed works today. Shadow Step, Throat Cut, and Smoke Veil are not in the game yet, so those lines are not active.",
       "equip": "weapon",
       "style": "dual",
+      "visual": {
+        "icon": "uniques/duskwhisper.png",
+        "equipped": "uniques/duskwhisper_equipped.glb",
+        "drop": "uniques/duskwhisper_drop.glb",
+        "hand": "right",
+        "glow": "duskwhisper_glow",
+        "equippedLeft": "uniques/duskwhisper_equipped_L.glb"
+      },
       "damage": 15,
       "cooldown": 0.18,
       "range": 40,
@@ -319,6 +341,14 @@
       "description": "Matched kris blades. You can equip them and fight with them. Bleeds, and healing from bleeds, are not in the game yet, so every special line is not active yet.",
       "equip": "weapon",
       "style": "dual",
+      "visual": {
+        "icon": "uniques/widowmakers.png",
+        "equipped": "uniques/widowmakers_equipped.glb",
+        "drop": "uniques/widowmakers_drop.glb",
+        "hand": "right",
+        "glow": "widowmakers_glow",
+        "equippedLeft": "uniques/widowmakers_equipped_L.glb"
+      },
       "damage": 21,
       "cooldown": 0.17,
       "range": 42,
@@ -411,6 +441,14 @@
       "description": "Arrows from this bow punch through the dark. The extra projectile speed works today. Piercing every target and Split Shot's extra arrows are not active yet.",
       "equip": "weapon",
       "style": "bow",
+      "visual": {
+        "icon": "uniques/nightpiercer.png",
+        "equipped": "uniques/nightpiercer_equipped.glb",
+        "drop": "uniques/nightpiercer_drop.glb",
+        "hand": "left",
+        "glow": "nightpiercer_glow",
+        "draw": "Draw"
+      },
       "damage": 36,
       "cooldown": 0.46,
       "range": 390,
@@ -457,6 +495,14 @@
       "description": "A bow grown from sick wood. You can equip it and shoot with it. Poison, damage over time, and spreading poison are not in the game yet, so every special line is not active yet.",
       "equip": "weapon",
       "style": "bow",
+      "visual": {
+        "icon": "uniques/plaguewood_longbow.png",
+        "equipped": "uniques/plaguewood_longbow_equipped.glb",
+        "drop": "uniques/plaguewood_longbow_drop.glb",
+        "hand": "left",
+        "glow": "plaguewood_longbow_glow",
+        "draw": "Draw"
+      },
       "damage": 48,
       "cooldown": 0.44,
       "range": 400,
@@ -502,6 +548,13 @@
       "description": "A staff cold to the touch. You can equip it. The bolt still bursts the way a staff does today. Chill, cold damage, and the frost abilities are not in the game yet, so every special line is not active yet.",
       "equip": "weapon",
       "style": "magic",
+      "visual": {
+        "icon": "uniques/rimeheart_staff.png",
+        "equipped": "uniques/rimeheart_staff_equipped.glb",
+        "drop": "uniques/rimeheart_staff_drop.glb",
+        "hand": "right",
+        "glow": "rimeheart_staff_glow"
+      },
       "damage": 30,
       "cooldown": 0.95,
       "range": 310,
@@ -542,6 +595,13 @@
       "description": "A staff that throws a wider burst. The extra area works today. Burning ground and extra fire damage are not in the game yet, so those lines are not active.",
       "equip": "weapon",
       "style": "magic",
+      "visual": {
+        "icon": "uniques/pyre_of_the_hollow_saint.png",
+        "equipped": "uniques/pyre_of_the_hollow_saint_equipped.glb",
+        "drop": "uniques/pyre_of_the_hollow_saint_drop.glb",
+        "hand": "right",
+        "glow": "pyre_of_the_hollow_saint_glow"
+      },
       "damage": 54,
       "cooldown": 0.88,
       "range": 330,
@@ -583,6 +643,13 @@
       "description": "A heavy staff. The wider burst works today, and the longer cooldown slows this staff's own cast. Spell echoes and Bulwark are not in the game yet, so those lines are not active.",
       "equip": "weapon",
       "style": "magic",
+      "visual": {
+        "icon": "uniques/mourning_star.png",
+        "equipped": "uniques/mourning_star_equipped.glb",
+        "drop": "uniques/mourning_star_drop.glb",
+        "hand": "right",
+        "glow": "mourning_star_glow"
+      },
       "damage": 72,
       "cooldown": 0.85,
       "range": 340,
@@ -632,6 +699,13 @@
       "description": "A short wand of yellow bone. The extra bone-bolt damage works today. Skeleton archers are not in the game yet, so those lines are not active.",
       "equip": "weapon",
       "style": "necro",
+      "visual": {
+        "icon": "uniques/gravetenders_scepter.png",
+        "equipped": "uniques/gravetenders_scepter_equipped.glb",
+        "drop": "uniques/gravetenders_scepter_drop.glb",
+        "hand": "right",
+        "glow": "gravetenders_scepter_glow"
+      },
       "damage": 11,
       "cooldown": 0.4,
       "range": 240,
@@ -676,6 +750,13 @@
       "description": "The dead answer faster, and more of them can stand at once. Extra skeletons, tougher skeletons, and a faster summon work today. Grave Command is not in the game yet, so that line is not active.",
       "equip": "weapon",
       "style": "necro",
+      "visual": {
+        "icon": "uniques/lichbone.png",
+        "equipped": "uniques/lichbone_equipped.glb",
+        "drop": "uniques/lichbone_drop.glb",
+        "hand": "right",
+        "glow": "lichbone_glow"
+      },
       "damage": 22,
       "cooldown": 0.36,
       "range": 260,
@@ -729,6 +810,13 @@
       "description": "A heavy charm. You can equip it and raise the same kind of skeleton the Grave Charm raises. Exploding skeletons, Charnel Detonation, and Bulwark are not in the game yet, so every special line is not active yet.",
       "equip": "weapon",
       "style": "necro",
+      "visual": {
+        "icon": "uniques/pallbearers_tithe.png",
+        "equipped": "uniques/pallbearers_tithe_equipped.glb",
+        "drop": "uniques/pallbearers_tithe_drop.glb",
+        "hand": "right",
+        "glow": "pallbearers_tithe_glow"
+      },
       "damage": 30,
       "cooldown": 0.38,
       "range": 250,
@@ -855,6 +943,13 @@
       "w": 1,
       "h": 1,
       "description": "A sword-fighter's sip. Hits and Armour work while it lasts. Longer bleeds are written on the glass, but they are not active yet.",
+      "visual": {
+        "icon": "uniques/bloodgroove_tonic.png",
+        "equipped": "uniques/bloodgroove_tonic_equipped.glb",
+        "drop": "uniques/bloodgroove_tonic_drop.glb",
+        "socket": "pelvis",
+        "glow": "bloodgroove_tonic_glow"
+      },
       "affixes": [
         { "id": "life_on_hit", "min": 2, "max": 5, "active": true, "applies": "flaskLifeOnHit", "style": "sword", "text": "Sword hits restore {value} life while this tonic lasts." },
         { "id": "armour", "min": 18, "max": 36, "active": true, "applies": "flaskArmour", "text": "+{value} Armour while this tonic lasts." },
@@ -872,6 +967,13 @@
       "w": 1,
       "h": 1,
       "description": "A dual-blade sip. Attack speed and Evasion work while it lasts. Shadow Step is not in the game yet, so that line is not active.",
+      "visual": {
+        "icon": "uniques/twinflash_draught.png",
+        "equipped": "uniques/twinflash_draught_equipped.glb",
+        "drop": "uniques/twinflash_draught_drop.glb",
+        "socket": "pelvis",
+        "glow": "twinflash_draught_glow"
+      },
       "affixes": [
         { "id": "attack_speed", "min": 6, "max": 12, "active": true, "applies": "flaskAttackSpeed", "text": "+{value}% attack speed while this draught lasts." },
         { "id": "evasion", "min": 25, "max": 50, "active": true, "applies": "flaskEvasion", "text": "+{value} Evasion while this draught lasts." },
@@ -889,6 +991,13 @@
       "w": 1,
       "h": 1,
       "description": "A bow sip. Projectile damage and life on hit work while it lasts. Split Shot is not in the game yet, so that line is not active.",
+      "visual": {
+        "icon": "uniques/fletchers_philter.png",
+        "equipped": "uniques/fletchers_philter_equipped.glb",
+        "drop": "uniques/fletchers_philter_drop.glb",
+        "socket": "pelvis",
+        "glow": "fletchers_philter_glow"
+      },
       "affixes": [
         { "id": "projectile_damage", "min": 10, "max": 18, "active": true, "applies": "flaskProjectileDamage", "text": "+{value}% projectile damage while this philter lasts." },
         { "id": "bow_life", "min": 1, "max": 3, "active": true, "applies": "flaskLifeOnHit", "style": "bow", "text": "Bow hits restore {value} life while this philter lasts." },
@@ -906,6 +1015,13 @@
       "w": 1,
       "h": 1,
       "description": "A mage's sip. Spell damage and cheaper mana work while it lasts. Burning ground is not in the game yet, so that line is not active.",
+      "visual": {
+        "icon": "uniques/cinder_measure.png",
+        "equipped": "uniques/cinder_measure_equipped.glb",
+        "drop": "uniques/cinder_measure_drop.glb",
+        "socket": "pelvis",
+        "glow": "cinder_measure_glow"
+      },
       "affixes": [
         { "id": "spell_damage", "min": 12, "max": 20, "active": true, "applies": "flaskSpellDamage", "text": "+{value}% spell damage while this measure lasts." },
         { "id": "mana_cost", "min": 15, "max": 30, "active": true, "applies": "flaskManaCost", "text": "Spells and charms spend {value}% less mana while this measure lasts." },
@@ -923,6 +1039,13 @@
       "w": 1,
       "h": 1,
       "description": "A necromancer's sip. Minions hit harder and live longer while it lasts. Call Skeleton is not its own ability yet, so that line is not active.",
+      "visual": {
+        "icon": "uniques/grave_milk.png",
+        "equipped": "uniques/grave_milk_equipped.glb",
+        "drop": "uniques/grave_milk_drop.glb",
+        "socket": "pelvis",
+        "glow": "grave_milk_glow"
+      },
       "affixes": [
         { "id": "minion_damage", "min": 12, "max": 22, "active": true, "applies": "flaskMinionDamage", "text": "Minions deal {value}% more damage while this flask lasts." },
         { "id": "minion_life", "min": 15, "max": 25, "active": true, "applies": "flaskMinionLife", "text": "Minions have {value}% more life while this flask lasts." },
@@ -940,6 +1063,13 @@
       "w": 1,
       "h": 1,
       "description": "A defender's sip. Bulwark and a faster refill work while it lasts. Nothing in the game stuns you yet, so stun immunity is not active.",
+      "visual": {
+        "icon": "uniques/wardens_reserve.png",
+        "equipped": "uniques/wardens_reserve_equipped.glb",
+        "drop": "uniques/wardens_reserve_drop.glb",
+        "socket": "pelvis",
+        "glow": "wardens_reserve_glow"
+      },
       "affixes": [
         { "id": "bulwark", "min": 30, "max": 60, "active": true, "applies": "flaskBulwark", "text": "Grants {value} Bulwark while this flask lasts." },
         { "id": "recharge", "min": 20, "max": 40, "active": true, "applies": "flaskBulwarkRecharge", "text": "Bulwark recharges {value}% faster while this flask lasts." },
@@ -957,6 +1087,13 @@
       "w": 1,
       "h": 1,
       "description": "A mixed sip. Less damage taken, and slow cannot stick, while it lasts. Resistances are not in the game yet, so that line is not active.",
+      "visual": {
+        "icon": "uniques/ashen_ward.png",
+        "equipped": "uniques/ashen_ward_equipped.glb",
+        "drop": "uniques/ashen_ward_drop.glb",
+        "socket": "pelvis",
+        "glow": "ashen_ward_glow"
+      },
       "affixes": [
         { "id": "damage_taken", "min": 6, "max": 12, "active": true, "applies": "flaskDamageTaken", "text": "{value}% less damage taken while this ward lasts." },
         { "id": "slow_immune", "min": 1, "max": 2, "active": true, "applies": "flaskSlowImmune", "text": "You cannot be slowed while this ward lasts." },
@@ -975,6 +1112,13 @@
       "w": 1,
       "h": 1,
       "description": "The strongest life sip. It heals more, and you take less damage, while it lasts. Strikes do not echo yet, so that line is not active.",
+      "visual": {
+        "icon": "uniques/kingsblood.png",
+        "equipped": "uniques/kingsblood_equipped.glb",
+        "drop": "uniques/kingsblood_drop.glb",
+        "socket": "pelvis",
+        "glow": "kingsblood_glow"
+      },
       "affixes": [
         { "id": "heal_more", "min": 20, "max": 40, "active": true, "applies": "flaskHealMore", "text": "Restores {value}% more life." },
         { "id": "damage_taken", "min": 10, "max": 18, "active": true, "applies": "flaskDamageTaken", "text": "{value}% less damage taken while Kingsblood lasts." },

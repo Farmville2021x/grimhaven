@@ -171,7 +171,7 @@ function validate(defs) {
       if (!visual || typeof visual !== "object" || Array.isArray(visual)) {
         errors.push(`Item "${item.id}" has a visual field that is not an object.`);
       } else {
-        for (const key of ["icon", "equipped", "drop", "glow", "draw"]) {
+        for (const key of ["icon", "equipped", "equippedLeft", "drop", "glow", "draw", "socket"]) {
           if (visual[key] != null && (typeof visual[key] !== "string" || !String(visual[key]).trim())) {
             errors.push(`Item "${item.id}" visual.${key} must be a non-empty string.`);
           }
@@ -179,8 +179,14 @@ function validate(defs) {
         if (visual.hand != null && visual.hand !== "left" && visual.hand !== "right") {
           errors.push(`Item "${item.id}" visual.hand must be "left" or "right".`);
         }
-        if (visual.equipped && visual.hand !== "left" && visual.hand !== "right") {
+        if (visual.socket != null && visual.socket !== "pelvis") {
+          errors.push(`Item "${item.id}" visual.socket must be "pelvis" when it is set.`);
+        }
+        if (visual.equipped && visual.socket !== "pelvis" && visual.hand !== "left" && visual.hand !== "right") {
           errors.push(`Item "${item.id}" has an equipped model and needs visual.hand set to "left" or "right".`);
+        }
+        if (visual.equippedLeft && !visual.equipped) {
+          errors.push(`Item "${item.id}" visual.equippedLeft needs visual.equipped as well.`);
         }
         if (!visual.icon && !visual.equipped && !visual.drop) {
           errors.push(`Item "${item.id}" visual needs an icon, an equipped model, or a drop model.`);
