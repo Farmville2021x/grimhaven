@@ -71,10 +71,10 @@ const TEX_URLS = {
   cliff: "/textures/cliff.png",
   moor: "/textures/moor.png",
   millFlood: "/textures/mill_flood.png",
-  townCobble: "/textures/town_cobble_albedo.png",
+  townCobble: "/textures/town_cobble_albedo.jpg",
   townCobbleN: "/textures/town_cobble_normal.png",
   townCobbleR: "/textures/town_cobble_rough.png",
-  townMud: "/textures/town_mud_albedo.png",
+  townMud: "/textures/town_mud_albedo.jpg",
   townMudN: "/textures/town_mud_normal.png",
   townMudR: "/textures/town_mud_rough.png",
   townAtlas: "/models/env/kit_atlas_town.jpg",
@@ -364,7 +364,8 @@ function aimCamera(x, z, shake, time) {
   camera.lookAt(tx, portrait.lift, tz);
   camera.zoom = portrait.zoom;
   camera.updateProjectionMatrix();
-  keyLight.position.set(tx + sunX, 120, tz + sunZ);
+  const townSun = view.map && view.map.art === "kit";
+  keyLight.position.set(tx + sunX, townSun ? 74 : 120, tz + sunZ);
   keyLight.target.position.set(tx, 0, tz);
   keyLight.target.updateMatrixWorld();
   fitKeyShadow(tx, portrait.lift, tz);
@@ -429,18 +430,19 @@ function tuneMood(view) {
   // The mill hall is damp earth and timber. A dried riverbed runs under the fallen wheel.
   // Gallows Road is dusk-wood: cool fog, a dark lane, warm lanterns.
   // Town is an overcast sanctuary: cool sky, grounded shadows, warm firelight, still readable.
-  const fog = gallows ? 0x1c2630 : mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x2a4150 : yard ? 0x31485a : crypt ? 0x1a1824 : town ? 0x1a2228 : 0x243848;
-  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.35 : road ? 0.9 : yard ? 1.08 : crypt ? 0.45 : town ? 0.98 : 0.85;
-  hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xa8c2d6 : yard ? 0xb9d0e8 : crypt ? 0x8a84b0 : town ? 0xa8b6c4 : 0xa4c4ec);
+  const fog = gallows ? 0x1c2630 : mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x2a4150 : yard ? 0x31485a : crypt ? 0x1a1824 : town ? 0x1c2834 : 0x243848;
+  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.15 : road ? 0.9 : yard ? 1.08 : crypt ? 0.45 : town ? 0.62 : 0.85;
+  hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xa8c2d6 : yard ? 0xb9d0e8 : crypt ? 0x8a84b0 : town ? 0x607690 : 0xa4c4ec);
   hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x3a2c20 : barrow ? 0x2c2822 : cryptZone ? 0x3a3024 : road ? 0x2a261e : yard ? 0x3e3830 : town ? 0x3a3228 : crypt ? 0x2c261e : 0x3a3026);
-  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.62 : road ? 1.02 : yard ? 1.35 : crypt ? 0.5 : town ? 0.88 : 1.05;
+  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.35 : road ? 1.02 : yard ? 1.35 : crypt ? 0.5 : town ? 0.58 : 1.05;
   if (rimLight) {
     rimLight.intensity = cryptZone ? 0.85 : town ? 0.22 : 0.15;
     rimLight.position.set(view.camera.x + 80, 110, view.camera.y + 70);
     rimLight.target.position.set(view.camera.x, 0, view.camera.y);
     rimLight.target.updateMatrixWorld();
   }
-  keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xffe2c4 : barrow ? 0xd5e0ee : cryptZone ? 0xe4eaf6 : road ? 0xc5d4e8 : yard ? 0xd7e6f8 : crypt ? 0xd0c4e8 : town ? 0xd0d8e2 : 0xb7d4f4);
+  keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xffe2c4 : barrow ? 0xd5e0ee : cryptZone ? 0xe4eaf6 : road ? 0xc5d4e8 : yard ? 0xd7e6f8 : crypt ? 0xd0c4e8 : town ? 0x8aa4be : 0xb7d4f4);
+  if (renderer) renderer.shadowMap.type = town ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   scene.fog.density = gallows ? 0.00132 : mill ? 0.00048 : barrow ? 0.00215 : cryptZone ? 0.00042 : road ? 0.00108 : yard ? 0.00092 : crypt ? 0.0024 : town ? 0.00118 : 0.00105;
   if (renderer) {
     renderer.toneMapping = town || cryptZone ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
@@ -497,8 +499,8 @@ function tuneMood(view) {
       if (cozy) {
         const flick = 0.9 + Math.sin(view.time * 2.2 + entry.spot.x * 0.013) * 0.1;
         const lantern = entry.spot.lantern && !fire;
-        const intensity = (lantern ? (gallows ? 3400 : mill ? 3600 : town ? 3600 : 2800) : town ? 4200 : 3200) * flick;
-        const color = lantern ? 0xffb46a : 0xff8a3c;
+        const intensity = (lantern ? (gallows ? 3400 : mill ? 3600 : town ? 5200 : 2800) : town ? 6400 : 3200) * flick;
+        const color = lantern ? 0xff9838 : 0xff7a28;
         add(entry.spot.x, entry.spot.z, color, intensity, town ? 240 : 220, town ? 1.45 : 1.35, lantern ? 50 : 64);
         continue;
       }
@@ -1136,9 +1138,11 @@ if (uKit > 0.5) {
   float wet = yardNoise(vWorld / 64.0);
   mud *= mix(vec3(0.78, 0.74, 0.68), vec3(0.62, 0.66, 0.70), smoothstep(0.42, 0.7, wet));
   float mudMask = smoothstep(0.38, 0.72, yardNoise(vWorld / 86.0) + (1.0 - vBlend.y) * 0.35);
-  vec3 townGround = mix(cobble, mud, mudMask * 0.55);
-  townGround = mix(townGround, mud, smoothstep(0.2, 0.8, vBlend.x) * 0.7);
+  vec3 townGround = mix(cobble, mud, mudMask * 0.34);
+  townGround = mix(townGround, mud, smoothstep(0.28, 0.86, vBlend.x) * 0.55);
   col = townGround;
+  float wetStone = smoothstep(0.4, 0.72, wet) * (0.35 + mudMask * 0.65);
+  col *= mix(vec3(1.0), vec3(0.78, 0.82, 0.88), wetStone * 0.45);
 }
 if (uMill > 0.5) {
   float nWide = yardNoise(vWorld / 260.0);
@@ -1187,7 +1191,12 @@ if (uMill > 0.5) {
   col = mix(earth, mix(bankMud, bed, channel), bank);
   col *= 0.96;
 }
-diffuseColor.rgb = col;`);
+diffuseColor.rgb = col;`)
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+if (uKit > 0.5) {
+  float wetPatch = smoothstep(0.4, 0.74, yardNoise(vWorld / 64.0));
+  roughnessFactor = mix(roughnessFactor, 0.24, wetPatch * 0.72);
+}`);
   };
   return mat;
 }

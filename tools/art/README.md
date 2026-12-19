@@ -18,4 +18,6 @@ Gallows Road's leaning noose trees, perched crow, dead bramble, cracked mileston
 
 The town style test rebuilds the square's own buildings with compact PBR maps. `python3 tools/art/gritty_pbr.py` writes the maps. `blender --background --python tools/art/gritty_town.py` writes the town-only `.glb` files. Shared props keep the old kit and pick up `kit_atlas_town.jpg` only while the town is drawn.
 
-The Crypt Warden keeps the KayKit armature and clips. Unpack the meshopt file, then `blender --background --python tools/art/crypt_warden.py` writes the armored figure.
+The town style test now uses photo-scanned CC0 maps. `python3 tools/art/photo_town.py` rebuilds the 512 town textures and atlas from the source maps in `/tmp/ph`.
+
+The Crypt Warden keeps the KayKit armature and clips. The plate mesh is the CC0 Stuffin3D knight, scaled and weighted onto that skeleton.
