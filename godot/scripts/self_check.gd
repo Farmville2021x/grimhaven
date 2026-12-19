@@ -345,6 +345,10 @@ func _combat_checks() -> int:
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/vendor_panel.gd").contains("fit_to_view"), "shop can fit the view")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/gem_panel.gd").contains("fit_to_view"), "gem bench can fit the view")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("CAM_DIST_WILD"), "world uses the pulled-back camera")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/map_builder.gd").contains("MultiMeshInstance3D"), "repeated props batch into MultiMesh")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/world_chrome.gd").contains("unproject_position"), "life bars project in 2D")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/hud.gd").contains("toggle_fps_debug"), "F8 toggles the FPS debug readout")
+	failed += _expect(FileAccess.get_file_as_string("res://project.godot").contains("msaa_3d=1"), "MSAA stays at 2x")
 	return failed
 
 

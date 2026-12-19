@@ -9,6 +9,10 @@ const IDLE_ON := 14.0
 const IDLE_OFF := 26.0
 const RATE_MIN := 0.65
 const RATE_MAX := 2.45
+const LOD_FAR := 1400.0
+
+static var view_focus := Vector3.ZERO
+static var view_camera: Camera3D
 
 var actor_id := ""
 var model_yaw := 0.0
@@ -24,8 +28,6 @@ var _blend := 1.0
 var _facing := 0.0
 var _facing_target := 0.0
 var _bar_root: Node3D
-var _bar_fill: MeshInstance3D
-var _bar_track: MeshInstance3D
 var _name_label: Label3D
 var _local := false
 var _models: GrimModels
@@ -52,6 +54,18 @@ var _head := 40.0
 var _model_scale := 1.0
 var _walk_units := 1.62
 var _run_units := 3.7
+var _skel: Skeleton3D
+var _clip_idle := ""
+var _clip_walk := ""
+var _clip_run := ""
+var _clip_death := ""
+var _clip_attack := ""
+var _rate_applied := -1.0
+var _near := true
+var _draw_src: MeshInstance3D
+var _draw_src_idx := -1
+var _draw_dst: Array = []
+var _title_color := Color("#f3e6c8")
 
 
 func setup(look: Dictionary, title: String, models: GrimModels) -> void:
@@ -66,12 +80,15 @@ func setup(look: Dictionary, title: String, models: GrimModels) -> void:
 	add_child(_visual)
 	_model_scale = _visual.scale.x if _visual else 1.0
 	_head = _measure_head()
+	_skel = GrimUniques.find_skeleton(_visual)
 	_anim = find_anim(_visual)
 	if _anim:
 		prepare_player(_anim)
 		_anims = collect_anims(_anim)
-		_adopt_skill_clips()
+		if _class_id != "":
+			_adopt_skill_clips()
 		_detect_rig()
+		_cache_clips()
 	_name_label = Label3D.new()
 	_name_label.name = "NameLabel"
 	_name_label.text = title
@@ -81,6 +98,7 @@ func setup(look: Dictionary, title: String, models: GrimModels) -> void:
 	_name_label.no_depth_test = true
 	_name_label.outline_size = 8
 	_name_label.modulate = Color("#f3e6c8")
+	_name_label.visible = false
 	if ResourceLoader.exists("res://assets/fonts/Cinzel-wght.ttf"):
 		var font = load("res://assets/fonts/Cinzel-wght.ttf")
 		if font is Font:
@@ -95,16 +113,13 @@ func set_kind(kind: String, boss: bool = false) -> void:
 	_kind = kind
 	_boss = boss
 	_bar_always = kind == "enemy" or kind == "minion"
-	if _name_label:
-		_name_label.visible = kind != "player" or not _local
-		if kind == "enemy" or kind == "minion":
-			_name_label.font_size = 46 if boss else 34
 	_place_chrome()
 	_refresh_bar_visibility()
 
 
 func set_title(title: String, color: Color = Color("#f3e6c8")) -> void:
 	display_name = title
+	_title_color = color
 	if _name_label:
 		_name_label.text = title
 		_name_label.modulate = color
@@ -120,8 +135,6 @@ func set_bar(ratio: float, color: Color) -> void:
 
 func set_local(on: bool) -> void:
 	_local = on
-	if _name_label and _kind == "player":
-		_name_label.visible = not on
 	_refresh_bar_visibility()
 
 
@@ -139,6 +152,48 @@ func hide_life() -> void:
 
 func life_bar() -> Node3D:
 	return _bar_root
+
+
+func life_shown() -> float:
+	return _bar_shown
+
+
+func life_color() -> Color:
+	return _bar_color
+
+
+func name_color() -> Color:
+	return _title_color
+
+
+func is_boss() -> bool:
+	return _boss
+
+
+func wants_life_bar() -> bool:
+	if _dead or _bar_ratio <= 0.001:
+		return false
+	if _bar_always:
+		return true
+	return _bar_ratio < 0.999
+
+
+func wants_name() -> bool:
+	if _dead:
+		return false
+	if _kind == "player" and _local:
+		return false
+	return display_name != ""
+
+
+func wants_chrome() -> bool:
+	return wants_life_bar() or wants_name()
+
+
+func chrome_anchor() -> Vector3:
+	if _bar_root:
+		return _bar_root.global_position
+	return global_position + Vector3(0, _head + 4.0, 0)
 
 
 func push_server(x: float, y: float, facing: float) -> void:
@@ -169,7 +224,7 @@ func play_pose(moving: bool, attacking: bool, dead: bool) -> void:
 	if dead:
 		hide_life()
 		_gait = "death"
-		_play_named(_pick_pose("death"), false, 1.0, 0.12)
+		_play_named(_clip_death if _clip_death != "" else _pick_pose("death"), false, 1.0, 0.12)
 		return
 	if _bar_root:
 		_refresh_bar_visibility()
@@ -177,7 +232,7 @@ func play_pose(moving: bool, attacking: bool, dead: bool) -> void:
 		return
 	if attacking:
 		_gait = "attack"
-		_play_named(_pick_attack(), false, 1.0, 0.1)
+		_play_named(_clip_attack if _clip_attack != "" else _pick_attack(), false, 1.0, 0.1)
 		return
 	var speed := _speed_override if _speed_override >= 0.0 else _speed
 	if speed <= 1.0 and moving:
@@ -192,12 +247,12 @@ func play_skill(gem_id: String, style: String) -> void:
 		var chosen := find_clip(_anims, want)
 		if chosen == "":
 			continue
-		var anim := _anim.get_animation(chosen)
-		if anim:
-			anim.loop_mode = Animation.LOOP_NONE
 		_clip = chosen
 		_anim.speed_scale = 1.0
+		_rate_applied = 1.0
+		_anim.active = true
 		_anim.play(chosen, 0.1)
+		var anim := _anim.get_animation(chosen)
 		_skill_hold = anim.length if anim else 0.45
 		_gait = "attack"
 		return
@@ -215,29 +270,37 @@ func apply_gear(visual: Dictionary, off_visual: Dictionary, flask_visual: Dictio
 		return
 	_gear_key = key
 	_weapon_style = resolved
+	_clip_attack = ""
 	_clear_unique()
 	_glow.clear()
 	_draw_name = ""
+	_draw_src = null
+	_draw_src_idx = -1
+	_draw_dst.clear()
 	if _visual == null:
 		return
-	var skel := GrimUniques.find_skeleton(_visual)
+	if _skel == null:
+		_skel = GrimUniques.find_skeleton(_visual)
 	var wore_weapon := false
 	if not visual.is_empty() and str(visual.get("equipped", "")) != "":
-		wore_weapon = _attach_unique(skel, visual, str(visual.get("hand", "right")), "unique_main")
+		wore_weapon = _attach_unique(_skel, visual, str(visual.get("hand", "right")), "unique_main")
 		if str(visual.get("equippedLeft", "")) != "":
 			var left := visual.duplicate()
 			left["equipped"] = visual.get("equippedLeft")
-			_attach_unique(skel, left, "left", "unique_off")
+			_attach_unique(_skel, left, "left", "unique_off")
 		_draw_name = str(visual.get("draw", ""))
 	if not off_visual.is_empty() and str(off_visual.get("equipped", "")) != "":
-		_attach_unique(skel, off_visual, str(off_visual.get("hand", "left")), "unique_offhand")
+		_attach_unique(_skel, off_visual, str(off_visual.get("hand", "left")), "unique_offhand")
 		wore_weapon = true
 	if wore_weapon:
 		GrimWeapons.hide_all(_visual)
 	else:
 		GrimWeapons.apply_style(_visual, resolved)
 	if not flask_visual.is_empty() and str(flask_visual.get("equipped", "")) != "":
-		_attach_flask(skel, flask_visual)
+		_attach_flask(_skel, flask_visual)
+	_cache_clips()
+	if _draw_name != "":
+		_cache_draw()
 
 
 func _attach_unique(skel: Skeleton3D, visual: Dictionary, hand: String, tag: String) -> bool:
@@ -275,17 +338,14 @@ func _attach_flask(skel: Skeleton3D, visual: Dictionary) -> void:
 
 
 func _clear_unique() -> void:
-	if _visual == null:
-		return
-	var skel := GrimUniques.find_skeleton(_visual)
-	if skel == null:
+	if _skel == null:
 		return
 	var stale: Array = []
-	for child in skel.get_children():
+	for child in _skel.get_children():
 		if str(child.name).begins_with("unique_"):
 			stale.append(child)
 	for child in stale:
-		skel.remove_child(child)
+		_skel.remove_child(child)
 		child.queue_free()
 
 
@@ -300,14 +360,28 @@ func _process(dt: float) -> void:
 		_visual.position = Vector3.ZERO
 	_measure_speed(dt)
 	_tick_bar(dt)
+	_near = _is_near()
+	if _anim:
+		_anim.active = _near or _local
+	if not _near and not _local:
+		return
 	if _skill_hold <= 0.0 and not _dead and not _attacking:
 		_drive_locomotion(_speed_override if _speed_override >= 0.0 else _speed)
 	if _glow.size() > 0:
 		GrimUniques.apply_glow(_glow, Time.get_ticks_msec() / 1000.0)
-	if _draw_name != "" and _visual:
-		var drawn := GrimUniques.read_draw(_visual, _draw_name)
-		if drawn >= 0.0:
-			GrimUniques.write_draw(_visual, _draw_name, drawn)
+	if _draw_name != "":
+		_sync_draw()
+
+
+func _is_near() -> bool:
+	if _local:
+		return true
+	var dist := global_position.distance_to(view_focus)
+	if dist > LOD_FAR:
+		return false
+	if view_camera != null and dist > 90.0 and view_camera.is_position_behind(global_position + Vector3(0.0, height, 0.0)):
+		return false
+	return true
 
 
 func _measure_speed(dt: float) -> void:
@@ -341,17 +415,28 @@ func _drive_locomotion(speed: float) -> void:
 
 
 func _play_gait(gait: String, rate: float) -> void:
-	var chosen := _pick_pose(gait)
+	var chosen := _cached_pose(gait)
 	_play_named(chosen, gait != "death" and gait != "attack", rate, 0.16 if gait != "idle" else 0.2)
+
+
+func _cached_pose(pose: String) -> String:
+	if pose == "death" and _clip_death != "":
+		return _clip_death
+	if pose == "walk" and _clip_walk != "":
+		return _clip_walk
+	if pose == "run" and _clip_run != "":
+		return _clip_run
+	if pose == "idle" and _clip_idle != "":
+		return _clip_idle
+	return _pick_pose(pose)
 
 
 func _play_named(chosen: String, looping: bool, rate: float, fade: float) -> void:
 	if _anim == null or chosen == "":
 		return
-	var anim := _anim.get_animation(chosen)
-	if anim:
-		anim.loop_mode = Animation.LOOP_LINEAR if looping else Animation.LOOP_NONE
-	_anim.speed_scale = rate
+	if absf(rate - _rate_applied) > 0.02:
+		_anim.speed_scale = rate
+		_rate_applied = rate
 	if chosen == _clip and _anim.is_playing():
 		return
 	if chosen == _clip and looping:
@@ -397,6 +482,14 @@ func _detect_rig() -> void:
 		_run_units = 2.8
 
 
+func _cache_clips() -> void:
+	_clip_idle = _pick_pose("idle")
+	_clip_walk = _pick_pose("walk")
+	_clip_run = _pick_pose("run")
+	_clip_death = _pick_pose("death")
+	_clip_attack = _pick_attack()
+
+
 func _measure_head() -> float:
 	if _models == null or _visual == null:
 		return height
@@ -411,91 +504,71 @@ func _place_chrome() -> void:
 	var lift := _head + (5.2 if _boss else 3.4)
 	if _bar_root:
 		_bar_root.position = Vector3(0, lift, 0)
-		var wide := 1.55 if _boss else (1.05 if _kind == "enemy" or _kind == "minion" else 1.2)
-		_resize_bar(wide)
 	if _name_label:
 		_name_label.position = Vector3(0, lift + (3.4 if _boss else 2.6), 0)
-
-
-func _resize_bar(width: float) -> void:
-	if _bar_track and _bar_track.mesh is QuadMesh:
-		(_bar_track.mesh as QuadMesh).size = Vector2(width, 0.11 if _boss else 0.085)
-	if _bar_fill and _bar_fill.mesh is QuadMesh:
-		(_bar_fill.mesh as QuadMesh).size = Vector2(width - 0.12, 0.055 if _boss else 0.042)
-	_apply_bar_width(_bar_shown)
 
 
 func _build_bar() -> void:
 	_bar_root = Node3D.new()
 	_bar_root.name = "LifeBar"
 	add_child(_bar_root)
-	var border := MeshInstance3D.new()
-	border.name = "LifeBarBorder"
-	var border_quad := QuadMesh.new()
-	border_quad.size = Vector2(1.18, 0.11)
-	border.mesh = border_quad
-	border.material_override = _bar_mat(Color(0.07, 0.06, 0.05, 0.94), true)
-	border.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_bar_root.add_child(border)
-	_bar_track = MeshInstance3D.new()
-	_bar_track.name = "LifeBarTrack"
-	var track_quad := QuadMesh.new()
-	track_quad.size = Vector2(1.08, 0.07)
-	_bar_track.mesh = track_quad
-	_bar_track.material_override = _bar_mat(Color(0.12, 0.05, 0.05, 0.92), true)
-	_bar_track.position = Vector3(0, 0, 0.01)
-	_bar_track.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_bar_root.add_child(_bar_track)
-	_bar_fill = MeshInstance3D.new()
-	_bar_fill.name = "LifeBarFill"
-	var fill_quad := QuadMesh.new()
-	fill_quad.size = Vector2(1.02, 0.045)
-	_bar_fill.mesh = fill_quad
-	_bar_fill.material_override = _bar_mat(Color("#8d2e2e"), false)
-	_bar_fill.position = Vector3(0, 0, 0.02)
-	_bar_fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_bar_root.add_child(_bar_fill)
 	_bar_root.visible = false
 
 
-func _bar_mat(color: Color, alpha: bool) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	mat.no_depth_test = true
-	mat.albedo_color = color
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if alpha or color.a < 0.99 else BaseMaterial3D.TRANSPARENCY_DISABLED
-	return mat
-
-
 func _tick_bar(dt: float) -> void:
-	if _bar_fill == null:
-		return
 	_bar_shown = lerpf(_bar_shown, _bar_ratio, 1.0 - exp(-14.0 * dt))
-	_apply_bar_width(_bar_shown)
-	if _bar_fill.material_override is StandardMaterial3D:
-		(_bar_fill.material_override as StandardMaterial3D).albedo_color = _bar_color
-
-
-func _apply_bar_width(ratio: float) -> void:
-	if _bar_fill == null or not (_bar_fill.mesh is QuadMesh):
-		return
-	var shown := clampf(ratio, 0.0, 1.0)
-	var full := (_bar_fill.mesh as QuadMesh).size.x
-	_bar_fill.scale.x = maxf(0.02, shown)
-	_bar_fill.position.x = -0.5 * full * (1.0 - shown)
 
 
 func _refresh_bar_visibility() -> void:
 	if _bar_root == null:
 		return
-	if _dead or _bar_ratio <= 0.001:
-		_bar_root.visible = false
+	_bar_root.visible = wants_life_bar()
+
+
+func _cache_draw() -> void:
+	_draw_src = null
+	_draw_src_idx = -1
+	_draw_dst.clear()
+	if _visual == null or _draw_name == "":
 		return
-	if _bar_always:
-		_bar_root.visible = true
+	_find_draw_src(_visual, false)
+	_find_draw_dst(_visual, false)
+
+
+func _find_draw_src(node: Node, under_unique: bool) -> void:
+	if _draw_src != null:
 		return
-	_bar_root.visible = _bar_ratio < 0.999
+	var unique := under_unique or node.has_meta("unique_model")
+	if node is MeshInstance3D and not unique:
+		var mesh := node as MeshInstance3D
+		var idx := GrimUniques.blend_shape_index(mesh, _draw_name)
+		if idx >= 0:
+			_draw_src = mesh
+			_draw_src_idx = idx
+			return
+	for child in node.get_children():
+		_find_draw_src(child, unique)
+
+
+func _find_draw_dst(node: Node, under_unique: bool) -> void:
+	var unique := under_unique or node.has_meta("unique_model")
+	if node is MeshInstance3D and unique:
+		var mesh := node as MeshInstance3D
+		var idx := GrimUniques.blend_shape_index(mesh, _draw_name)
+		if idx >= 0:
+			_draw_dst.append({"mesh": mesh, "idx": idx})
+	for child in node.get_children():
+		_find_draw_dst(child, unique)
+
+
+func _sync_draw() -> void:
+	if _draw_src == null or _draw_src_idx < 0:
+		return
+	var drawn := _draw_src.get_blend_shape_value(_draw_src_idx)
+	for entry in _draw_dst:
+		var mesh: MeshInstance3D = entry["mesh"]
+		if is_instance_valid(mesh):
+			mesh.set_blend_shape_value(int(entry["idx"]), drawn)
 
 
 func _pick_attack() -> String:

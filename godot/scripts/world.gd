@@ -3,6 +3,7 @@ extends Node3D
 const INPUT_HZ := 30.0
 
 var _hud: CanvasLayer
+var _chrome: GrimWorldChrome
 var _camera: Camera3D
 var _sun: DirectionalLight3D
 var _fill: DirectionalLight3D
@@ -41,6 +42,7 @@ var _cam := Vector2.ZERO
 var _leaving := false
 var _zoom := 1.0
 var _zoom_target := 1.0
+var _hazard_sig := ""
 
 
 func _ready() -> void:
@@ -55,15 +57,17 @@ func _ready() -> void:
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	environment.fog_density = 0.001
 	environment.glow_enabled = true
-	environment.glow_intensity = 0.35
-	environment.glow_bloom = 0.08
+	environment.glow_intensity = 0.28
+	environment.glow_bloom = 0.04
+	environment.glow_hdr_threshold = 1.05
 	_env.environment = environment
 	add_child(_env)
 
 	_sun = DirectionalLight3D.new()
 	_sun.shadow_enabled = true
-	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	_sun.directional_shadow_max_distance = 420
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_sun.directional_shadow_max_distance = 520
+	_sun.shadow_blur = 0.6
 	_sun.rotation_degrees = Vector3(-48, 32, 0)
 	add_child(_sun)
 	_fill = DirectionalLight3D.new()
@@ -94,6 +98,10 @@ func _ready() -> void:
 	_fx_root.add_child(_marker)
 
 	_hud = $HUD
+	_chrome = GrimWorldChrome.new()
+	_chrome.name = "WorldChrome"
+	add_child(_chrome)
+	_chrome.bind_camera(_camera)
 	_hud.cast_pressed.connect(_cast_slot)
 	_hud.attack_pressed.connect(func(): _attack_pulse = 0.15)
 	_hud.flask_pressed.connect(func(slot): Network.send_msg({"type": "useFlask", "slot": slot}))
@@ -250,8 +258,10 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 		var id := "e:" + str(enemy.get("id", ""))
 		seen[id] = true
 		var look := GameData.enemy_look(str(enemy.get("kind", "")))
-		look = look.duplicate()
-		look["height"] = float(look.get("height", 40.0)) * float(enemy.get("scale", 1.0))
+		var scaled := float(look.get("height", 40.0)) * float(enemy.get("scale", 1.0))
+		if not is_equal_approx(scaled, float(look.get("height", 40.0))):
+			look = look.duplicate()
+			look["height"] = scaled
 		var label := str(enemy.get("name", enemy.get("kind", "Foe")))
 		var actor := _touch_actor(id, look, label, false)
 		var tint := str(enemy.get("nameColor", ""))
@@ -319,8 +329,6 @@ func _sync_drops(drops) -> void:
 				_drops[id] = node
 			node.position = Vector3(float(drop.get("x", 0)), 0, float(drop.get("y", 0)))
 			node.set_meta("drop", drop)
-			if node.has_meta("glow"):
-				GrimUniques.apply_glow(node.get_meta("glow"), Time.get_ticks_msec() / 1000.0)
 	var gone: Array = []
 	for id in _drops.keys():
 		if not seen.has(id):
@@ -395,6 +403,10 @@ func _make_drop(drop: Dictionary) -> Node3D:
 
 
 func _sync_hazards(hazards, enemies) -> void:
+	var sig := JSON.stringify({"h": hazards, "e": _telegraph_sig(enemies)})
+	if sig == _hazard_sig:
+		return
+	_hazard_sig = sig
 	for node in _hazards:
 		if is_instance_valid(node):
 			node.queue_free()
@@ -410,6 +422,18 @@ func _sync_hazards(hazards, enemies) -> void:
 				continue
 			var mark: Dictionary = enemy.get("telegraph")
 			_hazards.append(_disc(float(mark.get("x", enemy.get("x", 0))), float(mark.get("y", enemy.get("y", 0))), float(mark.get("radius", 20)), Color(str(mark.get("color", "#e05040")))))
+
+
+func _telegraph_sig(enemies) -> Array:
+	var marks: Array = []
+	if typeof(enemies) != TYPE_ARRAY:
+		return marks
+	for enemy in enemies:
+		if typeof(enemy) != TYPE_DICTIONARY or typeof(enemy.get("telegraph")) != TYPE_DICTIONARY:
+			continue
+		var mark: Dictionary = enemy.get("telegraph")
+		marks.append([enemy.get("id", ""), mark.get("x", 0), mark.get("y", 0), mark.get("radius", 0), mark.get("color", "")])
+	return marks
 
 
 func _disc(x: float, y: float, radius: float, color: Color) -> MeshInstance3D:
@@ -497,6 +521,11 @@ func _process(dt: float) -> void:
 		_send_input(you)
 	_follow_camera(dt)
 	_tick_floaters(dt)
+	_tick_drop_glow()
+	GrimActor.view_focus = Vector3(float(_ghost["x"]), 0.0, float(_ghost["y"]))
+	GrimActor.view_camera = _camera
+	if _chrome:
+		_chrome.sync(_actors)
 	if _actors.has("you"):
 		(_actors["you"] as GrimActor).set_speed(float(_ghost.get("speed", 0.0)))
 	if _move_to is Vector2:
@@ -791,6 +820,9 @@ func _key(event: InputEventKey) -> void:
 		KEY_G:
 			if down and not event.echo and not typing:
 				_cast_slot(3)
+		KEY_F8:
+			if down and not event.echo and _hud and _hud.has_method("toggle_fps_debug"):
+				_hud.toggle_fps_debug()
 		KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5:
 			if down and not event.echo:
 				Network.send_msg({"type": "useFlask", "slot": "flask%d" % (int(event.keycode) - KEY_F1 + 1)})
@@ -939,8 +971,8 @@ func _follow_camera(dt: float) -> void:
 	if str(Network.map_data.get("art", "")) == "kit" or _zone_id == "grimhaven":
 		dist = GameData.CAM_DIST_TOWN
 	dist *= _zoom
-	_sun.directional_shadow_max_distance = maxf(420.0, dist * 1.35)
-	_camera.far = maxf(4000.0, dist * 6.0)
+	_sun.directional_shadow_max_distance = clampf(dist * 1.15, 420.0, 640.0)
+	_camera.far = maxf(2200.0, dist * 4.2)
 	var eye := Vector3(1.0, 1.65, 1.0).normalized()
 	var look := Vector3(_cam.x, 14.0, _cam.y)
 	_camera.global_position = look + eye * dist
@@ -976,6 +1008,14 @@ func _floater(x: float, y: float, text: String, color: Color, height: float) -> 
 		label.font = GameData.font
 	_fx_root.add_child(label)
 	_floaters.append({"node": label, "age": 0.0})
+
+
+func _tick_drop_glow() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	for id in _drops.keys():
+		var node: Node = _drops[id]
+		if is_instance_valid(node) and node.has_meta("glow"):
+			GrimUniques.apply_glow(node.get_meta("glow"), now)
 
 
 func _tick_floaters(dt: float) -> void:

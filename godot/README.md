@@ -35,7 +35,7 @@ Start that server from the repository folder with `npm start` before you press E
 - Click the ground to walk. WASD walks the way the screen faces. Click an enemy to chase and strike. Your feet plant for a short beat when you swing or cast. A dash, leap, or blink does not plant.
 - The skill row is **1 2 3 4 5**. Those are the same five skills as **Q, R, T, G**, and the right mouse button. Left click walks, or attacks if you click a foe. Space holds the basic attack. **E** picks up loot. **F** talks. **F1–F5** drink flasks.
 - Life, mana, and experience sit in the corners. Every living enemy shows a small life bar over its head. Damage numbers rise off a hit. Loot is a colored beam: white, blue, yellow, or orange.
-- The mouse wheel zooms the camera. The default view is pulled back so a pack of monsters and the ground around them fit on screen.
+- The mouse wheel zooms the camera. The default view is pulled back so a pack of monsters and the ground around them fit on screen. A tiny FPS readout sits in the top-right corner. **F8** expands it to draw calls and object counts.
 - Music follows the place. The login book, the town, the wilds, and a boss fight each loop their own track. The slider at the top right is the volume.
 - **I** opens the pack and the paper doll. Unique items show their painted pictures. Equip, unequip, move, drink a flask, and read the rarity-coloured tooltip.
 - Unique weapons sit in the hands. Duskwhisper and Widowmakers use both hands. Unique flasks hang on the hip. Unique drops keep the orange beam and show the real model on an amber ring.
@@ -66,4 +66,4 @@ godot --headless --path . --script res://scripts/self_check.gd
 godot --headless --path . --quit
 ```
 
-The self-check prints `GRIMHAVEN_GODOT_OK` when the connection address, the walk directions, the foot-plant timing, the music choice, the pack, the unique items, the passive tree, Mira's shop, the gem bench, the skill flashes, the class models, the equipped-weapon meshes, the camera distance, the enemy life bars, the health ping, the gothic theme, and the Windows updater helpers match the live game. The browser game's own check is still `npm test` in the repository folder. This desktop project does not change that.
+The self-check prints `GRIMHAVEN_GODOT_OK` when the connection address, the walk directions, the foot-plant timing, the music choice, the pack, the unique items, the passive tree, Mira's shop, the gem bench, the skill flashes, the class models, the equipped-weapon meshes, the camera distance, the enemy life bars, the health ping, the gothic theme, the Windows updater helpers, and the batched world drawing match the live game. The browser game's own check is still `npm test` in the repository folder. This desktop project does not change that.
