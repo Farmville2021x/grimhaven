@@ -64,6 +64,8 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 	inst.name = "Ground"
 	if art == "kit":
 		inst.material_override = _town_ground_material()
+	elif art == "graveyard":
+		inst.material_override = _grave_ground_material()
 	else:
 		var mat := StandardMaterial3D.new()
 		mat.roughness = 0.92
@@ -110,6 +112,45 @@ func _town_ground_material() -> Material:
 		fallback.normal_scale = 2.15
 	if rough:
 		fallback.roughness_texture = rough
+	return fallback
+
+
+func _grave_ground_material() -> Material:
+	var shader := load("res://shaders/grave_ground.gdshader")
+	var earth := _load_tex("res://assets/textures/grave_earth_albedo.jpg")
+	var earth_n := _load_tex("res://assets/textures/grave_earth_normal.png")
+	var earth_r := _load_tex("res://assets/textures/grave_earth_rough.png")
+	var mud := _load_tex("res://assets/textures/grave_mud_albedo.jpg")
+	var path_tex := _load_tex("res://assets/textures/grave_path_albedo.jpg")
+	if shader is Shader and earth:
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("earth_tex", earth)
+		if earth_n:
+			mat.set_shader_parameter("earth_normal", earth_n)
+		if earth_r:
+			mat.set_shader_parameter("earth_rough", earth_r)
+		if mud:
+			mat.set_shader_parameter("mud_tex", mud)
+		if path_tex:
+			mat.set_shader_parameter("path_tex", path_tex)
+		mat.set_shader_parameter("normal_depth", 2.15)
+		return mat
+	var fallback := StandardMaterial3D.new()
+	fallback.roughness = 0.72
+	fallback.metallic = 0.0
+	fallback.vertex_color_use_as_albedo = false
+	fallback.albedo_color = Color.WHITE
+	if earth:
+		fallback.albedo_texture = earth
+		fallback.uv1_scale = Vector3(1.0 / 92.0, 1.0 / 92.0, 1.0)
+		fallback.texture_repeat = true
+	if earth_n:
+		fallback.normal_enabled = true
+		fallback.normal_texture = earth_n
+		fallback.normal_scale = 2.15
+	if earth_r:
+		fallback.roughness_texture = earth_r
 	return fallback
 
 
@@ -205,11 +246,71 @@ func _props(map: Dictionary) -> Node3D:
 
 
 func _drawn_prop(prop: Dictionary) -> Dictionary:
-	if _art != "kit":
+	if _art != "kit" and _art != "graveyard":
 		return prop
 	var drawn := prop.duplicate()
-	drawn["model"] = _town_mesh(str(prop.get("model", "")), prop)
+	if _art == "kit":
+		drawn["model"] = _town_mesh(str(prop.get("model", "")), prop)
+	else:
+		drawn["model"] = _grave_mesh(str(prop.get("model", "")))
+		# Moss cards read as bright clover stamps from the gameplay camera.
+		if str(prop.get("model", "")) == "grass_tufts":
+			drawn["model"] = ""
 	return drawn
+
+
+func _grave_mesh(model_name: String) -> String:
+	match model_name:
+		"headstone_a":
+			return "gy_headstone_a"
+		"headstone_b":
+			return "gy_headstone_b"
+		"headstone_c":
+			return "gy_headstone_c"
+		"grave_open":
+			return "gy_grave_open"
+		"mausoleum":
+			return "gy_mausoleum"
+		"iron_fence":
+			return "gy_iron_fence"
+		"tree_yew":
+			return "gy_tree_yew"
+		"tree_dead":
+			return "gy_tree_dead"
+		"rock_a":
+			return "gy_rock_a"
+		"rock_b":
+			return "gy_rock_b"
+		"rock_c":
+			return "gy_rock_c"
+		"outcrop":
+			return "gy_outcrop"
+		"cliff_a":
+			return "gy_cliff_a"
+		"cliff_b":
+			return "gy_cliff_b"
+		"cliff_end":
+			return "gy_cliff_end"
+		"bush_a":
+			return "gy_bush_a"
+		"bush_b":
+			return "gy_bush_b"
+		"grass_tufts":
+			return "gy_grass_tufts"
+		"shrine":
+			return "gy_shrine"
+		"exit_arch":
+			return "gy_exit_arch"
+		"torch_post":
+			return "gy_torch_post"
+		"lantern_post":
+			return "gy_lantern_post"
+		"signpost":
+			return "gy_signpost"
+		"standing_stone":
+			return "gy_standing_stone"
+		_:
+			return model_name
 
 
 func _town_mesh(model_name: String, prop: Dictionary) -> String:
@@ -358,7 +459,7 @@ func _casts_shadow(model_name: String) -> bool:
 	if model_name.begins_with("grass") or model_name.begins_with("candle"):
 		return false
 	# Fire bowls sit inside their own point light. A cast shadow stamps a dark ring on the flagstones.
-	if model_name == "town_brazier" or model_name == "town_torch" or model_name == "crypt_brazier" or model_name == "campfire" or model_name == "lantern_post" or model_name == "torch_post":
+	if model_name == "town_brazier" or model_name == "town_torch" or model_name == "crypt_brazier" or model_name == "campfire" or model_name == "lantern_post" or model_name == "torch_post" or model_name == "gy_lantern_post" or model_name == "gy_torch_post":
 		return false
 	return true
 
@@ -407,9 +508,16 @@ func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
 			copy.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 			copy.albedo_color.a = 1.0
-			if _art == "kit":
+			if _art == "kit" or _art == "graveyard":
 				copy.cull_mode = BaseMaterial3D.CULL_DISABLED
 			var mat_name := str(copy.resource_name).to_lower()
+			if _art == "graveyard" and mat_name.contains("roof"):
+				copy.albedo_color = Color(1.18, 1.14, 1.06)
+			if _art == "graveyard" and (mat_name.contains("moss") or mat_name.contains("leaf") or mat_name.contains("twig") or mat_name.contains("thorn")):
+				copy.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				copy.alpha_scissor_threshold = 0.4
+			if _art == "graveyard" and mat_name.contains("moss"):
+				copy.albedo_color = Color(0.42, 0.48, 0.34)
 			if mat_name.contains("ember") or (copy.emission_enabled and copy.emission.r > 0.6):
 				copy.emission_enabled = true
 				copy.emission = Color("#ff6a18")
@@ -444,21 +552,23 @@ func _maybe_light(node: Node3D, prop: Dictionary) -> bool:
 	var kind := str(prop.get("kind", ""))
 	var model_name := str(prop.get("model", ""))
 	var warm := light == "torch" or light == "lantern" or kind == "fire" or kind == "torch" or kind == "brazier"
-	if not warm and model_name != "crypt_brazier" and model_name != "campfire" and model_name != "town_brazier" and model_name != "town_torch":
+	if not warm and model_name != "crypt_brazier" and model_name != "campfire" and model_name != "town_brazier" and model_name != "town_torch" and model_name != "gy_torch_post" and model_name != "gy_lantern_post":
 		return false
 	var town := _art == "kit"
+	var yard := _art == "graveyard"
+	var hot := town or yard
 	var omni := OmniLight3D.new()
-	omni.light_color = Color("#ff7820") if town else (Color("#ffc090") if light != "lantern" else Color("#ffd8a8"))
-	# Grimhaven tiles are 32 world units. Town braziers need a wide, hot pool
-	# so the orange fire reads across several flagstones against the cool rain ambient.
-	omni.light_energy = 18.0 if town else 1.6
-	omni.omni_range = 280.0 if town else 96.0
-	omni.omni_attenuation = 1.15 if town else 1.0
-	omni.light_specular = 0.85 if town else 0.5
+	omni.light_color = Color("#ff7820") if hot else (Color("#ffc090") if light != "lantern" else Color("#ffd8a8"))
+	# Grimhaven tiles are 32 world units. Town braziers and graveyard lanterns
+	# need a wide, hot pool so the orange fire reads against the cool rain ambient.
+	omni.light_energy = 18.0 if town else (18.0 if yard else 1.6)
+	omni.omni_range = 280.0 if town else (280.0 if yard else 96.0)
+	omni.omni_attenuation = 1.15 if town else (1.15 if yard else 1.0)
+	omni.light_specular = 0.85 if town else (0.85 if yard else 0.5)
 	omni.shadow_enabled = false
-	omni.position = Vector3(0, 36 if town else 16, 0)
+	omni.position = Vector3(0, 36 if town or yard else 16, 0)
 	node.add_child(omni)
-	if town:
+	if hot:
 		node.add_child(_flame_glow())
 	_lights += 1
 	return true

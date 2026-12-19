@@ -1214,17 +1214,26 @@ func _apply_mood(zone_id: String, art: String) -> void:
 	_env.environment.fog_density = float(mood["density"])
 	_env.environment.ambient_light_color = mood["sky"]
 	var town := bool(mood.get("town", false))
-	_env.environment.ambient_light_energy = float(mood["fill"]) * (0.85 if town else 0.45)
+	var yard := art == "graveyard" or zone_id == "graveyard"
+	_env.environment.ambient_light_energy = float(mood["fill"]) * (0.85 if town else (0.52 if yard else 0.45))
 	_sun.light_color = mood["sun"]
 	_sun.light_energy = float(mood["sun_energy"])
 	_fill.light_color = mood["ground"]
-	_fill.light_energy = float(mood["fill"]) * (0.55 if town else 0.35)
+	_fill.light_energy = float(mood["fill"]) * (0.55 if town else (0.40 if yard else 0.35))
 	if town:
 		_sun.rotation_degrees = Vector3(-42, 48, 0)
 		_sun.shadow_blur = 0.35
 		_env.environment.glow_intensity = 0.42
 		_env.environment.glow_bloom = 0.08
 		_env.environment.glow_hdr_threshold = 0.85
+	elif yard:
+		# First fight outside town: keep silhouettes readable under overcast slate,
+		# and let the lantern pools bloom without washing the dirt.
+		_sun.rotation_degrees = Vector3(-48, 32, 0)
+		_sun.shadow_blur = 0.5
+		_env.environment.glow_intensity = 0.34
+		_env.environment.glow_bloom = 0.06
+		_env.environment.glow_hdr_threshold = 0.92
 	else:
 		_sun.rotation_degrees = Vector3(-48, 32, 0)
 		_sun.shadow_blur = 0.6
