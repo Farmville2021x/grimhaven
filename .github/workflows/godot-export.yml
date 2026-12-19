@@ -1,13 +1,15 @@
 name: Godot desktop build
 
-# Builds a double-click Grimhaven client. Pushes to main that touch the Godot
-# project publish a rolling GitHub Release tagged "latest". Manual runs stay
-# available from the Actions tab.
+# Builds the Windows launcher plus a split Grimhaven.exe / Grimhaven.pck client.
+# Pushes to main that touch the Godot project, launcher, or this workflow
+# publish a rolling GitHub Release tagged "latest". Manual runs stay available
+# from the Actions tab.
 on:
   push:
     branches: [main]
     paths:
       - "godot/**"
+      - "launcher/**"
       - ".github/workflows/godot-export.yml"
   workflow_dispatch:
 
@@ -32,11 +34,29 @@ jobs:
         with:
           node-version: 22
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache-dependency-path: launcher/go.sum
+
       - name: Install the asset tools
         run: npm install
 
       - name: Copy models, music, and data into the Godot project
         run: node godot/sync-assets.mjs
+
+      - name: Test the Windows launcher
+        working-directory: launcher
+        run: go test ./...
+
+      - name: Build GrimhavenLauncher.exe
+        working-directory: launcher
+        run: |
+          set -euo pipefail
+          mkdir -p ../godot/build/windows
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-H windowsgui -s -w" -o ../godot/build/windows/GrimhavenLauncher.exe .
+          file ../godot/build/windows/GrimhavenLauncher.exe | grep -q "PE32+ executable (GUI)"
 
       - name: Stamp version.json with this commit
         id: stamp
@@ -105,14 +125,23 @@ jobs:
           set -euo pipefail
           mkdir -p build/windows build/linux build/macos
           godot --headless --export-release "Windows Desktop" build/windows/Grimhaven.exe
+          test -f build/windows/Grimhaven.exe
+          test -f build/windows/Grimhaven.pck
+          ls -l build/windows/Grimhaven.exe build/windows/Grimhaven.pck build/windows/GrimhavenLauncher.exe
 
       - name: Write the release manifest
         id: manifest
         run: |
           set -euo pipefail
-          EXE="godot/build/windows/Grimhaven.exe"
-          SIZE="$(stat -c%s "${EXE}")"
-          SHA="$(sha256sum "${EXE}" | awk '{print tolower($1)}')"
+          ENGINE="godot/build/windows/Grimhaven.exe"
+          PACK="godot/build/windows/Grimhaven.pck"
+          LAUNCHER="godot/build/windows/GrimhavenLauncher.exe"
+          ENGINE_SIZE="$(stat -c%s "${ENGINE}")"
+          PACK_SIZE="$(stat -c%s "${PACK}")"
+          LAUNCHER_SIZE="$(stat -c%s "${LAUNCHER}")"
+          ENGINE_SHA="$(sha256sum "${ENGINE}" | awk '{print tolower($1)}')"
+          PACK_SHA="$(sha256sum "${PACK}" | awk '{print tolower($1)}')"
+          LAUNCHER_SHA="$(sha256sum "${LAUNCHER}" | awk '{print tolower($1)}')"
           python3 - <<PY
           import json
           payload = {
@@ -120,16 +149,26 @@ jobs:
               "short": "${{ steps.stamp.outputs.short }}",
               "builtAt": "${{ steps.stamp.outputs.built_at }}",
               "tag": "latest",
+              "engineUrl": "https://github.com/Farmville2021x/grimhaven/releases/download/latest/Grimhaven.exe",
+              "engineSize": int("${ENGINE_SIZE}"),
+              "engineSha256": "${ENGINE_SHA}",
+              "pckUrl": "https://github.com/Farmville2021x/grimhaven/releases/download/latest/Grimhaven.pck",
+              "pckSize": int("${PACK_SIZE}"),
+              "pckSha256": "${PACK_SHA}",
+              "launcherUrl": "https://github.com/Farmville2021x/grimhaven/releases/download/latest/GrimhavenLauncher.exe",
+              "launcherSize": int("${LAUNCHER_SIZE}"),
+              "launcherSha256": "${LAUNCHER_SHA}",
               "windowsUrl": "https://github.com/Farmville2021x/grimhaven/releases/download/latest/Grimhaven.exe",
-              "windowsSize": int("${SIZE}"),
-              "windowsSha256": "${SHA}",
+              "windowsSize": int("${ENGINE_SIZE}"),
+              "windowsSha256": "${ENGINE_SHA}",
           }
           with open("godot/build/windows/version.json", "w", encoding="utf-8") as handle:
               json.dump(payload, handle, indent=2)
               handle.write("\n")
           PY
-          echo "size=${SIZE}" >> "${GITHUB_OUTPUT}"
-          echo "sha256=${SHA}" >> "${GITHUB_OUTPUT}"
+          echo "engine_size=${ENGINE_SIZE}" >> "${GITHUB_OUTPUT}"
+          echo "pck_size=${PACK_SIZE}" >> "${GITHUB_OUTPUT}"
+          echo "launcher_size=${LAUNCHER_SIZE}" >> "${GITHUB_OUTPUT}"
 
       - name: Export Linux
         working-directory: godot
@@ -145,7 +184,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Grimhaven-windows
-          path: godot/build/windows/**
+          path: |
+            godot/build/windows/GrimhavenLauncher.exe
+            godot/build/windows/Grimhaven.exe
+            godot/build/windows/Grimhaven.pck
+            godot/build/windows/version.json
           if-no-files-found: error
 
       - name: Upload the Linux game
@@ -168,12 +211,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          NOTES="Automatic Windows build ${GITHUB_SHA}."
+          NOTES="Automatic Windows build ${GITHUB_SHA}. Download GrimhavenLauncher.exe once; later updates patch Grimhaven.pck."
+          ASSETS="godot/build/windows/GrimhavenLauncher.exe godot/build/windows/Grimhaven.exe godot/build/windows/Grimhaven.pck godot/build/windows/version.json"
           if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest godot/build/windows/Grimhaven.exe godot/build/windows/version.json --clobber
+            gh release upload latest ${ASSETS} --clobber
             gh release edit latest --title "Latest Grimhaven desktop build" --notes "${NOTES}"
           else
-            gh release create latest godot/build/windows/Grimhaven.exe godot/build/windows/version.json \
+            gh release create latest ${ASSETS} \
               --title "Latest Grimhaven desktop build" \
               --notes "${NOTES}"
           fi
