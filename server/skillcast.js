@@ -16,14 +16,27 @@ function projectileStyle(fx) {
 }
 
 const BATCH2 = new Set(["ram_charge", "rending_strike", "riposte"]);
+const BATCH3 = new Set(["dread_shout", "pyre_brand", "judgment_leap"]);
+const PAINTED_BOOM = new Set(["ram_charge", "dread_shout", "judgment_leap"]);
 
 // A linked fire, cold, or lightning support repaints the swing.
 // Damage, mana, and cooldowns stay on the numbers already in the gem.
+// Pyre Brand is already on fire, so only a support element changes its color.
 function effectColor(plan, fallback) {
-  if (!BATCH2.has(plan?.def?.id)) return fallback;
-  if ((plan.mods?.fireMore || 0) > 0 || plan.shape?.burn) return "#ff6a28";
-  if ((plan.mods?.coldMore || 0) > 0) return "#9fd4ff";
-  if ((plan.mods?.lightningMore || 0) > 0) return "#f4e27a";
+  const id = plan?.def?.id;
+  if (!BATCH2.has(id) && !BATCH3.has(id)) return fallback;
+  const fire = (plan.mods?.fireMore || 0) > 0;
+  const cold = (plan.mods?.coldMore || 0) > 0;
+  const lightning = (plan.mods?.lightningMore || 0) > 0;
+  if (BATCH2.has(id)) {
+    if (fire || plan.shape?.burn) return "#ff6a28";
+    if (cold) return "#9fd4ff";
+    if (lightning) return "#f4e27a";
+    return fallback;
+  }
+  if (fire) return "#ff6a28";
+  if (cold) return "#9fd4ff";
+  if (lightning) return "#f4e27a";
   return fallback;
 }
 
@@ -200,7 +213,7 @@ function nova(plan, api, x, y, radius, extra) {
   }
   skillEvent(api, plan, { fx: plan.fx, x, y, radius, color: plan.color, ...(extra || {}) });
   const boom = { kind: "explosion", x, y, radius, style: "magic" };
-  if (plan?.def?.id === "ram_charge") {
+  if (PAINTED_BOOM.has(plan?.def?.id)) {
     boom.id = casterId(api);
     boom.gemId = gemIdOf(plan);
   }
@@ -256,7 +269,10 @@ function blink(plan, api, angle) {
 function leap(plan, api) {
   const aim = api.aim || { x: api.player.x, y: api.player.y };
   api.move(aim.x, aim.y);
-  nova(plan, api, api.player.x, api.player.y, plan.shape.radius || 48);
+  nova(plan, api, api.player.x, api.player.y, plan.shape.radius || 48, {
+    angle: api.player.facing,
+    color: effectColor(plan, plan.color),
+  });
 }
 
 function chainSkill(plan, api, angle) {
@@ -442,7 +458,15 @@ function buff(plan, api) {
   if (plan.shape.minions) {
     for (const minion of api.minions()) minion.commandUntil = api.clock + duration;
   }
-  skillEvent(api, plan, { fx: plan.fx || "buff", x: api.player.x, y: api.player.y, radius: 32, color: plan.color });
+  const painted = plan.def?.id === "pyre_brand";
+  skillEvent(api, plan, {
+    fx: plan.fx || "buff",
+    x: api.player.x,
+    y: api.player.y,
+    radius: 32,
+    color: painted ? effectColor(plan, plan.color) : plan.color,
+    ...(painted ? { angle: api.player.facing } : {}),
+  });
 }
 
 function shout(plan, api) {
@@ -450,7 +474,10 @@ function shout(plan, api) {
   api.player.dreadUntil = api.clock + duration;
   api.player.dreadLess = (plan.shape.less || 0.2) * (1 + (plan.mods.buffMore || 0));
   api.player.dreadRadius = plan.shape.radius || 100;
-  nova({ ...plan, shape: { ...plan.shape, damage: 0 } }, api, api.player.x, api.player.y, plan.shape.radius || 100);
+  nova({ ...plan, shape: { ...plan.shape, damage: 0 } }, api, api.player.x, api.player.y, plan.shape.radius || 100, {
+    angle: api.player.facing,
+    color: effectColor(plan, plan.color),
+  });
 }
 
 function curse(plan, api, angle) {

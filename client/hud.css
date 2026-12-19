@@ -577,6 +577,59 @@
 
 #btn-mute.grim-tool { font-size: 0; }
 
+.grim-music {
+  position: relative;
+  flex: 0 0 auto;
+  width: clamp(28px, 2.6vw, 36px);
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.grim-music input[type="range"] {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(68px, calc(var(--dock-h) - 8px));
+  height: 6px;
+  margin: 0;
+  transform: translate(-50%, -50%) rotate(-90deg);
+  border-radius: 3px;
+  background: #2a2018;
+  box-shadow: inset 0 1px 2px rgba(20, 10, 4, 0.55), 0 0 0 1px #c4a05a;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.grim-music input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 14px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #fff6d4, #e0b45a 46%, #6a4420);
+  border: 1px solid #3a2814;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+.grim-music input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 14px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #fff6d4, #e0b45a 46%, #6a4420);
+  border: 1px solid #3a2814;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+.grim-music input[type="range"]::-moz-range-track {
+  height: 6px;
+  background: transparent;
+  border: none;
+}
+
+.grim-music.is-muted { opacity: 0.4; }
+
 @media (max-width: 1100px) {
   :root {
     --orb: clamp(74px, 11.4vh, 92px);

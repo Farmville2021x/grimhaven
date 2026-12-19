@@ -1,6 +1,7 @@
 // Painted swings for the blade skills.
 // A few pooled meshes share geometries. Nothing new is allocated per cast,
 // and hidden slots keep their materials for the next swing.
+// Dread Shout, Pyre Brand, and Judgment Leap reuse the same slots.
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -17,6 +18,9 @@ const TEX_URLS = {
   gust: "/textures/fx_charge_gust.png",
   bleed: "/textures/fx_bleed_splatter.png",
   parry: "/textures/fx_parry_flash.png",
+  shout: "/textures/fx_shout_wave.png",
+  flame: "/textures/fx_fire_flame.png",
+  shock: "/textures/fx_leap_shockwave.png",
 };
 
 const STEEL = new THREE.Color(0xf0e2c8);
@@ -28,11 +32,18 @@ const RING_TINT = new THREE.Color(0xb7a48a);
 const CHARGE = new THREE.Color(0xe0a050);
 const CRIMSON = new THREE.Color(0xa82828);
 const GOLD = new THREE.Color(0xd8c48a);
+const BRASS = new THREE.Color(0xc8a060);
+const EMBER = new THREE.Color(0xff6a28);
+const EMBER_HOT = new THREE.Color(0xffaa33);
+const PALE = new THREE.Color(0xf0d080);
 
 const AUTHORED = {
   ram_charge: 0xe0a050,
   rending_strike: 0xa82828,
   riposte: 0xd8c48a,
+  dread_shout: 0xc8a060,
+  pyre_brand: 0xff6a28,
+  judgment_leap: 0xf0d080,
 };
 
 let parent = null;
@@ -122,7 +133,11 @@ function hideSlot(slot) {
   if (slot.gust) slot.gust.visible = false;
   if (slot.bleed) slot.bleed.visible = false;
   if (slot.parry) slot.parry.visible = false;
+  if (slot.wave) slot.wave.visible = false;
+  if (slot.waveB) slot.waveB.visible = false;
+  if (slot.shock) slot.shock.visible = false;
   for (const puff of slot.dust) puff.visible = false;
+  for (const flame of slot.flames || []) flame.visible = false;
 }
 
 function prepare(slot) {
@@ -131,6 +146,9 @@ function prepare(slot) {
   if (gem === "ram_charge") return prepareRam(slot);
   if (gem === "rending_strike") return prepareRend(slot);
   if (gem === "riposte") return prepareRiposte(slot);
+  if (gem === "dread_shout") return prepareShout(slot);
+  if (gem === "pyre_brand") return preparePyre(slot);
+  if (gem === "judgment_leap") return prepareLeap(slot);
   const cleave = gem === "heavy_cleave";
   const whirl = gem === "whirling_reap";
   slot.arc.geometry = cleave ? geos.cleave : geos.basic;
@@ -167,7 +185,15 @@ function resetExtras(slot) {
   slot.bleed.visible = false;
   slot.parry.visible = false;
   slot.ground.material.color.copy(RING_TINT);
+  slot.ground.position.set(0, 0.16, 0);
   slot.crack.material.color.copy(STONE);
+  slot.crack.position.set(0, 0.2, 16);
+  slot.dustScale = 1;
+  slot.flameCount = 0;
+  if (slot.wave) slot.wave.visible = false;
+  if (slot.waveB) slot.waveB.visible = false;
+  if (slot.shock) slot.shock.visible = false;
+  for (const flame of slot.flames || []) flame.visible = false;
 }
 
 function prepareRam(slot) {
@@ -217,6 +243,78 @@ function prepareRend(slot) {
   slot.sparksUser = sparkSeeds(slot);
 }
 
+function prepareShout(slot) {
+  const tint = castTint(slot, 0xc8a060);
+  slot.arc.visible = false;
+  slot.ring.visible = false;
+  slot.crack.visible = false;
+  slot.sparks.visible = false;
+  slot.wave.position.set(0, 0.28, 0);
+  slot.waveB.position.set(0, 0.42, 0);
+  slot.wave.scale.set(1, 1, 1);
+  slot.waveB.scale.set(1, 1, 1);
+  tintSlash(slot.wave.material, tint);
+  tintSlash(slot.waveB.material, tint);
+  slot.ground.material.color.setHex(tint);
+  slot.ground.position.set(0, 0.16, 0);
+  slot.dustCount = 4;
+  slot.dustScale = 1.15;
+  slot.dust.forEach((puff) => {
+    puff.material.color.copy(DUST);
+  });
+  slot.sparksUser = sparkSeeds(slot);
+}
+
+function preparePyre(slot) {
+  const tint = castTint(slot, 0xff6a28);
+  const hot = tint === 0xff6a28 ? 0xffaa33 : tint;
+  slot.arc.geometry = geos.sweep;
+  slot.arcB.geometry = geos.sweep;
+  slot.arc.position.set(0, 16, 2);
+  slot.arcB.position.set(0, 17, 3);
+  slot.arc.rotation.set(-0.42, 0, 0);
+  slot.arcB.rotation.set(-0.42, 0, 0);
+  slot.arc.scale.set(1, 1, 1);
+  slot.arcB.scale.set(0.78, 0.78, 0.78);
+  slot.ring.visible = false;
+  slot.crack.visible = false;
+  slot.sparks.visible = false;
+  tintSlash(slot.arc.material, tint);
+  tintSlash(slot.arcB.material, hot);
+  slot.ground.material.color.setHex(tint === 0xff6a28 ? 0xff3a1c : tint);
+  slot.ground.position.set(0, 0.16, 6);
+  slot.flameCount = slot.flames.length;
+  slot.flames.forEach((flame) => {
+    flame.material.color.setHex(hot);
+  });
+  slot.dustCount = 0;
+  slot.sparksUser = sparkSeeds(slot);
+}
+
+function prepareLeap(slot) {
+  const tint = castTint(slot, 0xf0d080);
+  slot.arc.geometry = geos.cleave;
+  slot.arc.position.set(0, 22, 6);
+  slot.arc.rotation.set(-0.35, 0, 0);
+  slot.arc.scale.set(1.05, 1.05, 1.05);
+  slot.ring.visible = false;
+  slot.sparks.visible = false;
+  tintSlash(slot.arc.material, tint);
+  tintSlash(slot.shock.material, tint);
+  slot.shock.position.set(0, 0.34, 2);
+  slot.shock.scale.set(1, 1, 1);
+  slot.ground.material.color.setHex(tint);
+  slot.ground.position.set(0, 0.16, 2);
+  slot.crack.position.set(0, 0.22, 2);
+  slot.crack.material.color.copy(STONE);
+  slot.dustCount = 4;
+  slot.dustScale = 1.55;
+  slot.dust.forEach((puff) => {
+    puff.material.color.copy(DUST);
+  });
+  slot.sparksUser = sparkSeeds(slot);
+}
+
 function prepareRiposte(slot) {
   const tint = castTint(slot, 0xd8c48a);
   slot.arc.geometry = geos.thrust;
@@ -255,6 +353,9 @@ function pose(slot) {
   if (gem === "ram_charge") return poseRam(slot, age, info);
   if (gem === "rending_strike") return poseRend(slot, age, info);
   if (gem === "riposte") return poseRiposte(slot, age, info);
+  if (gem === "dread_shout") return poseShout(slot, age, info);
+  if (gem === "pyre_brand") return posePyre(slot, age, info);
+  if (gem === "judgment_leap") return poseLeap(slot, age, info);
   const [hit0, hit1] = info.hitWindow;
   if (gem === "whirling_reap") {
     const spin = pulse(age, hit0 - 0.02, hit1 + 0.14, 0.06, 0.12);
@@ -321,6 +422,89 @@ function poseRiposte(slot, age, info) {
   poseSparks(slot, age);
 }
 
+function poseShout(slot, age, info) {
+  const impact = info.impactTime;
+  const wave = pulse(age, impact - 0.02, impact + 0.62, 0.04, 0.2);
+  showMesh(slot.wave, wave * 0.78);
+  const grow = Math.max(0, Math.min(1, (age - (impact - 0.02)) / 0.45));
+  slot.wave.scale.set(10 + 34 * grow, 10 + 34 * grow, 1);
+  const second = pulse(age, impact + 0.08, impact + 0.78, 0.05, 0.22);
+  showMesh(slot.waveB, second * 0.55);
+  const growB = Math.max(0, Math.min(1, (age - (impact + 0.08)) / 0.5));
+  slot.waveB.scale.set(8 + 46 * growB, 8 + 46 * growB, 1);
+  const ring = pulse(age, impact - 0.04, impact + 0.7, 0.06, 0.18);
+  const throb = 0.72 + 0.28 * Math.sin(age * 18);
+  showMesh(slot.ground, ring * 0.5 * throb);
+  const ringSize = 18 + 6 * Math.sin(age * 14);
+  slot.ground.scale.set(ringSize, ringSize, 1);
+  poseDust(slot, age, impact - 0.02, impact + 0.45, true);
+  poseSparks(slot, age);
+}
+
+function posePyre(slot, age, info) {
+  const [hit0, hit1] = info.hitWindow;
+  const arc = pulse(age, hit0 - 0.04, hit1 + 0.18, 0.05, 0.1);
+  showMesh(slot.arc, arc * 0.92);
+  showMesh(slot.arcB, arc * 0.62);
+  const sweepU = Math.max(0, Math.min(1, (age - (hit0 - 0.04)) / Math.max(0.05, hit1 - hit0 + 0.14)));
+  poseFlames(slot, age, hit0 - 0.02, hit1 + 0.32, sweepU);
+  const ring = pulse(age, info.impactTime - 0.02, info.impactTime + 0.55, 0.03, 0.18);
+  showMesh(slot.ground, ring * 0.72);
+  const grow = Math.max(0, Math.min(1, (age - (info.impactTime - 0.02)) / 0.2));
+  const ringSize = 12 + 16 * grow;
+  slot.ground.scale.set(ringSize, ringSize, 1);
+  poseSparks(slot, age);
+}
+
+function poseLeap(slot, age, info) {
+  const impact = info.impactTime;
+  const slash = pulse(age, impact - 0.12, impact + 0.18, 0.05, 0.08);
+  showMesh(slot.arc, slash * 0.92);
+  const drop = Math.max(0, Math.min(1, (age - (impact - 0.12)) / 0.14));
+  slot.arc.rotation.x = -0.55 + drop * 1.05;
+  const shock = pulse(age, impact - 0.02, impact + 0.48, 0.03, 0.16);
+  showMesh(slot.shock, shock * 0.88);
+  const grow = Math.max(0, Math.min(1, (age - (impact - 0.02)) / 0.22));
+  const shockSize = 14 + 34 * grow;
+  slot.shock.scale.set(shockSize, shockSize, 1);
+  showMesh(slot.ground, shock * 0.66);
+  slot.ground.scale.set(12 + 24 * grow, 12 + 24 * grow, 1);
+  const crack = pulse(age, impact, impact + 0.9, 0.02, 0.3);
+  showMesh(slot.crack, crack * 0.9);
+  const punch = Math.max(0, Math.min(1, (age - impact) / 0.08));
+  const crackSize = 18 * (0.68 + 0.42 * punch);
+  slot.crack.scale.set(crackSize, crackSize, 1);
+  poseDust(slot, age, impact - 0.02, impact + 0.4, true);
+  poseSparks(slot, age);
+}
+
+function poseFlames(slot, age, start, end, sweepU) {
+  const life = Math.max(0.05, end - start);
+  const u = (age - start) / life;
+  const inside = age >= start && age <= end;
+  const count = slot.flameCount || 0;
+  (slot.flames || []).forEach((flame, index) => {
+    if (index >= count || !inside) {
+      flame.visible = false;
+      return;
+    }
+    const along = (index + 0.5) / count;
+    if (sweepU < along * 0.62) {
+      flame.visible = false;
+      return;
+    }
+    const local = Math.min(1, (sweepU - along * 0.62) / 0.38);
+    const fade = Math.sin(Math.min(1, local) * Math.PI) * Math.max(0.25, 1 - u * 0.45);
+    const ang = -1.2 + 2.4 * along;
+    const reach = 12 + local * 8;
+    flame.position.set(Math.sin(ang) * reach, 8 + local * 10 + (index % 2) * 2, Math.cos(ang) * reach);
+    const size = 7 + local * 8;
+    flame.scale.set(size * 0.62, size * 1.15, 1);
+    flame.material.opacity = 0.88 * fade;
+    flame.visible = flame.material.opacity > 0.03;
+  });
+}
+
 function poseDust(slot, age, start, end, outward, trail) {
   const life = Math.max(0.05, end - start);
   const u = (age - start) / life;
@@ -340,7 +524,7 @@ function poseDust(slot, age, start, end, outward, trail) {
     } else {
       puff.position.set(Math.sin(ang) * reach, 3 + u * (outward ? 4 : 7), Math.cos(ang) * reach);
     }
-    const size = (outward ? 9 : 11) * (0.6 + u);
+    const size = (outward ? 9 : 11) * (0.6 + u) * (slot.dustScale || 1);
     puff.scale.set(size, size, 1);
     puff.material.opacity = 0.42 * fade;
     puff.visible = puff.material.opacity > 0.03;
@@ -424,6 +608,7 @@ function sparkSeeds(slot) {
     return seeds;
   }
   if (gem === "ram_charge" || gem === "rending_strike" || gem === "riposte") return batch2Sparks(slot);
+  if (gem === "dread_shout" || gem === "pyre_brand" || gem === "judgment_leap") return batch3Sparks(slot);
   for (let i = 0; i < 6; i++) {
     const a = -0.85 + (1.7 * i) / 5;
     const dir = DIR.clone().set(Math.sin(a), 0.25, Math.cos(a)).normalize();
@@ -466,6 +651,36 @@ function batch2Sparks(slot) {
       life: gem === "riposte" ? 0.22 : 0.28,
       len: gem === "riposte" ? 4.2 : 5.2,
       wid: 1.05,
+      color: tint || painted,
+      dir,
+    });
+  }
+  return seeds;
+}
+
+function batch3Sparks(slot) {
+  const gem = slot.spec.gemId;
+  const info = slot.info;
+  const tint = tintColor(slot);
+  const seeds = [];
+  const n = gem === "dread_shout" ? 6 : 8;
+  for (let i = 0; i < n; i++) {
+    const a = gem === "pyre_brand" ? -1.15 + (2.3 * i) / (n - 1) : (i / n) * Math.PI * 2;
+    const rise = gem === "pyre_brand" ? 16 + (i % 3) * 4 : gem === "judgment_leap" ? 8 + (i % 3) * 3 : 3 + (i % 2) * 2;
+    const out = gem === "dread_shout" ? 7 : gem === "judgment_leap" ? 16 : 6;
+    const dir = DIR.clone().set(Math.sin(a) * 0.35, gem === "pyre_brand" ? 0.9 : 0.45, Math.cos(a) * 0.35).normalize();
+    const painted = gem === "pyre_brand" ? (i % 2 ? EMBER : EMBER_HOT) : gem === "judgment_leap" ? (i % 2 ? PALE : GOLD) : (i % 2 ? BRASS : GOLD);
+    seeds.push({
+      x: Math.sin(a) * (gem === "pyre_brand" ? 14 : 6),
+      y: gem === "pyre_brand" ? 8 : gem === "judgment_leap" ? 6 : 10,
+      z: Math.cos(a) * (gem === "pyre_brand" ? 12 : 6),
+      vx: Math.sin(a) * out,
+      vy: rise,
+      vz: Math.cos(a) * out,
+      born: info.impactTime + (gem === "dread_shout" ? (i % 3) * 0.03 : 0),
+      life: gem === "dread_shout" ? 0.22 : 0.32,
+      len: gem === "dread_shout" ? 3.2 : gem === "judgment_leap" ? 5.6 : 4.6,
+      wid: gem === "dread_shout" ? 0.7 : 1.05,
       color: tint || painted,
       dir,
     });
@@ -523,6 +738,12 @@ function buildSlot() {
   const sparks = new THREE.InstancedMesh(geos.spark, sparkMaterial(textures.spark), 8);
   const bleed = new THREE.Sprite(spriteMaterial(textures.bleed || textures.spark, CRIMSON));
   const parry = new THREE.Sprite(spriteMaterial(textures.parry || textures.spark, GOLD));
+  const wave = new THREE.Mesh(geos.plane, slashMaterial(textures.shout || textures.ring));
+  const waveB = new THREE.Mesh(geos.plane, slashMaterial(textures.shout || textures.ring));
+  const shock = new THREE.Mesh(geos.plane, slashMaterial(textures.shock || textures.ring));
+  wave.rotation.x = -Math.PI / 2;
+  waveB.rotation.x = -Math.PI / 2;
+  shock.rotation.x = -Math.PI / 2;
   bleed.material.blending = THREE.NormalBlending;
   parry.material.blending = THREE.AdditiveBlending;
   sparks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -536,7 +757,16 @@ function buildSlot() {
     dust.push(puff);
     group.add(puff);
   }
-  for (const mesh of [arc, arcB, ring, gust, crack, ground, sparks, bleed, parry]) {
+  const flames = [];
+  for (let i = 0; i < 4; i++) {
+    const flame = new THREE.Sprite(spriteMaterial(textures.flame || textures.spark, EMBER_HOT));
+    flame.material.blending = THREE.AdditiveBlending;
+    flame.visible = false;
+    flame.frustumCulled = false;
+    flames.push(flame);
+    group.add(flame);
+  }
+  for (const mesh of [arc, arcB, ring, gust, crack, ground, sparks, bleed, parry, wave, waveB, shock]) {
     mesh.frustumCulled = false;
     mesh.castShadow = false;
     mesh.receiveShadow = false;
@@ -545,13 +775,38 @@ function buildSlot() {
     group.add(mesh);
   }
   parent.add(group);
-  return { on: false, age: 0, group, arc, arcB, ring, gust, crack, ground, sparks, bleed, parry, dust, sparksUser: [], info: null, spec: null, dualArcs: false };
+  return {
+    on: false,
+    age: 0,
+    group,
+    arc,
+    arcB,
+    ring,
+    gust,
+    crack,
+    ground,
+    sparks,
+    bleed,
+    parry,
+    wave,
+    waveB,
+    shock,
+    dust,
+    flames,
+    sparksUser: [],
+    info: null,
+    spec: null,
+    dualArcs: false,
+    dustScale: 1,
+    flameCount: 0,
+  };
 }
 
 function buildGeometries() {
   return {
     basic: horizontalArc(18, 7, 2.05, 14),
     cleave: verticalArc(26, 9, 12),
+    sweep: horizontalArc(24, 10, 2.7, 18),
     thrust: horizontalArc(15, 4.5, 1.15, 12),
     ring: horizontalArc(17, 6.5, Math.PI * 2, 28, true),
     plane: new THREE.PlaneGeometry(1, 1),
