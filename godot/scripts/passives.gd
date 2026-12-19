@@ -135,3 +135,106 @@ func node_color(node: Dictionary) -> Color:
 			return Color("#6a3d8f")
 		_:
 			return Color("#8a7f70")
+
+
+func bounds() -> Rect2:
+	var nodes: Array = data.get("nodes", [])
+	if nodes.is_empty():
+		return Rect2(-640, -640, 1280, 1280)
+	var min_x := INF
+	var min_y := INF
+	var max_x := -INF
+	var max_y := -INF
+	for node in nodes:
+		if typeof(node) != TYPE_DICTIONARY:
+			continue
+		var x := float(node.get("x", 0))
+		var y := float(node.get("y", 0))
+		min_x = minf(min_x, x)
+		min_y = minf(min_y, y)
+		max_x = maxf(max_x, x)
+		max_y = maxf(max_y, y)
+	var pad := 48.0
+	return Rect2(min_x - pad, min_y - pad, (max_x - min_x) + pad * 2.0, (max_y - min_y) + pad * 2.0)
+
+
+func tier_name(node: Dictionary) -> String:
+	if bool(node.get("travel", false)) and str(node.get("type", "")) == "small":
+		return "Path"
+	match str(node.get("type", "")):
+		"start":
+			return "Class start"
+		"keystone":
+			return "Keystone"
+		"notable":
+			return "Notable"
+		_:
+			return "Small node"
+
+
+func weapon_note(node: Dictionary) -> String:
+	var raw = node.get("weaponStyle", null)
+	if raw == null or str(raw) == "":
+		return ""
+	var styles: Array = raw if typeof(raw) == TYPE_ARRAY else [raw]
+	var words: PackedStringArray = PackedStringArray()
+	for style in styles:
+		words.append(_style_words(str(style)))
+	if words.is_empty():
+		return ""
+	return "Only while you hold %s." % " or ".join(words)
+
+
+func tooltip_lines(node: Dictionary, owned: Array, class_id: String, level: int, bonus: int = 0) -> PackedStringArray:
+	var lines := PackedStringArray()
+	lines.append(str(node.get("name", node.get("id", "Node"))))
+	lines.append(tier_name(node))
+	var text := str(node.get("text", ""))
+	if text != "":
+		lines.append(text)
+	var drawback := str(node.get("drawback", ""))
+	if drawback != "":
+		lines.append(drawback)
+	var stats = node.get("stats", {})
+	if typeof(stats) == TYPE_DICTIONARY and text == "":
+		for key in stats.keys():
+			lines.append("%s %s" % [str(key), str(stats[key])])
+	var gate := weapon_note(node)
+	if gate != "":
+		lines.append(gate)
+	lines.append(status_text(node, owned, class_id, level, bonus))
+	return lines
+
+
+func status_text(node: Dictionary, owned: Array, class_id: String, level: int, bonus: int = 0) -> String:
+	var node_id := str(node.get("id", ""))
+	var start := start_node(class_id)
+	if str(node.get("type", "")) == "start" and node_id == start:
+		return "Your starting point. It costs nothing."
+	if owned.has(node_id):
+		return "Allocated"
+	var check := can_allocate(owned, class_id, level, node_id, bonus)
+	if bool(check.get("ok", false)):
+		return "Click to allocate"
+	var err := str(check.get("error", ""))
+	if err.contains("does not touch"):
+		return "Connect an adjacent node"
+	if err != "":
+		return err
+	return "Locked"
+
+
+func _style_words(style: String) -> String:
+	match style:
+		"sword":
+			return "a sword"
+		"dual":
+			return "dual blades"
+		"bow":
+			return "a bow"
+		"magic":
+			return "a staff"
+		"necro":
+			return "a grave charm"
+		_:
+			return style.replace("_", " ")

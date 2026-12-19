@@ -20,6 +20,7 @@ func _ready() -> void:
 		failed += _expect(hud.has_method("top_left_blank") and bool(hud.top_left_blank()), "top-left HUD is completely blank")
 		failed += _expect(hud.has_method("show_notice"), "HUD can show loot and socket notices")
 		failed += await _inventory_playtest(hud)
+		failed += await _tree_playtest(hud)
 		hud.queue_free()
 		await get_tree().process_frame
 
@@ -84,6 +85,64 @@ func _inventory_playtest(hud: Node) -> int:
 	var packed: Dictionary = inventory.apply_test_drop({"kind": "pack", "uid": "gem-1", "grab_x": 0, "grab_y": 0}, "pack", {"uid": "sword-bag"})
 	failed += _expect(str(packed.get("type")) == "socketGem" and str(packed.get("item")) == "sword-bag", "drag sockets a gem into bag gear")
 	inventory.hide_panel()
+	return failed
+
+
+func _tree_playtest(hud: Node) -> int:
+	var failed := 0
+	var tree = hud.get("tree")
+	if tree == null:
+		return _fail("hud owns the passive tree")
+	if tree.tree.node_count() == 0 and typeof(GameData.passives) == TYPE_DICTIONARY:
+		tree.load_tree(GameData.passives)
+	failed += _expect(tree.tree.node_count() == 1114, "playtest loads the 1114-node passive tree")
+	var you := {
+		"classId": "knight",
+		"passives": ["start_knight"],
+		"points": 3,
+		"spent": 0,
+		"level": 4,
+		"bonusPoints": 0,
+		"nearBram": true,
+	}
+	tree.show_panel(you)
+	tree.fit_to_view(Vector2(1920, 1080))
+	await get_tree().process_frame
+	failed += _expect(tree.visible, "passive tree opens")
+	failed += _expect(tree.size.x >= 1910.0 and tree.size.y >= 1070.0, "passive tree fills 1920x1080")
+	var start_screen: Vector2 = tree.screen_of("start_knight")
+	failed += _expect(start_screen.distance_to(tree.size * 0.5) < 8.0, "tree opens centered on the class start")
+	failed += _expect(tree.node_in_view("start_knight"), "class start is on screen")
+	var before: Vector2 = tree.view_state()["cam"]
+	tree.pan_pixels(Vector2(80, -40))
+	var after: Vector2 = tree.view_state()["cam"]
+	failed += _expect(after.distance_to(before) > 20.0, "panning moves the tree camera")
+	var zoom_before := float(tree.view_state()["zoom"])
+	tree.zoom_by(1.2, tree.size * 0.5)
+	failed += _expect(float(tree.view_state()["zoom"]) > zoom_before, "zoom in raises the tree scale")
+	tree.fit_all()
+	failed += _expect(tree.all_nodes_in_view(2.0), "Fit All keeps every passive node inside the viewport")
+	tree.center_class()
+	tree.hover_node("path_5")
+	await get_tree().process_frame
+	var tip := str(tree.tooltip_text())
+	failed += _expect(tip.contains("Melee Damage") and tip.contains("Click to allocate"), "hovering a neighbour shows an allocate tooltip")
+	failed += _expect(tip.contains("sword") or tip.contains("blade"), "weapon-gated nodes mention the weapon requirement")
+	tree.click_node("path_5")
+	failed += _expect(str(tree.last_request.get("type", "")) == "allocate" and str(tree.last_request.get("nodeId", "")) == "path_5", "clicking a linked node asks the server to allocate")
+	you["passives"] = ["start_knight", "path_5"]
+	you["spent"] = 1
+	tree.refresh(you)
+	tree.hover_node("path_5")
+	failed += _expect(str(tree.tooltip_text()).contains("Allocated"), "allocated nodes refresh from the server state")
+	tree.fit_to_view(Vector2(1366, 768))
+	tree.fit_all()
+	failed += _expect(tree.size.x <= 1366.0 and tree.size.y <= 768.0 and tree.all_nodes_in_view(2.0), "Fit All still works at 1366x768")
+	tree.fit_to_view(Vector2(1024, 768))
+	tree.fit_all()
+	failed += _expect(tree.size.x <= 1024.0 and tree.size.y <= 768.0 and tree.all_nodes_in_view(2.0), "Fit All still works at 1024x768")
+	tree.hide_panel()
+	failed += _expect(not tree.visible, "passive tree closes")
 	return failed
 
 
