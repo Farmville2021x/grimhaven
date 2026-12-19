@@ -503,6 +503,8 @@ export function createWorld(defs) {
       down: false,
       left: false,
       right: false,
+      dx: 0,
+      dy: 0,
       aim: Math.PI / 2,
       attack: false,
       focusId: null,
@@ -809,6 +811,13 @@ export function createWorld(defs) {
     inp.down = !!msg.down;
     inp.left = !!msg.left;
     inp.right = !!msg.right;
+    inp.dx = Number.isFinite(+msg.dx) ? +msg.dx : 0;
+    inp.dy = Number.isFinite(+msg.dy) ? +msg.dy : 0;
+    const step = Math.hypot(inp.dx, inp.dy);
+    if (step > 1.5) {
+      inp.dx *= 1.5 / step;
+      inp.dy *= 1.5 / step;
+    }
     inp.attack = !!msg.attack;
     // One waiting swing. Extra presses while the weapon is still recovering do not stack.
     if (inp.attack) p.attackQueued = true;
@@ -1348,7 +1357,7 @@ export function createWorld(defs) {
 
     const inp = p.input;
     const weapon = tuneWeapon(p, currentWeapon(p));
-    const wasd = !!(inp.up || inp.down || inp.left || inp.right);
+    const wasd = !!(inp.up || inp.down || inp.left || inp.right || inp.dx || inp.dy);
     const pace = PLAYER_SPEED * moveMult(p);
     // Attack speed still gates the next swing. Feet keep moving through the swing.
     const speedScale = statusSpeed(p);
@@ -1361,10 +1370,15 @@ export function createWorld(defs) {
       p.autoPickup = null;
       let dx = 0;
       let dy = 0;
-      if (inp.left) dx -= 1;
-      if (inp.right) dx += 1;
-      if (inp.up) dy -= 1;
-      if (inp.down) dy += 1;
+      if (inp.dx || inp.dy) {
+        dx = inp.dx;
+        dy = inp.dy;
+      } else {
+        if (inp.left) dx -= 1;
+        if (inp.right) dx += 1;
+        if (inp.up) dy -= 1;
+        if (inp.down) dy += 1;
+      }
       const len = Math.hypot(dx, dy) || 1;
       tryMove(p, (dx / len) * pace * speedScale * dt, (dy / len) * pace * speedScale * dt, map);
     } else if (focus) {

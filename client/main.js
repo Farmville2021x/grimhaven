@@ -919,6 +919,8 @@ function sendInput() {
     down: !typing && !dead && move.dy > 0,
     left: !typing && !dead && move.dx < 0,
     right: !typing && !dead && move.dx > 0,
+    dx: !typing && !dead ? move.dx : 0,
+    dy: !typing && !dead ? move.dy : 0,
     aim: state.aim,
     attack: !typing && !dead && state.attackHeld,
     focusId: dead ? null : state.focusId,

@@ -14,7 +14,7 @@ import { attachBladeClips, bladeClipFor, isBladeGem } from "./blade-skills.js";
 import { clearBladeFx, initBladeFx, spawnBladeFx, updateBladeFx } from "./bladefx.js";
 import { fitIdleBody } from "./fit-body.js";
 import { setupGear } from "./gear.js";
-import { SCALE, cameraEye, worldToScreen } from "./iso.js";
+import { CAMERA_DIST, FOV, SCALE, cameraEye, screenToWorld, setCameraFrame, worldToScreen } from "./iso.js";
 import { SHADOW_MAP_SIZE, fitShadowCamera, snapShadowFocus } from "./shadow-fit.js";
 import { assetUrl } from "./asset-url.js";
 import { ACTORS, BONE_VOLLEY_URL, NECRO_CLIPS_URL, PROP_URLS, SPAWN_FX_URL, lookForEnemy, lookForMinion, lookForNpc, modelUrls, resolveClassLook, styleForLook, titleModelUrls } from "./looks.js";
@@ -170,7 +170,7 @@ export function initRenderer(canvas) {
   installMetalEnvironment();
   scene.fog = new THREE.FogExp2(0x141820, 0.002);
   scene.background = new THREE.Color(0x141820);
-  camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.4, 900);
+  camera = new THREE.PerspectiveCamera(FOV, 1, 0.8, 1600);
 
   hemi = new THREE.HemisphereLight(0x6e86b0, 0x2a2018, 0.38);
   scene.add(hemi);
@@ -235,12 +235,8 @@ export function resizeRenderer(w, h, ratio) {
   if (!renderer) return;
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h, false);
-  const halfW = w / (2 * SCALE);
-  const halfH = h / (2 * SCALE);
-  camera.left = -halfW;
-  camera.right = halfW;
-  camera.top = halfH;
-  camera.bottom = -halfH;
+  camera.aspect = w / Math.max(1, h);
+  camera.fov = FOV;
   camera.updateProjectionMatrix();
   labelCanvas.width = Math.floor(w * (ratio || 1));
   labelCanvas.height = Math.floor(h * (ratio || 1));
@@ -262,8 +258,9 @@ export function drawTitle(time) {
   titleTime = time;
   if (titleFigure && titleFigure.userData.mixer) titleFigure.userData.mixer.update(dt);
   const bob = Math.sin(time * 0.6) * 10;
-  camDist = 130;
-  camera.far = 900;
+  camDist = CAMERA_DIST;
+  camera.far = 1600;
+  setCameraFrame(camDist, portrait.zoom, portrait.lift);
   aimCamera(bob, 0, 0, time);
   renderer.render(scene, camera);
   clearLabels();
@@ -315,18 +312,12 @@ export function drawWorld(view) {
   // Front-left sun, so headstones, trunks, and the bridge face read instead of sitting in shadow.
   sunX = kitTown || yard || road || cryptZone || barrow || mill || gallows ? -60 : -70;
   sunZ = kitTown || yard || road || cryptZone || barrow || mill || gallows ? 40 : -36;
-  if (kitTown || yard || road || cryptZone || barrow || mill || gallows) {
-    const halfH = (camera.top - camera.bottom) / (2 * Math.max(0.01, camera.zoom));
-    const closer = halfH * 0.86;
-    // Town chapel spire is about 351. A pine is about 155. The mill wheel is about 122.
-    // A gallows tree is about 135, and it leans over the lane.
-    const roof = kitTown ? 351 : road ? 190 : gallows ? 176 : mill ? 170 : barrow ? 175 : cryptZone ? 140 : 160;
-    camDist = closer + roof * BACK.y + (kitTown ? 80 : 70);
-    camera.far = camDist + closer + (kitTown ? 240 : 220);
-  } else {
-    camDist = 130;
-    camera.far = 900;
-  }
+  // Perspective framing stays fixed. Distance sets how close the player reads,
+  // and the far plane still clears the chapel roof and the crypt hall.
+  camDist = CAMERA_DIST;
+  camera.far = 1600;
+  camera.near = 0.8;
+  setCameraFrame(camDist, portrait.zoom, portrait.lift);
   aimCamera(focus.x, focus.y, view.shake || 0, view.time);
   tuneMood(view);
   pulseShrines(view.time, view.checkpoint);
@@ -359,10 +350,11 @@ function aimCamera(x, z, shake, time) {
   // cut the cones and gables open and you looked into the shell. Pull back
   // along the same view axis (orthographic, so the ground does not move).
   const dist = camDist;
-  camera.position.set(tx + BACK.x * dist, BACK.y * dist, tz + BACK.z * dist);
+  const pull = dist / Math.max(0.01, portrait.zoom);
+  camera.position.set(tx + BACK.x * pull, BACK.y * pull, tz + BACK.z * pull);
   camera.up.set(0, 1, 0);
   camera.lookAt(tx, portrait.lift, tz);
-  camera.zoom = portrait.zoom;
+  camera.fov = FOV;
   camera.updateProjectionMatrix();
   const townSun = view.map && view.map.art === "kit";
   keyLight.position.set(tx + (townSun ? -90 : sunX), townSun ? 58 : 120, tz + (townSun ? 48 : sunZ));
@@ -376,14 +368,35 @@ const shadowUp = new THREE.Vector3();
 const shadowDir = new THREE.Vector3();
 const shadowLook = new THREE.Vector3();
 
+function viewHalfExtents(lookX, lookZ) {
+  let maxR = 1;
+  let maxU = 1;
+  const corners = [
+    [0, 0],
+    [viewW, 0],
+    [0, viewH],
+    [viewW, viewH],
+  ];
+  for (const [sx, sy] of corners) {
+    const ground = screenToWorld(sx, sy, lookX, lookZ, viewW, viewH);
+    const dx = ground.x - lookX;
+    const dz = ground.y - lookZ;
+    const right = Math.abs(dx * shadowRight.x + dz * shadowRight.z);
+    const up = Math.abs(dx * shadowUp.x + dz * shadowUp.z);
+    if (right > maxR) maxR = right;
+    if (up > maxU) maxU = up;
+  }
+  return { w: maxR, h: maxU };
+}
+
 function fitKeyShadow(lookX, lookY, lookZ) {
   camera.updateMatrixWorld(true);
   shadowRight.setFromMatrixColumn(camera.matrixWorld, 0);
   shadowUp.setFromMatrixColumn(camera.matrixWorld, 1);
   shadowDir.setFromMatrixColumn(camera.matrixWorld, 2).negate();
-  const zoom = camera.zoom || 1;
-  const halfW = (camera.right - camera.left) / (2 * zoom);
-  const halfH = (camera.top - camera.bottom) / (2 * zoom);
+  const half = viewHalfExtents(lookX, lookZ);
+  const halfW = half.w;
+  const halfH = half.h;
   if (!(halfW > 1 && halfH > 1)) return;
   const fit = fitShadowCamera({
     focus: keyLight.target.position,

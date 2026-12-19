@@ -28,21 +28,20 @@ test("the camera sits on the world point under the middle of the screen", () => 
   assert.ok(Math.abs(back.y - 800) < 0.001);
 });
 
-test("W moves up the screen, which is northwest in the world", () => {
+test("W moves up the screen", () => {
   const step = screenKeysToWorld({ up: true });
-  assert.ok(step.dx < 0 && step.dy < 0);
-  const here = worldToScreen(100, 100, 0, 0, 0, 0);
-  const there = worldToScreen(100 + step.dx, 100 + step.dy, 0, 0, 0, 0);
+  const here = worldToScreen(100, 100, 100, 100, 1280, 720);
+  const there = worldToScreen(100 + step.dx * 20, 100 + step.dy * 20, 100, 100, 1280, 720);
   assert.ok(there.y < here.y);
-  assert.ok(Math.abs(there.x - here.x) < 0.001);
+  assert.ok(Math.abs(there.x - here.x) < 1.5);
 });
 
 test("D moves right on the screen", () => {
   const step = screenKeysToWorld({ right: true });
-  const here = worldToScreen(100, 100, 0, 0, 0, 0);
-  const there = worldToScreen(100 + step.dx, 100 + step.dy, 0, 0, 0, 0);
+  const here = worldToScreen(100, 100, 100, 100, 1280, 720);
+  const there = worldToScreen(100 + step.dx * 20, 100 + step.dy * 20, 100, 100, 1280, 720);
   assert.ok(there.x > here.x);
-  assert.ok(Math.abs(there.y - here.y) < 0.001);
+  assert.ok(Math.abs(there.y - here.y) < 1.5);
 });
 
 test("opposite keys cancel", () => {
