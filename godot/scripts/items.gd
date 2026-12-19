@@ -81,6 +81,8 @@ static func gold_of(you: Dictionary) -> int:
 
 static var _catalog: Dictionary = {}
 static var _gems: Dictionary = {}
+static var _potions: Dictionary = {}
+static var _prices: Dictionary = {}
 
 
 static func catalog_row(item: Dictionary) -> Dictionary:
@@ -189,32 +191,66 @@ static func _truthy(value) -> bool:
 
 
 static func tooltip_lines(item: Dictionary) -> PackedStringArray:
+	var card := tooltip_card(item)
 	var lines := PackedStringArray()
-	if item.is_empty():
+	if card.is_empty():
 		return lines
+	lines.append(str(card.get("name", "Item")))
+	lines.append(str(card.get("tier", "")))
+	for line in card.get("body", []):
+		lines.append(str(line))
+	return lines
+
+
+static func tooltip_card(item: Dictionary) -> Dictionary:
+	if item.is_empty():
+		return {}
 	var rarity := str(item.get("rarity", "common"))
-	lines.append(str(item.get("name", "Item")))
-	lines.append("%s  ·  item level %d" % [rarity_label(rarity), int(item.get("itemLevel", 1))])
 	var row := catalog_row(item)
+	var body: PackedStringArray = []
 	var base_name := str(item.get("baseName", row.get("baseName", row.get("name", ""))))
 	if base_name != "" and base_name != str(item.get("name", "")):
-		lines.append(base_name)
+		body.append(base_name)
+	elif str(row.get("name", "")) != "" and str(row.get("name", "")) != str(item.get("name", "")):
+		body.append(str(row.get("name")))
+	var need := int(item.get("requiredLevel", row.get("requiredLevel", 0)))
+	if need > 1:
+		body.append("Requires level %d" % need)
 	if is_gem(item):
-		var kind := "Support gem" if str(item.get("gemKind", "")) == "support" else "Skill gem"
-		lines.append("%s  ·  gem level %d" % [kind, int(item.get("gemLevel", 1))])
-		var need := int(item.get("requiredLevel", 1))
-		if need > 1:
-			lines.append("Requires level %d" % need)
-	if int(item.get("hands", 1)) == 2:
-		lines.append("Two-handed")
-	if row.has("damage"):
-		lines.append("Damage %s" % str(row.get("damage")))
-	if row.has("cooldown"):
-		lines.append("Attack every %ss" % str(row.get("cooldown")))
-	if row.has("range"):
-		lines.append("Range %s" % str(row.get("range")))
-	if int(item.get("maxCharges", 0)) > 0:
-		lines.append("Charges %d / %d" % [int(item.get("charges", 0)), int(item.get("maxCharges", 0))])
+		var gem := _gem_row(str(item.get("gemId", item.get("baseId", ""))))
+		var kind := "Support gem" if str(item.get("gemKind", gem.get("gemKind", ""))) == "support" else "Skill gem"
+		body.append("%s  ·  gem level %d" % [kind, int(item.get("gemLevel", 1))])
+		var gem_need := int(item.get("requiredLevel", gem.get("requiredLevel", 1)))
+		if gem_need > 1:
+			body.append("Requires level %d" % gem_need)
+		if gem.has("mana") or item.has("mana"):
+			body.append("Mana %s" % str(item.get("mana", gem.get("mana"))))
+		if gem.has("cooldown") or item.has("cooldown"):
+			body.append("Cooldown %ss" % str(item.get("cooldown", gem.get("cooldown"))))
+		var gem_desc := str(item.get("description", gem.get("description", "")))
+		if gem_desc != "":
+			body.append(gem_desc)
+	if int(item.get("hands", row.get("hands", 1))) == 2:
+		body.append("Two-handed")
+	if item.has("damage") or row.has("damage"):
+		body.append("Damage %s" % str(item.get("damage", row.get("damage"))))
+	if item.has("cooldown") or row.has("cooldown"):
+		if not is_gem(item):
+			var cd := float(item.get("cooldown", row.get("cooldown", 0)))
+			if cd > 0.0:
+				body.append("Attack speed %.2f/s" % (1.0 / cd))
+				body.append("Attack every %ss" % str(item.get("cooldown", row.get("cooldown"))))
+	if item.has("crit") or row.has("crit") or item.has("critChance") or row.has("critChance"):
+		body.append("Critical strike %s%%" % str(item.get("crit", item.get("critChance", row.get("crit", row.get("critChance"))))))
+	if item.has("range") or row.has("range"):
+		body.append("Range %s" % str(item.get("range", row.get("range"))))
+	if item.has("armour") or row.has("armour") or item.has("armor") or row.has("armor"):
+		body.append("Armour %s" % str(item.get("armour", item.get("armor", row.get("armour", row.get("armor"))))))
+	if item.has("evasion") or row.has("evasion"):
+		body.append("Evasion %s" % str(item.get("evasion", row.get("evasion"))))
+	if item.has("bulwark") or row.has("bulwark") or item.has("energyShield") or row.has("energyShield"):
+		body.append("Energy shield %s" % str(item.get("energyShield", item.get("bulwark", row.get("energyShield", row.get("bulwark"))))))
+	_append_flask_lines(body, item, row)
 	for affix in item.get("affixes", []):
 		if typeof(affix) != TYPE_DICTIONARY:
 			continue
@@ -223,29 +259,73 @@ static func tooltip_lines(item: Dictionary) -> PackedStringArray:
 			continue
 		if affix.get("active", true) == false:
 			text += "  (Not active yet)"
-		lines.append(text)
+		body.append(text)
 	if item.get("affixes", []).is_empty():
 		for roll in item.get("rolls", []):
 			if typeof(roll) == TYPE_DICTIONARY and str(roll.get("text", "")) != "":
-				lines.append(str(roll.get("text")))
+				body.append(str(roll.get("text")))
 	var sockets: Array = sockets_of(item)
 	if sockets.size() > 0:
-		lines.append("%d sockets" % sockets.size())
+		body.append("%d sockets" % sockets.size())
 		for i in sockets.size():
 			var gem := socket_gem(sockets[i])
 			if gem.is_empty():
-				lines.append("Socket %d  ·  empty  ·  %s" % [i + 1, socket_attr_name(i, item)])
+				body.append("Socket %d  ·  empty  ·  %s" % [i + 1, socket_attr_name(i, item)])
 			else:
-				lines.append("Socket %d  ·  %s" % [i + 1, str(gem.get("name", "Gem"))])
+				body.append("Socket %d  ·  %s" % [i + 1, str(gem.get("name", "Gem"))])
 		for group in item.get("links", []):
 			if typeof(group) == TYPE_ARRAY and group.size() > 1:
-				lines.append("%d linked" % group.size())
+				body.append("%d linked" % group.size())
 	var desc := str(row.get("description", item.get("description", "")))
-	if desc != "":
-		lines.append(desc)
+	if desc != "" and not is_gem(item):
+		body.append(desc)
 	if int(item.get("qty", 1)) > 1:
-		lines.append("Stack of %d" % int(item.get("qty", 1)))
-	return lines
+		body.append("Stack of %d" % int(item.get("qty", 1)))
+	var sell := sell_value(item)
+	if sell > 0:
+		body.append("Sell value %d gold" % sell)
+	return {
+		"name": str(item.get("name", "Item")),
+		"rarity": rarity,
+		"tier": "%s  ·  item level %d" % [rarity_label(rarity), int(item.get("itemLevel", 1))],
+		"body": body,
+	}
+
+
+static func sell_value(item: Dictionary) -> int:
+	if item.is_empty():
+		return 0
+	var id := base_id(item)
+	if id in KEEP_SELL or str(item.get("name", "")).to_lower() == "gold":
+		return 0
+	var prices := _price_table()
+	var listed := float(item.get("price", -1))
+	var base := listed
+	if not (is_gem(item) and listed >= 0.0):
+		var row: Dictionary = prices.get(str(item.get("rarity", "common")), prices.get("common", {"buy": 12, "perLevel": 2}))
+		var level := maxi(1, int(item.get("itemLevel", 1)))
+		base = float(row.get("buy", 12)) + float(level - 1) * float(row.get("perLevel", 2))
+	var rate := float(prices.get("sellRate", 0.25))
+	var each := maxi(1, int(floor(base * rate)))
+	return each * maxi(1, int(item.get("qty", 1)))
+
+
+static func _append_flask_lines(body: PackedStringArray, item: Dictionary, row: Dictionary) -> void:
+	var max_charges := int(item.get("maxCharges", row.get("maxCharges", 0)))
+	if max_charges <= 0 and str(item.get("flask", row.get("flask", ""))) == "":
+		return
+	if max_charges > 0:
+		body.append("Charges %d / %d" % [int(item.get("charges", max_charges)), max_charges])
+	var flask_kind := str(item.get("flask", row.get("flask", "")))
+	var tier := _flask_tier(int(item.get("itemLevel", row.get("itemLevel", 1))))
+	if item.has("life") or row.has("life") or (flask_kind in ["life", "hybrid"] and not tier.is_empty()):
+		body.append("Restores %s life" % str(item.get("life", row.get("life", tier.get("life", "")))))
+	if item.has("mana") or row.has("mana") or (flask_kind in ["mana", "hybrid"] and not tier.is_empty()):
+		body.append("Restores %s mana" % str(item.get("mana", row.get("mana", tier.get("mana", "")))))
+	if item.has("duration") or row.has("duration") or tier.has("duration"):
+		body.append("Over %ss" % str(item.get("duration", row.get("duration", tier.get("duration", "")))))
+	if item.has("useCost") or row.has("useCost") or tier.has("useCost"):
+		body.append("Sip uses %s charges" % str(item.get("useCost", row.get("useCost", tier.get("useCost", "")))))
 
 
 static func tooltip_text(item: Dictionary) -> String:
@@ -560,6 +640,50 @@ static func _gem_row(gem_id: String) -> Dictionary:
 	if typeof(row) == TYPE_DICTIONARY:
 		return row
 	return {}
+
+
+static func _flask_tier(item_level: int) -> Dictionary:
+	var potions := _potion_file()
+	var chosen := {}
+	for tier in potions.get("tiers", []):
+		if typeof(tier) != TYPE_DICTIONARY:
+			continue
+		if int(tier.get("itemLevel", 1)) <= item_level:
+			chosen = tier
+	return chosen
+
+
+static func _potion_file() -> Dictionary:
+	if not _potions.is_empty():
+		return _potions
+	var path := "res://assets/data/potions.json"
+	if FileAccess.file_exists(path):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if typeof(parsed) == TYPE_DICTIONARY:
+			_potions = parsed
+	return _potions
+
+
+static func _price_table() -> Dictionary:
+	if not _prices.is_empty():
+		return _prices
+	_prices = {
+		"sellRate": 0.25,
+		"common": {"buy": 12, "perLevel": 2},
+		"magic": {"buy": 40, "perLevel": 8},
+		"rare": {"buy": 200, "perLevel": 24},
+		"unique": {"buy": 500, "perLevel": 30},
+	}
+	var path := "res://assets/data/vendors.json"
+	if FileAccess.file_exists(path):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if typeof(parsed) == TYPE_DICTIONARY:
+			if parsed.has("sellRate"):
+				_prices["sellRate"] = parsed.get("sellRate")
+			if typeof(parsed.get("prices")) == TYPE_DICTIONARY:
+				for key in parsed.get("prices").keys():
+					_prices[str(key)] = parsed.get("prices")[key]
+	return _prices
 
 
 static func _gem_catalog() -> Dictionary:
