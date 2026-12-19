@@ -13,50 +13,63 @@ import { T, TILE_SIZE, isSolid } from "../shared/tiles.js";
 const M = 21;
 
 export const ROAD_MODELS = [
-  "tree_oak",
-  "tree_pine",
-  "tree_dead",
-  "bush_a",
-  "bush_b",
-  "grass_tufts",
-  "rock_a",
-  "rock_b",
-  "rock_c",
-  "outcrop",
-  "cliff_a",
-  "cliff_b",
-  "cliff_end",
-  "log",
-  "fence_wood",
-  "cart_broken",
-  "tent",
-  "palisade",
-  "campfire",
-  "barrel",
-  "crate",
+  "road_alder",
+  "road_beech",
+  "road_dead",
+  "road_dead_b",
+  "road_snag",
+  "road_bush_a",
+  "road_bush_b",
+  "road_grass",
+  "road_fern",
+  "road_fern_b",
+  "road_reed",
+  "road_rock_a",
+  "road_rock_b",
+  "road_rock_c",
+  "road_outcrop",
+  "road_outcrop_b",
+  "road_cliff_a",
+  "road_cliff_b",
+  "road_cliff_end",
+  "road_log",
+  "road_fence",
+  "road_gate",
+  "road_cart",
+  "road_wheel",
+  "road_tent",
+  "road_palisade",
+  "road_watchtower",
+  "road_brazier",
+  "road_barrel",
+  "road_crate",
+  "road_milestone",
+  "road_pillar",
   "shrine",
   "exit_arch",
-  "lantern_post",
-  "torch_post",
+  "road_lantern",
   "signpost",
   "bridge_stone",
 ];
 
 const BOUNDS = {
-  rock_a: { minX: -1.12, maxX: 1.29, minZ: -0.96, maxZ: 0.91 },
-  rock_b: { minX: -0.73, maxX: 1.27, minZ: -0.79, maxZ: 0.71 },
-  rock_c: { minX: -0.75, maxX: 0.9, minZ: -0.56, maxZ: 0.74 },
-  outcrop: { minX: -3, maxX: 3.01, minZ: -1.73, maxZ: 2.01 },
-  cliff_a: { minX: -3.88, maxX: 3.65, minZ: -1.93, maxZ: 2.58 },
-  cliff_b: { minX: -3.99, maxX: 3.69, minZ: -2.02, maxZ: 2.6 },
-  cliff_end: { minX: -3.14, maxX: 2.63, minZ: -1.66, maxZ: 2.4 },
-  log: { minX: -1.94, maxX: 1.86, minZ: -1, maxZ: 0.72 },
-  fence_wood: { minX: -1.76, maxX: 1.97, minZ: -0.28, maxZ: 0.37 },
-  cart_broken: { minX: -2.36, maxX: 3.23, minZ: -2.42, maxZ: 1.97 },
-  tent: { minX: -2.82, maxX: 2, minZ: -1.72, maxZ: 1.72 },
-  palisade: { minX: -3.14, maxX: 3.14, minZ: -0.7, maxZ: 0.69 },
-  barrel: { minX: -0.47, maxX: 0.5, minZ: -0.47, maxZ: 0.45 },
-  crate: { minX: -0.55, maxX: 0.55, minZ: -0.55, maxZ: 0.55 },
+  road_rock_a: { minX: -1.10, maxX: 1.10, minZ: -0.70, maxZ: 0.70 },
+  road_rock_b: { minX: -0.90, maxX: 0.90, minZ: -0.58, maxZ: 0.57 },
+  road_rock_c: { minX: -0.63, maxX: 0.63, minZ: -0.60, maxZ: 0.60 },
+  road_outcrop: { minX: -2.81, maxX: 2.80, minZ: -0.70, maxZ: 0.69 },
+  road_outcrop_b: { minX: -2.45, maxX: 2.45, minZ: -1.60, maxZ: 1.60 },
+  road_cliff_a: { minX: -3.70, maxX: 3.70, minZ: -1.20, maxZ: 1.20 },
+  road_cliff_b: { minX: -3.60, maxX: 3.60, minZ: -1.15, maxZ: 1.15 },
+  road_cliff_end: { minX: -2.30, maxX: 2.30, minZ: -1.20, maxZ: 1.20 },
+  road_log: { minX: -1.80, maxX: 1.80, minZ: -0.14, maxZ: 0.14 },
+  road_fence: { minX: -1.55, maxX: 1.55, minZ: -0.11, maxZ: 0.11 },
+  road_gate: { minX: -1.65, maxX: 1.65, minZ: -0.09, maxZ: 0.09 },
+  road_cart: { minX: -1.86, maxX: 1.86, minZ: -1.03, maxZ: 1.03 },
+  road_tent: { minX: -1.70, maxX: 1.70, minZ: -1.25, maxZ: 1.25 },
+  road_palisade: { minX: -1.74, maxX: 1.74, minZ: -0.66, maxZ: 0.66 },
+  road_watchtower: { minX: -1.76, maxX: 1.76, minZ: -1.76, maxZ: 1.76 },
+  road_barrel: { minX: -0.37, maxX: 0.37, minZ: -0.37, maxZ: 0.37 },
+  road_crate: { minX: -0.35, maxX: 0.35, minZ: -0.35, maxZ: 0.35 },
 };
 
 // Deck occupies two columns. The parapets sit on the columns to either side.
@@ -402,6 +415,42 @@ export function buildNorthRoad(spec) {
     overhang: true,
     blocks: railBlocks,
   });
+  const bridgeLamps = [
+    { col: BRIDGE_COL - 1, row: BRIDGE_ROW - 1 },
+    { col: BRIDGE_COL + 2, row: BRIDGE_ROW - 1 },
+    { col: BRIDGE_COL - 1, row: BRIDGE_ROW + BRIDGE_LEN },
+    { col: BRIDGE_COL + 2, row: BRIDGE_ROW + BRIDGE_LEN },
+  ];
+  for (const lamp of bridgeLamps) {
+    props.push({
+      model: "road_lantern",
+      x: (lamp.col + 0.5) * TILE_SIZE,
+      y: (lamp.row + 0.5) * TILE_SIZE,
+      yaw: lamp.col < BRIDGE_COL ? 0.4 : -0.4,
+      scale: 1.22,
+      light: "lantern",
+      overhang: true,
+      blocks: [],
+    });
+  }
+  const marks = [
+    { col: 64, row: 16, yaw: 0.3 },
+    { col: 70, row: 50, yaw: -0.2 },
+    { col: 52, row: 84, yaw: 0.5 },
+    { col: 90, row: 116, yaw: -0.35 },
+  ];
+  for (const mark of marks) {
+    if (isSolid(tiles[idx(mark.col, mark.row)])) continue;
+    props.push({
+      model: "road_milestone",
+      x: (mark.col + 0.5) * TILE_SIZE,
+      y: (mark.row + 0.5) * TILE_SIZE,
+      yaw: mark.yaw,
+      scale: 1,
+      overhang: true,
+      blocks: [],
+    });
+  }
 
   function clearsPacks(col, row, w, h) {
     const cx = col + w / 2;
@@ -469,7 +518,7 @@ export function buildNorthRoad(spec) {
     const along = Math.abs(Math.cos(cart.yaw)) >= Math.abs(Math.sin(cart.yaw));
     const w = along ? 4 : 3;
     const h = along ? 3 : 4;
-    if (seek("cart_broken", cart.col, cart.row, w, h, cart.yaw, "cart", 6)) cartCount += 1;
+    if (seek("road_cart", cart.col, cart.row, w, h, cart.yaw, "cart", 6)) cartCount += 1;
   }
   if (cartCount < 3) throw new Error("The fallen carts did not sit on the roadside.");
 
@@ -487,7 +536,7 @@ export function buildNorthRoad(spec) {
     const along = Math.abs(Math.cos(fence.yaw)) >= Math.abs(Math.sin(fence.yaw));
     const w = along ? 3 : 1;
     const h = along ? 1 : 3;
-    if (seek("fence_wood", fence.col, fence.row, w, h, fence.yaw, "fence", 5)) fenceCount += 1;
+    if (seek("road_fence", fence.col, fence.row, w, h, fence.yaw, "fence", 5)) fenceCount += 1;
   }
   if (fenceCount < 4) throw new Error("The roadside fences had nowhere to stand.");
 
@@ -502,7 +551,7 @@ export function buildNorthRoad(spec) {
     const along = Math.abs(Math.cos(log.yaw)) >= Math.abs(Math.sin(log.yaw));
     const w = along ? 3 : 2;
     const h = along ? 2 : 3;
-    if (seek("log", log.col, log.row, w, h, log.yaw, "log", 5)) logCount += 1;
+    if (seek("road_log", log.col, log.row, w, h, log.yaw, "log", 5)) logCount += 1;
   }
   if (logCount < 3) throw new Error("The fallen logs had nowhere to lie.");
 
@@ -513,7 +562,7 @@ export function buildNorthRoad(spec) {
   ];
   let tentCount = 0;
   for (const tent of tents) {
-    if (seek("tent", tent.col, tent.row, 4, 3, tent.yaw, "tent", 4)) tentCount += 1;
+    if (seek("road_tent", tent.col, tent.row, 4, 3, tent.yaw, "tent", 4)) tentCount += 1;
   }
   if (tentCount < 3) throw new Error("The bandit tents did not fit in the clearing.");
 
@@ -528,17 +577,17 @@ export function buildNorthRoad(spec) {
     const along = Math.abs(Math.cos(stake.yaw)) >= Math.abs(Math.sin(stake.yaw));
     const w = along ? 5 : 2;
     const h = along ? 2 : 5;
-    if (seek("palisade", stake.col, stake.row, w, h, stake.yaw, "stake", 4)) stakeCount += 1;
+    if (seek("road_palisade", stake.col, stake.row, w, h, stake.yaw, "stake", 4)) stakeCount += 1;
   }
   if (stakeCount < 3) throw new Error("The palisade did not ring the camp.");
 
   const piles = [
-    { model: "barrel", col: 26, row: 100 },
-    { model: "barrel", col: 27, row: 101 },
-    { model: "crate", col: 25, row: 108 },
-    { model: "crate", col: 30, row: 104 },
-    { model: "barrel", col: 22, row: 102 },
-    { model: "crate", col: 31, row: 98 },
+    { model: "road_barrel", col: 26, row: 100 },
+    { model: "road_barrel", col: 27, row: 101 },
+    { model: "road_crate", col: 25, row: 108 },
+    { model: "road_crate", col: 30, row: 104 },
+    { model: "road_barrel", col: 22, row: 102 },
+    { model: "road_crate", col: 31, row: 98 },
   ];
   for (const pile of piles) {
     const yaw = ((hash(pile.col, pile.row) % 20) - 10) * 0.04;
@@ -557,7 +606,7 @@ export function buildNorthRoad(spec) {
     if (col < 2 || row < 2 || isSolid(tiles[idx(col, row)])) continue;
     if (POCKETS.some((pocket) => Math.hypot(pocket.col - col, pocket.row - row) < pocket.clear - 1)) continue;
     props.push({
-      model: "campfire",
+      model: "road_brazier",
       kind: "fire",
       x: (col + 0.5) * TILE_SIZE,
       y: (row + 0.5) * TILE_SIZE,
@@ -611,10 +660,12 @@ export function buildNorthRoad(spec) {
     }
     return false;
   }
-  plantNear("tree_oak", 78, 12, 0.6);
-  plantNear("tree_pine", 46, 14, 1.4);
-  plantNear("tree_dead", 58, 22, 2.2);
-  seek("rock_b", 72, 20, 2, 1, 0.4, "rock", 4);
+  plantNear("road_beech", 78, 12, 0.6);
+  plantNear("road_alder", 46, 14, 1.4);
+  plantNear("road_dead", 58, 22, 2.2);
+  seek("road_rock_b", 72, 20, 2, 1, 0.4, "rock", 4);
+  seek("road_watchtower", 24, 94, 3, 3, 0.4, "tower", 5);
+  seek("road_gate", 32, 112, 3, 1, 0.2, "gate", 4);
   dress(tiles, role, taken, cols, rows, props);
   scatterLife(tiles, keep, cols, rows, props, POCKETS);
   dressBanks(tiles, keep, cols, rows, props, POCKETS);
@@ -912,10 +963,11 @@ function dress(tiles, role, taken, cols, rows, props) {
   }
 
   const BIG = [
-    ["cliff_a", 5, 3],
-    ["cliff_b", 5, 3],
-    ["outcrop", 4, 3],
-    ["cliff_end", 4, 3],
+    ["road_cliff_a", 5, 3],
+    ["road_cliff_b", 5, 3],
+    ["road_outcrop", 4, 3],
+    ["road_outcrop_b", 4, 3],
+    ["road_cliff_end", 4, 3],
   ];
 
   function placeBig(col, row, h, yawJ) {
@@ -944,7 +996,7 @@ function dress(tiles, role, taken, cols, rows, props) {
     const h = hash(col, row);
     const yaw = ((h % 360) * Math.PI) / 180;
     const clump = Math.sin(col * 0.16) + Math.sin(row * 0.12 + 0.7);
-    const tree = clump > 0.55 ? "tree_pine" : clump < -0.35 ? "tree_oak" : h % 5 === 0 ? "tree_dead" : "tree_oak";
+    const tree = clump > 0.55 ? "road_snag" : clump < -0.35 ? "road_beech" : h % 5 === 0 ? "road_dead" : h % 3 === 0 ? "road_dead_b" : "road_alder";
     const beside = edge(col, row) || { dc: 0, dr: 0 };
     const c = beside.dc > 0 ? col - 1 : col;
     const r = beside.dr > 0 ? row - 1 : row;
@@ -972,18 +1024,18 @@ function dress(tiles, role, taken, cols, rows, props) {
       if (beside && h % 3 !== 0) {
         const alongX = beside.dr !== 0;
         const fenceYaw = (alongX ? 0.15 * (h % 5) : Math.PI / 2) + yawJ;
-        if (alongX && put("fence_wood", col, row, 3, 1, fenceYaw, false)) continue;
-        if (!alongX && put("fence_wood", col, row, 1, 3, fenceYaw, false)) continue;
+        if (alongX && put("road_fence", col, row, 3, 1, fenceYaw, false)) continue;
+        if (!alongX && put("road_fence", col, row, 1, 3, fenceYaw, false)) continue;
       }
-      const tree = h % 2 ? "tree_pine" : "tree_oak";
+      const tree = h % 2 ? "road_snag" : "road_alder";
       if (put(tree, col, row, 2, 2, ((h % 360) * Math.PI) / 180, true)) continue;
     }
     if (placeBig(col, row, h, yawJ)) continue;
-    if (put("rock_a", col, row, 2, 2, yawJ, false)) continue;
-    if (put("rock_b", col, row, 2, 1, yawJ, false)) continue;
-    if (put("rock_b", col, row, 1, 2, Math.PI / 2, false)) continue;
-    if (put("log", col, row, 3, 2, yawJ, false)) continue;
-    put("rock_c", col, row, 1, 1, yawJ, false);
+    if (put("road_rock_a", col, row, 2, 2, yawJ, false)) continue;
+    if (put("road_rock_b", col, row, 2, 1, yawJ, false)) continue;
+    if (put("road_rock_b", col, row, 1, 2, Math.PI / 2, false)) continue;
+    if (put("road_log", col, row, 3, 2, yawJ, false)) continue;
+    put("road_rock_c", col, row, 1, 1, yawJ, false);
   }
 }
 
@@ -1006,9 +1058,9 @@ function dressBanks(tiles, keep, cols, rows, props, pockets) {
       if (!beside) continue;
       const h = hash(col, row);
       const yaw = ((h % 20) - 10) * 0.12;
-      if (bushes < 90 && h % 4 === 0) {
+      if (bushes < 140 && h % 3 === 0) {
         props.push({
-          model: h % 2 ? "bush_b" : "bush_a",
+          model: h % 3 === 0 ? "road_reed" : h % 2 ? "road_fern" : "road_bush_a",
           x: (col + 0.5) * TILE_SIZE,
           y: (row + 0.5) * TILE_SIZE,
           yaw,
@@ -1019,7 +1071,7 @@ function dressBanks(tiles, keep, cols, rows, props, pockets) {
         bushes += 1;
       } else if (tufts < 70 && h % 3 === 1) {
         props.push({
-          model: "grass_tufts",
+          model: h % 2 ? "road_fern_b" : "road_grass",
           x: (col + 0.45) * TILE_SIZE,
           y: (row + 0.55) * TILE_SIZE,
           yaw,
@@ -1030,7 +1082,7 @@ function dressBanks(tiles, keep, cols, rows, props, pockets) {
         tufts += 1;
       } else if (rocks < 40 && h % 9 === 2) {
         props.push({
-          model: "rock_c",
+          model: "road_rock_c",
           x: (col + 0.5) * TILE_SIZE,
           y: (row + 0.5) * TILE_SIZE,
           yaw,
@@ -1068,7 +1120,7 @@ function scatterLife(tiles, keep, cols, rows, props, pockets) {
       if (!beside) continue;
       if (bushes < 140 && h % 9 === 0) {
         props.push({
-          model: h % 2 ? "bush_b" : "bush_a",
+          model: h % 2 ? "road_bush_b" : "road_bush_a",
           x: (col + 0.35 + (h % 5) * 0.08) * TILE_SIZE,
           y: (row + 0.4) * TILE_SIZE,
           yaw: ((h % 20) - 10) * 0.12,
@@ -1079,7 +1131,7 @@ function scatterLife(tiles, keep, cols, rows, props, pockets) {
         bushes += 1;
       } else if (tufts < 200 && h % 7 === 0) {
         props.push({
-          model: "grass_tufts",
+          model: "road_grass",
           x: (col + 0.5) * TILE_SIZE,
           y: (row + 0.5) * TILE_SIZE,
           yaw: ((h % 16) - 8) * 0.15,
@@ -1110,12 +1162,12 @@ function placeLights(tiles, cols, rows, props) {
     const row = clamp(post.row, 3, rows - 4);
     if (isSolid(tiles[row * cols + col])) continue;
     props.push({
-      model: post.lantern ? "lantern_post" : "torch_post",
+      model: post.lantern ? "road_lantern" : "road_brazier",
       x: (col + 0.5) * TILE_SIZE,
       y: (row + 0.5) * TILE_SIZE,
       yaw: ((hash(col, row) % 10) - 5) * 0.08,
       scale: 0.96,
-      light: post.lantern ? "lantern" : "torch",
+      light: post.lantern ? "lantern" : "fire",
       overhang: true,
       blocks: [],
     });

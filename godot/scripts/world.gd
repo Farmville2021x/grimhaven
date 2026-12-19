@@ -1338,6 +1338,7 @@ func _apply_mood(zone_id: String, art: String) -> void:
 	_fill.light_color = mood["ground"]
 	_fill.light_energy = float(mood["fill"]) * (0.55 if town else 0.35)
 	var yard := art == "graveyard" or zone_id == "graveyard"
+	var road := art == "road" or zone_id == "north_road"
 	if town:
 		_sun.rotation_degrees = Vector3(-42, 48, 0)
 		_sun.shadow_blur = 0.35
@@ -1352,6 +1353,15 @@ func _apply_mood(zone_id: String, art: String) -> void:
 		_env.environment.glow_intensity = 0.46
 		_env.environment.glow_bloom = 0.09
 		_env.environment.glow_hdr_threshold = 0.78
+		_fill.light_energy = float(mood["fill"]) * 0.32
+	elif road:
+		_sun.rotation_degrees = Vector3(-38, 42, 0)
+		_sun.shadow_blur = 0.28
+		_sun.shadow_enabled = true
+		_env.environment.ambient_light_energy = float(mood["fill"]) * 0.52
+		_env.environment.glow_intensity = 0.48
+		_env.environment.glow_bloom = 0.1
+		_env.environment.glow_hdr_threshold = 0.74
 		_fill.light_energy = float(mood["fill"]) * 0.32
 	else:
 		_sun.rotation_degrees = Vector3(-48, 32, 0)

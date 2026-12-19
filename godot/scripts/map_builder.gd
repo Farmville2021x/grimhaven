@@ -50,7 +50,7 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 			var z1 := z0 + ts
 			var y := 0.0
 			if tile == GrimSim.T_WATER:
-				y = -2.5
+				y = -14.0 if art == "road" else -2.5
 			elif (tile == GrimSim.T_WALL or tile == GrimSim.T_WELL) and not modeled:
 				_box(st, x0, z0, x1, z1, 0.0, 10.0, GameData.tile_tint(tile))
 				continue
@@ -59,6 +59,8 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 				tint = GameData.tile_tint(GrimSim.T_STONE)
 			if art == "graveyard":
 				_quad_yard(st, tiles, cols, rows, col, row, x0, z0, x1, z1, y)
+			elif art == "road":
+				_quad_road(st, tiles, cols, rows, col, row, x0, z0, x1, z1, y)
 			else:
 				_quad(st, x0, z0, x1, z1, y, tint)
 	var mesh := st.commit()
@@ -69,6 +71,8 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 		inst.material_override = _town_ground_material()
 	elif art == "graveyard":
 		inst.material_override = _graveyard_ground_material()
+	elif art == "road":
+		inst.material_override = _road_ground_material()
 	else:
 		var mat := StandardMaterial3D.new()
 		mat.roughness = 0.92
@@ -148,6 +152,38 @@ func _graveyard_ground_material() -> Material:
 	return fallback
 
 
+func _road_ground_material() -> Material:
+	var shader := load("res://shaders/road_ground.gdshader")
+	var grass := _load_tex("res://assets/textures/road_grass_albedo.jpg")
+	var mud := _load_tex("res://assets/textures/road_mud_albedo.jpg")
+	var bank := _load_tex("res://assets/textures/road_bank_albedo.jpg")
+	var stone := _load_tex("res://assets/textures/road_stone_albedo.jpg")
+	var nrm := _load_tex("res://assets/textures/road_grass_normal.png")
+	var rough := _load_tex("res://assets/textures/road_grass_rough.png")
+	if shader is Shader and grass and mud and bank and stone:
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("grass_tex", grass)
+		mat.set_shader_parameter("mud_tex", mud)
+		mat.set_shader_parameter("bank_tex", bank)
+		mat.set_shader_parameter("stone_tex", stone)
+		if nrm:
+			mat.set_shader_parameter("grass_n", nrm)
+		if rough:
+			mat.set_shader_parameter("grass_r", rough)
+		mat.set_shader_parameter("normal_depth", 1.15)
+		return mat
+	var fallback := StandardMaterial3D.new()
+	fallback.roughness = 0.72
+	fallback.metallic = 0.0
+	fallback.vertex_color_use_as_albedo = false
+	if grass:
+		fallback.albedo_texture = grass
+		fallback.uv1_scale = Vector3(1.0 / 92.0, 1.0 / 92.0, 1.0)
+		fallback.texture_repeat = true
+	return fallback
+
+
 func _load_tex(path: String) -> Texture2D:
 	if path == "":
 		return null
@@ -177,6 +213,67 @@ func _yard_corner_tint(tiles: Array, cols: int, rows: int, col: int, row: int) -
 	if n == 0:
 		return GameData.tile_tint(GrimSim.T_GRASS)
 	return acc / float(n)
+
+
+func _road_tile_tint(tile: int) -> Color:
+	match tile:
+		GrimSim.T_PATH:
+			return Color("#d16b33")
+		GrimSim.T_BRIDGE:
+			return Color("#73766f")
+		GrimSim.T_WATER:
+			return Color("#143044")
+		GrimSim.T_WALL, GrimSim.T_WELL:
+			return Color("#2f4a28")
+		_:
+			return Color("#2f4a28")
+
+
+func _road_corner_tint(tiles: Array, cols: int, rows: int, col: int, row: int) -> Color:
+	var acc := Color(0, 0, 0, 1)
+	var n := 0
+	for dz in [-1, 0]:
+		for dx in [-1, 0]:
+			var c: int = col + dx
+			var r: int = row + dz
+			if c < 0 or r < 0 or c >= cols or r >= rows:
+				continue
+			acc += _road_tile_tint(int(tiles[r * cols + c]))
+			n += 1
+	if n == 0:
+		return _road_tile_tint(GrimSim.T_GRASS)
+	return acc / float(n)
+
+
+func _quad_road(st: SurfaceTool, tiles: Array, cols: int, rows: int, col: int, row: int, x0: float, z0: float, x1: float, z1: float, y: float) -> void:
+	var c00 := _road_corner_tint(tiles, cols, rows, col, row)
+	var c10 := _road_corner_tint(tiles, cols, rows, col + 1, row)
+	var c11 := _road_corner_tint(tiles, cols, rows, col + 1, row + 1)
+	var c01 := _road_corner_tint(tiles, cols, rows, col, row + 1)
+	st.set_color(c00)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0, z0))
+	st.add_vertex(Vector3(x0, y, z0))
+	st.set_color(c10)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x1, z0))
+	st.add_vertex(Vector3(x1, y, z0))
+	st.set_color(c11)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x1, z1))
+	st.add_vertex(Vector3(x1, y, z1))
+	st.set_color(c00)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0, z0))
+	st.add_vertex(Vector3(x0, y, z0))
+	st.set_color(c11)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x1, z1))
+	st.add_vertex(Vector3(x1, y, z1))
+	st.set_color(c01)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0, z1))
+	st.add_vertex(Vector3(x0, y, z1))
 
 
 func _quad_yard(st: SurfaceTool, tiles: Array, cols: int, rows: int, col: int, row: int, x0: float, z0: float, x1: float, z1: float, y: float) -> void:
@@ -432,7 +529,7 @@ func _collect_mesh_parts(node: Node, xform: Transform3D, parts: Array) -> void:
 
 
 func _is_small(model_name: String) -> bool:
-	return model_name.begins_with("rock_") or model_name.begins_with("yard_rock_") or model_name.begins_with("bush_") or model_name.begins_with("yard_bush_") or model_name == "grass_tufts" or model_name == "yard_grass" or model_name == "yard_fern" or model_name == "yard_moss" or model_name == "yard_rubble" or model_name == "crow" or model_name == "barrel" or model_name == "crate" or model_name == "mill_sack"
+	return model_name.begins_with("rock_") or model_name.begins_with("yard_rock_") or model_name.begins_with("road_rock_") or model_name.begins_with("bush_") or model_name.begins_with("yard_bush_") or model_name.begins_with("road_bush_") or model_name == "grass_tufts" or model_name == "yard_grass" or model_name == "yard_fern" or model_name == "yard_moss" or model_name == "yard_rubble" or model_name == "road_grass" or model_name == "road_fern" or model_name == "road_fern_b" or model_name == "road_reed" or model_name == "crow" or model_name == "barrel" or model_name == "crate" or model_name == "road_barrel" or model_name == "road_crate" or model_name == "mill_sack"
 
 
 func _casts_shadow(model_name: String) -> bool:
@@ -441,7 +538,7 @@ func _casts_shadow(model_name: String) -> bool:
 	if model_name.begins_with("grass") or model_name.begins_with("candle"):
 		return false
 	# Fire bowls sit inside their own point light. A cast shadow stamps a dark ring on the flagstones.
-	if model_name == "town_brazier" or model_name == "town_torch" or model_name == "crypt_brazier" or model_name == "campfire" or model_name == "lantern_post" or model_name == "torch_post" or model_name == "yard_brazier" or model_name == "yard_lantern":
+	if model_name == "town_brazier" or model_name == "town_torch" or model_name == "crypt_brazier" or model_name == "campfire" or model_name == "lantern_post" or model_name == "torch_post" or model_name == "yard_brazier" or model_name == "yard_lantern" or model_name == "road_brazier" or model_name == "road_lantern":
 		return false
 	return true
 
@@ -527,26 +624,27 @@ func _maybe_light(node: Node3D, prop: Dictionary) -> bool:
 	var kind := str(prop.get("kind", ""))
 	var model_name := str(prop.get("model", ""))
 	var warm := light == "torch" or light == "lantern" or kind == "fire" or kind == "torch" or kind == "brazier"
-	if not warm and model_name != "crypt_brazier" and model_name != "campfire" and model_name != "town_brazier" and model_name != "town_torch" and model_name != "yard_brazier" and model_name != "yard_lantern":
+	if not warm and model_name != "crypt_brazier" and model_name != "campfire" and model_name != "town_brazier" and model_name != "town_torch" and model_name != "yard_brazier" and model_name != "yard_lantern" and model_name != "road_brazier" and model_name != "road_lantern":
 		return false
 	var town := _art == "kit"
 	var yard := _art == "graveyard"
+	var road := _art == "road"
 	var omni := OmniLight3D.new()
-	omni.light_color = Color("#ff7820") if town or yard else (Color("#ffc090") if light != "lantern" else Color("#ffd8a8"))
-	# Grimhaven tiles are 32 world units. Town and graveyard fires need a wide, hot pool
+	omni.light_color = Color("#ff7820") if town or yard or road else (Color("#ffc090") if light != "lantern" else Color("#ffd8a8"))
+	# Grimhaven tiles are 32 world units. Town, graveyard, and North Road fires need a wide, hot pool
 	# so the orange fire reads across several tiles against the cool rain ambient.
-	omni.light_energy = 18.0 if town or yard else 1.6
-	omni.omni_range = 280.0 if town or yard else 96.0
-	omni.omni_attenuation = 1.15 if town or yard else 1.0
-	omni.light_specular = 0.85 if town or yard else 0.5
+	omni.light_energy = 18.0 if town or yard or road else 1.6
+	omni.omni_range = 280.0 if town or yard or road else 96.0
+	omni.omni_attenuation = 1.15 if town or yard or road else 1.0
+	omni.light_specular = 0.85 if town or yard or road else 0.5
 	omni.shadow_enabled = false
-	var lantern := yard and (light == "lantern" or model_name == "yard_lantern")
+	var lantern := (yard or road) and (light == "lantern" or model_name == "yard_lantern" or model_name == "road_lantern")
 	# Lantern cage hangs off the curved arm. Braziers keep the coal bed.
-	omni.position = Vector3(9.0 if lantern else 0.0, 40.0 if lantern else (28.0 if town or yard else 16.0), 0)
+	omni.position = Vector3(9.0 if lantern else 0.0, 40.0 if lantern else (28.0 if town or yard or road else 16.0), 0)
 	node.add_child(omni)
 	if lantern:
 		node.add_child(_lantern_glow())
-	elif town or yard:
+	elif town or yard or road:
 		node.add_child(_flame_glow())
 	_lights += 1
 	return true

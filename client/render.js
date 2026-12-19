@@ -87,6 +87,18 @@ const TEX_URLS = {
   townMud: "/textures/town_mud_albedo.jpg",
   townMudN: "/textures/town_mud_normal.png",
   townMudR: "/textures/town_mud_rough.png",
+  roadGrass: "/textures/road_grass_albedo.jpg",
+  roadGrassN: "/textures/road_grass_normal.png",
+  roadGrassR: "/textures/road_grass_rough.png",
+  roadMud: "/textures/road_mud_albedo.jpg",
+  roadMudN: "/textures/road_mud_normal.png",
+  roadMudR: "/textures/road_mud_rough.png",
+  roadBank: "/textures/road_bank_albedo.jpg",
+  roadBankN: "/textures/road_bank_normal.png",
+  roadBankR: "/textures/road_bank_rough.png",
+  roadStone: "/textures/road_stone_albedo.jpg",
+  roadStoneN: "/textures/road_stone_normal.png",
+  roadStoneR: "/textures/road_stone_rough.png",
   townAtlas: "/models/env/kit_atlas_town.jpg",
   townAtlasN: "/models/env/kit_atlas_town_n.png",
   townAtlasR: "/models/env/kit_atlas_town_r.png",
@@ -455,23 +467,23 @@ function tuneMood(view) {
   // The mill hall is damp earth and timber. A dried riverbed runs under the fallen wheel.
   // Gallows Road is dusk-wood: cool fog, a dark lane, warm lanterns.
   // Town is an overcast sanctuary: cool sky, grounded shadows, warm firelight, still readable.
-  const fog = gallows ? 0x1c2630 : mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x2a4150 : yard ? 0x243444 : crypt ? 0x1a1824 : town ? 0x243140 : 0x243848;
-  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.15 : road ? 0.9 : yard ? 0.82 : crypt ? 0.45 : town ? 0.48 : 0.85;
-  hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xa8c2d6 : yard ? 0x8aa0b4 : crypt ? 0x8a84b0 : town ? 0x4b6078 : 0xa4c4ec);
-  hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x3a2c20 : barrow ? 0x2c2822 : cryptZone ? 0x3a3024 : road ? 0x2a261e : yard ? 0x3a3228 : town ? 0x3a3228 : crypt ? 0x2c261e : 0x3a3026);
-  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.35 : road ? 1.02 : yard ? 1.12 : crypt ? 0.5 : town ? 0.72 : 1.05;
+  const fog = gallows ? 0x1c2630 : mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x243848 : yard ? 0x243444 : crypt ? 0x1a1824 : town ? 0x243140 : 0x243848;
+  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.15 : road ? 0.96 : yard ? 0.82 : crypt ? 0.45 : town ? 0.48 : 0.85;
+  hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xb4c8dc : yard ? 0x8aa0b4 : crypt ? 0x8a84b0 : town ? 0x4b6078 : 0xa4c4ec);
+  hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x3a2c20 : barrow ? 0x2c2822 : cryptZone ? 0x3a3024 : road ? 0x2c2822 : yard ? 0x3a3228 : town ? 0x3a3228 : crypt ? 0x2c261e : 0x3a3026);
+  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.35 : road ? 1.22 : yard ? 1.12 : crypt ? 0.5 : town ? 0.72 : 1.05;
   if (rimLight) {
     rimLight.intensity = cryptZone ? 0.85 : town ? 0.22 : 0.15;
     rimLight.position.set(view.camera.x + 80, 110, view.camera.y + 70);
     rimLight.target.position.set(view.camera.x, 0, view.camera.y);
     rimLight.target.updateMatrixWorld();
   }
-  keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xffe2c4 : barrow ? 0xd5e0ee : cryptZone ? 0xe4eaf6 : road ? 0xc5d4e8 : yard ? 0xc5d4e6 : crypt ? 0xd0c4e8 : town ? 0x8aa4be : 0xb7d4f4);
+  keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xffe2c4 : barrow ? 0xd5e0ee : cryptZone ? 0xe4eaf6 : road ? 0xd0deee : yard ? 0xc5d4e6 : crypt ? 0xd0c4e8 : town ? 0x8aa4be : 0xb7d4f4);
   if (renderer) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  scene.fog.density = gallows ? 0.00132 : mill ? 0.00048 : barrow ? 0.00215 : cryptZone ? 0.00042 : road ? 0.00108 : yard ? 0.00105 : crypt ? 0.0024 : town ? 0.00118 : 0.00105;
+  scene.fog.density = gallows ? 0.00132 : mill ? 0.00048 : barrow ? 0.00215 : cryptZone ? 0.00042 : road ? 0.00098 : yard ? 0.00105 : crypt ? 0.0024 : town ? 0.00118 : 0.00105;
   if (renderer) {
-    renderer.toneMapping = town || cryptZone || yard ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
-    renderer.toneMappingExposure = town ? 1.18 : cryptZone ? 1.62 : yard ? 1.08 : 1;
+    renderer.toneMapping = town || cryptZone || yard || road ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    renderer.toneMappingExposure = town ? 1.18 : cryptZone ? 1.62 : yard ? 1.08 : road ? 1.12 : 1;
   }
   scene.fog.color.set(fog);
   scene.background.set(fog);
@@ -524,9 +536,9 @@ function tuneMood(view) {
       if (cozy) {
         const flick = 0.9 + Math.sin(view.time * 2.2 + entry.spot.x * 0.013) * 0.1;
         const lantern = entry.spot.lantern && !fire;
-        const intensity = (lantern ? (gallows ? 3400 : mill ? 3600 : town || yard ? 5200 : 2800) : town || yard ? 6400 : 3200) * flick;
+        const intensity = (lantern ? (gallows ? 3400 : mill ? 3600 : town || yard || road ? 5200 : 2800) : town || yard || road ? 6400 : 3200) * flick;
         const color = lantern ? 0xff7820 : 0xff7820;
-        add(entry.spot.x, entry.spot.z, color, intensity, town || yard ? 260 : 220, town || yard ? 1.35 : 1.35, yard && lantern ? 40 : town || yard ? 36 : lantern ? 50 : 64);
+        add(entry.spot.x, entry.spot.z, color, intensity, town || yard || road ? 260 : 220, town || yard || road ? 1.35 : 1.35, (yard || road) && lantern ? 40 : town || yard || road ? 36 : lantern ? 50 : 64);
         if (town && n <= 3) {
           const fireLight = extraLights[n - 1];
           fireLight.castShadow = true;
@@ -786,7 +798,7 @@ function buildTerrain(map) {
     if (found != null) return found;
     const id = positions.length / 3;
     lookup.set(key, id);
-    let y = gallowsZone ? 0.04 : 0.08;
+    let y = road ? 0 : gallowsZone ? 0.04 : 0.08;
     let wet = 0;
     let flood = 0;
     if (millZone) {
@@ -800,8 +812,16 @@ function buildTerrain(map) {
         if (edge < 1.7) {
           const t = Math.max(0, Math.min(1, (1.7 - edge) / 1.7));
           const shaped = t * t * (3 - 2 * t);
-          y = 0.08 - 0.82 * shaped;
           wet = shaped;
+          // Walkable banks stay on the road plane. Only open water drops.
+          let waterOnly = true;
+          for (const [dc, dr] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
+            const col = c + dc;
+            const row = r + dr;
+            if (col < 0 || row < 0 || col >= map.cols || row >= map.rows) continue;
+            if (map.tiles[row * map.cols + col] !== T.WATER) waterOnly = false;
+          }
+          if (waterOnly) y = -0.82 * shaped;
         }
       }
     }
@@ -913,14 +933,14 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
   const kit = mode === "kit";
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: kit || yard ? 0.78 : 0.96,
+    roughness: kit || yard || road ? 0.78 : 0.96,
     metalness: 0,
-    normalMap: kit ? maps.townCobbleN || null : yard ? maps.yardEarthN || null : null,
-    roughnessMap: kit ? maps.townCobbleR || null : yard ? maps.yardEarthR || null : null,
+    normalMap: kit ? maps.townCobbleN || null : yard ? maps.yardEarthN || null : road ? maps.roadGrassN || null : null,
+    roughnessMap: kit ? maps.townCobbleR || null : yard ? maps.yardEarthR || null : road ? maps.roadGrassR || null : null,
   });
   if (mat.normalMap) {
     mat.normalMap.colorSpace = THREE.NoColorSpace;
-    mat.normalScale = new THREE.Vector2(kit || yard ? 2.15 : 0.85, kit || yard ? 2.15 : 0.85);
+    mat.normalScale = new THREE.Vector2(kit || yard || road ? 2.15 : 0.85, kit || yard || road ? 2.15 : 0.85);
   }
   if (mat.roughnessMap) mat.roughnessMap.colorSpace = THREE.NoColorSpace;
   mat.onBeforeCompile = (shader) => {
@@ -940,6 +960,10 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
     shader.uniforms.uTownMud = { value: maps.townMud || maps.mud || null };
     shader.uniforms.uYardPath = { value: maps.yardPath || maps.graveyard || null };
     shader.uniforms.uYardStone = { value: maps.yardStone || maps.cobble || null };
+    shader.uniforms.uRoadGrass = { value: maps.roadGrass || maps.grass || null };
+    shader.uniforms.uRoadMud = { value: maps.roadMud || maps.mud || null };
+    shader.uniforms.uRoadBank = { value: maps.roadBank || maps.moss || null };
+    shader.uniforms.uRoadStone = { value: maps.roadStone || maps.cobble || null };
     shader.uniforms.uYard = { value: yard ? 1 : 0 };
     shader.uniforms.uRoad = { value: road ? 1 : 0 };
     shader.uniforms.uCryptZone = { value: cryptZone ? 1 : 0 };
@@ -975,6 +999,10 @@ uniform sampler2D uTownCobble;
 uniform sampler2D uTownMud;
 uniform sampler2D uYardPath;
 uniform sampler2D uYardStone;
+uniform sampler2D uRoadGrass;
+uniform sampler2D uRoadMud;
+uniform sampler2D uRoadBank;
+uniform sampler2D uRoadStone;
 uniform float uYard;
 uniform float uRoad;
 uniform float uCryptZone;
@@ -1045,35 +1073,36 @@ if (uYard > 0.5) {
   path = mud;
 }
 if (uRoad > 0.5) {
-  vec2 gA = vWorld / 188.0;
-  vec2 gB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 430.0);
-  vec2 gC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 98.0);
-  vec3 meadow = texture2D(uGrass, gA).rgb * 0.46
-    + texture2D(uMoss, gB).rgb * 0.36
-    + texture2D(uGrass, gC).rgb * 0.18;
-  float rWide = yardNoise(vWorld / 510.0);
-  float rMid = yardNoise(mat2(0.62, -0.78, 0.78, 0.62) * (vWorld / 205.0));
-  float rFine = yardNoise(vWorld / 82.0);
-  meadow *= mix(vec3(0.86, 0.95, 1.04), vec3(1.02, 0.98, 0.90), smoothstep(0.28, 0.72, rWide));
-  meadow *= 0.86 + (rMid - 0.5) * 0.06 + (rFine - 0.5) * 0.028;
-  float gLum = dot(meadow, vec3(0.30, 0.52, 0.18));
-  meadow = mix(vec3(gLum), meadow, 0.58);
-  meadow *= 0.66;
+  vec2 gA = vWorld / 92.0;
+  vec2 gB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 210.0);
+  vec2 gC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
+  vec2 gD = mat2(0.28, -0.96, 0.96, 0.28) * (vWorld / 147.0);
+  vec3 meadow = texture2D(uRoadGrass, gA).rgb * 0.58
+    + texture2D(uRoadGrass, gB).rgb * 0.28
+    + texture2D(uRoadGrass, gC).rgb * 0.14;
+  meadow = mix(meadow, texture2D(uRoadGrass, gD).rgb, 0.22 + 0.16 * yardNoise(vWorld / 73.0));
+  float rWide = yardNoise(vWorld / 280.0);
+  float rMid = yardNoise(mat2(0.66, -0.75, 0.75, 0.66) * (vWorld / 110.0));
+  meadow *= mix(vec3(0.78, 0.92, 0.70), vec3(0.96, 1.02, 0.78), smoothstep(0.28, 0.72, rWide));
+  meadow *= 0.96 + (rMid - 0.5) * 0.10;
   vec2 mA = vWorld / 84.0;
-  vec2 mB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 230.0);
-  vec3 mud = texture2D(uMud, mA).rgb * 0.62 + texture2D(uMud, mB).rgb * 0.38;
-  float mLum = dot(mud, vec3(0.30, 0.52, 0.18));
-  mud = mix(vec3(mLum), mud, 0.9);
-  mud *= vec3(1.42, 0.94, 0.5);
-  mud *= 1.16;
+  vec2 mB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 196.0);
+  vec3 mud = texture2D(uRoadMud, mA).rgb * 0.64 + texture2D(uRoadMud, mB).rgb * 0.36;
+  float wetMud = yardNoise(vWorld / 64.0);
+  mud *= mix(vec3(1.18, 0.92, 0.62), vec3(0.78, 0.70, 0.58), smoothstep(0.40, 0.72, wetMud));
+  float along = vWorld.x * 0.35 + vWorld.y * 0.94;
+  float across = -vWorld.x * 0.94 + vWorld.y * 0.35;
+  float rut = yardNoise(vec2(across / 26.0, along / 140.0));
+  mud = mix(mud, mud * vec3(0.55, 0.50, 0.44), smoothstep(0.42, 0.64, rut) * 0.62);
   ground = meadow;
   path = mud;
-  vec2 sA = vWorld / 146.0;
-  vec2 sB = mat2(0.74, -0.67, 0.67, 0.74) * (vWorld / 340.0);
-  stone = texture2D(uCliff, sA).rgb * 0.62 + texture2D(uCliff, sB).rgb * 0.38;
-  float sLum = dot(stone, vec3(0.30, 0.52, 0.18));
-  stone = mix(vec3(sLum), stone, 0.40);
-  stone *= vec3(0.70, 0.76, 0.88);
+  vec2 sA = vWorld / 92.0;
+  vec2 sB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 210.0);
+  vec2 sC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
+  stone = texture2D(uRoadStone, sA).rgb * 0.58
+    + texture2D(uRoadStone, sB).rgb * 0.28
+    + texture2D(uRoadStone, sC).rgb * 0.14;
+  stone *= vec3(0.78, 0.80, 0.76);
 }
 if (uBarrow > 0.5) {
   vec2 hA = vWorld / 86.0;
@@ -1146,13 +1175,22 @@ col = mix(col, stone, smoothstep(0.15, 0.85, vBlend.y));
 col = mix(col, cryptC, smoothstep(0.15, 0.85, vBlend.z));
 col = mix(col, wood, smoothstep(0.15, 0.85, vBlend.w));
 if (uRoad > 0.5) {
+  vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 62.0) - 0.5) * 78.0;
+  float fbm = yardNoise(warp / 46.0) * 0.50 + yardNoise(warp / 21.0) * 0.32 + yardNoise(warp / 11.0) * 0.18;
+  float roadMask = clamp(vBlend.x + (fbm - 0.5) * 0.85, 0.0, 1.0);
+  col = mix(ground, path, smoothstep(0.18, 0.72, roadMask));
+  float flags = smoothstep(0.48, 0.74, roadMask) * smoothstep(0.40, 0.64, yardNoise(vWorld / 38.0));
+  col = mix(col, stone * vec3(0.70, 0.72, 0.68), flags * 0.42);
+  col = mix(col, stone, smoothstep(0.18, 0.82, vBlend.y));
   float rip = yardNoise(vWorld / 42.0);
   float rip2 = yardNoise(mat2(0.86, -0.5, 0.5, 0.86) * (vWorld / 96.0));
-  vec3 deep = vec3(0.11, 0.22, 0.30);
-  deep += vec3(0.045, 0.07, 0.08) * (rip - 0.5) + vec3(0.02, 0.035, 0.04) * (rip2 - 0.5);
-  vec3 wetMud = path * vec3(0.62, 0.7, 0.74);
-  vec3 shore = mix(wetMud, deep, smoothstep(0.28, 0.78, vRiver));
+  vec3 bank = texture2D(uRoadBank, vWorld / 92.0).rgb * vec3(0.62, 0.66, 0.58);
+  vec3 deep = vec3(0.07, 0.14, 0.18);
+  deep += vec3(0.04, 0.06, 0.07) * (rip - 0.5) + vec3(0.02, 0.03, 0.035) * (rip2 - 0.5);
+  vec3 wetMud = path * vec3(0.58, 0.64, 0.68);
+  vec3 shore = mix(mix(col, bank, 0.55), mix(wetMud, deep, smoothstep(0.28, 0.78, vRiver)), smoothstep(0.18, 0.62, vRiver));
   col = mix(col, shore, smoothstep(0.04, 0.42, vRiver));
+  col *= mix(vec3(1.0), vec3(0.62, 0.68, 0.74), smoothstep(0.32, 0.72, yardNoise(vWorld / 64.0)) * 0.55);
 }
 if (uCryptZone > 0.5) {
   vec2 cA = vWorld / 220.0;
@@ -1249,9 +1287,10 @@ if (uMill > 0.5) {
 }
 diffuseColor.rgb = col;`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-if (uKit > 0.5 || uYard > 0.5) {
+if (uKit > 0.5 || uYard > 0.5 || uRoad > 0.5) {
   float wetPatch = smoothstep(0.32, 0.72, yardNoise(vWorld / 64.0));
-  roughnessFactor = mix(roughnessFactor, uYard > 0.5 ? 0.16 : 0.24, wetPatch * (uYard > 0.5 ? 0.82 : 0.72));
+  float wetAmt = uRoad > 0.5 ? max(wetPatch, vRiver) : wetPatch;
+  roughnessFactor = mix(roughnessFactor, (uYard > 0.5 || uRoad > 0.5) ? 0.14 : 0.24, wetAmt * ((uYard > 0.5 || uRoad > 0.5) ? 0.84 : 0.72));
 }`);
   };
   return mat;
@@ -1474,7 +1513,7 @@ function buildKitProps(map) {
     const url = envUrl(model);
     const src = templates.get(url);
     if (src) {
-      instanceKit(src, list, map.art === "kit", map.art === "graveyard");
+      instanceKit(src, list, map.art === "kit", map.art === "graveyard" || map.art === "road");
       continue;
     }
     if (!templates.has(url) && !modelLoading.has(url) && !waiting.includes(url)) waiting.push(url);
@@ -1599,7 +1638,8 @@ function placeKit(prop) {
   // Geometry is shared by every copy, so the roof paint runs once.
   // Town keeps the darker slate; the old lift made those roofs read as pale holes.
   const yard = mapRef && mapRef.art === "graveyard";
-  if (!town && !yard && !src.userData.roofsBright) {
+  const road = mapRef && mapRef.art === "road";
+  if (!town && !yard && !road && !src.userData.roofsBright) {
     brightenRoofs(src);
     src.userData.roofsBright = true;
   }
@@ -1624,14 +1664,14 @@ function placeKit(prop) {
     if (child.isMesh) {
       // The fire bowl sits around its own point light. Letting that rim cast
       // shadows stamps a hard dark ring on the flagstones.
-      const fireBowl = (town || (mapRef && mapRef.art === "graveyard")) && (prop.light === "lantern" || prop.light === "torch") && /bowl|ember|brazier|torch|lantern/.test(child.name || "");
+      const fireBowl = (town || yard || road) && (prop.light === "lantern" || prop.light === "torch" || prop.light === "fire") && /bowl|ember|brazier|torch|lantern/.test(child.name || "");
       child.castShadow = !fireBowl;
       child.receiveShadow = !fireBowl;
     }
   });
   if (prop.smoke) addChimneySmoke(wrap);
-  if (yard && prop.model === "yard_brazier") addYardFire(wrap);
-  if (yard && prop.model === "yard_lantern") addYardLanternGlow(wrap);
+  if ((yard && prop.model === "yard_brazier") || (road && prop.model === "road_brazier")) addYardFire(wrap);
+  if ((yard && prop.model === "yard_lantern") || (road && prop.model === "road_lantern")) addYardLanternGlow(wrap);
   propGroup.add(wrap);
   return true;
 }
