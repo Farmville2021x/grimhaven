@@ -76,7 +76,7 @@ Keys 1, 2, 3, 4, and 5 drink `flask1` through `flask5`. Walking is WASD, the bas
 | --- | --- |
 | `{ "type": "equip", "from": "<uid>", "slot": "body" }` | Move a pack item into that slot. If the slot was full, the old item goes back to the pack. |
 | `{ "type": "unequip", "slot": "body", "x": 0, "y": 0 }` | Move that slot back to the pack at `x`, `y`. If the cells are taken, nothing changes. |
-| `{ "type": "moveItem", "from": "<uid>", "x": 2, "y": 1 }` | Move a pack item. It must fit and must not overlap. |
+| `{ "type": "moveItem", "from": "<uid>", "x": 2, "y": 1 }` | Move a pack item. Empty cells must fit. If the destination overlaps exactly one other pack item and both items fit in each other's places, they swap. |
 | `{ "type": "vendorBuy", "offerId": "<id>" }` | Buy that offer if you are next to the vendor and have the gold. |
 | `{ "type": "vendorSell", "uid": "<uid>" }` | Sell a pack item for a quarter of its shop price. Tokens, crests, ancient coins, and gold cannot be sold. |
 | `{ "type": "socketGem", "from": "<gem uid>", "item": "<host uid>", "socketIndex": 0 }` | Move a pack item with `type: "gem"` into an empty socket. The host can be in the pack or equipped. |

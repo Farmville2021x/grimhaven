@@ -19,6 +19,7 @@ func _ready() -> void:
 		failed += _expect(hud.has_method("is_typing") and not bool(hud.is_typing()), "hidden chat is not typing")
 		failed += _expect(hud.has_method("top_left_blank") and bool(hud.top_left_blank()), "top-left HUD is completely blank")
 		failed += _expect(hud.has_method("show_notice"), "HUD can show loot and socket notices")
+		failed += await _inventory_playtest(hud)
 		hud.queue_free()
 		await get_tree().process_frame
 
@@ -42,6 +43,77 @@ func _ready() -> void:
 	else:
 		push_error("GRIMHAVEN_PLAYTEST_FAIL %s" % failed)
 	get_tree().quit(failed)
+
+
+func _inventory_playtest(hud: Node) -> int:
+	var failed := 0
+	var inventory = hud.get("inventory")
+	if inventory == null:
+		return _fail("hud owns the inventory panel")
+	var you := _sample_you()
+	inventory.show_panel(you)
+	await get_tree().process_frame
+	failed += _expect(inventory.visible, "inventory opens")
+	failed += _expect(inventory.has_method("doll_slot_rect"), "inventory exposes paperdoll slots")
+	var main: Rect2 = inventory.doll_slot_rect("mainHand")
+	var helm: Rect2 = inventory.doll_slot_rect("helmet")
+	var body: Rect2 = inventory.doll_slot_rect("body")
+	var off: Rect2 = inventory.doll_slot_rect("offHand")
+	failed += _expect(main.size.y > helm.size.y * 2.0, "main hand is a tall paperdoll slot")
+	failed += _expect(off.position.x > body.position.x, "off hand sits on the right of the paperdoll")
+	failed += _expect(helm.position.x > main.position.x, "helmet sits between the weapon columns")
+	inventory.fit_to_view(Vector2(1920, 1080), 900)
+	failed += _expect(inventory.size.x <= 1920 and inventory.size.y <= 1080, "inventory fits 1920x1080")
+	inventory.fit_to_view(Vector2(1366, 768), 640)
+	failed += _expect(inventory.size.x <= 1366 and inventory.size.y <= 768, "inventory fits 1366x768")
+	inventory.fit_to_view(Vector2(1024, 768), 640)
+	failed += _expect(inventory.size.x <= 1024 and inventory.size.y <= 768, "inventory fits 1024x768")
+	inventory.fit_to_view(Vector2(1600, 900), 760)
+	inventory.refresh(you)
+	await get_tree().process_frame
+	var moved: Dictionary = inventory.apply_test_drop({"kind": "pack", "uid": "ring-1", "grab_x": 0, "grab_y": 0}, "pack", {"x": 11, "y": 4})
+	failed += _expect(str(moved.get("type")) == "moveItem" and str(moved.get("from")) == "ring-1", "drag moves a bag item")
+	var swapped: Dictionary = inventory.apply_test_drop({"kind": "pack", "uid": "flask-1", "grab_x": 0, "grab_y": 0}, "pack", {"uid": "ring-1"})
+	failed += _expect(str(swapped.get("type")) == "moveItem" and str(swapped.get("from")) == "flask-1", "drag swaps two bag items")
+	var equipped: Dictionary = inventory.apply_test_drop({"kind": "pack", "uid": "helm-1", "grab_x": 0, "grab_y": 0}, "slot", {"slot": "helmet"})
+	failed += _expect(str(equipped.get("type")) == "equip" and str(equipped.get("slot")) == "helmet", "drag equips gear onto a paperdoll slot")
+	var unequipped: Dictionary = inventory.apply_test_drop({"kind": "slot", "slot": "amulet", "uid": "amulet-1"}, "pack", {"x": 11, "y": 4})
+	failed += _expect(str(unequipped.get("type")) == "unequip" and str(unequipped.get("slot")) == "amulet", "drag unequips gear into the bag")
+	var socked: Dictionary = inventory.apply_test_drop({"kind": "pack", "uid": "gem-1", "grab_x": 0, "grab_y": 0}, "socket", {"host": "body-1", "index": 0})
+	failed += _expect(str(socked.get("type")) == "socketGem" and str(socked.get("item")) == "body-1", "drag sockets a gem into worn gear")
+	var packed: Dictionary = inventory.apply_test_drop({"kind": "pack", "uid": "gem-1", "grab_x": 0, "grab_y": 0}, "pack", {"uid": "sword-bag"})
+	failed += _expect(str(packed.get("type")) == "socketGem" and str(packed.get("item")) == "sword-bag", "drag sockets a gem into bag gear")
+	inventory.hide_panel()
+	return failed
+
+
+func _sample_you() -> Dictionary:
+	return {
+		"vendor": {"gold": 42},
+		"equipment": {
+			"mainHand": {"uid": "sword-worn", "baseId": "rusty_sword", "name": "Rusty Sword", "rarity": "common", "w": 1, "h": 3, "style": "sword", "equip": "weapon", "sockets": [{"gem": null}, {"gem": null}], "links": [[0, 1]]},
+			"offHand": {"uid": "shield-1", "baseId": "wooden_targe", "name": "Wooden Targe", "rarity": "magic", "w": 2, "h": 2, "slot": "offHand", "sockets": [{"gem": null}], "links": []},
+			"helmet": null,
+			"body": {"uid": "body-1", "baseId": "rusted_cuirass", "name": "Rusted Cuirass", "rarity": "rare", "w": 2, "h": 3, "slot": "body", "sockets": [{"gem": null}, {"gem": null}, {"gem": {"uid": "gem-worn", "type": "gem", "gemKind": "support", "name": "Bleed", "color": "#c45a3a"}}], "links": [[0, 1]]},
+			"gloves": {"uid": "gloves-1", "baseId": "torn_gloves", "name": "Torn Gloves", "rarity": "common", "w": 2, "h": 2, "slot": "gloves"},
+			"boots": null,
+			"belt": null,
+			"amulet": {"uid": "amulet-1", "baseId": "bone_amulet", "name": "Bone Amulet", "rarity": "magic", "w": 1, "h": 1, "slot": "amulet"},
+			"ring1": null,
+			"ring2": null,
+			"flask1": {"uid": "flask-worn", "baseId": "life_flask", "name": "Life Flask", "rarity": "common", "w": 1, "h": 1, "maxCharges": 30, "charges": 18},
+			"flask2": null, "flask3": null, "flask4": null, "flask5": null,
+		},
+		"inventory": [
+			{"item": {"uid": "gold-1", "baseId": "gold", "name": "Gold", "qty": 18, "w": 1, "h": 1, "rarity": "common"}, "x": 0, "y": 0},
+			{"item": {"uid": "ring-1", "baseId": "copper_ring", "name": "Copper Ring", "rarity": "magic", "w": 1, "h": 1, "slot": "ring"}, "x": 1, "y": 0},
+			{"item": {"uid": "flask-1", "baseId": "mana_flask", "name": "Mana Flask", "rarity": "common", "w": 1, "h": 1, "maxCharges": 24}, "x": 2, "y": 0},
+			{"item": {"uid": "helm-1", "baseId": "ashen_visor", "name": "Ashen Visor", "rarity": "rare", "w": 2, "h": 2, "slot": "helmet", "equip": "helmet"}, "x": 3, "y": 0},
+			{"item": {"uid": "gem-1", "type": "gem", "gemId": "heavy_cleave", "gemKind": "skill", "name": "Heavy Cleave", "rarity": "common", "w": 1, "h": 1, "color": "#d23a3a"}, "x": 5, "y": 0},
+			{"item": {"uid": "sword-bag", "baseId": "iron_sword", "name": "Iron Sword", "rarity": "unique", "w": 1, "h": 3, "style": "sword", "equip": "weapon", "sockets": [{"gem": null}, {"gem": null}], "links": [[0, 1]]}, "x": 6, "y": 0},
+			{"item": {"uid": "bow-1", "baseId": "hunters_bow", "name": "Hunter's Bow", "rarity": "magic", "w": 2, "h": 3, "style": "bow", "equip": "weapon", "sockets": [{"gem": null}, {"gem": null}, {"gem": null}], "links": [[0, 1, 2]]}, "x": 8, "y": 0},
+		],
+	}
 
 
 func _expect(ok: bool, label: String) -> int:

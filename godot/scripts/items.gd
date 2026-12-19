@@ -94,16 +94,23 @@ static func catalog_row(item: Dictionary) -> Dictionary:
 static func _items() -> Dictionary:
 	if not _catalog.is_empty():
 		return _catalog
-	var path := "res://assets/data/items.json"
-	if not FileAccess.file_exists(path):
-		return _catalog
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
-	var rows = parsed.get("items", []) if typeof(parsed) == TYPE_DICTIONARY else parsed
-	if typeof(rows) == TYPE_ARRAY:
-		for entry in rows:
-			if typeof(entry) == TYPE_DICTIONARY and str(entry.get("id", "")) != "":
-				_catalog[str(entry.get("id"))] = entry
+	_index_catalog("res://assets/data/items.json", "items")
+	_index_catalog("res://assets/data/bases.json", "bases")
 	return _catalog
+
+
+static func _index_catalog(path: String, key: String) -> void:
+	if not FileAccess.file_exists(path):
+		return
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var rows = parsed.get(key, []) if typeof(parsed) == TYPE_DICTIONARY else parsed
+	if typeof(rows) != TYPE_ARRAY:
+		return
+	for entry in rows:
+		if typeof(entry) == TYPE_DICTIONARY and str(entry.get("id", "")) != "":
+			var id := str(entry.get("id"))
+			if not _catalog.has(id):
+				_catalog[id] = entry
 
 
 static func visual_of(item: Dictionary) -> Dictionary:
@@ -135,8 +142,10 @@ static func silhouette(item: Dictionary) -> String:
 	if is_gem(item):
 		return "support" if str(item.get("gemKind", "")) == "support" else "skill"
 	var row := catalog_row(item)
-	var equip := str(row.get("equip", item.get("equip", "")))
-	var style := str(row.get("style", item.get("style", "")))
+	var id := base_id(item)
+	if id == "gold" or str(item.get("name", "")).to_lower() == "gold" or _truthy(row.get("currency", item.get("currency", false))):
+		return "coin"
+	var style := str(item.get("style", row.get("style", "")))
 	if style == "bow":
 		return "bow"
 	if style == "magic":
@@ -147,21 +156,36 @@ static func silhouette(item: Dictionary) -> String:
 		return "daggers"
 	if style == "sword":
 		return "sword"
-	if str(item.get("baseId", "")) == "gold" or str(row.get("currency", "")) != "":
-		return "coin"
-	if equip == "weapon":
+	var slot := str(item.get("slot", row.get("slot", "")))
+	var equip := str(item.get("equip", row.get("equip", "")))
+	var offhand := str(item.get("offhand", row.get("offhand", "")))
+	if equip == "weapon" or slot == "mainHand":
 		return "sword"
-	if equip == "offhand" or equip == "shield" or equip == "quiver":
-		return "shield" if str(row.get("offhand", item.get("offhand", ""))) in ["shield", "buckler"] else "lantern"
-	if equip == "helmet" or equip == "helm":
+	if slot == "offHand" or equip in ["offhand", "shield", "quiver"]:
+		return "shield" if offhand in ["shield", "buckler"] else "lantern"
+	if slot in ["helmet", "helm"] or equip in ["helmet", "helm"]:
 		return "helmet"
-	if equip == "body" or equip == "armour" or equip == "armor" or equip == "chest":
+	if slot in ["body", "armour", "armor", "chest"] or equip in ["body", "armour", "armor", "chest"]:
 		return "body"
-	if equip != "":
-		return equip
-	if str(item.get("flask", "")) != "" or int(item.get("maxCharges", 0)) > 0:
+	if slot == "gloves" or equip == "gloves":
+		return "gloves"
+	if slot == "boots" or equip == "boots":
+		return "boots"
+	if slot == "belt" or equip == "belt":
+		return "belt"
+	if slot == "amulet" or equip == "amulet":
+		return "amulet"
+	if slot == "ring" or equip == "ring":
+		return "ring"
+	if slot == "flask" or equip in ["flask", "potion"] or str(item.get("flask", row.get("flask", ""))) != "" or int(item.get("maxCharges", 0)) > 0:
 		return "flask"
+	if id.ends_with("_token") or id.ends_with("_crest") or id.ends_with("_coin"):
+		return "coin"
 	return "stack"
+
+
+static func _truthy(value) -> bool:
+	return value == true or str(value) == "true" or str(value) == "1"
 
 
 static func tooltip_lines(item: Dictionary) -> PackedStringArray:
@@ -263,6 +287,66 @@ static func find_free(you: Dictionary, item: Dictionary) -> Vector2i:
 			if ok:
 				return Vector2i(x, y)
 	return Vector2i(-1, -1)
+
+
+static func item_fits_slot(item: Dictionary, slot: String) -> bool:
+	if item.is_empty() or slot == "":
+		return false
+	if is_gem(item):
+		return false
+	var row := catalog_row(item)
+	var equip := str(row.get("equip", item.get("equip", "")))
+	var item_slot := str(row.get("slot", item.get("slot", "")))
+	if slot == "mainHand":
+		return equip == "weapon" or item_slot == "mainHand"
+	if slot == "offHand":
+		return item_slot == "offHand" or equip in ["offhand", "shield", "quiver"]
+	if slot == "ring1" or slot == "ring2":
+		return item_slot == "ring" or equip == "ring"
+	if slot.begins_with("flask"):
+		return item_slot == "flask" or equip in ["flask", "potion"] or int(item.get("maxCharges", 0)) > 0
+	if slot == "helmet":
+		return item_slot == "helmet" or equip in ["helmet", "helm"]
+	if slot == "body":
+		return item_slot == "body" or equip in ["body", "armour", "armor", "chest"]
+	return item_slot == slot or equip == slot
+
+
+static func pack_entry_at(you: Dictionary, x: int, y: int, ignore_uid: String = "") -> Dictionary:
+	for entry in you.get("inventory", []):
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var item := item_of(entry)
+		if item.is_empty():
+			continue
+		if ignore_uid != "" and uid_of(item) == ignore_uid:
+			continue
+		var x0 := int(entry.get("x", 0))
+		var y0 := int(entry.get("y", 0))
+		var w := maxi(1, int(item.get("w", 1)))
+		var h := maxi(1, int(item.get("h", 1)))
+		if x >= x0 and y >= y0 and x < x0 + w and y < y0 + h:
+			return entry
+	return {}
+
+
+static func can_place(you: Dictionary, item: Dictionary, x: int, y: int, ignore_uid: String = "") -> bool:
+	var w := maxi(1, int(item.get("w", 1)))
+	var h := maxi(1, int(item.get("h", 1)))
+	if x < 0 or y < 0 or x + w > GRID_COLS or y + h > GRID_ROWS:
+		return false
+	for yy in range(y, y + h):
+		for xx in range(x, x + w):
+			if not pack_entry_at(you, xx, yy, ignore_uid).is_empty():
+				return false
+	return true
+
+
+static func socket_columns(item: Dictionary) -> int:
+	var count := sockets_of(item).size()
+	if count <= 0:
+		return 1
+	return maxi(1, mini(maxi(1, int(item.get("w", 1))), count))
 
 
 static func default_slot(item: Dictionary) -> String:

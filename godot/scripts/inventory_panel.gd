@@ -3,6 +3,10 @@ extends Control
 
 signal closed
 
+const DOLL_COLS := [1.45, 0.95, 1.85, 0.95, 1.45]
+const DOLL_ROWS := [1.15, 0.72, 0.95, 0.55, 1.05]
+const REST_HINT := "Drag or click to move gear. Hold Alt to see sockets. A gem in your pack can drop onto an empty socket."
+
 var cell := 32.0
 var gap := 3.0
 
@@ -10,7 +14,11 @@ var _you: Dictionary = {}
 var _held_uid := ""
 var _held_slot := ""
 var _tip: PanelContainer
-var _tip_label: Label
+var _tip_box: VBoxContainer
+var _tip_name: Label
+var _tip_tier: Label
+var _tip_body: Label
+var _tip_board: Control
 var _gold: Label
 var _pack: Control
 var _slots: Dictionary = {}
@@ -18,13 +26,19 @@ var _hint: Label
 var _shell: PanelContainer
 var _frame: TextureRect
 var _doll: Control
-var _flask_row: HBoxContainer
+var _statues: Control
+var _flask_row: Control
 var _banner: PanelContainer
+var _drag: Dictionary = {}
+var _alt_sockets := false
+var _highlights: Array = []
 
 
 func _ready() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	clip_contents = false
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	GameData.apply_theme(self)
 	_frame = TextureRect.new()
 	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -35,17 +49,18 @@ func _ready() -> void:
 
 	_shell = PanelContainer.new()
 	_shell.mouse_filter = Control.MOUSE_FILTER_STOP
+	_shell.clip_contents = true
 	var iron := StyleBoxTexture.new()
 	iron.texture = _ui_tex("ui-dark-iron.png")
-	iron.content_margin_left = 56
-	iron.content_margin_right = 56
-	iron.content_margin_top = 78
-	iron.content_margin_bottom = 56
+	iron.content_margin_left = 42
+	iron.content_margin_right = 42
+	iron.content_margin_top = 54
+	iron.content_margin_bottom = 36
 	_shell.add_theme_stylebox_override("panel", iron)
 	add_child(_shell)
 
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 8)
+	root.add_theme_constant_override("separation", 6)
 	_shell.add_child(root)
 
 	_banner = PanelContainer.new()
@@ -63,48 +78,79 @@ func _ready() -> void:
 	var head := HBoxContainer.new()
 	_banner.add_child(head)
 	var title := Label.new()
-	title.text = "INVENTORY"
+	title.text = "I N V E N T O R Y"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	GameData.apply_font(title, 18)
 	title.modulate = Color("#f6e2a8")
 	head.add_child(title)
 	_gold = Label.new()
-	GameData.apply_font(_gold, 14)
+	GameData.apply_font(_gold, 13)
 	_gold.modulate = Color("#f0d78a")
 	head.add_child(_gold)
 	var close := Button.new()
 	close.text = "×"
-	close.custom_minimum_size = Vector2(28, 28)
-	GameData.style_button(close)
+	close.flat = true
+	close.custom_minimum_size = Vector2(22, 22)
+	close.focus_mode = Control.FOCUS_NONE
+	GameData.apply_font(close, 16)
+	close.add_theme_color_override("font_color", Color("#f0d090"))
 	close.pressed.connect(func(): hide_panel())
 	head.add_child(close)
 
-	_doll = _build_doll()
+	_doll = Control.new()
+	_doll.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(_doll)
-	_pack = Control.new()
+	_statues = StatuePair.new()
+	_statues.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_doll.add_child(_statues)
+	_build_doll_slots()
+
+	_flask_row = Control.new()
+	_flask_row.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(_flask_row)
+	for slot in GrimItems.FLASK_SLOTS:
+		_flask_row.add_child(_make_slot(slot))
+
+	_pack = PackGrid.new()
+	_pack.panel = self
 	_pack.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(_pack)
 
 	_hint = Label.new()
-	_hint.text = "Click a gem, then click gear or a socket. Right-click a filled socket to unsocket."
+	_hint.text = REST_HINT
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	GameData.apply_font(_hint, 12)
+	GameData.apply_font(_hint, 11)
 	_hint.modulate = Color("#a89880")
 	root.add_child(_hint)
 
 	_tip = PanelContainer.new()
 	_tip.visible = false
 	_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tip.add_theme_stylebox_override("panel", GameData.panel_box())
+	_tip.add_theme_stylebox_override("panel", _tip_style())
 	_tip.z_index = 20
 	add_child(_tip)
-	_tip_label = Label.new()
-	_tip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tip_label.custom_minimum_size = Vector2(240, 0)
-	GameData.apply_font(_tip_label, 14)
-	_tip.add_child(_tip_label)
+	_tip_box = VBoxContainer.new()
+	_tip_box.add_theme_constant_override("separation", 4)
+	_tip.add_child(_tip_box)
+	_tip_name = Label.new()
+	_tip_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip_name.custom_minimum_size = Vector2(240, 0)
+	GameData.apply_font(_tip_name, 15)
+	_tip_box.add_child(_tip_name)
+	_tip_tier = Label.new()
+	GameData.apply_font(_tip_tier, 11)
+	_tip_tier.modulate = Color("#a89880")
+	_tip_box.add_child(_tip_tier)
+	_tip_body = Label.new()
+	_tip_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip_body.custom_minimum_size = Vector2(240, 0)
+	GameData.apply_font(_tip_body, 12)
+	_tip_box.add_child(_tip_body)
+	_tip_board = Control.new()
+	_tip_board.custom_minimum_size = Vector2(160, 72)
+	_tip_box.add_child(_tip_board)
 	fit_to_view(get_viewport().get_visible_rect().size, 0.0)
 
 
@@ -118,63 +164,67 @@ func fit_to_view(view: Vector2, mana_top: float) -> void:
 	var limit := view.y - 16.0
 	if mana_top > 0.0:
 		limit = minf(limit, mana_top - 16.0)
-	var size := 32.0
-	while size > 14.0:
-		cell = size
-		gap = maxf(2.0, roundf(size * 3.0 / 32.0))
+	var next := 32.0
+	while next > 14.0:
+		cell = next
+		gap = maxf(2.0, roundf(next * 3.0 / 32.0))
 		var width := minf(view.x * 0.46, view.x - 32.0)
 		var height := _panel_height()
-		if height + 64.0 <= limit - 16.0 and width >= _panel_width():
+		if height + 48.0 <= limit - 8.0 and width >= _panel_width():
 			break
-		size -= 1.0
+		next -= 1.0
 	_apply_scale()
 	var panel := Vector2(_panel_width(), _panel_height())
-	self.size = panel
-	position = Vector2(view.x - panel.x - 16.0, 16.0 + 14.0)
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
+	custom_minimum_size = panel
+	size = panel
+	position = Vector2(view.x - panel.x - 16.0, 16.0)
+	_shell.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_shell.custom_minimum_size = panel
 	_shell.position = Vector2.ZERO
 	_shell.size = panel
-	_frame.position = Vector2(-24, -14)
-	_frame.size = panel + Vector2(48, 64)
+	_frame.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_frame.position = Vector2(-18, -22)
+	_frame.size = panel + Vector2(36, 40)
+	_layout_doll()
+	_layout_flasks()
+	if not _you.is_empty():
+		_paint_pack()
 
 
 func _panel_width() -> float:
-	return GrimItems.GRID_COLS * cell + (GrimItems.GRID_COLS - 1) * gap + cell * 56.0 / 32.0 * 2.0
+	var pad := cell * 42.0 / 32.0 * 2.0
+	return GrimItems.GRID_COLS * cell + (GrimItems.GRID_COLS - 1) * gap + pad
 
 
 func _panel_height() -> float:
-	var pad := cell * (78.0 + 56.0) / 32.0
-	return pad + cell * 0.9 + cell * 4.6 + 8.0 + cell * 1.45 + GrimItems.GRID_ROWS * cell + (GrimItems.GRID_ROWS - 1) * gap + 36.0
+	var pad := cell * (54.0 + 36.0) / 32.0
+	return pad + cell * 0.95 + cell * 5.6 + 6.0 + cell * 1.45 + 6.0 + GrimItems.GRID_ROWS * cell + (GrimItems.GRID_ROWS - 1) * gap + 32.0
 
 
 func _apply_scale() -> void:
 	var iron := _shell.get_theme_stylebox("panel")
 	if iron is StyleBoxTexture:
 		var box := iron as StyleBoxTexture
-		box.content_margin_left = cell * 56.0 / 32.0
-		box.content_margin_right = cell * 56.0 / 32.0
-		box.content_margin_top = cell * 78.0 / 32.0
-		box.content_margin_bottom = cell * 56.0 / 32.0
+		box.content_margin_left = cell * 42.0 / 32.0
+		box.content_margin_right = cell * 42.0 / 32.0
+		box.content_margin_top = cell * 54.0 / 32.0
+		box.content_margin_bottom = cell * 36.0 / 32.0
 	_pack.custom_minimum_size = Vector2(GrimItems.GRID_COLS * cell + (GrimItems.GRID_COLS - 1) * gap, GrimItems.GRID_ROWS * cell + (GrimItems.GRID_ROWS - 1) * gap)
+	if _hint:
+		_hint.custom_minimum_size = Vector2(_pack.custom_minimum_size.x, 28)
 	if _doll:
-		_doll.custom_minimum_size = Vector2(_panel_width() - cell * 3.5, cell * 4.6)
+		_doll.custom_minimum_size = Vector2(_panel_width() - cell * 42.0 / 32.0 * 2.0, cell * 5.6)
 	if _flask_row:
 		_flask_row.custom_minimum_size = Vector2(0, cell * 1.45)
-	for slot in _slots.keys():
-		var btn: Button = _slots[slot]
-		if str(slot).begins_with("flask"):
-			btn.custom_minimum_size = Vector2(cell * 1.15, cell * 1.45)
-		elif str(slot) == "mainHand" or str(slot) == "offHand":
-			btn.custom_minimum_size = Vector2(cell * 1.45, cell * 3.4)
-		elif str(slot) == "body":
-			btn.custom_minimum_size = Vector2(cell * 1.85, cell * 2.2)
-		else:
-			btn.custom_minimum_size = Vector2(cell * 0.95, cell * 0.95)
 
 
 func hide_panel() -> void:
 	visible = false
 	_held_uid = ""
 	_held_slot = ""
+	_drag.clear()
+	_clear_highlights()
 	_hide_tip()
 	closed.emit()
 
@@ -184,95 +234,123 @@ func refresh(you: Dictionary) -> void:
 	_gold.text = "%d gold" % GrimItems.gold_of(you)
 	_paint_doll()
 	_paint_pack()
+	if _drag.is_empty():
+		_hint.text = REST_HINT
 
 
-func _build_doll() -> Control:
-	var wrap := VBoxContainer.new()
-	wrap.custom_minimum_size = Vector2(280, 180)
-	var row1 := HBoxContainer.new()
-	row1.alignment = BoxContainer.ALIGNMENT_CENTER
-	row1.add_theme_constant_override("separation", 6)
-	wrap.add_child(row1)
-	row1.add_child(_slot_button("mainHand", Vector2(52, 120)))
-	var mid := VBoxContainer.new()
-	mid.add_theme_constant_override("separation", 4)
-	row1.add_child(mid)
-	var top := HBoxContainer.new()
-	top.alignment = BoxContainer.ALIGNMENT_CENTER
-	top.add_theme_constant_override("separation", 4)
-	mid.add_child(top)
-	top.add_child(_slot_button("helmet", Vector2(36, 36)))
-	top.add_child(_slot_button("amulet", Vector2(36, 36)))
-	var rings := HBoxContainer.new()
-	rings.alignment = BoxContainer.ALIGNMENT_CENTER
-	rings.add_theme_constant_override("separation", 4)
-	mid.add_child(rings)
-	rings.add_child(_slot_button("ring1", Vector2(32, 32)))
-	rings.add_child(_slot_button("body", Vector2(64, 72)))
-	rings.add_child(_slot_button("ring2", Vector2(32, 32)))
-	var low := HBoxContainer.new()
-	low.alignment = BoxContainer.ALIGNMENT_CENTER
-	low.add_theme_constant_override("separation", 4)
-	mid.add_child(low)
-	low.add_child(_slot_button("gloves", Vector2(36, 36)))
-	low.add_child(_slot_button("belt", Vector2(48, 28)))
-	low.add_child(_slot_button("boots", Vector2(36, 36)))
-	row1.add_child(_slot_button("offHand", Vector2(52, 120)))
-	_flask_row = HBoxContainer.new()
-	_flask_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_flask_row.add_theme_constant_override("separation", 6)
-	wrap.add_child(_flask_row)
-	for slot in GrimItems.FLASK_SLOTS:
-		_flask_row.add_child(_slot_button(slot, Vector2(40, 48)))
-	return wrap
+func _build_doll_slots() -> void:
+	for slot in ["mainHand", "offHand", "helmet", "amulet", "body", "ring1", "ring2", "gloves", "belt", "boots"]:
+		_doll.add_child(_make_slot(slot))
 
 
-func _slot_button(slot: String, size: Vector2) -> Button:
-	var btn := Button.new()
-	btn.custom_minimum_size = size
-	btn.clip_text = true
-	btn.expand_icon = true
-	btn.focus_mode = Control.FOCUS_NONE
-	GameData.style_button(btn)
-	btn.pressed.connect(func(): _click_slot(slot))
-	btn.gui_input.connect(func(event): _slot_gui(slot, event))
-	btn.mouse_entered.connect(func(): _hover_slot(slot))
-	btn.mouse_exited.connect(_hide_tip)
-	_slots[slot] = btn
-	return btn
+func _make_slot(slot: String) -> SlotWell:
+	var well := SlotWell.new()
+	well.panel = self
+	well.slot = slot
+	well.mouse_filter = Control.MOUSE_FILTER_STOP
+	_slots[slot] = well
+	return well
+
+
+func _layout_doll() -> void:
+	if _doll == null:
+		return
+	var area := _doll.custom_minimum_size
+	if area.x < 8.0:
+		area = _doll.size
+	var doll_w := minf(area.x, cell * 11.2)
+	var doll_h := cell * 5.6
+	var origin_x := (area.x - doll_w) * 0.5
+	var gap_px := maxf(3.0, cell * 5.0 / 32.0)
+	var col_sum := 0.0
+	for value in DOLL_COLS:
+		col_sum += value
+	var row_sum := 0.0
+	for value in DOLL_ROWS:
+		row_sum += value
+	var inner_w := doll_w - gap_px * float(DOLL_COLS.size() - 1)
+	var inner_h := doll_h - gap_px * float(DOLL_ROWS.size() - 1)
+	var col_x: Array = []
+	var col_w: Array = []
+	var x := origin_x
+	for value in DOLL_COLS:
+		var width: float = inner_w * float(value) / col_sum
+		col_x.append(x)
+		col_w.append(width)
+		x += width + gap_px
+	var row_y: Array = []
+	var row_h: Array = []
+	var y := 0.0
+	for value in DOLL_ROWS:
+		var height: float = inner_h * float(value) / row_sum
+		row_y.append(y)
+		row_h.append(height)
+		y += height + gap_px
+	_place_slot("mainHand", col_x[0], row_y[0], col_w[0], row_y[4] + row_h[4] - row_y[0])
+	_place_slot("offHand", col_x[4], row_y[0], col_w[4], row_y[4] + row_h[4] - row_y[0])
+	_place_slot("helmet", col_x[2], row_y[0], col_w[2], row_h[0])
+	_place_slot("amulet", col_x[3], row_y[0], col_w[3], row_h[0])
+	_place_slot("ring1", col_x[1], row_y[1], col_w[1], row_y[2] + row_h[2] - row_y[1])
+	_place_slot("body", col_x[2], row_y[1], col_w[2], row_y[3] + row_h[3] - row_y[1])
+	_place_slot("ring2", col_x[3], row_y[1], col_w[3], row_y[2] + row_h[2] - row_y[1])
+	_place_slot("gloves", col_x[1], row_y[4], col_w[1], row_h[4])
+	_place_slot("belt", col_x[2], row_y[4], col_w[2], row_h[4])
+	_place_slot("boots", col_x[3], row_y[4], col_w[3], row_h[4])
+	if _statues:
+		_statues.position = Vector2(area.x * 0.04, 0)
+		_statues.size = Vector2(area.x * 0.92, doll_h)
+		_statues.queue_redraw()
+
+
+func _place_slot(slot: String, x: float, y: float, w: float, h: float) -> void:
+	var well: Control = _slots.get(slot)
+	if well == null:
+		return
+	well.position = Vector2(x, y)
+	well.size = Vector2(maxf(12.0, w), maxf(12.0, h))
+	well.custom_minimum_size = well.size
+
+
+func _layout_flasks() -> void:
+	if _flask_row == null:
+		return
+	var flask_w := cell * 1.15
+	var flask_h := cell * 1.45
+	var gap_px := maxf(4.0, cell * 6.0 / 32.0)
+	var total := flask_w * 5.0 + gap_px * 4.0
+	var start := maxf(0.0, (_flask_row.size.x if _flask_row.size.x > 1.0 else _pack.custom_minimum_size.x) - total) * 0.5
+	for i in GrimItems.FLASK_SLOTS.size():
+		var well: Control = _slots.get(GrimItems.FLASK_SLOTS[i])
+		if well == null:
+			continue
+		well.position = Vector2(start + float(i) * (flask_w + gap_px), 0)
+		well.size = Vector2(flask_w, flask_h)
+		well.custom_minimum_size = well.size
 
 
 func _paint_doll() -> void:
 	var equipment: Dictionary = _you.get("equipment", {})
 	for slot in _slots.keys():
-		var btn: Button = _slots[slot]
+		var well: SlotWell = _slots[slot]
 		var item = equipment.get(slot)
-		var worn: Dictionary = item if typeof(item) == TYPE_DICTIONARY else {}
-		_paint_button(btn, worn, str(GrimItems.SLOT_LABEL.get(slot, slot)))
-		_paint_sockets(btn, worn)
-		_mark_socket_target(btn, worn)
+		well.paint(item if typeof(item) == TYPE_DICTIONARY else {})
 
 
 func _paint_pack() -> void:
 	for child in _pack.get_children():
 		_pack.remove_child(child)
 		child.free()
-	var bg := ColorRect.new()
-	bg.color = Color(0.06, 0.04, 0.03, 0.7)
-	bg.size = _pack.custom_minimum_size
-	bg.mouse_filter = Control.MOUSE_FILTER_STOP
-	bg.gui_input.connect(_pack_bg_input)
-	_pack.add_child(bg)
+	_pack.custom_minimum_size = Vector2(GrimItems.GRID_COLS * cell + (GrimItems.GRID_COLS - 1) * gap, GrimItems.GRID_ROWS * cell + (GrimItems.GRID_ROWS - 1) * gap)
+	_pack.size = _pack.custom_minimum_size
 	for y in GrimItems.GRID_ROWS:
 		for x in GrimItems.GRID_COLS:
-			var well := TextureRect.new()
-			well.texture = _ui_tex("ui-dark-iron.png")
-			well.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			well.stretch_mode = TextureRect.STRETCH_SCALE
-			well.modulate = Color(0.55, 0.48, 0.38, 0.92)
+			var well := PackCell.new()
+			well.panel = self
+			well.cell_x = x
+			well.cell_y = y
 			well.position = Vector2(x * (cell + gap), y * (cell + gap))
 			well.size = Vector2(cell, cell)
-			well.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			well.mouse_filter = Control.MOUSE_FILTER_STOP
 			_pack.add_child(well)
 	for entry in _you.get("inventory", []):
 		if typeof(entry) != TYPE_DICTIONARY:
@@ -280,112 +358,18 @@ func _paint_pack() -> void:
 		var item := GrimItems.item_of(entry)
 		if item.is_empty():
 			continue
-		var btn := Button.new()
+		var piece := PackItem.new()
+		piece.panel = self
+		piece.uid = GrimItems.uid_of(item)
+		piece.item = item
+		piece.origin = Vector2i(int(entry.get("x", 0)), int(entry.get("y", 0)))
 		var w := maxi(1, int(item.get("w", 1)))
 		var h := maxi(1, int(item.get("h", 1)))
-		btn.position = Vector2(int(entry.get("x", 0)) * (cell + gap), int(entry.get("y", 0)) * (cell + gap))
-		btn.custom_minimum_size = Vector2(w * cell + (w - 1) * gap, h * cell + (h - 1) * gap)
-		btn.size = btn.custom_minimum_size
-		btn.focus_mode = Control.FOCUS_NONE
-		GameData.style_button(btn)
-		_paint_button(btn, item, "")
-		_paint_sockets(btn, item)
-		_mark_socket_target(btn, item)
-		var uid := GrimItems.uid_of(item)
-		btn.pressed.connect(func(): _click_pack_item(uid, int(entry.get("x", 0)), int(entry.get("y", 0))))
-		btn.gui_input.connect(func(event): _pack_item_gui(uid, event))
-		btn.mouse_entered.connect(func(): _show_tip(item))
-		btn.mouse_exited.connect(_hide_tip)
-		_pack.add_child(btn)
-
-
-func _paint_button(btn: Button, item: Dictionary, empty_label: String) -> void:
-	btn.icon = null
-	btn.expand_icon = true
-	btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
-	_clear_marks(btn)
-	if item.is_empty():
-		btn.text = ""
-		btn.modulate = Color.WHITE
-		_style_slot_box(btn, Color("#6a5430"), true)
-		var mark := TextureRect.new()
-		mark.name = "Watermark"
-		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		mark.texture = GameData.slot_icon(_slot_of(btn))
-		mark.modulate = Color(0.78, 0.7, 0.52, 0.28)
-		mark.set_anchors_preset(Control.PRESET_FULL_RECT)
-		mark.offset_left = 6
-		mark.offset_top = 6
-		mark.offset_right = -6
-		mark.offset_bottom = -6
-		btn.add_child(mark)
-		btn.tooltip_text = empty_label
-		return
-	btn.modulate = Color.WHITE
-	var rarity := str(item.get("rarity", "common"))
-	_style_slot_box(btn, GameData.rarity_color(rarity), false)
-	var tex := GameData.item_icon(item)
-	if tex:
-		btn.icon = tex
-		btn.text = ""
-	else:
-		var name := str(item.get("name", GrimItems.silhouette(item)))
-		btn.text = name if name.length() <= 12 else name.substr(0, 11)
-	btn.add_theme_color_override("font_color", GameData.rarity_color(rarity))
-	var qty := int(item.get("qty", 1))
-	if qty > 1:
-		_corner_label(btn, str(qty), false)
-
-
-func _slot_of(btn: Button) -> String:
-	for slot in _slots.keys():
-		if _slots[slot] == btn:
-			return str(slot)
-	return ""
-
-
-func _clear_marks(btn: Button) -> void:
-	for child in btn.get_children():
-		if str(child.name) in ["Watermark", "Qty", "Sockets", "SocketRow"]:
-			btn.remove_child(child)
-			child.free()
-
-
-func _corner_label(btn: Button, text: String, sockets: bool) -> void:
-	var label := Label.new()
-	label.name = "Sockets" if sockets else "Qty"
-	label.text = text
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	GameData.apply_font(label, 11)
-	label.modulate = Color("#f0d78a") if sockets else Color("#f6e2a8")
-	label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT if not sockets else Control.PRESET_TOP_RIGHT)
-	label.offset_left = -28
-	label.offset_right = -3
-	label.offset_top = 2 if sockets else -16
-	label.offset_bottom = 16 if sockets else -2
-	btn.add_child(label)
-
-
-func _style_slot_box(btn: Button, border: Color, empty: bool) -> void:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.07, 0.05, 0.04, 0.88) if empty else Color(0.1, 0.07, 0.05, 0.92)
-	box.border_color = border
-	box.set_border_width_all(2 if not empty else 1)
-	box.set_corner_radius_all(2)
-	box.content_margin_left = 3
-	box.content_margin_right = 3
-	box.content_margin_top = 3
-	box.content_margin_bottom = 3
-	btn.add_theme_stylebox_override("normal", box)
-	var hover := box.duplicate() as StyleBoxFlat
-	hover.border_color = Color("#f0d090")
-	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("pressed", box)
-	btn.add_theme_stylebox_override("focus", hover)
+		piece.position = Vector2(piece.origin.x * (cell + gap), piece.origin.y * (cell + gap))
+		piece.size = Vector2(w * cell + (w - 1) * gap, h * cell + (h - 1) * gap)
+		piece.mouse_filter = Control.MOUSE_FILTER_STOP
+		_pack.add_child(piece)
+		piece.paint()
 
 
 func _ui_tex(name: String) -> Texture2D:
@@ -399,6 +383,277 @@ func _ui_tex(name: String) -> Texture2D:
 			if image.load(path) == OK:
 				return ImageTexture.create_from_image(image)
 	return null
+
+
+func _tip_style() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.04, 0.03, 0.03, 0.96)
+	box.border_color = Color("#6e5a38")
+	box.set_border_width_all(1)
+	box.content_margin_left = 10
+	box.content_margin_right = 10
+	box.content_margin_top = 8
+	box.content_margin_bottom = 9
+	return box
+
+
+func begin_drag(source: Control, data: Dictionary) -> Dictionary:
+	_drag = data.duplicate(true)
+	_held_uid = ""
+	_held_slot = ""
+	_hide_tip()
+	var preview := _drag_preview(data)
+	source.set_drag_preview(preview)
+	_mark_drop_targets()
+	return data
+
+
+func can_drop(target: Control, data: Dictionary) -> bool:
+	if typeof(data) != TYPE_DICTIONARY or str(data.get("kind", "")) == "":
+		return false
+	return _drop_ok(target, data)
+
+
+func drop_on(target: Control, data: Dictionary) -> void:
+	_clear_highlights()
+	_drag.clear()
+	if not _drop_ok(target, data):
+		return
+	_apply_drop(target, data)
+
+
+func end_drag() -> void:
+	_drag.clear()
+	_clear_highlights()
+	_hint.text = REST_HINT
+
+
+func _drag_preview(data: Dictionary) -> Control:
+	var item := _item_from_drag(data)
+	var wrap := PanelContainer.new()
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.05, 0.04, 0.035, 0.92)
+	box.border_color = GameData.rarity_color(str(item.get("rarity", "common")))
+	if GrimItems.is_gem(item):
+		box.border_color = GrimItems.socket_color_for(item, false)
+	box.set_border_width_all(2)
+	box.content_margin_left = 4
+	box.content_margin_right = 4
+	box.content_margin_top = 4
+	box.content_margin_bottom = 4
+	wrap.add_theme_stylebox_override("panel", box)
+	var art := TextureRect.new()
+	art.custom_minimum_size = Vector2(48, 48)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.texture = GameData.item_icon(item)
+	wrap.add_child(art)
+	wrap.modulate = Color(1, 1, 1, 0.92)
+	return wrap
+
+
+func _item_from_drag(data: Dictionary) -> Dictionary:
+	match str(data.get("kind", "")):
+		"pack":
+			return GrimItems.item_of(GrimItems.find_pack(_you, str(data.get("uid", ""))))
+		"slot":
+			var worn = _you.get("equipment", {}).get(str(data.get("slot", "")))
+			return worn if typeof(worn) == TYPE_DICTIONARY else {}
+		"socket":
+			var host := GrimItems.host_by_uid(_you, str(data.get("host", "")))
+			var sockets := GrimItems.sockets_of(host)
+			var index := int(data.get("index", -1))
+			if index >= 0 and index < sockets.size():
+				return GrimItems.socket_gem(sockets[index])
+	return {}
+
+
+func _drop_ok(target: Control, data: Dictionary) -> bool:
+	var kind := str(data.get("kind", ""))
+	var item := _item_from_drag(data)
+	if item.is_empty():
+		return false
+	if target is SocketPip:
+		var pip := target as SocketPip
+		if kind != "pack" or not GrimItems.is_gem(item):
+			return false
+		var host := GrimItems.host_by_uid(_you, pip.host_uid)
+		var sockets := GrimItems.sockets_of(host)
+		return pip.index >= 0 and pip.index < sockets.size() and GrimItems.socket_empty(sockets[pip.index])
+	if target is SlotWell:
+		var well := target as SlotWell
+		if kind == "pack" and GrimItems.is_gem(item):
+			var worn = _you.get("equipment", {}).get(well.slot)
+			return typeof(worn) == TYPE_DICTIONARY and GrimItems.can_socket_into(item, worn)
+		if kind == "pack":
+			return GrimItems.item_fits_slot(item, well.slot)
+		return false
+	if target is PackItem:
+		var host_item := (target as PackItem).item
+		if kind == "pack" and GrimItems.is_gem(item) and GrimItems.uid_of(host_item) != str(data.get("uid", "")):
+			return GrimItems.can_socket_into(item, host_item)
+		if kind == "pack":
+			return str(data.get("uid", "")) != GrimItems.uid_of(host_item)
+		if kind == "slot" or kind == "socket":
+			return true
+		return false
+	if target is PackCell:
+		var cell_pos := target as PackCell
+		if kind == "pack":
+			return _pack_move_ok(str(data.get("uid", "")), cell_pos.cell_x - int(data.get("grab_x", 0)), cell_pos.cell_y - int(data.get("grab_y", 0)))
+		if kind == "slot":
+			return GrimItems.can_place(_you, item, cell_pos.cell_x, cell_pos.cell_y)
+		if kind == "socket":
+			return GrimItems.can_place(_you, item, cell_pos.cell_x, cell_pos.cell_y)
+		return false
+	if target is PackGrid:
+		return kind in ["pack", "slot", "socket"]
+	return false
+
+
+func _pack_move_ok(uid: String, x: int, y: int) -> bool:
+	var item := GrimItems.item_of(GrimItems.find_pack(_you, uid))
+	if item.is_empty():
+		return false
+	if GrimItems.can_place(_you, item, x, y, uid):
+		return true
+	var hits := _occupants(item, x, y, uid)
+	if hits.size() != 1:
+		return false
+	var other := GrimItems.item_of(hits[0])
+	var entry := GrimItems.find_pack(_you, uid)
+	var ax := int(entry.get("x", 0))
+	var ay := int(entry.get("y", 0))
+	var bx := int(hits[0].get("x", 0))
+	var by := int(hits[0].get("y", 0))
+	var stripped := _you.duplicate(true)
+	var kept: Array = []
+	for row in stripped.get("inventory", []):
+		var held := GrimItems.item_of(row)
+		if GrimItems.uid_of(held) == uid or GrimItems.uid_of(held) == GrimItems.uid_of(other):
+			continue
+		kept.append(row)
+	stripped["inventory"] = kept
+	return GrimItems.can_place(stripped, item, bx, by) and GrimItems.can_place(stripped, other, ax, ay)
+
+
+func _occupants(item: Dictionary, x: int, y: int, ignore_uid: String) -> Array:
+	var hits: Array = []
+	var seen := {}
+	var w := maxi(1, int(item.get("w", 1)))
+	var h := maxi(1, int(item.get("h", 1)))
+	for yy in range(y, y + h):
+		for xx in range(x, x + w):
+			var entry := GrimItems.pack_entry_at(_you, xx, yy, ignore_uid)
+			if entry.is_empty():
+				continue
+			var other_uid := GrimItems.uid_of(GrimItems.item_of(entry))
+			if seen.has(other_uid):
+				continue
+			seen[other_uid] = true
+			hits.append(entry)
+	return hits
+
+
+func _apply_drop(target: Control, data: Dictionary) -> void:
+	var kind := str(data.get("kind", ""))
+	var item := _item_from_drag(data)
+	if target is SocketPip:
+		_socket_into(item, GrimItems.host_by_uid(_you, (target as SocketPip).host_uid), (target as SocketPip).index)
+		return
+	if target is SlotWell:
+		var well := target as SlotWell
+		if kind == "pack" and GrimItems.is_gem(item):
+			var worn = _you.get("equipment", {}).get(well.slot)
+			if typeof(worn) == TYPE_DICTIONARY:
+				_socket_first_empty(item, worn)
+			return
+		if kind == "pack":
+			Network.send_msg(GrimItems.equip_message(str(data.get("uid", "")), well.slot))
+		return
+	if target is PackItem:
+		var host := target as PackItem
+		if kind == "pack" and GrimItems.is_gem(item):
+			_socket_first_empty(item, host.item)
+			return
+		if kind == "pack":
+			Network.send_msg(GrimItems.move_message(str(data.get("uid", "")), host.origin.x, host.origin.y))
+			return
+		if kind == "slot":
+			_unequip_to(str(data.get("slot", "")), host.origin.x, host.origin.y)
+			return
+		if kind == "socket":
+			_unsocket_at(str(data.get("host", "")), int(data.get("index", -1)), host.origin.x, host.origin.y)
+			return
+	if target is PackCell:
+		var spot := target as PackCell
+		if kind == "pack":
+			var x := spot.cell_x - int(data.get("grab_x", 0))
+			var y := spot.cell_y - int(data.get("grab_y", 0))
+			var moving := GrimItems.item_of(GrimItems.find_pack(_you, str(data.get("uid", ""))))
+			var hits := _occupants(moving, x, y, str(data.get("uid", "")))
+			if hits.size() == 1:
+				Network.send_msg(GrimItems.move_message(str(data.get("uid", "")), int(hits[0].get("x", 0)), int(hits[0].get("y", 0))))
+			else:
+				Network.send_msg(GrimItems.move_message(str(data.get("uid", "")), x, y))
+			return
+		if kind == "slot":
+			_unequip_to(str(data.get("slot", "")), spot.cell_x, spot.cell_y)
+			return
+		if kind == "socket":
+			_unsocket_at(str(data.get("host", "")), int(data.get("index", -1)), spot.cell_x, spot.cell_y)
+			return
+	if target is PackGrid:
+		var grid := target as PackGrid
+		var local := grid.get_local_mouse_position()
+		var cell_pos := _cell_at(local)
+		if kind == "pack":
+			Network.send_msg(GrimItems.move_message(str(data.get("uid", "")), cell_pos.x - int(data.get("grab_x", 0)), cell_pos.y - int(data.get("grab_y", 0))))
+		elif kind == "slot":
+			_unequip_to(str(data.get("slot", "")), cell_pos.x, cell_pos.y)
+		elif kind == "socket":
+			_unsocket_at(str(data.get("host", "")), int(data.get("index", -1)), cell_pos.x, cell_pos.y)
+
+
+func apply_test_drop(data: Dictionary, target_kind: String, extra: Dictionary = {}) -> Dictionary:
+	# Headless tests call the same drop rules the mouse uses.
+	var before := Network._outbox.size()
+	if target_kind == "slot":
+		var well: SlotWell = _slots.get(str(extra.get("slot", "")))
+		if well:
+			drop_on(well, data)
+	elif target_kind == "pack":
+		var uid := str(extra.get("uid", ""))
+		for child in _pack.get_children():
+			if child is PackItem and (child as PackItem).uid == uid:
+				drop_on(child, data)
+				break
+		if Network._outbox.size() == before:
+			for child in _pack.get_children():
+				if child is PackCell and (child as PackCell).cell_x == int(extra.get("x", -1)) and (child as PackCell).cell_y == int(extra.get("y", -1)):
+					drop_on(child, data)
+					break
+	elif target_kind == "socket":
+		_drop_socket_for_test(data, str(extra.get("host", "")), int(extra.get("index", -1)))
+	if Network._outbox.size() <= before:
+		return {}
+	var parsed = JSON.parse_string(Network._outbox[Network._outbox.size() - 1])
+	return parsed if typeof(parsed) == TYPE_DICTIONARY else {}
+
+
+func _drop_socket_for_test(data: Dictionary, host_uid: String, index: int) -> void:
+	for child in _pack.get_children():
+		if child is PackItem:
+			for pip in child.get_children():
+				if pip is SocketPip and (pip as SocketPip).host_uid == host_uid and (pip as SocketPip).index == index:
+					drop_on(pip, data)
+					return
+	for slot in _slots.keys():
+		var well: SlotWell = _slots[slot]
+		for pip in well.find_children("*", "", true, false):
+			if pip is SocketPip and (pip as SocketPip).host_uid == host_uid and (pip as SocketPip).index == index:
+				drop_on(pip, data)
+				return
 
 
 func _click_pack_item(uid: String, x: int, y: int) -> void:
@@ -436,38 +691,24 @@ func _click_slot(slot: String) -> void:
 		_held_uid = ""
 
 
-func _pack_bg_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var cell := _cell_at(event.position)
-		if _held_uid != "":
-			Network.send_msg(GrimItems.move_message(_held_uid, cell.x, cell.y))
-			_held_uid = ""
-		elif _held_slot != "":
-			_unequip_to(_held_slot, cell.x, cell.y)
+func _pack_item_right(uid: String) -> void:
+	var item := GrimItems.item_of(GrimItems.find_pack(_you, uid))
+	if int(item.get("maxCharges", 0)) > 0:
+		return
+	var slot := GrimItems.default_slot(item)
+	if slot != "":
+		Network.send_msg(GrimItems.equip_message(uid, slot))
 
 
-func _pack_item_gui(uid: String, event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-		var item := GrimItems.item_of(GrimItems.find_pack(_you, uid))
-		if int(item.get("maxCharges", 0)) > 0:
-			return
-		var slot := GrimItems.default_slot(item)
-		if slot != "":
-			Network.send_msg(GrimItems.equip_message(uid, slot))
-		get_viewport().set_input_as_handled()
-
-
-func _slot_gui(slot: String, event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-		if slot.begins_with("flask"):
-			Network.send_msg(GrimItems.flask_message(slot))
-		else:
-			var item = _you.get("equipment", {}).get(slot)
-			if typeof(item) == TYPE_DICTIONARY:
-				var spot := GrimItems.find_free(_you, item)
-				if spot.x >= 0:
-					Network.send_msg(GrimItems.unequip_message(slot, spot.x, spot.y))
-		get_viewport().set_input_as_handled()
+func _slot_right(slot: String) -> void:
+	if slot.begins_with("flask"):
+		Network.send_msg(GrimItems.flask_message(slot))
+	else:
+		var item = _you.get("equipment", {}).get(slot)
+		if typeof(item) == TYPE_DICTIONARY:
+			var spot := GrimItems.find_free(_you, item)
+			if spot.x >= 0:
+				Network.send_msg(GrimItems.unequip_message(slot, spot.x, spot.y))
 
 
 func _unequip_to(slot: String, x: int, y: int) -> void:
@@ -499,10 +740,7 @@ func _socket_into(gem: Dictionary, host: Dictionary, index: int) -> void:
 
 
 func _unsocket(host: Dictionary, index: int) -> void:
-	var sockets := GrimItems.sockets_of(host)
-	if index < 0 or index >= sockets.size():
-		return
-	var gem := GrimItems.socket_gem(sockets[index])
+	var gem := GrimItems.socket_gem(GrimItems.sockets_of(host)[index]) if index >= 0 and index < GrimItems.sockets_of(host).size() else {}
 	if gem.is_empty():
 		return
 	var spot := GrimItems.find_free(_you, gem)
@@ -510,7 +748,21 @@ func _unsocket(host: Dictionary, index: int) -> void:
 		_hint.text = "Your pack is full."
 		_hud_notice("Your pack is full.")
 		return
-	Network.send_msg(GrimItems.unsocket_message(GrimItems.uid_of(host), index, spot.x, spot.y))
+	_unsocket_at(GrimItems.uid_of(host), index, spot.x, spot.y)
+
+
+func _unsocket_at(host_uid: String, index: int, x: int, y: int) -> void:
+	var host := GrimItems.host_by_uid(_you, host_uid)
+	var sockets := GrimItems.sockets_of(host)
+	if index < 0 or index >= sockets.size():
+		return
+	var gem := GrimItems.socket_gem(sockets[index])
+	if gem.is_empty():
+		return
+	if not GrimItems.can_place(_you, gem, x, y):
+		_hint.text = "That pack space is taken."
+		return
+	Network.send_msg(GrimItems.unsocket_message(host_uid, index, x, y))
 	_hint.text = "Unsocketing %s." % str(gem.get("name", "gem"))
 
 
@@ -531,110 +783,99 @@ func _held_gem() -> Dictionary:
 	return held if GrimItems.is_gem(held) else {}
 
 
-func _mark_socket_target(btn: Button, item: Dictionary) -> void:
-	var gem := _held_gem()
-	if gem.is_empty() or item.is_empty():
-		return
-	if GrimItems.can_socket_into(gem, item):
-		btn.modulate = Color("#ffe7a0")
-		btn.tooltip_text = "Socket %s into %s" % [str(gem.get("name", "gem")), str(item.get("name", "gear"))]
-
-
-func _paint_sockets(btn: Button, item: Dictionary) -> void:
+func _paint_sockets(host_ctrl: Control, item: Dictionary) -> void:
 	var sockets := GrimItems.sockets_of(item)
 	if sockets.is_empty() or item.is_empty():
 		return
-	var row := HBoxContainer.new()
-	row.name = "SocketRow"
-	row.mouse_filter = Control.MOUSE_FILTER_STOP
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 2)
-	row.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	row.offset_left = 2
-	row.offset_right = -2
-	row.offset_top = -16
-	row.offset_bottom = -2
-	btn.add_child(row)
-	var host_uid := GrimItems.uid_of(item)
-	for i in sockets.size():
-		row.add_child(_socket_dot(item, host_uid, i, sockets[i]))
-	_paint_links(btn, item)
+	var cols := GrimItems.socket_columns(item)
+	var rows := maxi(1, int(ceil(float(sockets.size()) / float(cols))))
+	var board := SocketBoard.new()
+	board.name = "SocketRow"
+	board.host_uid = GrimItems.uid_of(item)
+	board.item = item
+	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _alt_sockets:
+		board.set_anchors_preset(Control.PRESET_FULL_RECT)
+		board.offset_left = -4
+		board.offset_top = -4
+		board.offset_right = 4
+		board.offset_bottom = 4
+	else:
+		board.anchor_left = 0.08
+		board.anchor_right = 0.92
+		board.anchor_top = 0.28
+		board.anchor_bottom = 0.92
+	host_ctrl.add_child(board)
+	board.layout_pips(self, cols, rows, _alt_sockets)
+	_paint_links(host_ctrl, item)
 
 
-func _socket_dot(host: Dictionary, host_uid: String, index: int, socket) -> Button:
-	var gem := GrimItems.socket_gem(socket)
-	var empty := gem.is_empty()
-	var dot := Button.new()
-	dot.custom_minimum_size = Vector2(12, 12)
-	dot.focus_mode = Control.FOCUS_NONE
-	dot.mouse_filter = Control.MOUSE_FILTER_STOP
-	dot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var color := GrimItems.socket_color_for(gem, empty)
-	var box := StyleBoxFlat.new()
-	box.bg_color = color if not empty else Color(0.08, 0.07, 0.06, 0.95)
-	box.border_color = color
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(6 if str(gem.get("gemKind", "")) != "support" else 2)
-	dot.add_theme_stylebox_override("normal", box)
-	var hover := box.duplicate() as StyleBoxFlat
-	hover.border_color = Color("#f6e2a8")
-	dot.add_theme_stylebox_override("hover", hover)
-	dot.add_theme_stylebox_override("pressed", hover)
-	dot.add_theme_stylebox_override("focus", hover)
-	dot.tooltip_text = str(gem.get("name", "Empty socket")) if not empty else "Empty %s socket" % GrimItems.socket_attr_name(index, host)
-	dot.pressed.connect(func(): _click_socket(host_uid, index))
-	dot.gui_input.connect(func(event):
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-			_unsocket(host, index)
-			dot.accept_event()
-	)
-	return dot
+func _paint_links(_btn: Control, _item: Dictionary) -> void:
+	pass
 
 
-func _click_socket(host_uid: String, index: int) -> void:
-	var host := GrimItems.host_by_uid(_you, host_uid)
-	if host.is_empty():
+func _mark_drop_targets() -> void:
+	_clear_highlights()
+	if _drag.is_empty():
 		return
-	var gem := _held_gem()
-	if not gem.is_empty():
-		_socket_into(gem, host, index)
-		return
-	_unsocket(host, index)
+	var item := _item_from_drag(_drag)
+	for slot in _slots.keys():
+		var well: SlotWell = _slots[slot]
+		if _drop_ok(well, _drag):
+			well.set_highlight(true, true)
+			_highlights.append(well)
+		elif str(_drag.get("kind", "")) == "pack" and not GrimItems.is_gem(item):
+			well.set_highlight(true, false)
+			_highlights.append(well)
+	if GrimItems.is_gem(item):
+		_hint.text = "Drop the gem onto an empty socket."
+	elif str(_drag.get("kind", "")) == "slot":
+		_hint.text = "Drop the gear into the pack."
+	elif str(_drag.get("kind", "")) == "socket":
+		_hint.text = "Drop the gem in the pack."
 
 
-func _paint_links(btn: Button, item: Dictionary) -> void:
-	var links = item.get("links", [])
-	if typeof(links) != TYPE_ARRAY or links.is_empty():
-		return
-	var mark := Label.new()
-	mark.name = "Sockets"
-	mark.text = "L"
-	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	GameData.apply_font(mark, 10)
-	mark.modulate = Color("#f0d78a")
-	mark.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	mark.offset_left = -16
-	mark.offset_right = -2
-	mark.offset_top = 1
-	mark.offset_bottom = 14
-	btn.add_child(mark)
+func _clear_highlights() -> void:
+	for node in _highlights:
+		if is_instance_valid(node) and node.has_method("set_highlight"):
+			node.set_highlight(false, false)
+	_highlights.clear()
 
 
 func _cell_at(pos: Vector2) -> Vector2i:
 	return Vector2i(int(pos.x / (cell + gap)), int(pos.y / (cell + gap)))
 
 
-func _hover_slot(slot: String) -> void:
-	var item = _you.get("equipment", {}).get(slot)
-	if typeof(item) == TYPE_DICTIONARY:
-		_show_tip(item)
-	else:
-		_hide_tip()
-
-
 func _show_tip(item: Dictionary) -> void:
-	_tip_label.text = GrimItems.tooltip_text(item)
-	_tip_label.modulate = GameData.rarity_color(str(item.get("rarity", "common")))
+	if item.is_empty():
+		_hide_tip()
+		return
+	var rarity := str(item.get("rarity", "common"))
+	_tip_name.text = str(item.get("name", "Item"))
+	_tip_name.modulate = GameData.rarity_color(rarity)
+	_tip_tier.text = GrimItems.rarity_label(rarity).to_upper()
+	_tip_tier.modulate = GameData.rarity_color(rarity)
+	var lines := GrimItems.tooltip_lines(item)
+	var body: PackedStringArray = []
+	for i in range(2, lines.size()):
+		body.append(lines[i])
+	_tip_body.text = "\n".join(body)
+	_tip_body.modulate = Color("#e8dcc6")
+	for child in _tip_board.get_children():
+		_tip_board.remove_child(child)
+		child.free()
+	if GrimItems.sockets_of(item).size() > 0:
+		_tip_board.visible = true
+		_tip_board.custom_minimum_size = Vector2(168, 84)
+		var board := SocketBoard.new()
+		board.item = item
+		board.host_uid = GrimItems.uid_of(item)
+		board.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_tip_board.add_child(board)
+		board.layout_pips(self, GrimItems.socket_columns(item), maxi(1, int(ceil(float(GrimItems.sockets_of(item).size()) / float(GrimItems.socket_columns(item))))), true)
+	else:
+		_tip_board.visible = false
+		_tip_board.custom_minimum_size = Vector2.ZERO
 	_tip.visible = true
 	_tip.position = get_local_mouse_position() + Vector2(18, 18)
 
@@ -651,3 +892,380 @@ func _process(_dt: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and visible:
 		fit_to_view(get_viewport().get_visible_rect().size, 0.0)
+	elif what == NOTIFICATION_DRAG_END:
+		end_drag()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.keycode == KEY_ALT:
+		_alt_sockets = event.pressed
+		if visible:
+			refresh(_you)
+
+
+func doll_slot_rect(slot: String) -> Rect2:
+	var well: Control = _slots.get(slot)
+	if well == null:
+		return Rect2()
+	return Rect2(well.position, well.size)
+
+
+class StatuePair extends Control:
+	func _draw() -> void:
+		_statue(Vector2(size.x * 0.08, size.y * 0.08), size.y * 0.84, false)
+		_statue(Vector2(size.x * 0.78, size.y * 0.08), size.y * 0.84, true)
+
+	func _statue(origin: Vector2, height: float, flip: bool) -> void:
+		var w := height * 0.42
+		var dir := -1.0 if flip else 1.0
+		var cx := origin.x + w * 0.5
+		var ink := Color(0.08, 0.07, 0.055, 0.55)
+		var edge := Color(0.35, 0.29, 0.22, 0.55)
+		draw_circle(Vector2(cx, origin.y + height * 0.12), height * 0.08, ink)
+		draw_rect(Rect2(cx - w * 0.28, origin.y + height * 0.22, w * 0.56, height * 0.38), ink)
+		draw_rect(Rect2(cx - w * 0.38, origin.y + height * 0.58, w * 0.76, height * 0.16), ink)
+		draw_rect(Rect2(cx - w * 0.46, origin.y + height * 0.76, w * 0.92, height * 0.06), Color("#1a1612"))
+		draw_line(Vector2(cx + dir * w * 0.1, origin.y + height * 0.34), Vector2(cx + dir * w * 0.42, origin.y + height * 0.42), edge, 2.0)
+
+
+class PackGrid extends Control:
+	var panel: GrimInventoryPanel
+
+	func _can_drop_data(_at: Vector2, data: Variant) -> bool:
+		return panel != null and panel.can_drop(self, data)
+
+	func _drop_data(_at: Vector2, data: Variant) -> void:
+		if panel:
+			panel.drop_on(self, data)
+
+
+class PackCell extends Control:
+	var panel: GrimInventoryPanel
+	var cell_x := 0
+	var cell_y := 0
+	var _hot := false
+
+	func _draw() -> void:
+		var rect := Rect2(Vector2.ZERO, size)
+		draw_rect(rect, Color("#070605"))
+		draw_rect(rect.grow(-1), Color("#2c261f"))
+		draw_rect(Rect2(1, 1, size.x - 2, size.y * 0.32), Color(1, 0.86, 0.62, 0.08))
+		var border := Color("#e0c080") if _hot else Color("#a68448")
+		draw_rect(rect, border, false, 1.0)
+		draw_line(Vector2(1, 1), Vector2(size.x - 1, 1), Color("#e0c080"), 1.0)
+		draw_line(Vector2(1, 1), Vector2(1, size.y - 1), Color("#c4a46a"), 1.0)
+
+	func _can_drop_data(_at: Vector2, data: Variant) -> bool:
+		var ok: bool = panel != null and panel.can_drop(self, data)
+		_hot = ok
+		queue_redraw()
+		return ok
+
+	func _drop_data(_at: Vector2, data: Variant) -> void:
+		_hot = false
+		queue_redraw()
+		if panel:
+			panel.drop_on(self, data)
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_DRAG_END or what == NOTIFICATION_MOUSE_EXIT:
+			_hot = false
+			queue_redraw()
+
+	func _gui_input(event: InputEvent) -> void:
+		if panel == null:
+			return
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			if panel._held_uid != "":
+				Network.send_msg(GrimItems.move_message(panel._held_uid, cell_x, cell_y))
+				panel._held_uid = ""
+			elif panel._held_slot != "":
+				panel._unequip_to(panel._held_slot, cell_x, cell_y)
+
+
+class PackItem extends Control:
+	var panel: GrimInventoryPanel
+	var uid := ""
+	var item: Dictionary = {}
+	var origin := Vector2i.ZERO
+
+	func paint() -> void:
+		for child in get_children():
+			remove_child(child)
+			child.free()
+		var art := TextureRect.new()
+		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		art.texture = GameData.item_icon(item)
+		art.set_anchors_preset(Control.PRESET_FULL_RECT)
+		art.offset_left = 3
+		art.offset_top = 3
+		art.offset_right = -3
+		art.offset_bottom = -3
+		add_child(art)
+		var qty := int(item.get("qty", 1))
+		if qty > 1:
+			var label := Label.new()
+			label.text = str(qty)
+			label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			GameData.apply_font(label, 12)
+			label.modulate = Color.WHITE
+			label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+			label.offset_left = -28
+			label.offset_top = -16
+			label.offset_right = -3
+			label.offset_bottom = -1
+			add_child(label)
+		if panel:
+			panel._paint_sockets(self, item)
+		queue_redraw()
+
+	func _draw() -> void:
+		var rarity := str(item.get("rarity", "common"))
+		var border := GameData.rarity_color(rarity)
+		var fill := Color(0.03, 0.027, 0.024, 0.45)
+		if rarity == "magic":
+			fill = Color(0.03, 0.04, 0.06, 0.5)
+		elif rarity == "rare":
+			fill = Color(0.06, 0.05, 0.024, 0.5)
+		elif rarity == "unique":
+			fill = Color(0.06, 0.03, 0.016, 0.52)
+		draw_rect(Rect2(Vector2.ZERO, size), fill)
+		draw_rect(Rect2(Vector2.ZERO, size), border, false, 2.0)
+		draw_rect(Rect2(Vector2.ZERO, size).grow(1), Color(border, 0.28), false, 2.0)
+
+	func _get_drag_data(at_position: Vector2) -> Variant:
+		if panel == null:
+			return null
+		var grab_x := int(at_position.x / (panel.cell + panel.gap))
+		var grab_y := int(at_position.y / (panel.cell + panel.gap))
+		return panel.begin_drag(self, {"kind": "pack", "uid": uid, "grab_x": grab_x, "grab_y": grab_y})
+
+	func _can_drop_data(_at: Vector2, data: Variant) -> bool:
+		return panel != null and panel.can_drop(self, data)
+
+	func _drop_data(_at: Vector2, data: Variant) -> void:
+		if panel:
+			panel.drop_on(self, data)
+
+	func _gui_input(event: InputEvent) -> void:
+		if panel == null:
+			return
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				panel._click_pack_item(uid, origin.x, origin.y)
+			elif event.button_index == MOUSE_BUTTON_RIGHT:
+				panel._pack_item_right(uid)
+				accept_event()
+
+	func _mouse_enter() -> void:
+		if panel:
+			panel._show_tip(item)
+
+	func _mouse_exit() -> void:
+		if panel:
+			panel._hide_tip()
+
+
+class SlotWell extends Control:
+	var panel: GrimInventoryPanel
+	var slot := ""
+	var item: Dictionary = {}
+	var _ok := false
+	var _bad := false
+
+	func paint(next: Dictionary) -> void:
+		item = next
+		for child in get_children():
+			remove_child(child)
+			child.free()
+		if item.is_empty():
+			var mark := TextureRect.new()
+			mark.name = "Watermark"
+			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			mark.texture = GameData.slot_icon(slot)
+			mark.modulate = Color(0.78, 0.7, 0.52, 0.28)
+			mark.set_anchors_preset(Control.PRESET_FULL_RECT)
+			mark.offset_left = 6
+			mark.offset_top = 6
+			mark.offset_right = -6
+			mark.offset_bottom = -6
+			add_child(mark)
+		else:
+			var art := TextureRect.new()
+			art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			art.texture = GameData.item_icon(item)
+			art.set_anchors_preset(Control.PRESET_FULL_RECT)
+			art.offset_left = 3
+			art.offset_top = 3
+			art.offset_right = -3
+			art.offset_bottom = -3
+			add_child(art)
+			if panel:
+				panel._paint_sockets(self, item)
+		queue_redraw()
+
+	func set_highlight(on: bool, ok: bool) -> void:
+		_ok = on and ok
+		_bad = on and not ok
+		modulate = Color(1, 1, 1, 0.45) if _bad else Color.WHITE
+		queue_redraw()
+
+	func _draw() -> void:
+		var rect := Rect2(Vector2.ZERO, size)
+		draw_rect(rect, Color("#070605"))
+		draw_rect(rect.grow(-1), Color("#2c261f"))
+		var border := Color("#e0c080") if _ok else Color("#a68448")
+		if not item.is_empty():
+			border = GameData.rarity_color(str(item.get("rarity", "common")))
+		draw_rect(rect, border, false, 2.0 if not item.is_empty() else 1.0)
+		if _ok:
+			draw_rect(rect.grow(-2), Color(0.88, 0.75, 0.5, 0.18))
+
+	func _get_drag_data(_at: Vector2) -> Variant:
+		if panel == null or item.is_empty():
+			return null
+		return panel.begin_drag(self, {"kind": "slot", "slot": slot, "uid": GrimItems.uid_of(item)})
+
+	func _can_drop_data(_at: Vector2, data: Variant) -> bool:
+		return panel != null and panel.can_drop(self, data)
+
+	func _drop_data(_at: Vector2, data: Variant) -> void:
+		if panel:
+			panel.drop_on(self, data)
+
+	func _gui_input(event: InputEvent) -> void:
+		if panel == null:
+			return
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				panel._click_slot(slot)
+			elif event.button_index == MOUSE_BUTTON_RIGHT:
+				panel._slot_right(slot)
+				accept_event()
+
+	func _mouse_enter() -> void:
+		if panel and not item.is_empty():
+			panel._show_tip(item)
+
+	func _mouse_exit() -> void:
+		if panel:
+			panel._hide_tip()
+
+
+class SocketBoard extends Control:
+	var host_uid := ""
+	var item: Dictionary = {}
+
+	func layout_pips(panel: GrimInventoryPanel, cols: int, rows: int, large: bool) -> void:
+		for child in get_children():
+			remove_child(child)
+			child.free()
+		var sockets := GrimItems.sockets_of(item)
+		queue_redraw()
+		for i in sockets.size():
+			var pip := SocketPip.new()
+			pip.panel = panel
+			pip.host_uid = host_uid
+			pip.index = i
+			pip.gem = GrimItems.socket_gem(sockets[i])
+			pip.mouse_filter = Control.MOUSE_FILTER_STOP
+			var col := i % cols
+			var row := int(i / cols)
+			var pip_size := 18.0 if large else maxf(11.0, minf(size.x, size.y) * 0.28)
+			if size.x < 4.0:
+				pip_size = 16.0 if large else 12.0
+			pip.size = Vector2(pip_size, pip_size)
+			pip.custom_minimum_size = pip.size
+			var cx := (float(col) + 0.5) / float(cols) * maxf(size.x, 8.0)
+			var cy := (float(row) + 0.5) / float(rows) * maxf(size.y, 8.0)
+			pip.position = Vector2(cx - pip_size * 0.5, cy - pip_size * 0.5)
+			add_child(pip)
+		resized.connect(func():
+			_relayout(cols, rows, large)
+		, CONNECT_ONE_SHOT)
+
+	func _relayout(cols: int, rows: int, large: bool) -> void:
+		var i := 0
+		for child in get_children():
+			if not (child is SocketPip):
+				continue
+			var pip := child as SocketPip
+			var col := i % cols
+			var row := int(i / cols)
+			var pip_size := 18.0 if large else maxf(11.0, minf(size.x, size.y) * 0.28)
+			pip.size = Vector2(pip_size, pip_size)
+			var cx := (float(col) + 0.5) / float(cols) * size.x
+			var cy := (float(row) + 0.5) / float(rows) * size.y
+			pip.position = Vector2(cx - pip_size * 0.5, cy - pip_size * 0.5)
+			i += 1
+		queue_redraw()
+
+	func _draw() -> void:
+		var sockets := GrimItems.sockets_of(item)
+		if sockets.is_empty():
+			return
+		var cols := GrimItems.socket_columns(item)
+		var rows := maxi(1, int(ceil(float(sockets.size()) / float(cols))))
+		for group in item.get("links", []):
+			if typeof(group) != TYPE_ARRAY:
+				continue
+			for i in range(group.size() - 1):
+				var a := int(group[i])
+				var b := int(group[i + 1])
+				var pa := Vector2((float(a % cols) + 0.5) / float(cols) * size.x, (float(int(a / cols)) + 0.5) / float(rows) * size.y)
+				var pb := Vector2((float(b % cols) + 0.5) / float(cols) * size.x, (float(int(b / cols)) + 0.5) / float(rows) * size.y)
+				draw_line(pa, pb, Color("#e0c080"), 2.0)
+
+
+class SocketPip extends Control:
+	var panel: GrimInventoryPanel
+	var host_uid := ""
+	var index := 0
+	var gem: Dictionary = {}
+
+	func _draw() -> void:
+		var empty := gem.is_empty()
+		var color := GrimItems.socket_color_for(gem, empty)
+		var rect := Rect2(Vector2.ZERO, size)
+		if str(gem.get("gemKind", "")) == "support" and not empty:
+			draw_set_transform(size * 0.5, PI * 0.25, Vector2.ONE)
+			draw_rect(Rect2(-size * 0.38, size * 0.76), color)
+			draw_rect(Rect2(-size * 0.38, size * 0.76), Color("#d5dde6"), false, 2.0)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			draw_circle(size * 0.5, minf(size.x, size.y) * 0.42, Color("#070605") if empty else color)
+			draw_arc(size * 0.5, minf(size.x, size.y) * 0.42, 0, TAU, 20, Color("#e7c56a") if not empty else Color("#c4b49a"), 2.0)
+
+	func _get_drag_data(_at: Vector2) -> Variant:
+		if panel == null or gem.is_empty():
+			return null
+		return panel.begin_drag(self, {"kind": "socket", "host": host_uid, "index": index, "uid": GrimItems.uid_of(gem)})
+
+	func _can_drop_data(_at: Vector2, data: Variant) -> bool:
+		return panel != null and panel.can_drop(self, data)
+
+	func _drop_data(_at: Vector2, data: Variant) -> void:
+		if panel:
+			panel.drop_on(self, data)
+
+	func _gui_input(event: InputEvent) -> void:
+		if panel == null:
+			return
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_RIGHT and not gem.is_empty():
+				panel._unsocket(GrimItems.host_by_uid(panel._you, host_uid), index)
+				accept_event()
+			elif event.button_index == MOUSE_BUTTON_LEFT:
+				var held := panel._held_gem()
+				if not held.is_empty():
+					panel._socket_into(held, GrimItems.host_by_uid(panel._you, host_uid), index)
+				elif not gem.is_empty():
+					panel._unsocket(GrimItems.host_by_uid(panel._you, host_uid), index)
+				accept_event()
