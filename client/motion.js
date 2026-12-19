@@ -52,7 +52,8 @@ export const RIGS = {
   reaver: { ...HUMANOID, attack: { clip: "2H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
   mage: { ...HUMANOID, attack: { clip: "2H_Melee_Attack_Chop", from: 0.2, to: 0.72 } },
   bandit: { ...HUMANOID, attack: { clip: "Dualwield_Melee_Attack_Chop", from: 0.15, to: 0.62 } },
-  necro: { ...HUMANOID, attack: { clip: "1H_Melee_Attack_Chop", from: 0.18, to: 0.62 } },
+  // The necromancer plays these same clips on the shared 25-bone rig.
+  necro: ORC_RIG,
   warden: { ...HUMANOID, walk: 1.15, run: 2.6, attack: { clip: "1H_Melee_Attack_Chop", from: 0.2, to: 0.7 } },
   skeleton: { ...HUMANOID, walk: 1.15, run: 2.6, attack: { clip: "1H_Melee_Attack_Chop", from: 0.18, to: 0.62 } },
   // Walk's extras.groundSpeed_mps is 3. The same clip covers a jog, so run

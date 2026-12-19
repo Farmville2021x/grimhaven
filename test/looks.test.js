@@ -69,6 +69,19 @@ test("the reaver wears the hooded model, and Old Tom keeps the barbarian", () =>
   assert.equal(urls.includes("/models/reaver.glb"), true);
 });
 
+test("the necromancer uses the orc rig, the orc height, and no KayKit hide list", () => {
+  assert.equal(CLASS_LOOKS.necromancer.url, "/models/necromancer.glb");
+  assert.equal(CLASS_LOOKS.necromancer.rig, "orc");
+  assert.equal(CLASS_LOOKS.necromancer.height, CLASS_LOOKS.knight.height);
+  assert.equal(CLASS_LOOKS.necromancer.hide, undefined);
+  assert.equal(CLASS_LOOKS.necromancer.fallback, undefined);
+  const look = resolveClassLook("necromancer", () => "ready");
+  assert.equal(look.rig, "orc");
+  assert.equal(look.url, "/models/necromancer.glb");
+  assert.equal(look.height, CLASS_LOOKS.knight.height);
+  assert.equal(look.hide, undefined);
+});
+
 test("a class screen asks for the one model on screen", () => {
   const waiting = () => "loading";
   assert.deepEqual(classModelRequest("reaver", waiting), [REAVER_URL]);

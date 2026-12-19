@@ -39,7 +39,13 @@ export const CLASS_LOOKS = {
     height: 42,
     hide: ["Spellbook", "Spellbook_open", "1H_Wand"],
   },
-  necromancer: { url: "/models/necromancer.glb", rig: "necro", height: 42 },
+  // Same rig and fitted height as the orc Warrior. The file has baked weapons
+  // and swappable armor slots (helm, shoulders, chest, gloves, belt, legs, boots).
+  necromancer: {
+    url: "/models/necromancer.glb",
+    rig: "orc",
+    height: FIGHTER_HEIGHT * MODEL_SIZE.orc,
+  },
 };
 
 export const ACTORS = {
