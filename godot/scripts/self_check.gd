@@ -62,6 +62,7 @@ func _run() -> int:
 	failed += _combat_checks()
 	failed += _facing_checks()
 	failed += _attack_packet_checks()
+	failed += _hud_playtest_checks()
 	failed += _mouse_filter_checks()
 	failed += _theme_checks()
 	failed += _updater_checks()
@@ -438,6 +439,41 @@ func _attack_packet_checks() -> int:
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("\"planted\": false"), "world prediction no longer plants on attack")
 	failed += _expect(not FileAccess.get_file_as_string("res://scripts/world.gd").contains("_action_lock"), "world no longer keeps an attack movement lock")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("height * 0.55"), "enemy pick uses the body, not only the feet")
+	return failed
+
+
+func _hud_playtest_checks() -> int:
+	var failed := 0
+	failed += _expect(GrimSim.attack_family("sword") == "melee", "sword is a melee basic attack")
+	failed += _expect(GrimSim.attack_family("axe") == "melee", "axe is a melee basic attack")
+	failed += _expect(GrimSim.attack_family("dual") == "melee", "daggers are a melee basic attack")
+	failed += _expect(GrimSim.attack_family("bow") == "bow", "bow is a bow basic attack")
+	failed += _expect(GrimSim.attack_family("staff") == "caster", "staff is a caster basic attack")
+	failed += _expect(GrimSim.attack_family("wand") == "caster", "wand is a caster basic attack")
+	failed += _expect(GrimSim.attack_family("scepter") == "caster", "scepter is a caster basic attack")
+	var unarmed := GrimSim.basic_attack({})
+	failed += _expect(str(unarmed.get("family")) == "melee" and float(unarmed.get("damage")) > 0.0, "unarmed resolves a basic attack")
+	failed += _expect(float(GrimSim.basic_attack({"style": "bow", "range": 320}).get("range")) >= 300.0, "bow basic attack keeps bow range")
+	failed += _expect(str(GrimSim.basic_attack({"style": "magic"}).get("family")) == "caster", "staff resolves a caster basic attack")
+	failed += _expect(str(GrimSim.basic_attack({"style": "necro"}).get("family")) == "caster", "scepter resolves a caster basic attack")
+	var items := _items_by_id()
+	for weapon_id in ["rusty_sword", "twin_daggers", "hunters_bow", "ash_staff", "grave_charm", "shadowfang", "crowfeather_bow", "rimeheart_staff", "gravetenders_scepter"]:
+		var row: Dictionary = items.get(weapon_id, {})
+		var resolved := GrimSim.basic_attack(row)
+		failed += _expect(float(resolved.get("damage")) > 0.0 and float(resolved.get("range")) > 0.0, "%s resolves a basic attack" % weapon_id)
+	failed += _expect(FileAccess.file_exists("res://scenes/hud.tscn"), "hud scene loads")
+	var hud_src := FileAccess.get_file_as_string("res://scripts/hud.gd")
+	failed += _expect(hud_src.contains("CHAT_ENABLED := false"), "chat stays disabled behind a flag")
+	failed += _expect(hud_src.contains("func chat_hidden"), "hud reports whether chat is hidden")
+	failed += _expect(hud_src.contains("flask.visible = true") and hud_src.contains("btn.visible = true"), "flask slots stay visible")
+	failed += _expect(hud_src.contains("for i in 5:"), "hud builds five flask slots")
+	failed += _expect(hud_src.contains("BasicAttack"), "basic attack stays on the HUD bar")
+	failed += _expect(not hud_src.contains("The stone streets are safe."), "safe-street prose is gone from the top-left")
+	failed += _expect(not hud_src.contains("%d gold"), "gold readout is gone from the top-left")
+	var world_src := FileAccess.get_file_as_string("res://scripts/world.gd")
+	failed += _expect(world_src.contains("useFlask") and world_src.contains("KEY_1, KEY_2, KEY_3, KEY_4, KEY_5"), "keys 1-5 drink flasks")
+	failed += _expect(world_src.contains("_sync_shots"), "world draws arrows and bolts")
+	failed += _expect(world_src.contains("chat_hidden"), "Enter does not open a hidden chat")
 	return failed
 
 

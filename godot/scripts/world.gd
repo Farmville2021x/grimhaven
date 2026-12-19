@@ -16,6 +16,7 @@ var _models := GrimModels.new()
 var _actors: Dictionary = {}
 var _drops: Dictionary = {}
 var _hazards: Array[Node3D] = []
+var _shots: Dictionary = {}
 var _floaters: Array = []
 var _marker: MeshInstance3D
 
@@ -179,6 +180,7 @@ func _on_state(msg: Dictionary) -> void:
 	_prev_swing = swing
 	_sync_actors(msg, you)
 	_sync_drops(msg.get("drops", []))
+	_sync_shots(msg.get("projectiles", []))
 	_sync_hazards(msg.get("hazards", []), msg.get("enemies", []))
 	var safe := GrimSim.is_safe_position(Network.map_data, float(_ghost["x"]), float(_ghost["y"])) if not Network.map_data.is_empty() else false
 	_hud.set_vitals(you, str(msg.get("zoneName", zone)), safe)
@@ -652,17 +654,26 @@ func _slot_has_gem(slot: int) -> bool:
 
 
 func _weapon(you: Dictionary) -> Dictionary:
+	var held := _main_hand(you)
+	if not held.is_empty():
+		var catalog = Network.items_by_id.get(str(held.get("itemId", held.get("baseId", you.get("weaponId", "")))), {})
+		if typeof(catalog) == TYPE_DICTIONARY and not catalog.is_empty():
+			var merged: Dictionary = catalog.duplicate()
+			for key in held.keys():
+				merged[key] = held[key]
+			return GrimSim.basic_attack(merged)
+		return GrimSim.basic_attack(held)
 	var row = Network.items_by_id.get(str(you.get("weaponId", "")), {})
-	if typeof(row) == TYPE_DICTIONARY:
-		return row
-	return {}
+	if typeof(row) == TYPE_DICTIONARY and not row.is_empty():
+		return GrimSim.basic_attack(row)
+	return GrimSim.basic_attack({})
 
 
 func _main_hand(row: Dictionary) -> Dictionary:
 	var equipment = row.get("equipment", {})
 	if typeof(equipment) == TYPE_DICTIONARY and typeof(equipment.get("mainHand")) == TYPE_DICTIONARY:
 		return equipment.get("mainHand")
-	return _weapon(row)
+	return {}
 
 
 func _gear_visual(row: Dictionary, key: String) -> Dictionary:
@@ -693,6 +704,81 @@ func _flask_visual(you: Dictionary) -> Dictionary:
 		if str(visual.get("socket", "")) == "pelvis" and str(visual.get("equipped", "")) != "":
 			return visual
 	return {}
+
+
+func _sync_shots(projectiles) -> void:
+	var seen := {}
+	if typeof(projectiles) == TYPE_ARRAY:
+		for pr in projectiles:
+			if typeof(pr) != TYPE_DICTIONARY:
+				continue
+			var id := str(pr.get("id", ""))
+			if id == "":
+				continue
+			seen[id] = true
+			var node: Node3D = _shots.get(id)
+			if node == null or not is_instance_valid(node):
+				node = _make_shot(pr)
+				_fx_root.add_child(node)
+				_shots[id] = node
+			node.position = Vector3(float(pr.get("x", 0)), 14.0, float(pr.get("y", 0)))
+			var vx := float(pr.get("vx", 0))
+			var vy := float(pr.get("vy", 0))
+			if absf(vx) + absf(vy) > 0.01:
+				node.look_at(node.global_position + Vector3(vx, 0.0, vy), Vector3.UP)
+	var gone: Array = []
+	for id in _shots.keys():
+		if not seen.has(id):
+			gone.append(id)
+	for id in gone:
+		var node: Node = _shots[id]
+		_shots.erase(id)
+		if is_instance_valid(node):
+			node.queue_free()
+
+
+func _make_shot(pr: Dictionary) -> Node3D:
+	var style := str(pr.get("style", "bow"))
+	var family := GrimSim.attack_family(style)
+	var color := Color("#f0e2c0")
+	if family == "caster":
+		color = Color("#b8e0b0") if GrimSim.resolve_style(style) == "necro" else Color("#e4d8ff")
+	elif str(pr.get("team", "")) == "enemy":
+		color = Color("#d090ff")
+	var mesh := SphereMesh.new()
+	mesh.radius = 3.4 if family == "caster" else 1.8
+	mesh.height = mesh.radius * 2.0
+	if family == "bow":
+		var arrow := CylinderMesh.new()
+		arrow.top_radius = 0.35
+		arrow.bottom_radius = 0.7
+		arrow.height = 10.0
+		var shaft := MeshInstance3D.new()
+		shaft.mesh = arrow
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = color
+		mat.emission_enabled = true
+		mat.emission = color
+		shaft.material_override = mat
+		shaft.rotation_degrees = Vector3(90, 0, 0)
+		shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var root := Node3D.new()
+		root.add_child(shaft)
+		return root
+	var inst := MeshInstance3D.new()
+	inst.mesh = mesh
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = color
+	glow.emission_enabled = true
+	glow.emission = color
+	glow.emission_energy_multiplier = 1.8
+	inst.material_override = glow
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var bolt := Node3D.new()
+	bolt.add_child(inst)
+	return bolt
 
 
 func _play_skill_event(event: Dictionary) -> void:
@@ -786,7 +872,7 @@ func _key(event: InputEventKey) -> void:
 			if down:
 				_clear_click()
 				if _hud.is_typing():
-					_hud._chat.release_focus()
+					_hud.release_chat()
 				else:
 					_hud.close_panels()
 		KEY_I:
@@ -796,7 +882,7 @@ func _key(event: InputEventKey) -> void:
 			if down and not event.echo and not typing:
 				_hud.toggle_tree()
 		KEY_ENTER, KEY_KP_ENTER:
-			if down and not event.echo and not typing:
+			if down and not event.echo and not typing and _hud.has_method("chat_hidden") and not _hud.chat_hidden():
 				_hud.focus_chat()
 		KEY_E:
 			if down and not event.echo and not typing:
@@ -806,7 +892,7 @@ func _key(event: InputEventKey) -> void:
 				_press_talk()
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 			if down and not event.echo and not typing:
-				_cast_slot(int(event.keycode) - KEY_1)
+				Network.send_msg({"type": "useFlask", "slot": "flask%d" % (int(event.keycode) - KEY_1 + 1)})
 		KEY_Q:
 			if down and not event.echo and not typing:
 				_cast_slot(0)
