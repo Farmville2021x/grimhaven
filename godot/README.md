@@ -39,7 +39,7 @@ Start that server from the repository folder with `npm start` before you press E
 - Music follows the place. The login book, the town, the wilds, and a boss fight each loop their own track. The slider at the top right is the volume.
 - **I** opens the pack and the paper doll. The panel matches the browser inventory: painted dragon frame, tall weapon columns, flask row, and a 12 by 5 bag. Every item shows its painted icon, rarity border, stack count, and sockets. Empty slots keep a faint watermark. Unique items show their painted pictures. Drag gear around the bag, onto the paper doll, or off it again. Drag a gem onto a socket, or right-click a filled socket to pull it out. Click and right-click shortcuts still equip, unequip, and drink a flask. Hold Alt to enlarge the sockets.
 - Unique weapons sit in the hands. Duskwhisper and Widowmakers use both hands. Unique flasks hang on the hip. Unique drops keep the orange beam and show the real model on an amber ring.
-- **P** opens the passive tree. Drag to pan, wheel to zoom, click a linked point to spend. Refund and reset are free through level 10.
+- **P** opens the passive tree. Drag to pan, wheel to zoom toward the cursor, and use Center or Fit All to frame the disk. Click a linked point to spend. Refund and reset are free through level 10.
 - Talk to Mira to buy and sell. Talk to Bram for the tree. **Gems** sockets skill and support gems and binds them to the skill bar.
 - Blade, bow, spell, and necro skills play their clips and a short 3D flash. You can keep moving through a swing or a normal skill.
 
@@ -63,6 +63,7 @@ From `godot/`, after the copy step:
 godot --headless --import --quit
 godot --headless --path . --check-only --script res://scripts/self_check.gd
 godot --headless --path . --script res://scripts/self_check.gd
+godot --headless --path . res://scenes/playtest_check.tscn
 godot --headless --path . --quit
 ```
 

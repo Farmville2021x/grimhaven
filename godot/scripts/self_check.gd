@@ -207,6 +207,14 @@ func _passive_checks() -> int:
 		elif str(node.get("type", "")) == "keystone":
 			keystones += 1
 	failed += _expect(notables > 0 and keystones > 0, "tree has notables and keystones")
+	var box := tree.bounds()
+	failed += _expect(box.size.x > 4000.0 and box.size.y > 4000.0, "passive tree bounds cover the full disk")
+	var tip := tree.tooltip_lines(tree.node_by_id(edge), owned, "knight", 2)
+	failed += _expect(tip.size() >= 3 and str(tip[tip.size() - 1]) == "Click to allocate", "allocatable neighbour tooltip")
+	var tree_src := FileAccess.get_file_as_string("res://scripts/tree_panel.gd")
+	failed += _expect(tree_src.contains("func fit_to_view") and tree_src.contains("func fit_all") and tree_src.contains("func center_class"), "passive tree can fit the view, center, and fit all")
+	failed += _expect(tree_src.contains("MIN_ZOOM := 0.06") and tree_src.contains("MOUSE_BUTTON_MIDDLE"), "passive tree zoom reaches the whole disk and pans with middle mouse")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/hud.gd").contains("tree.fit_to_view"), "hud sizes the passive tree to the view")
 	return failed
 
 

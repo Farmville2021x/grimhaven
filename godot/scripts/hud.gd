@@ -324,6 +324,7 @@ func toggle_tree() -> void:
 				tree.load_tree(Network.passives)
 			elif not GameData.passives.is_empty():
 				tree.load_tree(GameData.passives)
+		tree.fit_to_view(get_viewport().get_visible_rect().size)
 		tree.show_panel(_you)
 
 
@@ -599,6 +600,8 @@ func _layout_hud() -> void:
 		vendor.fit_to_view(view, _mana.position.y)
 	if gems:
 		gems.fit_to_view(view, _mana.position.y)
+	if tree:
+		tree.fit_to_view(view)
 
 
 func _tray() -> PanelContainer:

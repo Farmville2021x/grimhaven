@@ -154,6 +154,10 @@ func _on_message(msg: Dictionary) -> void:
 	elif kind == "treeResult":
 		if not bool(msg.get("ok", false)) and str(msg.get("error", "")) != "":
 			_hud.push_log(str(msg.get("error", "")))
+			if _hud.tree and _hud.tree.visible:
+				_hud.tree.show_status(str(msg.get("error", "")))
+		elif _hud.tree and _hud.tree.visible:
+			_hud.tree.show_status("")
 
 
 func _on_state(msg: Dictionary) -> void:
@@ -549,16 +553,19 @@ func _step_ghost(dt: float, you: Dictionary) -> void:
 		if not foe.is_empty():
 			var dist := Vector2(float(foe.get("x", 0)) - float(_ghost["x"]), float(foe.get("y", 0)) - float(_ghost["y"])).length()
 			focus_in_range = GrimSim.in_attack_range(weapon, dist, float(foe.get("radius", 0)))
-	var swinging: bool = not typing and not dead and not in_town and _attack_cd <= 0.0 and (_attack_held or _attack_pulse > 0.0 or focus_in_range)
+	var panel_open: bool = _hud != null and _hud.blocks_world()
+	var swinging: bool = not typing and not dead and not in_town and not panel_open and _attack_cd <= 0.0 and (_attack_held or _attack_pulse > 0.0 or focus_in_range)
 	if swinging:
 		_attack_cd = float(you.get("cooldown", 0.46))
 	var flags := GrimSim.screen_flags(_keys["w"], _keys["s"], _keys["a"], _keys["d"])
-	var wasd: bool = (int(flags["dx"]) != 0 or int(flags["dy"]) != 0) and not typing and not dead
+	var wasd: bool = (int(flags["dx"]) != 0 or int(flags["dy"]) != 0) and not typing and not dead and not panel_open
 	var intent := {"kind": "idle"}
 	if dead:
 		intent = {"kind": "dead"}
 	elif wasd:
 		intent = {"kind": "wasd", "dx": flags["dx"], "dy": flags["dy"]}
+	elif panel_open:
+		intent = {"kind": "idle"}
 	elif _focus_id != "" and not _enemy(_focus_id).is_empty():
 		var foe2 := _enemy(_focus_id)
 		intent = {
@@ -800,6 +807,8 @@ func _enemy(id: String) -> Dictionary:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _hud != null and _hud.blocks_world() and (event is InputEventMouseMotion or event is InputEventMouseButton):
+		return
 	if event is InputEventMouseMotion:
 		_aim_point = _ground_at(event.position)
 		return
@@ -838,27 +847,27 @@ func _key(event: InputEventKey) -> void:
 	var typing: bool = bool(_hud.is_typing())
 	match event.keycode:
 		KEY_W, KEY_UP:
-			if not typing:
+			if not typing and (not down or not _hud.blocks_world()):
 				_keys["w"] = down
 				if down:
 					_clear_click()
 		KEY_S, KEY_DOWN:
-			if not typing:
+			if not typing and (not down or not _hud.blocks_world()):
 				_keys["s"] = down
 				if down:
 					_clear_click()
 		KEY_A, KEY_LEFT:
-			if not typing:
+			if not typing and (not down or not _hud.blocks_world()):
 				_keys["a"] = down
 				if down:
 					_clear_click()
 		KEY_D, KEY_RIGHT:
-			if not typing:
+			if not typing and (not down or not _hud.blocks_world()):
 				_keys["d"] = down
 				if down:
 					_clear_click()
 		KEY_SPACE:
-			if not typing:
+			if not typing and (not down or not _hud.blocks_world()):
 				_attack_held = down
 				_send_input(Network.you)
 		KEY_ESCAPE:
