@@ -31,6 +31,8 @@ var _aim := 0.0
 var _aim_point := Vector2.ZERO
 var _interact := false
 var _pickup := ""
+var _pickup_hold := ""
+var _pickup_hold_t := 0.0
 var _input_acc := 0.0
 var _swing_show := 0.0
 var _prev_swing := 0.0
@@ -105,6 +107,7 @@ func _ready() -> void:
 	_chrome.name = "WorldChrome"
 	add_child(_chrome)
 	_chrome.bind_camera(_camera)
+	_chrome.loot_pressed.connect(_begin_pickup_id)
 	_hud.cast_pressed.connect(_cast_slot)
 	_hud.attack_pressed.connect(func(): _attack_pulse = 0.15)
 	_hud.flask_pressed.connect(func(slot): Network.send_msg({"type": "useFlask", "slot": slot}))
@@ -372,20 +375,6 @@ func _make_drop(drop: Dictionary) -> Node3D:
 	beam.position.y = height * 0.5
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(beam)
-	var name := str(drop.get("name", ""))
-	if name == "":
-		name = Network.item_name(str(drop.get("itemId", "")), "Loot")
-	var label := Label3D.new()
-	label.text = name
-	label.font_size = 36
-	label.pixel_size = 0.015
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.modulate = color
-	label.outline_size = 8
-	label.position = Vector3(0, height + 4.0, 0)
-	if GameData.font:
-		label.font = GameData.font
-	root.add_child(label)
 	var visual = drop.get("visual")
 	if typeof(visual) != TYPE_DICTIONARY:
 		var catalog = GameData.items_by_id.get(str(drop.get("itemId", "")), {})
@@ -476,6 +465,8 @@ func _on_events(events) -> void:
 				var text := str(event.get("text", ""))
 				if bool(event.get("system", false)) or str(event.get("name", "")) == "":
 					_hud.push_log(text)
+					if _hud.has_method("show_notice") and _hud.chat_hidden():
+						_hud.show_notice(text)
 				else:
 					_hud.push_log("%s: %s" % [event.get("name", ""), text])
 			"zone":
@@ -536,6 +527,8 @@ func _process(dt: float) -> void:
 	GrimActor.view_camera = _camera
 	if _chrome:
 		_chrome.sync(_actors)
+		_chrome.sync_loot(_drops)
+	_tick_pickup_hold(dt)
 	if _actors.has("you"):
 		(_actors["you"] as GrimActor).set_speed(float(_ghost.get("speed", 0.0)))
 	if _move_to is Vector2:
@@ -626,7 +619,7 @@ func _send_input(you: Dictionary) -> void:
 		"focusId": _focus_id if not dead and _focus_id != "" else null,
 		"moveTo": null if dead or wasd or not (_move_to is Vector2) else {"x": (_move_to as Vector2).x, "y": (_move_to as Vector2).y},
 		"interact": _interact,
-		"pickupId": _pickup if _pickup != "" else null,
+		"pickupId": _pickup if _pickup != "" else (_pickup_hold if _pickup_hold != "" else null),
 	})
 	_interact = false
 	_pickup = ""
@@ -916,6 +909,8 @@ func _key(event: InputEventKey) -> void:
 func _clear_click() -> void:
 	_move_to = null
 	_focus_id = ""
+	_pickup_hold = ""
+	_pickup_hold_t = 0.0
 
 
 func _click_left(screen: Vector2) -> void:
@@ -934,13 +929,9 @@ func _click_left(screen: Vector2) -> void:
 		_interact = true
 		_move_to = Vector2(float(npc.get("x", 0)), float(npc.get("y", 0)))
 		return
-	var drop := _pick_drop(ground)
+	var drop := _pick_drop(screen, ground)
 	if not drop.is_empty():
-		_focus_id = ""
-		_pickup = str(drop.get("id", ""))
-		var spot := Vector2(float(drop.get("x", 0)), float(drop.get("y", 0)))
-		if spot.distance_to(Vector2(float(_ghost["x"]), float(_ghost["y"]))) > 40.0:
-			_move_to = spot
+		_begin_pickup(drop)
 		return
 	_focus_id = ""
 	_move_to = ground
@@ -959,10 +950,10 @@ func _press_loot() -> void:
 		if d < best_d:
 			best_d = d
 			best = drop
-	_pickup = str(best.get("id", "nearest"))
-	if not best.is_empty() and best_d > 36.0:
-		_focus_id = ""
-		_move_to = Vector2(float(best.get("x", 0)), float(best.get("y", 0)))
+	if best.is_empty():
+		_pickup = "nearest"
+		return
+	_begin_pickup(best)
 
 
 func _press_talk() -> void:
@@ -1026,18 +1017,81 @@ func _pick_npc(ground: Vector2) -> Dictionary:
 	return best
 
 
-func _pick_drop(ground: Vector2) -> Dictionary:
+func _begin_pickup_id(drop_id: String) -> void:
+	if _drops.has(drop_id) and is_instance_valid(_drops[drop_id]):
+		var drop: Dictionary = (_drops[drop_id] as Node).get_meta("drop", {})
+		if not drop.is_empty():
+			_begin_pickup(drop)
+			_send_input(Network.you)
+			return
+	_pickup = drop_id
+	_pickup_hold = drop_id
+	_pickup_hold_t = 6.0
+	_send_input(Network.you)
+
+
+func _begin_pickup(drop: Dictionary) -> void:
+	_focus_id = ""
+	var drop_id := str(drop.get("id", ""))
+	_pickup = drop_id
+	_pickup_hold = drop_id
+	_pickup_hold_t = 6.0
+	var spot := Vector2(float(drop.get("x", 0)), float(drop.get("y", 0)))
+	var here := Vector2(float(_ghost["x"]), float(_ghost["y"]))
+	if spot.distance_to(here) > GrimSim.PICKUP_RANGE - 6.0:
+		_move_to = spot
+	else:
+		_move_to = null
+
+
+func _tick_pickup_hold(dt: float) -> void:
+	if _pickup_hold == "":
+		return
+	_pickup_hold_t = maxf(0.0, _pickup_hold_t - dt)
+	if _pickup_hold_t <= 0.0 or not _drops.has(_pickup_hold):
+		_pickup_hold = ""
+		return
+	var node: Node = _drops[_pickup_hold]
+	if not is_instance_valid(node):
+		_pickup_hold = ""
+		return
+	var drop: Dictionary = node.get_meta("drop", {})
+	var spot := Vector2(float(drop.get("x", 0)), float(drop.get("y", 0)))
+	var here := Vector2(float(_ghost["x"]), float(_ghost["y"]))
+	if spot.distance_to(here) > GrimSim.PICKUP_RANGE - 6.0:
+		_move_to = spot
+	elif _move_to is Vector2 and (_move_to as Vector2).distance_to(spot) < 8.0:
+		_move_to = null
+
+
+func _pick_drop(screen: Vector2, ground: Vector2) -> Dictionary:
 	var best: Dictionary = {}
-	var best_d := 26.0
+	var best_d := 1.0e9
+	var view_h := get_viewport().get_visible_rect().size.y
+	var pixel_scale := clampf(view_h / 900.0, 0.75, 1.6)
 	for id in _drops.keys():
 		var node: Node = _drops[id]
 		if not is_instance_valid(node):
 			continue
 		var drop: Dictionary = node.get_meta("drop", {})
-		var d := ground.distance_to(Vector2(float(drop.get("x", 0)), float(drop.get("y", 0))))
-		if d < best_d:
-			best_d = d
-			best = drop
+		var rarity := str(drop.get("rarity", "common"))
+		var tall := GameData.beam_height(rarity)
+		var feet := Vector3(float(drop.get("x", 0)), 0.0, float(drop.get("y", 0)))
+		var tip := Vector3(float(drop.get("x", 0)), tall, float(drop.get("y", 0)))
+		if _camera.is_position_behind(feet) and _camera.is_position_behind(tip):
+			continue
+		var feet_s := _camera.unproject_position(feet)
+		var tip_s := _camera.unproject_position(tip)
+		var min_y := minf(feet_s.y, tip_s.y) - 18.0 * pixel_scale
+		var max_y := maxf(feet_s.y, tip_s.y) + 16.0 * pixel_scale
+		var dx := absf(screen.x - feet_s.x)
+		var ground_d := ground.distance_to(Vector2(float(drop.get("x", 0)), float(drop.get("y", 0))))
+		var on_beam := dx < 28.0 * pixel_scale and screen.y >= min_y and screen.y <= max_y
+		if on_beam or ground_d < 36.0:
+			var score := dx + ground_d * 0.15
+			if score < best_d:
+				best_d = score
+				best = drop
 	return best
 
 

@@ -20,10 +20,10 @@ var _life_tray: PanelContainer
 var _mana_tray: PanelContainer
 var _xp: ProgressBar
 var _xp_fill: ColorRect
-var _who: Label
-var _zone: Label
 var _log: Label
 var _banner: Label
+var _notice: Label
+var _notice_left := 0.0
 var _death: Control
 var _death_text: Label
 var _chat: LineEdit
@@ -52,10 +52,6 @@ func _ready() -> void:
 	add_child(_root)
 	GameData.apply_theme(_root)
 
-	_who = _label(_root, "Grimhaven", 22, Color("#f3e6c8"))
-	_who.position = Vector2(24, 16)
-	_zone = _label(_root, "", 16, Color("#e4c56a"))
-	_zone.position = Vector2(24, 46)
 	_fps = _label(_root, "", 13, Color(0.89, 0.84, 0.72, 0.72))
 	_fps.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -85,6 +81,13 @@ func _ready() -> void:
 	_banner.position = Vector2(-280, 28)
 	_banner.custom_minimum_size = Vector2(560, 40)
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	_notice = _label(_root, "", 16, Color("#f6e2a8"))
+	_notice.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_notice.position = Vector2(-280, 68)
+	_notice.custom_minimum_size = Vector2(560, 28)
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice.visible = false
 
 	_life_read = _label(_root, "Life", 14, Color("#f7f1e6"))
 	_mana_read = _label(_root, "Mana", 14, Color("#f7f1e6"))
@@ -213,6 +216,11 @@ func toggle_fps_debug() -> void:
 
 
 func _process(dt: float) -> void:
+	if _notice_left > 0.0:
+		_notice_left = maxf(0.0, _notice_left - dt)
+		if _notice_left <= 0.0 and _notice:
+			_notice.visible = false
+			_notice.text = ""
 	_fps_acc += dt
 	if _fps_acc < 0.25:
 		return
@@ -238,6 +246,33 @@ func is_typing() -> bool:
 
 func chat_hidden() -> bool:
 	return not CHAT_ENABLED and (_chat == null or not _chat.visible) and (_log == null or not _log.visible)
+
+
+func top_left_blank() -> bool:
+	if _root == null:
+		return false
+	for child in _root.get_children():
+		if not (child is Label):
+			continue
+		var label := child as Label
+		if label == _banner or label == _notice or label == _fps or label == _log:
+			continue
+		if not label.visible:
+			continue
+		if label.text.strip_edges() == "":
+			continue
+		if label.position.x >= 0.0 and label.position.x < 220.0 and label.position.y < 100.0:
+			return false
+	return true
+
+
+func show_notice(text: String) -> void:
+	var line := text.strip_edges()
+	if line == "" or _notice == null:
+		return
+	_notice.text = line
+	_notice.visible = true
+	_notice_left = 3.4
 
 
 func flask_slot_count() -> int:
@@ -332,13 +367,8 @@ func show_banner(text: String) -> void:
 	_banner.text = text
 
 
-func set_vitals(you: Dictionary, zone_name: String, safe: bool) -> void:
+func set_vitals(you: Dictionary, _zone_name: String, _safe: bool) -> void:
 	_you = you
-	var name := str(you.get("name", ""))
-	var cls := str(you.get("className", ""))
-	var level := int(you.get("level", 1))
-	_who.text = "%s   ·   %s   ·   level %d" % [name, cls if cls != "" else "Unchosen", level]
-	_zone.text = zone_name
 	var hp := float(you.get("hp", 0))
 	var max_hp := maxf(1.0, float(you.get("maxHp", 1)))
 	_life.set_values(hp / max_hp, "%d" % int(maxf(0.0, hp)))

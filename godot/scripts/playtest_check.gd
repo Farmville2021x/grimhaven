@@ -17,6 +17,8 @@ func _ready() -> void:
 		failed += _expect(hud.has_method("flask_slot_count") and int(hud.flask_slot_count()) == 5, "five flask slots are visible in the HUD")
 		failed += _expect(hud.has_method("basic_attack_visible") and bool(hud.basic_attack_visible()), "basic attack stays on the HUD bar")
 		failed += _expect(hud.has_method("is_typing") and not bool(hud.is_typing()), "hidden chat is not typing")
+		failed += _expect(hud.has_method("top_left_blank") and bool(hud.top_left_blank()), "top-left HUD is completely blank")
+		failed += _expect(hud.has_method("show_notice"), "HUD can show loot and socket notices")
 		hud.queue_free()
 		await get_tree().process_frame
 
@@ -28,6 +30,10 @@ func _ready() -> void:
 		add_child(world)
 		await get_tree().process_frame
 		failed += _expect(world.get_node_or_null("HUD") != null, "world scene boots with the HUD")
+		failed += _expect(world.get_node_or_null("WorldChrome") != null, "world scene boots with 2D chrome")
+		var live_hud = world.get_node_or_null("HUD")
+		if live_hud and live_hud.has_method("top_left_blank"):
+			failed += _expect(bool(live_hud.top_left_blank()), "world top-left stays blank")
 		world.queue_free()
 		await get_tree().process_frame
 

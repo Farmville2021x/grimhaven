@@ -34,7 +34,7 @@ func _ready() -> void:
 	close.pressed.connect(hide_panel)
 	head.add_child(close)
 	_hint = Label.new()
-	_hint.text = "Pick a gem in the pack, then an empty socket. Bind a socketed skill to Q R T G or the right mouse button."
+	_hint.text = "Pick a gem, then an empty socket. Right-click or Unsocket pulls a gem back to the pack. Bind skills to Q R T G or RMB."
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	GameData.apply_font(_hint, 13)
 	_hint.modulate = Color("#c8b49a")
@@ -108,24 +108,21 @@ func refresh(you: Dictionary) -> void:
 		var host = equipment.get(slot)
 		if typeof(host) != TYPE_DICTIONARY:
 			continue
-		var sockets: Array = host.get("sockets", [])
-		if sockets.is_empty():
-			continue
-		any_socket = true
-		var host_label := Label.new()
-		host_label.text = "%s  ·  %s" % [str(GrimItems.SLOT_LABEL.get(slot, slot)), str(host.get("name", ""))]
-		host_label.clip_text = true
-		GameData.apply_font(host_label, 14)
-		host_label.modulate = GameData.rarity_color(str(host.get("rarity", "common")))
-		_body.add_child(host_label)
-		var sock_row := HFlowContainer.new()
-		sock_row.add_theme_constant_override("h_separation", 6)
-		sock_row.add_theme_constant_override("v_separation", 6)
-		_body.add_child(sock_row)
-		for i in sockets.size():
-			sock_row.add_child(_socket_button(host, i, sockets[i]))
+		if _add_host_sockets(host, str(GrimItems.SLOT_LABEL.get(slot, slot))):
+			any_socket = true
 	if not any_socket:
 		_body.add_child(_note("No sockets on worn gear yet."))
+
+	_section("Pack sockets")
+	var any_pack := false
+	for entry in you.get("inventory", []):
+		var host := GrimItems.item_of(entry)
+		if host.is_empty() or GrimItems.is_gem(host):
+			continue
+		if _add_host_sockets(host, "Pack"):
+			any_pack = true
+	if not any_pack:
+		_body.add_child(_note("No socketed gear in the pack."))
 
 	_section("Gems in the pack")
 	var any := false
@@ -198,32 +195,82 @@ func _note(text: String) -> Label:
 	return empty
 
 
-func _socket_button(host: Dictionary, index: int, socket) -> Button:
+func _add_host_sockets(host: Dictionary, where: String) -> bool:
+	var sockets := GrimItems.sockets_of(host)
+	if sockets.is_empty():
+		return false
+	var host_label := Label.new()
+	host_label.text = "%s  ·  %s" % [where, str(host.get("name", ""))]
+	host_label.clip_text = true
+	GameData.apply_font(host_label, 14)
+	host_label.modulate = GameData.rarity_color(str(host.get("rarity", "common")))
+	if _picked_gem != "" and GrimItems.can_socket_into(GrimItems.item_of(GrimItems.find_pack(_you, _picked_gem)), host):
+		host_label.modulate = Color("#ffe7a0")
+	_body.add_child(host_label)
+	var sock_row := HFlowContainer.new()
+	sock_row.add_theme_constant_override("h_separation", 6)
+	sock_row.add_theme_constant_override("v_separation", 6)
+	_body.add_child(sock_row)
+	for i in sockets.size():
+		sock_row.add_child(_socket_button(host, i, sockets[i]))
+	return true
+
+
+func _socket_button(host: Dictionary, index: int, socket) -> Control:
+	var wrap := HBoxContainer.new()
+	wrap.add_theme_constant_override("separation", 4)
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(108, 36)
 	btn.clip_text = true
 	GameData.style_button(btn)
-	var gem = socket.get("gem") if typeof(socket) == TYPE_DICTIONARY else null
-	if typeof(gem) == TYPE_DICTIONARY:
+	var gem := GrimItems.socket_gem(socket)
+	var color := GrimItems.socket_color_for(gem, gem.is_empty())
+	btn.modulate = color
+	if not gem.is_empty():
 		btn.text = str(gem.get("name", "Gem"))
 		btn.tooltip_text = GrimItems.tooltip_text(gem)
 	else:
-		btn.text = "Socket %d" % (index + 1)
+		btn.text = "%s %d" % [GrimItems.socket_attr_name(index, host), index + 1]
+		btn.tooltip_text = "Empty socket"
 	var host_uid := GrimItems.uid_of(host)
 	btn.pressed.connect(func(): _click_socket(host_uid, index, gem))
-	return btn
+	btn.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+			_unsocket_gem(host, index, gem)
+			btn.accept_event()
+	)
+	wrap.add_child(btn)
+	if not gem.is_empty():
+		var pull := Button.new()
+		pull.text = "Unsocket"
+		GameData.style_button(pull)
+		pull.pressed.connect(func(): _unsocket_gem(host, index, gem))
+		wrap.add_child(pull)
+	return wrap
 
 
-func _click_socket(host_uid: String, index: int, gem) -> void:
-	if typeof(gem) == TYPE_DICTIONARY:
-		var spot := GrimItems.find_free(_you, gem)
-		if spot.x >= 0:
-			Network.send_msg(GrimItems.unsocket_message(host_uid, index, spot.x, spot.y))
+func _click_socket(host_uid: String, index: int, gem: Dictionary) -> void:
+	if not gem.is_empty():
+		var host := GrimItems.host_by_uid(_you, host_uid)
+		_unsocket_gem(host, index, gem)
 		return
 	if _picked_gem != "":
 		Network.send_msg(GrimItems.socket_message(_picked_gem, host_uid, index))
 		_picked_gem = ""
 		_sig = ""
+		_hint.text = "Socketing the gem."
+
+
+func _unsocket_gem(host: Dictionary, index: int, gem: Dictionary) -> void:
+	if host.is_empty() or gem.is_empty():
+		return
+	var spot := GrimItems.find_free(_you, gem)
+	if spot.x < 0:
+		_hint.text = "Your pack is full."
+		return
+	Network.send_msg(GrimItems.unsocket_message(GrimItems.uid_of(host), index, spot.x, spot.y))
+	_hint.text = "Unsocketing %s." % str(gem.get("name", "gem"))
+	_sig = ""
 
 
 func _gem_row(gem: Dictionary) -> Control:
