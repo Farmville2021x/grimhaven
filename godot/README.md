@@ -9,12 +9,12 @@ The pictures, the music, and the zone notes stay in the original folders. A smal
 You need a GitHub login that can see this repository.
 
 1. Open the rolling release: [Latest Grimhaven desktop build](https://github.com/Farmville2021x/grimhaven/releases/tag/latest).
-2. Download **Grimhaven.exe**.
-3. Double-click **Grimhaven.exe**.
+2. Download **GrimhavenLauncher.exe**.
+3. Double-click **GrimhavenLauncher.exe**.
 
-Keep that same file. On later launches the Windows client checks GitHub and replaces itself when a newer Godot build has been merged to `main`. The login screen shows the short build hash in a corner, such as `Build b9b38ba`, and a short updater caption next to it: checking, up to date, an available build, or a failed check with Retry. Login stays usable if GitHub is down. Pass `--no-update` if you want to skip that check.
+Keep that launcher wherever you like, including the Desktop. It installs the game under `%LocalAppData%\Grimhaven\game\` and writes `%LocalAppData%\Grimhaven\launcher.log` if something goes wrong. On later launches it checks GitHub and downloads only the files whose SHA-256 changed: usually **Grimhaven.pck**, and **Grimhaven.exe** only when the Godot engine itself changes. Press **PLAY** after the launcher says it is ready. If GitHub is unreachable and a local install already exists, **PLAY** still works. The login screen shows the short build hash in a corner, such as `Build b9b38ba`.
 
-You can still download a zip from **Actions → Godot desktop build** if you want the Linux or Mac export from a specific run. A second file, **Grimhaven.console.exe**, is only there if the window will not open and you need the error text. Use the normal exe to play.
+You can still download a zip from **Actions → Godot desktop build** if you want the Linux or Mac export from a specific run. Windows builds now ship **Grimhaven.exe** (the engine) next to **Grimhaven.pck** (the game). Keep those two files together if you copy a build by hand.
 
 Linux and Mac builds are attached to the same run when those exports succeed. On Linux, mark `Grimhaven.x86_64` as executable and run it. On a Mac, unzip `Grimhaven.zip` and open the app. macOS may say the app is from an unidentified developer; that is because this playtest build is not signed.
 

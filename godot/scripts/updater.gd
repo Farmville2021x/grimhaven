@@ -306,6 +306,17 @@ static func cmdline_has_no_update() -> bool:
 	return false
 
 
+static func sibling_pack_exists() -> bool:
+	var exe := OS.get_executable_path()
+	if exe.strip_edges() == "":
+		return false
+	return FileAccess.file_exists(exe.get_basename() + ".pck")
+
+
+static func remote_uses_split_pack(remote: Dictionary) -> bool:
+	return str(remote.get("pckUrl", "")).strip_edges() != ""
+
+
 static func can_self_update(info: Dictionary = {}) -> bool:
 	if not OS.has_feature("standalone"):
 		return false
@@ -329,7 +340,7 @@ func attach_login(login: Control) -> void:
 	_log("local %s standalone=%s os=%s" % [build_caption(_local), OS.has_feature("standalone"), OS.get_name()])
 	if OS.has_feature("standalone") and OS.get_name() == "Windows":
 		_cleanup_leftovers()
-	if can_self_update(_local):
+	if can_self_update(_local) and not sibling_pack_exists():
 		_start_check()
 	else:
 		_log("skipping update check")
@@ -530,6 +541,11 @@ func _on_version_body(body: PackedByteArray) -> void:
 		_checking = false
 		_set_login_status(status_up_to_date(), false)
 		_log("already up to date")
+		return
+	if remote_uses_split_pack(_remote):
+		_checking = false
+		_set_login_status("Use GrimhavenLauncher to update", false)
+		_log("split pack release; launcher owns updates")
 		return
 	if str(_remote.get("windowsUrl", "")).strip_edges() == "":
 		_fail_check("missing windowsUrl")
