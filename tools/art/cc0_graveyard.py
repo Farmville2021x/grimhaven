@@ -278,15 +278,24 @@ def add_cube(name, loc, scale, mat):
     return obj
 
 
-def paint_uv(obj, scale=0.45):
+def paint_uv(obj, scale=0.55):
+    # Cube projection from the face normal. No diagonal shear: each face
+    # uses the two axes that lie on that face, at medieval block scale.
     mesh = obj.data
     if not mesh.uv_layers:
         mesh.uv_layers.new(name="UVMap")
     uv = mesh.uv_layers.active.data
     for poly in mesh.polygons:
+        n = poly.normal
+        ax, ay, az = abs(n.x), abs(n.y), abs(n.z)
         for loop_index in poly.loop_indices:
             vert = mesh.vertices[mesh.loops[loop_index].vertex_index].co
-            uv[loop_index].uv = (vert.x * scale + vert.y * scale * 0.15, vert.z * scale + vert.y * scale)
+            if az >= ax and az >= ay:
+                uv[loop_index].uv = (vert.x * scale, vert.y * scale)
+            elif ax >= ay:
+                uv[loop_index].uv = (vert.y * scale, vert.z * scale)
+            else:
+                uv[loop_index].uv = (vert.x * scale, vert.z * scale)
 
 
 def add_gable(name, width, depth, rise, z0, mat):
@@ -343,18 +352,44 @@ def build_mausoleum():
         color=(0.16, 0.17, 0.18, 1),
         roughness=0.72,
     )
-    iron = image_mat("yard_mausoleum_iron", None, None, None, color=(0.05, 0.05, 0.055, 1), roughness=0.48)
-    # Weathered stone tomb with a closed gable. The roof is a solid volume, so
-    # the gameplay camera never sees through it.
-    plinth = add_cube("plinth", (0, 0, 0.14), (6.5, 7.7, 0.28), stone)
-    body = add_cube("body", (0, 0, 2.12), (5.8, 7.0, 3.7), stone)
-    door = add_cube("door", (0, -3.54, 1.52), (1.28, 0.10, 2.45), iron)
-    lintel = add_cube("lintel", (0, -3.58, 2.88), (1.72, 0.22, 0.26), stone)
-    step = add_cube("step", (0, -3.85, 0.10), (2.1, 0.7, 0.2), stone)
-    for obj in (plinth, body, door, lintel, step):
-        paint_uv(obj, 0.42)
+    oak_path = os.path.join(ROOT, "client", "textures", "town_oak_albedo.jpg")
+    wood = image_mat("yard_mausoleum_wood", oak_path if os.path.exists(oak_path) else None, None, None, color=(0.16, 0.10, 0.06, 1), roughness=0.78)
+    iron = image_mat("yard_mausoleum_iron", None, None, None, color=(0.07, 0.06, 0.055, 1), roughness=0.42)
+    dark = image_mat("yard_mausoleum_recess", None, None, None, color=(0.03, 0.028, 0.025, 1), roughness=0.9)
+    # Stone shell with a recessed doorway. The gable is a closed volume.
+    built = []
+    built.append(add_cube("plinth", (0, 0, 0.14), (6.5, 7.7, 0.28), stone))
+    built.append(add_cube("back", (0, 3.28, 2.12), (5.8, 0.44, 3.7), stone))
+    built.append(add_cube("left", (-2.68, 0, 2.12), (0.44, 6.56, 3.7), stone))
+    built.append(add_cube("right", (2.68, 0, 2.12), (0.44, 6.56, 3.7), stone))
+    built.append(add_cube("front_l", (-1.72, -3.28, 2.12), (1.48, 0.44, 3.7), stone))
+    built.append(add_cube("front_r", (1.72, -3.28, 2.12), (1.48, 0.44, 3.7), stone))
+    built.append(add_cube("front_head", (0, -3.28, 3.42), (1.96, 0.44, 1.10), stone))
+    # Recessed jambs and a stone arch ring around the opening.
+    built.append(add_cube("jamb_l", (-0.78, -3.42, 1.48), (0.22, 0.28, 2.36), stone))
+    built.append(add_cube("jamb_r", (0.78, -3.42, 1.48), (0.22, 0.28, 2.36), stone))
+    built.append(add_cube("lintel", (0, -3.46, 2.78), (1.86, 0.34, 0.28), stone))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.92, depth=0.34, location=(0, -3.46, 2.78))
+    arch = bpy.context.active_object
+    arch.name = "arch"
+    arch.rotation_euler.x = math.radians(90)
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    arch.data.materials.append(stone)
+    built.append(arch)
+    built.append(add_cube("recess", (0, -3.18, 1.42), (1.36, 0.08, 2.28), dark))
+    door = add_cube("door", (0, -3.36, 1.38), (1.18, 0.10, 2.16), wood)
+    built.append(door)
+    for z in (0.62, 1.38, 2.14):
+        built.append(add_cube("strap", (0, -3.43, z), (1.22, 0.04, 0.10), iron))
+    built.append(add_cube("hinge_l", (-0.52, -3.43, 1.38), (0.08, 0.05, 2.05), iron))
+    built.append(add_cube("ring", (0.38, -3.46, 1.32), (0.10, 0.06, 0.10), iron))
+    built.append(add_cube("step", (0, -3.85, 0.10), (2.1, 0.7, 0.2), stone))
+    for obj in built:
+        paint_uv(obj, 0.55)
     add_gable("roof", 6.35, 7.55, 1.85, 3.92, slate)
-    add_cube("roof_cap", (0, 0, 3.96), (5.7, 6.9, 0.16), slate)
+    paint_uv(bpy.data.objects["roof"], 0.42)
+    cap = add_cube("roof_cap", (0, 0, 3.96), (5.7, 6.9, 0.16), slate)
+    paint_uv(cap, 0.42)
     join_named("mausoleum")
     ground_and_center()
     export_glb("mausoleum")

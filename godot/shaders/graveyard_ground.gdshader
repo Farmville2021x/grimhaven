@@ -63,12 +63,12 @@ void fragment() {
 
 	vec3 stone = sample_photo(stone_tex, w);
 	// Path tiles are warmer than grave earth; bridge stone is the gold-brown gate tint.
-	float pathMask = smoothstep(0.06, 0.24, tint.r - tint.b);
+	float pathMask = smoothstep(0.02, 0.28, tint.r - tint.b);
 	float stoneMask = smoothstep(0.45, 0.62, tint.r) * smoothstep(0.35, 0.55, tint.g);
-	vec2 warped = w + vec2(value_noise(w / 90.0) - 0.5, value_noise(w.yx / 80.0) - 0.5) * 38.0;
-	float edge = value_noise(warped / 54.0);
-	pathMask = clamp(pathMask * 0.82 + edge * 0.18, 0.0, 1.0);
-	vec3 col = mix(earth, path, smoothstep(0.34, 0.78, pathMask));
+	vec2 warped = w + vec2(value_noise(w / 70.0) - 0.5, value_noise(w.yx / 62.0) - 0.5) * 78.0;
+	float fbm = value_noise(warped / 46.0) * 0.50 + value_noise(warped / 21.0) * 0.32 + value_noise(warped / 11.0) * 0.18;
+	pathMask = clamp(pathMask + (fbm - 0.5) * 0.85, 0.0, 1.0);
+	vec3 col = mix(earth, path, smoothstep(0.22, 0.70, pathMask));
 	col = mix(col, stone, stoneMask * 0.85);
 	col *= mix(vec3(1.0), vec3(0.78, 0.82, 0.88), smoothstep(0.4, 0.72, wet) * 0.45);
 

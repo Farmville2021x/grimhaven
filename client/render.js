@@ -1130,7 +1130,14 @@ float mottle = texture2D(uGrass, vWorld / 150.0).r;
 vec3 col = (uYard > 0.5 || uRoad > 0.5 || uBarrow > 0.5 || uGallows > 0.5) ? ground : mix(ground, path, smoothstep(0.34, 0.66, mottle) * 0.42);
 float roadMask = vBlend.x;
 if (uGallows > 0.5) roadMask = clamp(vBlend.x + (yardNoise(vWorld / 120.0) - 0.5) * 0.55, 0.0, 1.0);
-col = mix(col, path, smoothstep(0.15, 0.85, roadMask));
+if (uYard > 0.5) {
+  vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 62.0) - 0.5) * 78.0;
+  float fbm = yardNoise(warp / 46.0) * 0.50 + yardNoise(warp / 21.0) * 0.32 + yardNoise(warp / 11.0) * 0.18;
+  roadMask = clamp(vBlend.x + (fbm - 0.5) * 0.85, 0.0, 1.0);
+  col = mix(col, path, smoothstep(0.22, 0.70, roadMask));
+} else {
+  col = mix(col, path, smoothstep(0.15, 0.85, roadMask));
+}
 col = mix(col, stone, smoothstep(0.15, 0.85, vBlend.y));
 col = mix(col, cryptC, smoothstep(0.15, 0.85, vBlend.z));
 col = mix(col, wood, smoothstep(0.15, 0.85, vBlend.w));

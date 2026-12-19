@@ -62,23 +62,25 @@ func _ready() -> void:
 			max_y = maxf(max_y, v.y)
 	print("GRAVEYARD_GROUND_MAX_Y ", max_y)
 
-	var focus := Vector2(3120.0, 2420.0)
 	var camera := Camera3D.new()
 	camera.fov = GameData.CAM_FOV
 	camera.current = true
 	camera.near = 1
 	camera.far = 4000
 	world.add_child(camera)
+	await _shot(camera, Vector2(3120.0, 2420.0), "/opt/cursor/artifacts/godot-graveyard.png")
+	await _shot(camera, Vector2(1560.0, 3580.0), "/opt/cursor/artifacts/godot-graveyard-fire.png")
+	get_tree().quit(0)
+
+
+func _shot(camera: Camera3D, focus: Vector2, path: String) -> void:
 	var eye := GrimSim.camera_eye()
 	var look := Vector3(focus.x, 0.0, focus.y)
 	camera.global_position = look + eye * GameData.CAM_DIST_WILD
 	camera.look_at(look, Vector3.UP)
-
 	for _i in 8:
 		await get_tree().process_frame
 	await get_tree().create_timer(0.4).timeout
-	var path := "/opt/cursor/artifacts/godot-graveyard.png"
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(path)
 	print("GRAVEYARD_SHOT ", path)
-	get_tree().quit(0)

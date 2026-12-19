@@ -57,7 +57,10 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 			var tint := GameData.tile_tint(tile)
 			if art == "kit" and (tile == GrimSim.T_WALL or tile == GrimSim.T_WELL):
 				tint = GameData.tile_tint(GrimSim.T_STONE)
-			_quad(st, x0, z0, x1, z1, y, tint)
+			if art == "graveyard":
+				_quad_yard(st, tiles, cols, rows, col, row, x0, z0, x1, z1, y)
+			else:
+				_quad(st, x0, z0, x1, z1, y, tint)
 	var mesh := st.commit()
 	var inst := MeshInstance3D.new()
 	inst.mesh = mesh
@@ -157,6 +160,54 @@ func _load_tex(path: String) -> Texture2D:
 		if image.load(path) == OK:
 			return ImageTexture.create_from_image(image)
 	return null
+
+
+func _yard_corner_tint(tiles: Array, cols: int, rows: int, col: int, row: int) -> Color:
+	var acc := Color(0, 0, 0, 1)
+	var n := 0
+	for dz in [-1, 0]:
+		for dx in [-1, 0]:
+			var c: int = col + dx
+			var r: int = row + dz
+			if c < 0 or r < 0 or c >= cols or r >= rows:
+				continue
+			var tile := int(tiles[r * cols + c])
+			acc += GameData.tile_tint(tile)
+			n += 1
+	if n == 0:
+		return GameData.tile_tint(GrimSim.T_GRASS)
+	return acc / float(n)
+
+
+func _quad_yard(st: SurfaceTool, tiles: Array, cols: int, rows: int, col: int, row: int, x0: float, z0: float, x1: float, z1: float, y: float) -> void:
+	var c00 := _yard_corner_tint(tiles, cols, rows, col, row)
+	var c10 := _yard_corner_tint(tiles, cols, rows, col + 1, row)
+	var c11 := _yard_corner_tint(tiles, cols, rows, col + 1, row + 1)
+	var c01 := _yard_corner_tint(tiles, cols, rows, col, row + 1)
+	st.set_color(c00)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0, z0))
+	st.add_vertex(Vector3(x0, y, z0))
+	st.set_color(c10)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x1, z0))
+	st.add_vertex(Vector3(x1, y, z0))
+	st.set_color(c11)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x1, z1))
+	st.add_vertex(Vector3(x1, y, z1))
+	st.set_color(c00)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0, z0))
+	st.add_vertex(Vector3(x0, y, z0))
+	st.set_color(c11)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x1, z1))
+	st.add_vertex(Vector3(x1, y, z1))
+	st.set_color(c01)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0, z1))
+	st.add_vertex(Vector3(x0, y, z1))
 
 
 func _quad(st: SurfaceTool, x0: float, z0: float, x1: float, z1: float, y: float, color: Color) -> void:
@@ -489,12 +540,37 @@ func _maybe_light(node: Node3D, prop: Dictionary) -> bool:
 	omni.omni_attenuation = 1.15 if town or yard else 1.0
 	omni.light_specular = 0.85 if town or yard else 0.5
 	omni.shadow_enabled = false
-	omni.position = Vector3(0, 36 if town or yard else 16, 0)
+	var lantern := yard and (light == "lantern" or model_name == "yard_lantern")
+	# Lantern cage sits at the top of the post. Braziers keep the bowl flame.
+	omni.position = Vector3(0, 50 if lantern else (36 if town or yard else 16), 0)
 	node.add_child(omni)
-	if town or yard:
+	if lantern:
+		node.add_child(_lantern_glow())
+	elif town or yard:
 		node.add_child(_flame_glow())
 	_lights += 1
 	return true
+
+
+func _lantern_glow() -> Node3D:
+	var root := Node3D.new()
+	root.name = "LanternGlow"
+	var cage := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 2.2
+	ball.height = 4.4
+	cage.mesh = ball
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color("#ffb45a")
+	glow.emission_enabled = true
+	glow.emission = Color("#ff8a28")
+	glow.emission_energy_multiplier = 4.2
+	cage.material_override = glow
+	cage.position = Vector3(0, 48, 0)
+	cage.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(cage)
+	return root
 
 
 func _flame_glow() -> Node3D:
