@@ -37,6 +37,7 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	GameData.apply_theme(root)
 
 	_who = _label(root, "Grimhaven", 22, Color("#f3e6c8"))
 	_who.position = Vector2(24, 16)
@@ -104,7 +105,7 @@ func _ready() -> void:
 	_life = GrimOrb.new()
 	_life.caption = "Life"
 	_life.fill = Color("#a83228")
-	_life.position = Vector2(0, 0)
+	_life.position = Vector2(0, -18)
 	left.add_child(_life)
 	_xp = ProgressBar.new()
 	_xp.min_value = 0
@@ -112,11 +113,11 @@ func _ready() -> void:
 	_xp.value = 0
 	_xp.show_percentage = false
 	_xp.custom_minimum_size = Vector2(240, 14)
-	_xp.position = Vector2(128, 96)
+	_xp.position = Vector2(150, 96)
 	_xp.modulate = Color("#e4c56a")
 	left.add_child(_xp)
 	var flask_row := HBoxContainer.new()
-	flask_row.position = Vector2(128, 118)
+	flask_row.position = Vector2(150, 118)
 	flask_row.add_theme_constant_override("separation", 6)
 	left.add_child(flask_row)
 	for i in 5:
@@ -132,7 +133,7 @@ func _ready() -> void:
 
 	var right := Control.new()
 	right.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	right.position = Vector2(-150, -168)
+	right.position = Vector2(-176, -176)
 	right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	right.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	root.add_child(right)

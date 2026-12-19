@@ -222,7 +222,7 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 	var attacking := float(you.get("swing", 0.0)) > 0.0 or int(you.get("casting", 0)) == 1 or _action_lock > 0.05
 	self_actor.play_pose(moving, attacking, bool(you.get("dead", false)))
 	self_actor.set_bar(float(you.get("hp", 0)) / maxf(1.0, float(you.get("maxHp", 1))), Color("#c4472f"))
-	self_actor.apply_gear(_gear_visual(you, "visual"), _gear_visual(you, "offHandVisual"), _flask_visual(you))
+	self_actor.apply_gear(_gear_visual(you, "visual"), _gear_visual(you, "offHandVisual"), _flask_visual(you), str(you.get("style", "")), _main_hand(you))
 
 	for other in msg.get("players", []):
 		if typeof(other) != TYPE_DICTIONARY:
@@ -235,7 +235,7 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 		actor.push_server(float(other.get("x", 0)), float(other.get("y", 0)), float(other.get("facing", 0)))
 		actor.play_pose(int(other.get("moving", 0)) == 1, float(other.get("swing", 0)) > 0.0 or int(other.get("casting", 0)) == 1, bool(other.get("dead", false)))
 		actor.set_bar(float(other.get("hp", 0)) / maxf(1.0, float(other.get("maxHp", 1))), Color("#c4472f"))
-		actor.apply_gear(_gear_visual(other, "visual"), _gear_visual(other, "offHandVisual"), _gear_visual(other, "flaskVisual"))
+		actor.apply_gear(_gear_visual(other, "visual"), _gear_visual(other, "offHandVisual"), _gear_visual(other, "flaskVisual"), str(other.get("style", "")), _main_hand(other))
 
 	for enemy in msg.get("enemies", []):
 		if typeof(enemy) != TYPE_DICTIONARY:
@@ -619,6 +619,13 @@ func _weapon(you: Dictionary) -> Dictionary:
 	if typeof(row) == TYPE_DICTIONARY:
 		return row
 	return {}
+
+
+func _main_hand(row: Dictionary) -> Dictionary:
+	var equipment = row.get("equipment", {})
+	if typeof(equipment) == TYPE_DICTIONARY and typeof(equipment.get("mainHand")) == TYPE_DICTIONARY:
+		return equipment.get("mainHand")
+	return _weapon(row)
 
 
 func _gear_visual(row: Dictionary, key: String) -> Dictionary:

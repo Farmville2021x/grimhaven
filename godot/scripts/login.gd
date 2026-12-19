@@ -10,6 +10,7 @@ var _leaving := false
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	GameData.apply_theme(self)
 	AudioManager.play_menu()
 	var backdrop := ColorRect.new()
 	backdrop.color = Color("#140e0b")
@@ -32,11 +33,28 @@ func _ready() -> void:
 		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(shade)
 
+	var frame_path := "res://assets/textures/login-frame.png"
+	if ResourceLoader.exists(frame_path):
+		var frame := TextureRect.new()
+		frame.texture = load(frame_path)
+		frame.set_anchors_preset(Control.PRESET_CENTER)
+		frame.position = Vector2(-280, -318)
+		frame.size = Vector2(560, 636)
+		frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		frame.stretch_mode = TextureRect.STRETCH_SCALE
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(frame)
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.position = Vector2(-230, -250)
-	panel.custom_minimum_size = Vector2(460, 500)
-	panel.add_theme_stylebox_override("panel", GameData.panel_box())
+	panel.position = Vector2(-210, -230)
+	panel.custom_minimum_size = Vector2(420, 500)
+	var login_box := StyleBoxFlat.new()
+	login_box.bg_color = Color(0.05, 0.035, 0.03, 0.28)
+	login_box.content_margin_left = 28
+	login_box.content_margin_right = 28
+	login_box.content_margin_top = 36
+	login_box.content_margin_bottom = 24
+	panel.add_theme_stylebox_override("panel", login_box)
 	add_child(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)

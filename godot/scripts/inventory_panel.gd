@@ -21,7 +21,8 @@ func _ready() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(760, 520)
-	add_theme_stylebox_override("panel", GameData.panel_box())
+	GameData.apply_theme(self)
+	add_theme_stylebox_override("panel", GrimhavenTheme.framed_panel("inventory"))
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 8)
 	add_child(root)

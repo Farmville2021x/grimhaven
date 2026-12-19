@@ -59,6 +59,9 @@ func _run() -> int:
 	failed += _passive_checks()
 	failed += _vendor_gem_checks()
 	failed += _skill_checks()
+	failed += _model_checks()
+	failed += _weapon_checks()
+	failed += _theme_checks()
 	return failed
 
 
@@ -206,6 +209,207 @@ func _skill_checks() -> int:
 	failed += _expect(GrimSkillFx.color_for("pyre_brand") == Color("#ff6a28"), "pyre brand colour")
 	failed += _expect(Sim.is_movement_skill(["Attack", "Melee", "Area", "Movement", "Physical"]), "leap tags from the gem")
 	return failed
+
+
+func _class_look(class_id: String) -> Dictionary:
+	match class_id:
+		"warrior", "knight":
+			return {"path": "res://assets/models/orc_warrior.glb", "fallback": "res://assets/models/kaykit_knight.glb", "height": 37.8, "yaw": 0.0, "hide": [], "weapon_style": "sword", "class_id": "knight"}
+		"reaver":
+			return {"path": "res://assets/models/reaver_hooded.glb", "fallback": "", "height": 37.8, "yaw": 0.0, "hide": [], "weapon_style": "dual", "class_id": "reaver"}
+		"ranger":
+			return {"path": "res://assets/models/ranger.glb", "fallback": "", "height": 37.8, "yaw": 0.0, "hide": [], "weapon_style": "bow", "class_id": "ranger"}
+		"mage":
+			return {"path": "res://assets/models/mage.glb", "fallback": "", "height": 37.8, "yaw": 0.0, "hide": [], "weapon_style": "magic", "class_id": "mage"}
+		_:
+			return {"path": "res://assets/models/necromancer.glb", "fallback": "", "height": 37.8, "yaw": 0.0, "hide": [], "weapon_style": "necro", "class_id": "necromancer"}
+
+
+func _model_checks() -> int:
+	var failed := 0
+	var models := GrimModels.new()
+	var files := {
+		"warrior": "orc_warrior.glb",
+		"reaver": "reaver_hooded.glb",
+		"ranger": "ranger.glb",
+		"mage": "mage.glb",
+		"necromancer": "necromancer.glb",
+	}
+	for class_id in files.keys():
+		var path := "res://assets/models/" + str(files[class_id])
+		failed += _expect(FileAccess.file_exists(path), "%s model synced" % class_id)
+		failed += _expect(ResourceLoader.exists(path), "%s model imported" % class_id)
+		var look := _class_look(str(class_id))
+		var node := models.spawn_look(look)
+		failed += _expect(node != null, "%s spawned" % class_id)
+		if node == null:
+			continue
+		var stats := _mesh_stats(node)
+		failed += _expect(int(stats["meshes"]) > 0, "%s has meshes" % class_id)
+		failed += _expect(int(stats["visible"]) > 0, "%s has a visible mesh" % class_id)
+		failed += _expect(int(stats["surfaces"]) > 0, "%s has surfaces" % class_id)
+		failed += _expect(int(stats["materials"]) > 0, "%s has materials" % class_id)
+		failed += _expect(float(stats["height"]) > 20.0, "%s fitted body is large enough to see" % class_id)
+		failed += _expect(float(stats["height"]) < 55.0, "%s fitted body is not stuck in quantized space" % class_id)
+		var fitted := models._merged_aabb(node)
+		failed += _expect(fitted.size.y > 8.0, "%s fitted height is visible in the world" % class_id)
+		node.free()
+	var orc := models.instantiate("res://assets/models/orc_warrior.glb")
+	failed += _expect(orc != null, "orc_warrior instantiates")
+	if orc:
+		var body := _mesh_stats(orc)
+		failed += _expect(int(body["visible"]) >= 4, "orc body pieces are present")
+		failed += _expect(float(body["height"]) > 1.0 and float(body["height"]) < 3.5, "orc bind pose is about two metres")
+		orc.free()
+	return failed
+
+
+func _weapon_checks() -> int:
+	var failed := 0
+	var models := GrimModels.new()
+	var classes := {
+		"warrior": "knight",
+		"reaver": "reaver",
+		"ranger": "ranger",
+		"mage": "mage",
+		"necromancer": "necromancer",
+	}
+	var styles := ["axe", "sword", "dual", "bow", "magic", "necro"]
+	for label in classes.keys():
+		var class_id := str(classes[label])
+		var look := _class_look(class_id)
+		var node := models.spawn_look(look)
+		failed += _expect(node != null, "%s weapon rig spawned" % label)
+		if node == null:
+			continue
+		var preview := str(look.get("weapon_style", GrimWeapons.class_style(class_id)))
+		GrimWeapons.apply_style(node, preview)
+		failed += _assert_weapon_visibility(node, preview, "%s preview" % label)
+		for style in styles:
+			GrimWeapons.apply_style(node, style)
+			failed += _assert_weapon_visibility(node, style, "%s %s" % [label, style])
+		GrimWeapons.hide_all(node)
+		failed += _assert_all_weapons_hidden(node, "%s unique hides built-ins" % label)
+		node.free()
+	return failed
+
+
+func _theme_checks() -> int:
+	var failed := 0
+	failed += _expect(FileAccess.file_exists("res://theme/grimhaven_theme.tres"), "theme resource exists")
+	var loaded = load("res://theme/grimhaven_theme.tres")
+	failed += _expect(loaded is Theme, "theme resource loads")
+	var built := GrimhavenTheme.build()
+	failed += _expect(built is Theme, "runtime theme builds")
+	failed += _expect(built.get_stylebox("panel", "PanelContainer") != null, "theme has panel style")
+	failed += _expect(built.get_stylebox("normal", "Button") != null, "theme has button style")
+	failed += _expect(FileAccess.file_exists("res://assets/textures/login-frame.png"), "login frame synced")
+	failed += _expect(FileAccess.file_exists("res://assets/textures/inventory-frame.png"), "inventory frame synced")
+	failed += _expect(FileAccess.file_exists("res://assets/textures/dragon-orb-frame.png"), "dragon orb frame synced")
+	failed += _expect(FileAccess.file_exists("res://assets/textures/hud-tray-frame.png"), "hud tray frame synced")
+	failed += _expect(FileAccess.file_exists("res://assets/fonts/Cinzel-wght.ttf"), "cinzel font synced")
+	failed += _expect(FileAccess.file_exists("res://scenes/login.tscn"), "login scene exists")
+	failed += _expect(FileAccess.file_exists("res://scenes/character_select.tscn"), "character select scene exists")
+	failed += _expect(FileAccess.file_exists("res://scenes/hud.tscn"), "hud scene exists")
+	failed += _expect(FileAccess.file_exists("res://scenes/world.tscn"), "world scene exists")
+	failed += _expect(FileAccess.file_exists("res://scripts/login.gd"), "login script exists")
+	failed += _expect(FileAccess.file_exists("res://scripts/character_select.gd"), "character select script exists")
+	failed += _expect(FileAccess.file_exists("res://scripts/hud.gd"), "hud script exists")
+	failed += _expect(FileAccess.file_exists("res://scripts/inventory_panel.gd"), "inventory script exists")
+	failed += _expect(FileAccess.file_exists("res://scripts/tree_panel.gd"), "passive tree script exists")
+	failed += _expect(FileAccess.file_exists("res://scripts/vendor_panel.gd"), "shop script exists")
+	failed += _expect(FileAccess.file_exists("res://scripts/orb.gd"), "orb script exists")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/login.gd").contains("GrimhavenTheme") or FileAccess.get_file_as_string("res://scripts/login.gd").contains("login-frame"), "login uses the gothic frame")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/hud.gd").contains("apply_theme"), "hud applies the theme")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/inventory_panel.gd").contains("framed_panel"), "inventory uses the ornate frame")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/vendor_panel.gd").contains("framed_panel"), "shop uses the ornate frame")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/orb.gd").contains("dragon-orb-frame"), "orbs use the dragon frame")
+	return failed
+
+
+func _assert_weapon_visibility(root: Node, style: String, label: String) -> int:
+	var failed := 0
+	var expected := {}
+	for mesh_name in GrimWeapons.STYLES[GrimWeapons.resolve_style(style)]:
+		expected[str(mesh_name)] = true
+	var seen := {}
+	failed += _walk_weapons(root, expected, seen, label)
+	for mesh_name in expected.keys():
+		if str(mesh_name) == "BowString" and not _has_weapon(root, "BowString"):
+			continue
+		if str(mesh_name) == "Weapon_Bow" and not _has_weapon(root, "Weapon_Bow"):
+			failed += _expect(_has_weapon(root, "BowString"), "%s has a bow mesh" % label)
+			failed += _expect(bool(seen.get("BowString", false)), "%s shows the bow" % label)
+			continue
+		failed += _expect(_has_weapon(root, str(mesh_name)), "%s has %s" % [label, mesh_name])
+		failed += _expect(bool(seen.get(mesh_name, false)), "%s shows %s" % [label, mesh_name])
+	return failed
+
+
+func _assert_all_weapons_hidden(root: Node, label: String) -> int:
+	var shown := GrimWeapons.visible_weapon_names(root)
+	return _expect(shown.is_empty(), "%s (%s)" % [label, ", ".join(shown)])
+
+
+func _walk_weapons(node: Node, expected: Dictionary, seen: Dictionary, label: String) -> int:
+	var failed := 0
+	var weapon_name := GrimWeapons.weapon_id(node)
+	if node is Node3D and weapon_name != "" and not node.has_meta("unique_model"):
+		var want := expected.has(weapon_name)
+		failed += _expect((node as Node3D).visible == want, "%s %s visibility" % [label, weapon_name])
+		if (node as Node3D).visible:
+			seen[weapon_name] = true
+	for child in node.get_children():
+		failed += _walk_weapons(child, expected, seen, label)
+	return failed
+
+
+func _find_named(root: Node, node_name: String) -> Node:
+	return root.find_child(node_name, true, false)
+
+
+func _has_weapon(root: Node, weapon_name: String) -> bool:
+	if GrimWeapons.weapon_id(root) == weapon_name:
+		return true
+	for child in root.get_children():
+		if _has_weapon(child, weapon_name):
+			return true
+	return false
+
+
+func _mesh_stats(root: Node) -> Dictionary:
+	var stats := {"meshes": 0, "visible": 0, "surfaces": 0, "materials": 0, "height": 0.0, "min_y": 0.0, "max_y": 0.0, "has": false}
+	_collect_mesh_stats(root, Transform3D.IDENTITY, stats, false)
+	if bool(stats["has"]):
+		stats["height"] = float(stats["max_y"]) - float(stats["min_y"])
+	return stats
+
+
+func _collect_mesh_stats(node: Node, xform: Transform3D, stats: Dictionary, under_weapon: bool) -> void:
+	var here := xform
+	if node is Node3D:
+		here = xform * (node as Node3D).transform
+	var weapon := under_weapon or GrimWeapons.is_weapon_name(str(node.name))
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		var mesh := node as MeshInstance3D
+		stats["meshes"] = int(stats["meshes"]) + 1
+		if mesh.visible:
+			stats["visible"] = int(stats["visible"]) + 1
+		stats["surfaces"] = int(stats["surfaces"]) + mesh.mesh.get_surface_count()
+		for i in mesh.mesh.get_surface_count():
+			if mesh.get_active_material(i) != null:
+				stats["materials"] = int(stats["materials"]) + 1
+		if not weapon:
+			var box: AABB = here * mesh.mesh.get_aabb()
+			if not bool(stats["has"]):
+				stats["min_y"] = box.position.y
+				stats["max_y"] = box.position.y + box.size.y
+				stats["has"] = true
+			else:
+				stats["min_y"] = minf(float(stats["min_y"]), box.position.y)
+				stats["max_y"] = maxf(float(stats["max_y"]), box.position.y + box.size.y)
+	for child in node.get_children():
+		_collect_mesh_stats(child, here, stats, weapon)
 
 
 func _rarity_hex(rarity: String) -> String:

@@ -67,4 +67,4 @@ godot --headless --path . --script res://scripts/self_check.gd
 godot --headless --path . --quit
 ```
 
-The self-check prints `GRIMHAVEN_GODOT_OK` when the connection address, the walk directions, the foot-plant timing, the music choice, the pack, the unique items, the passive tree, Mira's shop, the gem bench, and the skill flashes match the live game. The browser game's own check is still `npm test` in the repository folder. This desktop project does not change that.
+The self-check prints `GRIMHAVEN_GODOT_OK` when the connection address, the walk directions, the foot-plant timing, the music choice, the pack, the unique items, the passive tree, Mira's shop, the gem bench, the skill flashes, the class models, the equipped-weapon meshes, and the gothic theme match the live game. The browser game's own check is still `npm test` in the repository folder. This desktop project does not change that.

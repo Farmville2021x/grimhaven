@@ -22,6 +22,7 @@ const BANDITS := [
 ]
 
 var font: Font
+var theme: Theme
 var items_by_id: Dictionary = {}
 var passives: Dictionary = {}
 var gems: Dictionary = {}
@@ -33,6 +34,7 @@ var _cfg_ready := false
 func _ready() -> void:
 	_ensure()
 	_load_font()
+	_load_theme()
 	_load_catalogs()
 
 
@@ -60,6 +62,22 @@ func _load_font() -> void:
 		var loaded = load(path)
 		if loaded is Font:
 			font = loaded
+
+
+func _load_theme() -> void:
+	theme = GrimhavenTheme.build()
+	if font and theme:
+		theme.default_font = font
+
+
+func apply_theme(node: Node) -> void:
+	if theme == null:
+		_load_theme()
+	if node is Control:
+		(node as Control).theme = theme
+	elif node is CanvasLayer:
+		for child in node.get_children():
+			apply_theme(child)
 
 
 func model_file(file_name: String) -> String:
@@ -133,15 +151,17 @@ func class_look(class_id: String) -> Dictionary:
 				"height": FIGHTER,
 				"yaw": 0.0,
 				"hide": [],
+				"weapon_style": "sword",
+				"class_id": "knight",
 			}
 		"reaver":
-			return {"path": model_file("reaver_hooded.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": []}
+			return {"path": model_file("reaver_hooded.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": [], "weapon_style": "dual", "class_id": "reaver"}
 		"ranger":
-			return {"path": model_file("ranger.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": []}
+			return {"path": model_file("ranger.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": [], "weapon_style": "bow", "class_id": "ranger"}
 		"mage":
-			return {"path": model_file("mage.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": []}
+			return {"path": model_file("mage.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": [], "weapon_style": "magic", "class_id": "mage"}
 		"necromancer":
-			return {"path": model_file("necromancer.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": []}
+			return {"path": model_file("necromancer.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": [], "weapon_style": "necro", "class_id": "necromancer"}
 		_:
 			return {
 				"path": model_file("kaykit_knight.glb"),
@@ -184,7 +204,7 @@ func enemy_look(kind: String) -> Dictionary:
 	if UNDEAD.has(kind):
 		return {"path": model_file("skeleton.glb"), "fallback": "", "height": 40.0, "yaw": 0.0, "hide": []}
 	if CASTERS.has(kind):
-		return {"path": model_file("mage.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": []}
+		return {"path": model_file("mage.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": [], "weapon_style": "magic"}
 	return {
 		"path": model_file("bandit.glb"),
 		"fallback": "",
@@ -321,19 +341,13 @@ func apply_font(control: Control, size: int = 18) -> void:
 
 
 func style_button(button: Button, primary: bool = false) -> void:
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color("#6a3a22") if primary else Color("#2a1e16")
-	normal.border_color = Color("#e4c56a")
-	normal.set_border_width_all(1)
-	normal.set_corner_radius_all(3)
-	normal.content_margin_left = 12
-	normal.content_margin_right = 12
-	normal.content_margin_top = 8
-	normal.content_margin_bottom = 8
-	var hover := normal.duplicate()
-	hover.bg_color = Color("#8a4a28") if primary else Color("#3a2a1e")
-	var pressed := normal.duplicate()
-	pressed.bg_color = Color("#4a2818")
+	var normal := GrimhavenTheme.skill_slot(primary)
+	normal.bg_color = Color("#6a2e18") if primary else Color("#241810")
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color("#8a3e20") if primary else Color("#3a2618")
+	hover.border_color = Color("#f0d78a")
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color("#3a180e")
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", pressed)
@@ -360,14 +374,5 @@ func style_line(line: LineEdit) -> void:
 	apply_font(line, 16)
 
 
-func panel_box() -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.08, 0.055, 0.04, 0.88)
-	box.border_color = Color("#8a7044")
-	box.set_border_width_all(1)
-	box.set_corner_radius_all(4)
-	box.content_margin_left = 14
-	box.content_margin_right = 14
-	box.content_margin_top = 12
-	box.content_margin_bottom = 12
-	return box
+func panel_box() -> StyleBox:
+	return GrimhavenTheme.framed_panel("iron")
