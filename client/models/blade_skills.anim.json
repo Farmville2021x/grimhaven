@@ -18,6 +18,20 @@
       "gem": "basic_swing",
       "idle": "Idle_dual"
     },
+    "Skill_dual_dread_shout": {
+      "frames": 34,
+      "duration": 1.133,
+      "loop": false,
+      "impact": 0.353,
+      "impactTime": 0.4,
+      "hitWindow": [
+        0.324,
+        0.529
+      ],
+      "style": "dual",
+      "gem": "dread_shout",
+      "idle": "Idle_dual"
+    },
     "Skill_dual_rending_strike": {
       "frames": 30,
       "duration": 1.0,
@@ -60,6 +74,20 @@
       "gem": "basic_swing",
       "idle": "Idle_sword"
     },
+    "Skill_sword_dread_shout": {
+      "frames": 34,
+      "duration": 1.133,
+      "loop": false,
+      "impact": 0.353,
+      "impactTime": 0.4,
+      "hitWindow": [
+        0.324,
+        0.529
+      ],
+      "style": "sword",
+      "gem": "dread_shout",
+      "idle": "Idle_sword"
+    },
     "Skill_sword_heavy_cleave": {
       "frames": 38,
       "duration": 1.267,
@@ -72,6 +100,34 @@
       ],
       "style": "sword",
       "gem": "heavy_cleave",
+      "idle": "Idle_sword"
+    },
+    "Skill_sword_judgment_leap": {
+      "frames": 42,
+      "duration": 1.4,
+      "loop": false,
+      "impact": 0.5,
+      "impactTime": 0.7,
+      "hitWindow": [
+        0.476,
+        0.595
+      ],
+      "style": "sword",
+      "gem": "judgment_leap",
+      "idle": "Idle_sword"
+    },
+    "Skill_sword_pyre_brand": {
+      "frames": 36,
+      "duration": 1.2,
+      "loop": false,
+      "impact": 0.389,
+      "impactTime": 0.467,
+      "hitWindow": [
+        0.333,
+        0.5
+      ],
+      "style": "sword",
+      "gem": "pyre_brand",
       "idle": "Idle_sword"
     },
     "Skill_sword_ram_charge": {
