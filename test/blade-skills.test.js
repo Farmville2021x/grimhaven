@@ -137,7 +137,7 @@ test("the blade clip table matches the anim file and the glb", async () => {
   assert.equal(doc.skins[0].name, "Orc_Rig");
   assert.equal(doc.skins[0].joints.length, 25);
   const clips = Object.fromEntries(doc.animations.map((clip) => [clip.name, clip]));
-  assert.equal(Object.keys(clips).length, 9);
+  assert.equal(Object.keys(clips).length, 13);
   for (const [name, meta] of Object.entries(anim.clips)) {
     assert.equal(clips[name].extras.impactTime, meta.impactTime, name);
     assert.deepEqual(clips[name].extras.hitWindow, meta.hitWindow, name);
@@ -164,6 +164,13 @@ test("clip choice follows the weapon, with a sword fallback", () => {
   assert.equal(bladeClipName("rending_strike", "dual"), "Skill_dual_rending_strike");
   assert.equal(bladeClipName("riposte", "sword"), "Skill_sword_riposte");
   assert.equal(bladeClipName("riposte", "dual"), "Skill_sword_riposte");
+  assert.equal(bladeClipName("dread_shout", "sword"), "Skill_sword_dread_shout");
+  assert.equal(bladeClipName("dread_shout", "dual"), "Skill_dual_dread_shout");
+  assert.equal(bladeClipName("dread_shout", "axe"), "Skill_sword_dread_shout");
+  assert.equal(bladeClipName("pyre_brand", "sword"), "Skill_sword_pyre_brand");
+  assert.equal(bladeClipName("pyre_brand", "dual"), "Skill_sword_pyre_brand");
+  assert.equal(bladeClipName("judgment_leap", "sword"), "Skill_sword_judgment_leap");
+  assert.equal(bladeClipName("judgment_leap", "dual"), "Skill_sword_judgment_leap");
   assert.equal(isBladeCast({ kind: "skill", gemId: "basic_swing", fx: "swing" }), true);
   assert.equal(isBladeCast({ kind: "skill", gemId: "heavy_cleave", fx: "fire" }), true);
   assert.equal(isBladeCast({ kind: "skill", gemId: "basic_swing", fx: "chain" }), false);
@@ -171,6 +178,11 @@ test("clip choice follows the weapon, with a sword fallback", () => {
   assert.equal(isBladeCast({ kind: "skill", gemId: "rending_strike", fx: "cut" }), true);
   assert.equal(isBladeCast({ kind: "skill", gemId: "rending_strike", fx: "fire" }), true);
   assert.equal(isBladeCast({ kind: "skill", gemId: "riposte", fx: "guard" }), true);
+  assert.equal(isBladeCast({ kind: "skill", gemId: "dread_shout", fx: "shout" }), true);
+  assert.equal(isBladeCast({ kind: "skill", gemId: "pyre_brand", fx: "brand" }), true);
+  assert.equal(isBladeCast({ kind: "skill", gemId: "judgment_leap", fx: "leap" }), true);
+  assert.equal(isBladeCast({ kind: "skill", gemId: "judgment_leap", fx: "chain" }), false);
+  assert.equal(isBladeCast({ kind: "skill", gemId: "pyre_brand", fx: "buff" }), false);
   assert.equal(isBladeCast({ kind: "skill", gemId: "tumble", fx: "dash" }), false);
   assert.equal(isBladeCast({ kind: "skill", gemId: "bone_cage", fx: "guard" }), false);
 
@@ -196,6 +208,19 @@ test("clip choice follows the weapon, with a sword fallback", () => {
   assert.equal(bladeClipFor("ram_charge", "sword").impactTime, 0.567);
   assert.equal(bladeClipFor("rending_strike", "dual").impactTime, 0.333);
   assert.equal(bladeClipFor("riposte", "dual").duration, 1.267);
+  actions.Skill_sword_dread_shout = {};
+  actions.Skill_sword_pyre_brand = {};
+  actions.Skill_sword_judgment_leap = {};
+  assert.equal(resolveBladeClip(actions, "dread_shout", "dual"), "Skill_sword_dread_shout");
+  assert.equal(resolveBladeClip(actions, "pyre_brand", "axe"), "Skill_sword_pyre_brand");
+  assert.equal(resolveBladeClip(actions, "judgment_leap", "dual"), "Skill_sword_judgment_leap");
+  actions.Skill_dual_dread_shout = {};
+  assert.equal(resolveBladeClip(actions, "dread_shout", "dual"), "Skill_dual_dread_shout");
+  assert.equal(bladeClipFor("dread_shout", "sword").impactTime, 0.4);
+  assert.equal(bladeClipFor("dread_shout", "dual").duration, 1.133);
+  assert.equal(bladeClipFor("pyre_brand", "dual").impactTime, 0.467);
+  assert.equal(bladeClipFor("judgment_leap", "axe").impactTime, 0.7);
+  assert.equal(bladeClipFor("judgment_leap", "sword").duration, 1.4);
 });
 
 test("an orc plays the whole skill clip and blends back to idle", async () => {
@@ -329,7 +354,7 @@ test("a KayKit stand-in ignores the orc clips and keeps its pose", async () => {
       skill: { gemId: "whirling_reap", style: "dual", elapsed: 0, gen: 2 },
     }, dt);
   });
-  for (const gemId of ["ram_charge", "rending_strike", "riposte"]) {
+  for (const gemId of ["ram_charge", "rending_strike", "riposte", "dread_shout", "pyre_brand", "judgment_leap"]) {
     assert.doesNotThrow(() => {
       stepActor(wrap, {
         time: 1,
@@ -475,15 +500,40 @@ test("the client remembers the caster and skips the white sparks", () => {
   assert.equal(ada.skillCast.gemId, "riposte");
   assert.equal(ada.skillCast.gen, 4);
 
+  playSkill(state, { kind: "skill", fx: "shout", gemId: "dread_shout", id: "ada", x: 2, y: 3, angle: 0.3, color: "#c8a060" });
+  assert.equal(state.particles.length, before);
+  assert.equal(state.bladeFx.at(-1).gemId, "dread_shout");
+  assert.equal(state.bladeFx.at(-1).style, "dual");
+  assert.equal(ada.skillCast.gemId, "dread_shout");
+  assert.equal(ada.skillCast.gen, 5);
+
+  const bea = { style: "sword" };
+  state.players.set("bea", bea);
+  playSkill(state, { kind: "skill", fx: "brand", gemId: "pyre_brand", id: "bea", x: 4, y: 5, angle: 1.1, color: "#ff6a28" });
+  assert.equal(state.particles.length, before);
+  assert.equal(state.bladeFx.at(-1).gemId, "pyre_brand");
+  assert.equal(state.bladeFx.at(-1).style, "sword");
+  assert.equal(bea.skillCast.gemId, "pyre_brand");
+
+  playSkill(state, { kind: "skill", fx: "leap", gemId: "judgment_leap", id: "bea", x: 8, y: 1, angle: 0.2, color: "#f0d080" });
+  assert.equal(state.particles.length, before);
+  assert.equal(state.bladeFx.at(-1).gemId, "judgment_leap");
+  assert.equal(bea.skillCast.gemId, "judgment_leap");
+  assert.equal(bea.skillCast.gen, 2);
+
+  playSkill(state, { kind: "skill", fx: "chain", gemId: "judgment_leap", id: "bea", x: 1, y: 2, x2: 3, y2: 4, color: "#f0d080" });
+  assert.ok(state.particles.length > before);
+  assert.equal(bea.skillCast.gen, 2);
+
   playSkill(state, { kind: "skill", fx: "dash", gemId: "tumble", id: "ada", x: 1, y: 2, color: "#b8c8a0" });
   assert.ok(state.particles.length > before);
-  assert.equal(ada.skillCast.gen, 4);
+  assert.equal(ada.skillCast.gen, 5);
 });
 
 test("painted swings appear on the impact and reuse their meshes", () => {
   const group = new THREE.Group();
   const textures = {};
-  for (const name of ["slash", "spark", "dust", "ring", "crack", "gust", "bleed", "parry"]) textures[name] = new THREE.Texture();
+  for (const name of ["slash", "spark", "dust", "ring", "crack", "gust", "bleed", "parry", "shout", "flame", "shock"]) textures[name] = new THREE.Texture();
   initBladeFx(group, { textures });
   assert.equal(group.children.length, 6);
 
@@ -611,6 +661,130 @@ test("painted swings appear on the impact and reuse their meshes", () => {
   assert.equal(chilled.parry.material.color.getHex(), 0x9fd4ff);
   updateBladeFx(0.4, () => null);
   assert.equal(chilled.parry.visible, true);
+
+  clearBladeFx();
+  const shout = spawnBladeFx({ gemId: "dread_shout", style: "dual", x: 1, y: 1, angle: 0.2, id: "ada", fx: "shout", color: "#c8a060" });
+  assert.equal(shout.wave.material.map, textures.shout);
+  assert.equal(shout.waveB.material.map, textures.shout);
+  assert.equal(shout.ground.material.map, textures.ring);
+  assert.equal(shout.wave.visible, false);
+  assert.equal(shout.ground.visible, false);
+  updateBladeFx(0.1, () => null);
+  assert.equal(shout.wave.visible, false);
+  assert.equal(shout.sparks.visible, false);
+  updateBladeFx(0.3, () => ({ position: { x: 5, z: 7 }, rotation: { y: 0.6 } }));
+  assert.equal(shout.wave.visible, true);
+  assert.equal(shout.ground.visible, true);
+  assert.equal(shout.sparks.visible, true);
+  assert.ok(shout.dust.some((puff) => puff.visible));
+  assert.equal(shout.wave.material.color.getHex(), 0xc8a060);
+  assert.equal(shout.group.position.x, 5);
+  assert.equal(shout.group.position.z, 7);
+  const waveMaterial = shout.wave.material;
+  const shoutSpark = shout.sparks.material;
+  updateBladeFx(0.16, () => null);
+  assert.equal(shout.waveB.visible, true);
+  assert.ok(shout.waveB.scale.x > shout.wave.scale.x * 0.4);
+
+  clearBladeFx();
+  const shoutAgain = spawnBladeFx({ gemId: "dread_shout", style: "sword", x: 0, y: 0, angle: 0, id: "ada", fx: "shout", color: "#c8a060" });
+  assert.equal(shoutAgain.group.uuid, shout.group.uuid);
+  assert.equal(shoutAgain.wave.material, waveMaterial);
+  assert.equal(shoutAgain.sparks.material, shoutSpark);
+
+  clearBladeFx();
+  const chilledShout = spawnBladeFx({ gemId: "dread_shout", style: "sword", x: 0, y: 0, angle: 0, id: "ada", fx: "shout", color: "#9fd4ff" });
+  assert.equal(chilledShout.wave.material, waveMaterial);
+  assert.equal(chilledShout.wave.material.color.getHex(), 0x9fd4ff);
+  assert.equal(chilledShout.ground.material.color.getHex(), 0x9fd4ff);
+  updateBladeFx(0.42, () => null);
+  assert.equal(chilledShout.sparksUser[0].color.getHex(), 0x9fd4ff);
+
+  clearBladeFx();
+  const pyre = spawnBladeFx({ gemId: "pyre_brand", style: "dual", x: 0, y: 0, angle: 0.4, id: "bea", fx: "brand", color: "#ff6a28" });
+  assert.equal(pyre.arc.material.map, textures.slash);
+  assert.equal(pyre.flames[0].material.map, textures.flame);
+  assert.equal(pyre.arc.material.color.getHex(), 0xff6a28);
+  assert.equal(pyre.arcB.material.color.getHex(), 0xffaa33);
+  updateBladeFx(0.2, () => null);
+  assert.equal(pyre.arc.visible, false);
+  assert.equal(pyre.ground.visible, false);
+  assert.equal(pyre.flames.every((flame) => !flame.visible), true);
+  updateBladeFx(0.2, () => null);
+  assert.equal(pyre.arc.visible, true);
+  assert.equal(pyre.arcB.visible, true);
+  assert.ok(pyre.flames.some((flame) => flame.visible));
+  assert.equal(pyre.ground.visible, false);
+  const pyreMaterial = pyre.arc.material;
+  const flameMaterial = pyre.flames[0].material;
+  updateBladeFx(0.1, () => null);
+  assert.equal(pyre.ground.visible, true);
+  assert.equal(pyre.sparks.visible, true);
+  assert.equal(pyre.ground.material.color.getHex(), 0xff3a1c);
+  assert.ok(pyre.sparksUser.some((seed) => seed.vy > 10));
+
+  clearBladeFx();
+  const pyreAgain = spawnBladeFx({ gemId: "pyre_brand", style: "sword", x: 0, y: 0, angle: 0, id: "bea", fx: "brand", color: "#ff6a28" });
+  assert.equal(pyreAgain.group.uuid, pyre.group.uuid);
+  assert.equal(pyreAgain.arc.material, pyreMaterial);
+  assert.equal(pyreAgain.flames[0].material, flameMaterial);
+  assert.equal(pyreAgain.arc.geometry, pyre.arc.geometry);
+
+  clearBladeFx();
+  const coldPyre = spawnBladeFx({ gemId: "pyre_brand", style: "sword", x: 0, y: 0, angle: 0, id: "bea", fx: "brand", color: "#9fd4ff" });
+  assert.equal(coldPyre.arc.material, pyreMaterial);
+  assert.equal(coldPyre.arc.material.color.getHex(), 0x9fd4ff);
+  assert.equal(coldPyre.arcB.material.color.getHex(), 0x9fd4ff);
+  assert.equal(coldPyre.flames[0].material.color.getHex(), 0x9fd4ff);
+  updateBladeFx(0.48, () => null);
+  assert.equal(coldPyre.sparksUser[0].color.getHex(), 0x9fd4ff);
+
+  clearBladeFx();
+  const leap = spawnBladeFx({ gemId: "judgment_leap", style: "axe", x: 3, y: 3, angle: 1, id: "cara", fx: "leap", color: "#f0d080" });
+  assert.equal(leap.shock.material.map, textures.shock);
+  assert.equal(leap.crack.material.map, textures.crack);
+  assert.equal(leap.arc.material.color.getHex(), 0xf0d080);
+  updateBladeFx(0.3, () => null);
+  assert.equal(leap.arc.visible, false);
+  assert.equal(leap.shock.visible, false);
+  assert.equal(leap.crack.visible, false);
+  assert.equal(leap.sparks.visible, false);
+  updateBladeFx(0.45, () => ({ position: { x: 11, z: 2 }, rotation: { y: 0.8 } }));
+  assert.equal(leap.arc.visible, true);
+  assert.equal(leap.shock.visible, true);
+  assert.equal(leap.ground.visible, true);
+  assert.equal(leap.crack.visible, true);
+  assert.equal(leap.sparks.visible, true);
+  assert.ok(leap.dust.some((puff) => puff.visible));
+  assert.equal(leap.group.position.x, 11);
+  assert.equal(leap.group.rotation.y, 0.8);
+  const shockMaterial = leap.shock.material;
+  const leapSpark = leap.sparks.material;
+  updateBladeFx(0.5, () => null);
+  assert.equal(leap.crack.visible, true);
+  assert.equal(leap.shock.visible, false);
+
+  clearBladeFx();
+  const leapAgain = spawnBladeFx({ gemId: "judgment_leap", style: "sword", x: 0, y: 0, angle: 0, id: "cara", fx: "leap", color: "#f0d080" });
+  assert.equal(leapAgain.group.uuid, leap.group.uuid);
+  assert.equal(leapAgain.shock.material, shockMaterial);
+  assert.equal(leapAgain.sparks.material, leapSpark);
+
+  clearBladeFx();
+  const firedLeap = spawnBladeFx({ gemId: "judgment_leap", style: "sword", x: 0, y: 0, angle: 0, id: "cara", fx: "leap", color: "#ff6a28" });
+  assert.equal(firedLeap.shock.material, shockMaterial);
+  assert.equal(firedLeap.arc.material.color.getHex(), 0xff6a28);
+  assert.equal(firedLeap.shock.material.color.getHex(), 0xff6a28);
+  assert.equal(firedLeap.ground.material.color.getHex(), 0xff6a28);
+  updateBladeFx(0.75, () => null);
+  assert.equal(firedLeap.sparksUser[0].color.getHex(), 0xff6a28);
+  assert.equal(firedLeap.shock.visible, true);
+
+  const meshesBefore = group.children.length;
+  for (let i = 0; i < 8; i++) spawnBladeFx({ gemId: i % 2 ? "dread_shout" : "judgment_leap", style: "sword", x: i, y: 0, angle: 0, fx: i % 2 ? "shout" : "leap" });
+  assert.equal(group.children.length, meshesBefore);
+  assert.equal(shoutAgain.wave.material, waveMaterial);
+  assert.equal(firedLeap.shock.material, shockMaterial);
 
   const before = group.children.length;
   for (let i = 0; i < 10; i++) spawnBladeFx({ gemId: "basic_swing", style: "sword", x: i, y: 0, angle: 0, fx: "swing" });
@@ -838,5 +1012,214 @@ test("ram charge, rending strike, and riposte name the caster and keep their num
   assert.equal(fired.id, player.id);
   assert.equal(fired.fx, "fire");
   assert.equal(fired.color, "#ff6a28");
+  assert.ok(rat.hp < rat.maxHp);
+});
+
+test("dread shout, pyre brand, and judgment leap play the whole clip", async () => {
+  stubImages();
+  const orc = await loadGltf(path.join(root, "client/models/orc_warrior.glb"));
+  const skills = await loadGltf(path.join(root, "client/models/blade_skills_orc.glb"));
+  const model = orc.scene;
+  const actions = bindClips(model, orc.animations);
+  const wrap = wrapModel(model, actions, "orc", "sword");
+  assert.equal(attachBladeClips(wrap, skills.animations), true);
+  for (const name of ["Skill_sword_dread_shout", "Skill_dual_dread_shout", "Skill_sword_pyre_brand", "Skill_sword_judgment_leap"]) {
+    assert.ok(actions[name], name);
+  }
+
+  const dt = 1 / 60;
+  const pose = { time: 1, speed: 0, aim: 0.4, attacking: false, dead: false };
+  for (let i = 0; i < 8; i++) stepActor(wrap, pose, dt);
+
+  const plays = [
+    ["dread_shout", "sword", "Skill_sword_dread_shout", "Idle_sword"],
+    ["dread_shout", "dual", "Skill_dual_dread_shout", "Idle_dual"],
+    ["pyre_brand", "sword", "Skill_sword_pyre_brand", "Idle_sword"],
+    ["pyre_brand", "dual", "Skill_sword_pyre_brand", "Idle_dual"],
+    ["judgment_leap", "sword", "Skill_sword_judgment_leap", "Idle_sword"],
+    ["judgment_leap", "axe", "Skill_sword_judgment_leap", "Idle_sword"],
+    ["dread_shout", "axe", "Skill_sword_dread_shout", "Idle_sword"],
+  ];
+  let gen = 1;
+  for (const [gemId, style, clipName, idleName] of plays) {
+    wrap.userData.weaponStyle = style === "dual" ? "dual" : "sword";
+    wrap.userData.seenSkill = 0;
+    const action = actions[clipName];
+    const clip = action.getClip();
+    const restName = clipName.includes("_dual_") ? "Idle_dual" : "Idle_sword";
+    const idle = actions[restName].getClip();
+    for (const bone of ["hand_R", "upperarm_R", "spine1"]) {
+      const endPose = quatOf(clip, `${bone}.quaternion`, clip.duration);
+      const idlePose = quatOf(idle, `${bone}.quaternion`, 0);
+      const startPose = quatOf(clip, `${bone}.quaternion`, 0);
+      assert.ok(endPose.angleTo(idlePose) < 0.25, `${clipName} ${bone} end is ${endPose.angleTo(idlePose).toFixed(3)} rad from idle`);
+      assert.ok(startPose.angleTo(idlePose) < 0.25, `${clipName} ${bone} start is ${startPose.angleTo(idlePose).toFixed(3)} rad from idle`);
+    }
+    let elapsed = 0;
+    stepActor(wrap, { ...pose, skill: { gemId, style, elapsed, gen } }, dt);
+    assert.equal(wrap.userData.clip, clipName, gemId);
+    assert.equal(action.timeScale, 1, clipName);
+    assert.equal(action.loop, THREE.LoopOnce, clipName);
+    assert.equal(action.clampWhenFinished, true, clipName);
+    assert.ok(action.time < 0.08, `${clipName} opened at ${action.time}`);
+    while (elapsed < clip.duration - dt) {
+      elapsed += dt;
+      stepActor(wrap, { ...pose, skill: { gemId, style, elapsed, gen } }, dt);
+    }
+    assert.equal(wrap.userData.clip, clipName, gemId);
+    assert.ok(action.time > clip.duration - 0.08, `${clipName} stopped early at ${action.time} of ${clip.duration}`);
+    assert.ok(action.getEffectiveWeight() > 0.9, clipName);
+    const hand = model.getObjectByName("hand_R");
+    const gap = hand.quaternion.angleTo(quatOf(clip, "hand_R.quaternion", clip.duration));
+    assert.ok(gap < 0.12, `${clipName} hand gap ${gap.toFixed(3)} at t ${action.time.toFixed(3)}/${clip.duration.toFixed(3)} weight ${action.getEffectiveWeight().toFixed(3)}`);
+    stepActor(wrap, { ...pose, skill: { gemId, style, elapsed: clip.duration + 0.2, gen } }, dt);
+    assert.equal(wrap.userData.clip, idleName, gemId);
+    for (let i = 0; i < 12; i++) stepActor(wrap, { ...pose, speed: 0 }, dt);
+    assert.equal(wrap.userData.gait, "idle", gemId);
+    assert.equal(Number.isFinite(hand.quaternion.x), true);
+    gen += 1;
+  }
+});
+
+test("dread shout, pyre brand, and judgment leap name the caster and keep their numbers", () => {
+  const defs = JSON.parse(fs.readFileSync(path.join(root, "data/gems.json"), "utf8"));
+  const byId = Object.fromEntries(defs.map((row) => [row.id, row]));
+  assert.equal(byId.dread_shout.shape.kind, "shout");
+  assert.equal(byId.dread_shout.shape.radius, 110);
+  assert.equal(byId.dread_shout.shape.duration, 5);
+  assert.equal(byId.dread_shout.shape.less, 0.22);
+  assert.equal(byId.dread_shout.mana, 10);
+  assert.equal(byId.dread_shout.cooldown, 7);
+  assert.equal(byId.dread_shout.color, "#c8a060");
+  assert.equal(byId.pyre_brand.shape.kind, "buff");
+  assert.equal(byId.pyre_brand.shape.duration, 8);
+  assert.equal(byId.pyre_brand.shape.burn, true);
+  assert.equal(byId.pyre_brand.mana, 12);
+  assert.equal(byId.pyre_brand.cooldown, 8);
+  assert.equal(byId.pyre_brand.color, "#ff6a28");
+  assert.equal(byId.judgment_leap.shape.kind, "leap");
+  assert.equal(byId.judgment_leap.shape.distance, 180);
+  assert.equal(byId.judgment_leap.shape.radius, 54);
+  assert.equal(byId.judgment_leap.shape.damage, 2);
+  assert.equal(byId.judgment_leap.mana, 16);
+  assert.equal(byId.judgment_leap.cooldown, 3.2);
+  assert.equal(byId.judgment_leap.color, "#f0d080");
+
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada");
+  world.chooseClass(player.id, "knight");
+  player.level = 40;
+  player.mana = 400;
+  world.debug.enter(player.id, "graveyard");
+  const rat = world.debug.zone("graveyard").enemies().find((enemy) => enemy.kind === "grave_rat" && !enemy.dead);
+  rat.maxHp = 100000;
+  rat.hp = rat.maxHp;
+  const host = player.equipment.mainHand;
+
+  const casts = [
+    ["dread_shout", "shout", 10, 7],
+    ["pyre_brand", "brand", 12, 8],
+    ["judgment_leap", "leap", 16, 3.2],
+  ];
+  casts.forEach(([gemId, fx, mana, cooldown], index) => {
+    const gem = createGemItem(gemId, { uid: gemId });
+    gem.x = index;
+    gem.y = 4;
+    player.inventory.push(gem);
+    const socket = host.sockets.findIndex((row) => row && !row.gem);
+    assert.equal(world.socketGem(player.id, { from: gem.uid, item: host.uid, socketIndex: socket }).ok, true, gemId);
+    world.debug.place(player.id, rat.x - 28, rat.y);
+    player.facing = 0;
+    const x0 = player.x;
+    const y0 = player.y;
+    const before = rat.hp;
+    world.consumeEvents();
+    const cast = world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y });
+    assert.equal(cast.ok, true, gemId);
+    assert.equal(cast.mana, mana, gemId);
+    const events = world.consumeEvents();
+    const skill = events.find((event) => event.kind === "skill" && event.gemId === gemId);
+    assert.ok(skill, gemId);
+    assert.equal(skill.id, player.id, gemId);
+    assert.equal(skill.gemId, gemId);
+    assert.equal(skill.fx, fx, gemId);
+    assert.equal(skill.color, byId[gemId].color, gemId);
+    assert.equal(Number.isFinite(skill.angle), true, gemId);
+    const ready = player.skillReady[gem.uid];
+    assert.ok(ready > 0, gemId);
+    if (gemId === "dread_shout") {
+      assert.equal(skill.radius, 110);
+      assert.equal(player.dreadLess, 0.22);
+      assert.equal(player.dreadRadius, 110);
+      assert.ok(Math.abs(player.dreadUntil - ready - (5 - cooldown)) < 0.05);
+      assert.ok(rat.hp < before, "the roar still reaches the rat");
+      const boom = events.find((event) => event.kind === "explosion");
+      assert.equal(boom.id, player.id);
+      assert.equal(boom.gemId, gemId);
+      assert.equal(boom.radius, 110);
+    }
+    if (gemId === "pyre_brand") {
+      assert.equal(rat.hp, before);
+      assert.equal(player.gemAura.burn, true);
+      assert.equal(player.gemAura.burnDps, 3);
+      assert.ok(Math.abs(player.gemAura.until - ready - (8 - cooldown)) < 0.05);
+    }
+    if (gemId === "judgment_leap") {
+      const moved = Math.hypot(player.x - x0, player.y - y0);
+      assert.ok(moved <= 180.01, `leap moved ${moved}`);
+      assert.equal(skill.radius, 54);
+      assert.ok(rat.hp < before, "the slam should still hit");
+      const boom = events.find((event) => event.kind === "explosion");
+      assert.equal(boom.id, player.id);
+      assert.equal(boom.gemId, gemId);
+      assert.equal(boom.radius, 54);
+    }
+    rat.hp = rat.maxHp;
+    rat.gemDots = [];
+    player.gemAura = null;
+    assert.equal(world.unsocketGem(player.id, { item: host.uid, socketIndex: socket, x: index, y: 4 }).ok, true, gemId);
+  });
+
+  const leap = createGemItem("judgment_leap", { uid: "leap2" });
+  const chill = createGemItem("grave_chill", { uid: "chill3" });
+  leap.x = 6;
+  leap.y = 4;
+  chill.x = 7;
+  chill.y = 4;
+  player.inventory.push(leap, chill);
+  host.links = [[0, 1]];
+  assert.equal(world.socketGem(player.id, { from: "leap2", item: host.uid, socketIndex: 0 }).ok, true);
+  assert.equal(world.socketGem(player.id, { from: "chill3", item: host.uid, socketIndex: 1 }).ok, true);
+  world.debug.place(player.id, rat.x - 28, rat.y);
+  player.mana = 400;
+  player.facing = 0;
+  world.consumeEvents();
+  assert.equal(world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y }).ok, true);
+  const chilled = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "judgment_leap");
+  assert.equal(chilled.id, player.id);
+  assert.equal(chilled.gemId, "judgment_leap");
+  assert.equal(chilled.fx, "leap");
+  assert.equal(chilled.color, "#9fd4ff");
+  assert.equal(world.unsocketGem(player.id, { item: host.uid, socketIndex: 0, x: 6, y: 4 }).ok, true);
+  assert.equal(world.unsocketGem(player.id, { item: host.uid, socketIndex: 1, x: 7, y: 4 }).ok, true);
+
+  const leapFire = createGemItem("judgment_leap", { uid: "leap3" });
+  const touch = createGemItem("ember_touch", { uid: "touch3" });
+  leapFire.x = 8;
+  leapFire.y = 4;
+  touch.x = 9;
+  touch.y = 4;
+  player.inventory.push(leapFire, touch);
+  assert.equal(world.socketGem(player.id, { from: "leap3", item: host.uid, socketIndex: 0 }).ok, true);
+  assert.equal(world.socketGem(player.id, { from: "touch3", item: host.uid, socketIndex: 1 }).ok, true);
+  world.debug.place(player.id, rat.x - 28, rat.y);
+  rat.hp = rat.maxHp;
+  player.mana = 400;
+  world.consumeEvents();
+  assert.equal(world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y }).ok, true);
+  const firedLeap = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "judgment_leap");
+  assert.equal(firedLeap.id, player.id);
+  assert.equal(firedLeap.fx, "leap");
+  assert.equal(firedLeap.color, "#ff6a28");
   assert.ok(rat.hp < rat.maxHp);
 });

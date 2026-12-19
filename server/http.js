@@ -12,7 +12,8 @@ import path from "node:path";
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 import express from "express";
 
-const IMMUTABLE_PREFIXES = ["/models/", "/textures/", "/vendor/", "/fonts/"];
+const IMMUTABLE_PREFIXES = ["/models/", "/textures/", "/vendor/", "/fonts/", "/assets/"];
+const AUDIO_EXT = /\.(?:ogg|mp3)$/i;
 const TEXT_TYPE = /^(text\/|application\/(javascript|json|xml|xhtml\+xml))/i;
 const COMPRESS_CACHE = new Map();
 const COMPRESS_CACHE_MAX = 24;
@@ -160,6 +161,9 @@ function compressed(key, produce) {
 
 // gzip or brotli for JS, CSS, JSON, and HTML. Models and images are already compact.
 export function compressText(req, res, next) {
+  // Music is already compressed. Buffering it would pin the whole file in RAM
+  // and would break range streaming. The live host is small.
+  if (AUDIO_EXT.test(req.path || "")) return next();
   const accept = String(req.headers["accept-encoding"] || "");
   const brotli = /\bbr\b/.test(accept);
   const gzip = /\bgzip\b/.test(accept);
@@ -216,7 +220,11 @@ export function compressText(req, res, next) {
   next();
 }
 
-function staticHeaders(res) {
+function staticHeaders(res, filePath) {
+  const ext = path.extname(String(filePath || "")).toLowerCase();
+  if (ext === ".ogg") res.setHeader("Content-Type", "audio/ogg");
+  else if (ext === ".mp3") res.setHeader("Content-Type", "audio/mpeg");
+  if (ext === ".ogg" || ext === ".mp3") res.setHeader("Accept-Ranges", "bytes");
   if (res.locals.immutableAsset) {
     res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
     return;

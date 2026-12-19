@@ -6,6 +6,12 @@ The Knight class, and a class named Warrior if that name arrives later, asks for
 
 The Ranger asks for `client/models/ranger.glb`. The base body, face, and hair are from Quaternius's Universal Base Characters. The clips are the same KayKit Character Animations set as the orc Warrior, on that skeleton with human limb lengths. There is no helm.
 
+The Reaver asks for `client/models/reaver_hooded.glb`, on the same skeleton as the orc warrior. Idle, walk, run, the sword set, the magic set, the necro set, Hit, and Death were retargeted from Quaternius's Universal Animation Library. The other combat and cast clips were retargeted from KayKit Character Animations. The mesh, the painted textures, the bow attacks, and the axe and dual-dagger clips were made for Grimhaven. Old Tom still wears `client/models/reaver.glb`.
+
+The Necromancer asks for `client/models/necromancer.glb`. The human body, robes, swappable armor slots, bone shoulder armor, and grave charm wand are original Blender work made for Grimhaven; the 38 weapon-style animation clips are retargeted from KayKit Character Animations on the shared 25-bone skeleton.
+
+The Mage asks for `client/models/mage.glb`. The figure, the robes, the weapons, and the hand-painted textures were made in Blender for Grimhaven. The clips are the same KayKit Character Animations set as the orc Warrior, on that skeleton.
+
 Quartermaster Bram and Mira, the Provisioner, are original figures modeled in Blender for Grimhaven. Nothing in those two files comes from another pack. `client/models/npc_bram.glb` and `client/models/npc_mira.glb` are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 | What you see | File | Author | License | Source |
@@ -14,18 +20,19 @@ Quartermaster Bram and Mira, the Provisioner, are original figures modeled in Bl
 | Basic Shot, Split Shot, and Basic Bolt | `client/models/skill_clips_bowspell.meshopt.glb` | Made for Grimhaven. Key poses were sampled from the orc rig's Idle_bow, Attack_bow, Idle_magic, and Cast_magic clips, then re-posed and re-timed. Those clips were retargeted from KayKit Character Animations by Kay Lousberg | Grimhaven original work. Source motion is CC0 1.0 | https://kaylousberg.itch.io/kaykit-character-animations |
 | Arrows, streak trails, the hit spark, the bolt, and the splash | `client/models/fx/fx_arrow.glb`, `client/models/fx/fx_basic_bolt.glb` | Made for Grimhaven. The glow, spark, swirl, streak, and ring pictures are painted into those files | Grimhaven original work. CC0 1.0 | this repository |
 | All 23 unique items, including Wrathbrand, the Crowfeather Bow, The Warden's Lantern, the dual daggers, the bows, the staves, the charms, and the eight unique flasks. Each one has a model in the hand or on the hip, a model on the ground, and an inventory picture. | `client/models/uniques/`, `client/icons/uniques/` | Original hand-painted work made for Grimhaven in Blender | CC0 1.0 | Grimhaven original |
-| Basic Swing, Heavy Cleave, Whirling Reap, Ram Charge, Rending Strike, and Riposte on that same orc | `client/models/blade_skills_orc.glb` | Original motion made for Grimhaven. The first and last frame of each clip is the orc's Idle_sword or Idle_dual pose, and those idle poses were retargeted from KayKit Character Animations by Kay Lousberg | CC0 1.0 | `client/models/blade_skills.anim.json` and `assets-src/orc_warrior/CREDITS.md` |
-| The slash, spark, dust, ground ring, impact crack, charge gust, bleed splatter, and parry flash on those swings | `client/textures/fx_slash_trail.png`, `fx_spark.png`, `fx_dust_puff.png`, `fx_ground_ring.png`, `fx_impact_crack.png`, `fx_charge_gust.png`, `fx_bleed_splatter.png`, `fx_parry_flash.png` | Original work made for Grimhaven | CC0 1.0 | Painted for the blade skills. No third-party or paid art. |
+| Basic Swing, Heavy Cleave, Whirling Reap, Ram Charge, Rending Strike, Riposte, Dread Shout, Pyre Brand, and Judgment Leap on that same orc | `client/models/blade_skills_orc.glb` | Original motion made for Grimhaven. The first and last frame of each clip is the orc's Idle_sword or Idle_dual pose, and those idle poses were retargeted from KayKit Character Animations by Kay Lousberg | CC0 1.0 | `client/models/blade_skills.anim.json` and `assets-src/orc_warrior/CREDITS.md` |
+| The slash, spark, dust, ground ring, impact crack, charge gust, bleed splatter, parry flash, shout wave, flame, and leap shockwave on those swings | `client/textures/fx_slash_trail.png`, `fx_spark.png`, `fx_dust_puff.png`, `fx_ground_ring.png`, `fx_impact_crack.png`, `fx_charge_gust.png`, `fx_bleed_splatter.png`, `fx_parry_flash.png`, `fx_shout_wave.png`, `fx_fire_flame.png`, `fx_leap_shockwave.png` | Original work made for Grimhaven | CC0 1.0 | Painted for the blade skills. No third-party or paid art. |
 | Knight and Warrior, when the orc file is not here yet. The cape was recolored blue for this game. | `client/models/kaykit_knight.glb` | Kay Lousberg (KayKit), Knight from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
 | Quartermaster Bram in the town square | `client/models/npc_bram.glb` | Original 3D model made in Blender for Grimhaven | CC0 1.0 | Project original |
 | Mira, Provisioner, in the town square | `client/models/npc_mira.glb` | Original 3D model made in Blender for Grimhaven | CC0 1.0 | Project original |
 | Bram, the quartermaster, when a townsperson does not have their own model yet | `client/models/bram.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
 | Grave rats | `client/models/grave_rat.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
 | Hounds and wolves | `client/models/hound.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
-| Reaver | `client/models/reaver.glb` | Kay Lousberg (KayKit), Barbarian from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
+| Reaver | `client/models/reaver_hooded.glb` | Reaver mesh, hand-painted textures, bow attacks, and the Warrior-derived axe and dual-dagger clips are original Grimhaven work. Idle, walk, run, sword, magic, necro, Hit, and Death were retargeted onto Orc_Rig from the Universal Animation Library [Standard] by Quaternius. Secondary combat and cast clips were retargeted onto Orc_Rig from KayKit Character Animations by Kay Lousberg | CC0 1.0 | https://quaternius.com/packs/universalanimationlibrary.html and https://kaylousberg.itch.io/kaykit-character-animations |
+| Old Tom | `client/models/reaver.glb` | Kay Lousberg (KayKit), Barbarian from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
 | Ranger | `client/models/ranger.glb` | Universal Base Characters [Standard] by Quaternius (base body, face, and hair). Animation clips from KayKit Character Animations by Kay Lousberg, the same set as the orc Warrior | CC0 1.0 | https://quaternius.com/packs/universalbasecharacters.html and https://kaylousberg.itch.io/kaykit-character-animations |
-| Mage | `client/models/mage.glb` | Kay Lousberg (KayKit), Mage from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
-| Necromancer | `client/models/necromancer.glb` | Kay Lousberg (KayKit), Skeleton Mage | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 |
+| Mage | `client/models/mage.glb` | Original model and hand-painted textures made in Blender for Grimhaven. Animation clips from KayKit Character Animations by Kay Lousberg, the same set as the orc Warrior | CC0 1.0 | Grimhaven original. Motion: https://kaylousberg.itch.io/kaykit-character-animations |
+| Necromancer | `client/models/necromancer.glb` | Original Necromancer character, robes, swappable armor, and Grave Charm wand made for Grimhaven in Blender. Shared weapon-style animation clips retargeted from KayKit Character Animations by Kay Lousberg | CC0 1.0 | Grimhaven original and https://kaylousberg.itch.io/kaykit-character-animations |
 | Road bandits and other living fighters | `client/models/bandit.glb` | Kay Lousberg (KayKit), Hooded Rogue | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
 | Crypt Warden | `client/models/crypt_warden.glb` | Kay Lousberg (KayKit), Skeleton Warrior | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 |
 | Enemy skeletons, and summoned archers or golems until they have their own model | `client/models/skeleton.glb` | Kay Lousberg (KayKit), Skeleton Minion | CC0 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0 |
@@ -79,13 +86,26 @@ The life globe, the mana globe, and the bottom trays are original drawings in `c
 
 The item pictures in the inventory (sword, armour, helm, gloves, boots, ring, amulet, shield, flask, coins, gems, and the rest) are silhouettes from [game-icons.net](https://game-icons.net), by Lorc and Delapouite, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). They are stored in `client/inventory-icons.js`. The belt is an original drawing in that same file, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), because the licensed belt shrank into an unreadable mark.
 
-Skill gems, support gems, and their flashes are drawn in the page (`client/skillbar.js` and `client/gemfx.js`). Those shapes are original and released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Basic Swing, Heavy Cleave, Whirling Reap, Ram Charge, Rending Strike, and Riposte use the painted pictures listed above instead of those sparks.
+Skill gems, support gems, and their flashes are drawn in the page (`client/skillbar.js` and `client/gemfx.js`). Those shapes are original and released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Basic Swing, Heavy Cleave, Whirling Reap, Ram Charge, Rending Strike, Riposte, Dread Shout, Pyre Brand, and Judgment Leap use the painted pictures listed above instead of those sparks.
 
 The quest reward chest, its brass frame, the empty-slot mark, and the gem crystals are drawn with CSS and SVG in `client/quests.js`. That drawing is original and released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 The character book, the class cards, the class seals, and the torch glow behind them are original drawings in `client/charselect.css`, `client/charicons.js`, and `client/charstage.js`, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The graves, trees, and figures in that scene are the models already listed above.
 
 The moonlit gate behind the account screen and the sculpted dragon frame around the sign-in card are original Grimhaven UI art in `client/textures/login-backdrop.jpg` and `client/textures/login-frame.png`, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+## Music
+
+Grimhaven's score is original music written for this game and released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). `login` plays on the account screen and the character book. `town` plays in Grimhaven. `graveyard` plays through the Act 1 wilderness and dungeons until a place has its own piece. `boss` plays while you are fighting Crypt Warden, Old Tom the Gravedigger, or The Gallows Knight. Each piece is a seamless loop. The `.ogg` file is the one browsers play when they can, and the `.mp3` is there for Safari.
+
+The instruments were rendered with the MuseScore_General SoundFont by S. Christian Collins (2018–2021), which is MIT License and CC0. That soundfont adapts FluidR3_GM by Frank Wen (MIT License), and its ensemble strings come from VSCO 2 Community Edition by Versilian Studios (CC0).
+
+| What you hear | File | Author | License | Source |
+| --- | --- | --- | --- | --- |
+| Login and character select | `client/assets/music/login.ogg`, `client/assets/music/login.mp3` | Original composition created for Grimhaven | CC0 1.0 | Grimhaven original soundtrack |
+| Grimhaven town | `client/assets/music/town.ogg`, `client/assets/music/town.mp3` | Original composition created for Grimhaven | CC0 1.0 | Grimhaven original soundtrack |
+| Act 1 exploration. The Graveyard, and the other Act 1 outdoor and dungeon zones until they have their own music | `client/assets/music/graveyard.ogg`, `client/assets/music/graveyard.mp3` | Original composition created for Grimhaven | CC0 1.0 | Grimhaven original soundtrack |
+| Boss fights. Crypt Warden, Old Tom the Gravedigger, and The Gallows Knight | `client/assets/music/boss.ogg`, `client/assets/music/boss.mp3` | Original composition created for Grimhaven | CC0 1.0 | Grimhaven original soundtrack |
 
 ## Type
 
