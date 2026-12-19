@@ -8,15 +8,13 @@ The pictures, the music, and the zone notes stay in the original folders. A smal
 
 You need a GitHub login that can see this repository.
 
-1. Open the repository on GitHub.
-2. Click **Actions**.
-3. Click **Godot desktop build** in the left column.
-4. Click **Run workflow**, leave the branch on `main`, and confirm.
-5. Wait until the yellow dot turns green. The first run takes a while because it packs the models.
-6. Open that run and download **Grimhaven-windows**.
-7. Unzip it. Double-click **Grimhaven.exe**.
+1. Open the rolling release: [Latest Grimhaven desktop build](https://github.com/Farmville2021x/grimhaven/releases/tag/latest).
+2. Download **Grimhaven.exe**.
+3. Double-click **Grimhaven.exe**.
 
-A second file, **Grimhaven.console.exe**, is only there if the window will not open and you need the error text. Use the normal exe to play.
+Keep that same file. On later launches the Windows client checks GitHub and replaces itself when a newer Godot build has been merged to `main`. The login screen shows the short build hash in a corner, such as `Build b9b38ba`. Pass `--no-update` if you want to skip that check.
+
+You can still download a zip from **Actions → Godot desktop build** if you want the Linux or Mac export from a specific run. A second file, **Grimhaven.console.exe**, is only there if the window will not open and you need the error text. Use the normal exe to play.
 
 Linux and Mac builds are attached to the same run when those exports succeed. On Linux, mark `Grimhaven.x86_64` as executable and run it. On a Mac, unzip `Grimhaven.zip` and open the app. macOS may say the app is from an unidentified developer; that is because this playtest build is not signed.
 
@@ -68,4 +66,4 @@ godot --headless --path . --script res://scripts/self_check.gd
 godot --headless --path . --quit
 ```
 
-The self-check prints `GRIMHAVEN_GODOT_OK` when the connection address, the walk directions, the foot-plant timing, the music choice, the pack, the unique items, the passive tree, Mira's shop, the gem bench, the skill flashes, the class models, the equipped-weapon meshes, the camera distance, the enemy life bars, the health ping, and the gothic theme match the live game. The browser game's own check is still `npm test` in the repository folder. This desktop project does not change that.
+The self-check prints `GRIMHAVEN_GODOT_OK` when the connection address, the walk directions, the foot-plant timing, the music choice, the pack, the unique items, the passive tree, Mira's shop, the gem bench, the skill flashes, the class models, the equipped-weapon meshes, the camera distance, the enemy life bars, the health ping, the gothic theme, and the Windows updater helpers match the live game. The browser game's own check is still `npm test` in the repository folder. This desktop project does not change that.

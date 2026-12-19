@@ -63,6 +63,7 @@ func _run() -> int:
 	failed += _weapon_checks()
 	failed += _combat_checks()
 	failed += _theme_checks()
+	failed += _updater_checks()
 	return failed
 
 
@@ -380,6 +381,56 @@ func _theme_checks() -> int:
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/vendor_panel.gd").contains("framed_panel") and FileAccess.get_file_as_string("res://scripts/vendor_panel.gd").contains("fit_to_view"), "shop uses the ornate frame and fits the view")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/gem_panel.gd").contains("fit_to_view") and FileAccess.get_file_as_string("res://scripts/network.gd").contains("/healthz"), "gem bench fits the view and the client pings healthz")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/orb.gd").contains("dragon-orb-frame"), "orbs use the dragon frame")
+	failed += _expect(FileAccess.file_exists("res://scripts/updater.gd"), "updater script exists")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/login.gd").contains("GrimUpdater"), "login starts the updater")
+	return failed
+
+
+func _updater_checks() -> int:
+	var failed := 0
+	failed += _expect(FileAccess.file_exists("res://version.json"), "embedded version.json exists")
+	var local := GrimUpdater.load_version_file("res://version.json")
+	failed += _expect(not local.is_empty(), "version.json loads cleanly")
+	failed += _expect(local.has("commit") and local.has("short"), "version.json has commit fields")
+	failed += _expect(GrimUpdater.is_dev_build(local) or str(local.get("commit", "")).length() >= 7, "version.json commit is usable")
+	failed += _expect(not GrimUpdater.should_update({"commit": "dev"}, {"commit": "abc1234", "windowsUrl": "https://example.invalid/Grimhaven.exe"}), "dev builds never update")
+	failed += _expect(not GrimUpdater.should_update({"commit": ""}, {"commit": "abc1234"}), "empty local commit never updates")
+	failed += _expect(not GrimUpdater.should_update({"commit": "aaa1111"}, {"commit": "aaa1111", "windowsUrl": "https://example.invalid/Grimhaven.exe"}), "matching commits skip the update")
+	failed += _expect(GrimUpdater.should_update({"commit": "aaa1111"}, {"commit": "bbb2222", "windowsUrl": "https://example.invalid/Grimhaven.exe"}), "different commits request an update")
+	failed += _expect(GrimUpdater.build_caption({"commit": "dev", "short": "dev"}) == "Dev build", "dev caption")
+	failed += _expect(GrimUpdater.build_caption({"commit": "b9b38baffffffffffffffffffffffffffffffff", "short": "b9b38ba"}) == "Build b9b38ba", "short build caption")
+
+	var hash_path := "user://grimhaven_sha_test.bin"
+	var sample := FileAccess.open(hash_path, FileAccess.WRITE)
+	failed += _expect(sample != null, "hash test file opens")
+	if sample:
+		sample.store_string("abc")
+		sample.close()
+	failed += _expect(GrimUpdater.sha256_file(hash_path) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha256 of abc")
+	var chunked := FileAccess.open(hash_path, FileAccess.WRITE)
+	if chunked:
+		var blob := PackedByteArray()
+		blob.resize(GrimUpdater.HASH_CHUNK * 2 + 17)
+		for i in blob.size():
+			blob[i] = i % 251
+		chunked.store_buffer(blob)
+		chunked.close()
+		var once := HashingContext.new()
+		once.start(HashingContext.HASH_SHA256)
+		once.update(blob)
+		failed += _expect(GrimUpdater.sha256_file(hash_path) == once.finish().hex_encode(), "chunked sha256 matches a single digest")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(hash_path))
+
+	var spaced := "C:/Program Files/Grim Haven/Grimhaven.exe"
+	var script := GrimUpdater.build_update_script(spaced, 4242)
+	failed += _expect(script.contains("C:\\Program Files\\Grim Haven\\Grimhaven.exe"), "update script keeps exe paths with spaces")
+	failed += _expect(script.contains("C:\\Program Files\\Grim Haven\\Grimhaven.exe.new"), "update script keeps the download path with spaces")
+	failed += _expect(script.contains("set \"EXE=") and script.contains("set \"NEW="), "update script quotes path assignments")
+	failed += _expect(script.contains("4242"), "update script waits on the running pid")
+	failed += _expect(script.contains("tasklist") and script.contains("waitpid"), "update script polls until the old process exits")
+	failed += _expect(script.contains("move /Y \"%NEW%\" \"%EXE%\""), "update script replaces the exe with quoted move /Y")
+	failed += _expect(script.contains("start \"\" \"%EXE%\""), "update script relaunches the quoted exe")
+	failed += _expect(script.contains("del \"%~f0\""), "update script deletes itself")
 	return failed
 
 
