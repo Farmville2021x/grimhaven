@@ -3,7 +3,7 @@
 // Paths are relative to the icons folder or the models folder
 // (uniques/wrathbrand.png, uniques/wrathbrand_equipped.glb).
 
-const VISUAL_KEYS = ["icon", "equipped", "drop", "glow", "draw"];
+const VISUAL_KEYS = ["icon", "equipped", "equippedLeft", "drop", "glow", "draw", "socket"];
 
 export function itemVisual(def) {
   const visual = def && def.visual;
@@ -13,6 +13,7 @@ export function itemVisual(def) {
     if (typeof visual[key] === "string" && visual[key]) out[key] = visual[key];
   }
   if (visual.hand === "left" || visual.hand === "right") out.hand = visual.hand;
+  if (out.socket && out.socket !== "pelvis") delete out.socket;
   if (!out.icon && !out.equipped && !out.drop) return null;
   return out;
 }

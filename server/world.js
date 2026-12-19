@@ -2945,6 +2945,16 @@ export function createWorld(defs) {
     return fields.visual ? { offHandVisual: fields.visual } : {};
   }
 
+  function flaskVisualFields(p) {
+    for (let i = 1; i <= 5; i++) {
+      const item = p.equipment?.[`flask${i}`];
+      if (!item) continue;
+      const visual = dropVisualFields(item.baseId || item.itemId, itemsById).visual;
+      if (visual && visual.socket === "pelvis" && visual.equipped) return { flaskVisual: visual };
+    }
+    return {};
+  }
+
   function publicPlayer(p) {
     const weapon = itemsById[p.weaponId];
     return {
@@ -2962,6 +2972,7 @@ export function createWorld(defs) {
       style: weapon?.style || "sword",
       ...dropVisualFields(weapon?.id, itemsById),
       ...offHandVisualFields(p),
+      ...flaskVisualFields(p),
       swing: r(Math.max(0, p.swing)),
       casting: p.casting > 0 ? 1 : 0,
       actionLock: r(Math.max(0, p.actionLock || 0)),

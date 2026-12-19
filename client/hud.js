@@ -289,6 +289,7 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
       row.filled ? "1" : "0",
       row.name,
       row.kind,
+      row.iconUrl || "",
       row.charges ? `${row.charges.current}/${row.charges.max}` : "",
       row.readyIn > 0 ? "cd" : "",
       row.active > 0 ? "on" : "",
@@ -311,7 +312,7 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree }) {
           return;
         }
         btn.dataset.kind = row.kind;
-        art.innerHTML = iconMarkup("flask");
+        paintFlaskArt(art, row.iconUrl);
         if (row.charges) pips.innerHTML = pipMarkup(row.charges);
         else pips.innerHTML = `<i class="pip on untracked"></i><i class="pip on untracked"></i><i class="pip on untracked"></i>`;
         const count = row.charges ? ` ${row.charges.current} of ${row.charges.max} charges.` : "";
@@ -579,10 +580,12 @@ function describeFlask(you, slot, index, catalog) {
     const name = listed.name || item?.name || def?.name || "Flask";
     const kind = flaskKind({ ...item, name, flask: item?.flask || listed.flask }, def);
     const gain = kind === "life" ? (Number(def?.flaskLife) || Number(item?.flaskLife) || 0) : (Number(item?.flaskLife) || 0);
+    const picture = normalizeVisual(item?.visual || def?.visual);
     return {
       filled,
       name,
       kind,
+      iconUrl: picture?.iconUrl || "",
       charges: filled ? (charges || readCharges(item, def)) : null,
       effect: gain > 0 ? ` Restores ${gain} life.` : "",
       readyIn: Number(listed.readyIn) || 0,
@@ -592,10 +595,12 @@ function describeFlask(you, slot, index, catalog) {
   if (!item) return { filled: false, name: "", kind: "", charges: null, effect: "", readyIn: 0, active: 0 };
   const kind = flaskKind(item, def);
   const gain = kind === "life" ? (Number(def?.flaskLife) || Number(item.flaskLife) || 0) : (Number(item.flaskLife) || 0);
+  const picture = normalizeVisual(item?.visual || def?.visual);
   return {
     filled: true,
     name: item.name || def?.name || "Flask",
     kind,
+    iconUrl: picture?.iconUrl || "",
     charges: readCharges(item, def),
     effect: gain > 0 ? ` Restores ${gain} life.` : "",
     readyIn: 0,
@@ -668,6 +673,21 @@ function pad(list, count) {
   const out = list.slice(0, count);
   while (out.length < count) out.push(null);
   return out;
+}
+
+function paintFlaskArt(art, iconUrl) {
+  art.replaceChildren();
+  if (!iconUrl) {
+    art.innerHTML = iconMarkup("flask");
+    return;
+  }
+  const img = document.createElement("img");
+  img.alt = "";
+  img.src = iconUrl;
+  img.addEventListener("error", () => {
+    art.innerHTML = iconMarkup("flask");
+  });
+  art.appendChild(img);
 }
 
 function paintSkillArt(art, skill) {

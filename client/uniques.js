@@ -41,8 +41,35 @@ export function normalizeVisual(raw) {
     ...visual,
     iconUrl: publicPath(visual.icon, "icons"),
     equippedUrl: publicPath(visual.equipped, "models"),
+    equippedLeftUrl: publicPath(visual.equippedLeft, "models"),
     dropUrl: publicPath(visual.drop, "models"),
   };
+}
+
+// Flasks hang from the hip. The orc and the ranger use `pelvis`.
+// KayKit bodies (reaver, mage, necromancer, plate knight) use `hips`.
+// The hip offset is already in the flask vertices, so the model parents
+// with no extra move or turn.
+export function findHipSocket(root) {
+  if (!root || typeof root.getObjectByName !== "function") return null;
+  return root.getObjectByName("pelvis") || root.getObjectByName("hips") || null;
+}
+
+export function attachUniqueFlask(root, model) {
+  const socket = findHipSocket(root);
+  if (!socket || !model) return null;
+  model.userData = model.userData || {};
+  model.userData.uniqueModel = true;
+  if (model.position && typeof model.position.set === "function") model.position.set(0, 0, 0);
+  if (model.rotation && typeof model.rotation.set === "function") model.rotation.set(0, 0, 0);
+  if (model.scale && typeof model.scale.set === "function") model.scale.set(1, 1, 1);
+  if (typeof socket.add === "function") socket.add(model);
+  else {
+    model.parent = socket;
+    socket.children = socket.children || [];
+    socket.children.push(model);
+  }
+  return socket;
 }
 
 export function findHandSocket(root, hand) {

@@ -33,13 +33,15 @@ Every item the server sends looks like this:
 | Field | Meaning |
 | --- | --- |
 | `icon` | Picture in the pack, on the paper doll, and on the weapon button. A path under the icons folder, such as `uniques/wrathbrand.png`. |
-| `equipped` | Model worn in the hand. A path under the models folder. The client attaches it to the hand socket and hides the built-in weapon. |
+| `equipped` | Model worn in the hand, or on the hip for a flask. A path under the models folder. A weapon hides the built-in weapon mesh. A flask does not. |
+| `equippedLeft` | Second model for a pair of daggers. Duskwhisper and Widowmakers set this. It goes in the left hand. |
 | `drop` | Model on the ground, in place of the spinning gem. The coloured beam and the name stay. |
-| `hand` | `right` or `left`. Which hand holds `equipped`. |
+| `hand` | `right` or `left`. Which hand holds `equipped`. A flask leaves this out. |
+| `socket` | `pelvis` for a flask. The client parents the flask to `pelvis`, or to `hips` on a KayKit body. The hip offset is already in the model. |
 | `glow` | Name of the material that pulses. |
-| `draw` | Name of a shape key. The client copies it from the character while that weapon's clips are playing. Only the Crowfeather Bow sets this today. |
+| `draw` | Name of a shape key. The client copies it from the character while that weapon's clips are playing. The Crowfeather Bow, Nightpiercer, and Plaguewood Longbow set this. |
 
-The same object is copied onto the item in `equipment` and `inventory`, and onto a ground drop. Each other player also gets it as `visual` for the weapon they are holding. `offHandVisual` is sent when the off-hand item has one. The Warden's Lantern carries an equipped model so the off-hand can show it later. It still cannot be equipped, because it has no off-hand slot.
+The same object is copied onto the item in `equipment` and `inventory`, and onto a ground drop. Each other player also gets it as `visual` for the weapon they are holding. `offHandVisual` is sent when the off-hand item has one. `flaskVisual` is the first unique flask on the belt, `flask1` through `flask5`. Only that one flask is drawn on the hip, so several unique flasks do not stack in the same place. The Warden's Lantern carries an equipped model so the off-hand can show it later. It still cannot be equipped, because it has no off-hand slot.
 
 Paths in `data/items.json` are relative (`uniques/wrathbrand.png`). The client turns them into `/icons/...` and `/models/...`.
 

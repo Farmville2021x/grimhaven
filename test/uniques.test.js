@@ -10,9 +10,11 @@ import {
   RIGHT_SOCKETS,
   UNIQUE_DROP_SCALE,
   applyGlowPulse,
+  attachUniqueFlask,
   attachUniqueModel,
   collectGlow,
   findHandSocket,
+  findHipSocket,
   glowFactor,
   normalizeVisual,
   restoreBuiltInWeapons,
@@ -307,4 +309,121 @@ test("glow pulses only the named glow material, and bow draw is copied from the 
   assert.equal(string.morphTargetInfluences[0], 0.65);
   const quiet = node("quiet");
   assert.equal(syncUniqueDraw(quiet, "Draw"), false);
+});
+
+const ALL_UNIQUES = [
+  "wrathbrand", "crowfeather_bow", "wardens_lantern",
+  "duskwhisper", "rimeheart_staff", "gravetenders_scepter",
+  "shadowfang", "widowmakers", "nightpiercer",
+  "cairn_cleaver", "plaguewood_longbow", "pyre_of_the_hollow_saint",
+  "mourning_star", "lichbone", "pallbearers_tithe",
+  "bloodgroove_tonic", "twinflash_draught", "fletchers_philter", "cinder_measure",
+  "grave_milk", "wardens_reserve", "ashen_ward", "kingsblood",
+];
+const BOWS = new Set(["crowfeather_bow", "nightpiercer", "plaguewood_longbow"]);
+const DUALS = new Set(["duskwhisper", "widowmakers"]);
+const FLASKS = new Set([
+  "bloodgroove_tonic", "twinflash_draught", "fletchers_philter", "cinder_measure",
+  "grave_milk", "wardens_reserve", "ashen_ward", "kingsblood",
+]);
+
+function extrasOf(doc) {
+  const node = (doc.nodes || []).find((row) => row.extras);
+  return node?.extras || {};
+}
+
+test("all 23 uniques have models, icons, glow, and the right attachment", () => {
+  const defs = loadDefs(root);
+  assert.equal(ALL_UNIQUES.length, 23);
+  const models = fs.readdirSync(path.join(root, "client/models/uniques")).filter((name) => name.endsWith(".glb"));
+  const icons = fs.readdirSync(path.join(root, "client/icons/uniques")).filter((name) => name.endsWith(".png"));
+  assert.equal(models.length, 48);
+  assert.equal(icons.length, 23);
+  for (const id of ALL_UNIQUES) {
+    const def = defs.itemsById[id];
+    assert.ok(def, id);
+    assert.equal(def.rarity, "unique");
+    const visual = itemVisual(def);
+    assert.equal(visual.icon, `uniques/${id}.png`);
+    assert.equal(visual.equipped, `uniques/${id}_equipped.glb`);
+    assert.equal(visual.drop, `uniques/${id}_drop.glb`);
+    assert.equal(visual.glow, `${id}_glow`);
+    const iconPath = path.join(root, "client/icons", visual.icon);
+    assert.ok(fs.statSync(iconPath).size > 1000, iconPath);
+    const equipped = glbJson(path.join(root, "client/models", visual.equipped));
+    const dropped = glbJson(path.join(root, "client/models", visual.drop));
+    assert.ok(equipped.materials.some((mat) => mat.name === visual.glow), id);
+    assert.ok(dropped.materials.some((mat) => mat.name === visual.glow), `${id} drop glow`);
+    assert.ok((dropped.nodes || []).some((node) => node.name === `UniqueDrop_${id}_runes`), `${id} runes`);
+    if (FLASKS.has(id)) {
+      assert.equal(visual.socket, "pelvis");
+      assert.equal(visual.hand, undefined);
+      const extras = extrasOf(equipped);
+      assert.equal(extras.uniqueId, id);
+      assert.equal(extras.socket, "pelvis");
+      assert.equal(extras.kaykitSocket, "hips");
+      assert.equal(extras.style, "flask");
+      assert.equal(extras.glowMaterial, `${id}_glow`);
+      assert.deepEqual(extras.hipOffsetPelvisLocal, [-0.392, -0.056, -0.012]);
+    } else if (BOWS.has(id) || id === "wardens_lantern") {
+      assert.equal(visual.hand, "left");
+    } else {
+      assert.equal(visual.hand, "right");
+    }
+    if (BOWS.has(id)) {
+      assert.equal(visual.draw, "Draw");
+      assert.ok(equipped.meshes.some((mesh) => (mesh.extras?.targetNames || []).includes("Draw")), id);
+    }
+    if (DUALS.has(id)) {
+      assert.equal(visual.equippedLeft, `uniques/${id}_equipped_L.glb`);
+      const left = glbJson(path.join(root, "client/models", visual.equippedLeft));
+      assert.ok(left.materials.some((mat) => mat.name === visual.glow), `${id} left`);
+      assert.equal(extrasOf(left).hand, "left");
+      assert.equal(extrasOf(equipped).hand, "right");
+    } else {
+      assert.equal(visual.equippedLeft, undefined);
+    }
+  }
+  assert.equal(itemVisual(defs.itemsById.rusty_sword), null);
+  assert.equal(itemVisual(defs.itemsById.life_flask), null);
+});
+
+test("a dual unique sends both dagger models, and a flask shows on the belt snapshot", () => {
+  const defs = loadDefs(root);
+  const world = createWorld(defs);
+  const player = world.addPlayer("Ada");
+  assert.equal(world.chooseClass(player.id, "reaver").ok, true);
+  assert.equal(world.debug.give(player.id, "duskwhisper", 1), true);
+  world.debug.equipItem(player.id, "duskwhisper");
+  const held = world.snapshotFor(player.id);
+  assert.equal(held.you.equipment.mainHand.visual.equippedLeft, "uniques/duskwhisper_equipped_L.glb");
+  assert.equal(held.players.find((row) => row.id === player.id).visual.equippedLeft, "uniques/duskwhisper_equipped_L.glb");
+
+  assert.equal(world.debug.give(player.id, "kingsblood", 1), true);
+  const flask = player.inventory.find((item) => item.baseId === "kingsblood" || item.itemId === "kingsblood");
+  assert.ok(flask);
+  assert.equal(world.equipToSlot(player.id, { from: flask.uid, slot: "flask1" }).ok, true);
+  const worn = world.snapshotFor(player.id);
+  assert.equal(worn.you.equipment.flask1.visual.socket, "pelvis");
+  assert.equal(worn.players.find((row) => row.id === player.id).flaskVisual.equipped, "uniques/kingsblood_equipped.glb");
+  assert.equal(worn.you.inventory.some((row) => row.item.baseId === "kingsblood"), false);
+});
+
+test("a flask parents to pelvis, or to hips when the rig has no pelvis", () => {
+  const pelvis = node("pelvis");
+  const hips = node("hips");
+  const orc = node("orc");
+  orc.add(pelvis);
+  const flask = node("Unique_kingsblood");
+  assert.equal(findHipSocket(orc), pelvis);
+  assert.equal(attachUniqueFlask(orc, flask), pelvis);
+  assert.equal(flask.parent, pelvis);
+  assert.equal(flask.position.x, 0);
+  assert.equal(flask.userData.uniqueModel, true);
+
+  const kaykit = node("reaver");
+  kaykit.add(hips);
+  const bottle = node("Unique_grave_milk");
+  assert.equal(attachUniqueFlask(kaykit, bottle), hips);
+  assert.equal(bottle.parent, hips);
 });
