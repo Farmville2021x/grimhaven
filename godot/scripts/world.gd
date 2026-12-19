@@ -1221,8 +1221,16 @@ func _apply_mood(zone_id: String, art: String) -> void:
 	_fill.light_energy = float(mood["fill"]) * (0.55 if town else 0.35)
 	if town:
 		_sun.rotation_degrees = Vector3(-42, 48, 0)
+		_sun.shadow_blur = 0.35
+		_env.environment.glow_intensity = 0.42
+		_env.environment.glow_bloom = 0.08
+		_env.environment.glow_hdr_threshold = 0.85
 	else:
 		_sun.rotation_degrees = Vector3(-48, 32, 0)
+		_sun.shadow_blur = 0.6
+		_env.environment.glow_intensity = 0.28
+		_env.environment.glow_bloom = 0.04
+		_env.environment.glow_hdr_threshold = 1.05
 
 
 func _floater(x: float, y: float, text: String, color: Color, height: float) -> void:

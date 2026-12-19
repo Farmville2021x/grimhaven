@@ -62,29 +62,55 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 	var inst := MeshInstance3D.new()
 	inst.mesh = mesh
 	inst.name = "Ground"
-	var mat := StandardMaterial3D.new()
-	mat.roughness = 0.78 if art == "kit" else 0.92
-	mat.metallic = 0.0
-	mat.vertex_color_use_as_albedo = true
-	var tex_path := GameData.ground_texture(GrimSim.T_STONE if art == "kit" else GrimSim.T_GRASS, art)
-	var tex := _load_tex(tex_path)
-	if tex:
-		mat.albedo_texture = tex
-		mat.uv1_scale = Vector3(0.12, 0.12, 1) if art == "kit" else Vector3(0.08, 0.08, 1)
 	if art == "kit":
-		var nrm = _load_tex("res://assets/textures/town_cobble_normal.png")
-		if nrm:
-			mat.normal_enabled = true
-			mat.normal_texture = nrm
-			mat.normal_scale = 1.35
-		var rough = _load_tex("res://assets/textures/town_cobble_rough.png")
-		if rough:
-			mat.roughness_texture = rough
-			mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	inst.material_override = mat
+		inst.material_override = _town_ground_material()
+	else:
+		var mat := StandardMaterial3D.new()
+		mat.roughness = 0.92
+		mat.metallic = 0.0
+		mat.vertex_color_use_as_albedo = true
+		var tex_path := GameData.ground_texture(GrimSim.T_GRASS, art)
+		var tex := _load_tex(tex_path)
+		if tex:
+			mat.albedo_texture = tex
+			mat.uv1_scale = Vector3(0.08, 0.08, 1)
+		inst.material_override = mat
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	inst.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	return inst
+
+
+func _town_ground_material() -> Material:
+	var shader := load("res://shaders/town_ground.gdshader")
+	var albedo := _load_tex(GameData.ground_texture(GrimSim.T_STONE, "kit"))
+	var nrm := _load_tex("res://assets/textures/town_cobble_normal.png")
+	var rough := _load_tex("res://assets/textures/town_cobble_rough.png")
+	if shader is Shader and albedo:
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("albedo_tex", albedo)
+		if nrm:
+			mat.set_shader_parameter("normal_tex", nrm)
+		if rough:
+			mat.set_shader_parameter("rough_tex", rough)
+		mat.set_shader_parameter("normal_depth", 2.15)
+		return mat
+	var fallback := StandardMaterial3D.new()
+	fallback.roughness = 0.62
+	fallback.metallic = 0.0
+	fallback.vertex_color_use_as_albedo = false
+	fallback.albedo_color = Color.WHITE
+	if albedo:
+		fallback.albedo_texture = albedo
+		fallback.uv1_scale = Vector3(1.0 / 92.0, 1.0 / 92.0, 1.0)
+		fallback.texture_repeat = true
+	if nrm:
+		fallback.normal_enabled = true
+		fallback.normal_texture = nrm
+		fallback.normal_scale = 2.15
+	if rough:
+		fallback.roughness_texture = rough
+	return fallback
 
 
 func _load_tex(path: String) -> Texture2D:
@@ -383,6 +409,12 @@ func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 			copy.albedo_color.a = 1.0
 			if _art == "kit":
 				copy.cull_mode = BaseMaterial3D.CULL_DISABLED
+			var mat_name := str(copy.resource_name).to_lower()
+			if mat_name.contains("ember") or (copy.emission_enabled and copy.emission.r > 0.6):
+				copy.emission_enabled = true
+				copy.emission = Color("#ff6a18")
+				copy.emission_energy_multiplier = 5.5
+				copy.albedo_color = Color("#ff8a28")
 			mesh_node.mesh.surface_set_material(i, copy)
 			mesh_node.set_surface_override_material(i, copy)
 
@@ -417,14 +449,54 @@ func _maybe_light(node: Node3D, prop: Dictionary) -> bool:
 	var town := _art == "kit"
 	var omni := OmniLight3D.new()
 	omni.light_color = Color("#ff7820") if town else (Color("#ffc090") if light != "lantern" else Color("#ffd8a8"))
-	omni.light_energy = 2.8 if town else 1.6
-	omni.omni_range = 168.0 if town else 96.0
-	omni.omni_attenuation = 1.35 if town else 1.0
+	# Grimhaven tiles are 32 world units. Town braziers need a wide, hot pool
+	# so the orange fire reads across several flagstones against the cool rain ambient.
+	omni.light_energy = 18.0 if town else 1.6
+	omni.omni_range = 280.0 if town else 96.0
+	omni.omni_attenuation = 1.15 if town else 1.0
+	omni.light_specular = 0.85 if town else 0.5
 	omni.shadow_enabled = false
-	omni.position = Vector3(0, 22 if town else 16, 0)
+	omni.position = Vector3(0, 36 if town else 16, 0)
 	node.add_child(omni)
+	if town:
+		node.add_child(_flame_glow())
 	_lights += 1
 	return true
+
+
+func _flame_glow() -> Node3D:
+	var root := Node3D.new()
+	root.name = "FlameGlow"
+	var ember := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 3.4
+	ball.height = 6.8
+	ember.mesh = ball
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color("#ff9a32")
+	glow.emission_enabled = true
+	glow.emission = Color("#ff6a18")
+	glow.emission_energy_multiplier = 6.5
+	ember.material_override = glow
+	ember.position = Vector3(0, 28, 0)
+	ember.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ember)
+	var tongue := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.4
+	cone.bottom_radius = 2.6
+	cone.height = 11.0
+	tongue.mesh = cone
+	var flame := glow.duplicate() as StandardMaterial3D
+	flame.albedo_color = Color("#ffb24a")
+	flame.emission = Color("#ff7a22")
+	flame.emission_energy_multiplier = 4.8
+	tongue.material_override = flame
+	tongue.position = Vector3(0, 34, 0)
+	tongue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(tongue)
+	return root
 
 
 func _arch(caption: String) -> Node3D:
