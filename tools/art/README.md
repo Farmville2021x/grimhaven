@@ -22,4 +22,6 @@ The town style test now uses photo-scanned CC0 maps. `python3 tools/art/photo_to
 
 Town buildings and props now come from CC0 models, not the box kit. Unpack the tevy files with `node tools/art/unpack_cc0_town.mjs`, normalize them with `blender --background --python tools/art/cc0_town.py`, then pack with `node tools/art/pack_cc0_town.mjs`. Other zones still use the older kit pieces.
 
+The Graveyard uses the same CC0 path. Unpack with `node tools/art/unpack_cc0_graveyard.mjs`, normalize with `blender --background --python tools/art/cc0_graveyard.py`, pack with `node tools/art/pack_cc0_graveyard.mjs`, and rebuild the ground maps with `python3 tools/art/photo_graveyard.py`.
+
 The Crypt Warden keeps the KayKit armature and clips. The plate mesh is the CC0 Stuffin3D knight, scaled and weighted onto that skeleton.

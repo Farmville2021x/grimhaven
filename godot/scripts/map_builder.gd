@@ -57,13 +57,18 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 			var tint := GameData.tile_tint(tile)
 			if art == "kit" and (tile == GrimSim.T_WALL or tile == GrimSim.T_WELL):
 				tint = GameData.tile_tint(GrimSim.T_STONE)
-			_quad(st, x0, z0, x1, z1, y, tint)
+			if art == "graveyard":
+				_quad_yard(st, tiles, cols, rows, col, row, x0, z0, x1, z1, y)
+			else:
+				_quad(st, x0, z0, x1, z1, y, tint)
 	var mesh := st.commit()
 	var inst := MeshInstance3D.new()
 	inst.mesh = mesh
 	inst.name = "Ground"
 	if art == "kit":
 		inst.material_override = _town_ground_material()
+	elif art == "graveyard":
+		inst.material_override = _graveyard_ground_material()
 	else:
 		var mat := StandardMaterial3D.new()
 		mat.roughness = 0.92
@@ -113,6 +118,36 @@ func _town_ground_material() -> Material:
 	return fallback
 
 
+func _graveyard_ground_material() -> Material:
+	var shader := load("res://shaders/graveyard_ground.gdshader")
+	var earth := _load_tex("res://assets/textures/yard_earth_albedo.jpg")
+	var path := _load_tex("res://assets/textures/yard_path_albedo.jpg")
+	var stone := _load_tex("res://assets/textures/yard_stone_albedo.jpg")
+	var nrm := _load_tex("res://assets/textures/yard_earth_normal.png")
+	var rough := _load_tex("res://assets/textures/yard_earth_rough.png")
+	if shader is Shader and earth and path and stone:
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("earth_tex", earth)
+		mat.set_shader_parameter("path_tex", path)
+		mat.set_shader_parameter("stone_tex", stone)
+		if nrm:
+			mat.set_shader_parameter("earth_n", nrm)
+		if rough:
+			mat.set_shader_parameter("earth_r", rough)
+		mat.set_shader_parameter("normal_depth", 2.15)
+		return mat
+	var fallback := StandardMaterial3D.new()
+	fallback.roughness = 0.78
+	fallback.metallic = 0.0
+	fallback.vertex_color_use_as_albedo = false
+	if earth:
+		fallback.albedo_texture = earth
+		fallback.uv1_scale = Vector3(1.0 / 92.0, 1.0 / 92.0, 1.0)
+		fallback.texture_repeat = true
+	return fallback
+
+
 func _load_tex(path: String) -> Texture2D:
 	if path == "":
 		return null
@@ -125,6 +160,54 @@ func _load_tex(path: String) -> Texture2D:
 		if image.load(path) == OK:
 			return ImageTexture.create_from_image(image)
 	return null
+
+
+func _yard_corner_tint(tiles: Array, cols: int, rows: int, col: int, row: int) -> Color:
+	var acc := Color(0, 0, 0, 1)
+	var n := 0
+	for dz in [-1, 0]:
+		for dx in [-1, 0]:
+			var c: int = col + dx
+			var r: int = row + dz
+			if c < 0 or r < 0 or c >= cols or r >= rows:
+				continue
+			var tile := int(tiles[r * cols + c])
+			acc += GameData.tile_tint(tile)
+			n += 1
+	if n == 0:
+		return GameData.tile_tint(GrimSim.T_GRASS)
+	return acc / float(n)
+
+
+func _quad_yard(st: SurfaceTool, tiles: Array, cols: int, rows: int, col: int, row: int, x0: float, z0: float, x1: float, z1: float, y: float) -> void:
+	var c00 := _yard_corner_tint(tiles, cols, rows, col, row)
+	var c10 := _yard_corner_tint(tiles, cols, rows, col + 1, row)
+	var c11 := _yard_corner_tint(tiles, cols, rows, col + 1, row + 1)
+	var c01 := _yard_corner_tint(tiles, cols, rows, col, row + 1)
+	st.set_color(c00)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0, z0))
+	st.add_vertex(Vector3(x0, y, z0))
+	st.set_color(c10)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x1, z0))
+	st.add_vertex(Vector3(x1, y, z0))
+	st.set_color(c11)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x1, z1))
+	st.add_vertex(Vector3(x1, y, z1))
+	st.set_color(c00)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0, z0))
+	st.add_vertex(Vector3(x0, y, z0))
+	st.set_color(c11)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x1, z1))
+	st.add_vertex(Vector3(x1, y, z1))
+	st.set_color(c01)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0, z1))
+	st.add_vertex(Vector3(x0, y, z1))
 
 
 func _quad(st: SurfaceTool, x0: float, z0: float, x1: float, z1: float, y: float, color: Color) -> void:
@@ -349,7 +432,7 @@ func _collect_mesh_parts(node: Node, xform: Transform3D, parts: Array) -> void:
 
 
 func _is_small(model_name: String) -> bool:
-	return model_name.begins_with("rock_") or model_name.begins_with("bush_") or model_name == "grass_tufts" or model_name == "crow" or model_name.begins_with("headstone_") or model_name == "barrel" or model_name == "crate" or model_name == "mill_sack"
+	return model_name.begins_with("rock_") or model_name.begins_with("yard_rock_") or model_name.begins_with("bush_") or model_name.begins_with("yard_bush_") or model_name == "grass_tufts" or model_name == "yard_grass" or model_name == "yard_fern" or model_name == "yard_moss" or model_name == "yard_rubble" or model_name == "crow" or model_name == "barrel" or model_name == "crate" or model_name == "mill_sack"
 
 
 func _casts_shadow(model_name: String) -> bool:
@@ -358,7 +441,7 @@ func _casts_shadow(model_name: String) -> bool:
 	if model_name.begins_with("grass") or model_name.begins_with("candle"):
 		return false
 	# Fire bowls sit inside their own point light. A cast shadow stamps a dark ring on the flagstones.
-	if model_name == "town_brazier" or model_name == "town_torch" or model_name == "crypt_brazier" or model_name == "campfire" or model_name == "lantern_post" or model_name == "torch_post":
+	if model_name == "town_brazier" or model_name == "town_torch" or model_name == "crypt_brazier" or model_name == "campfire" or model_name == "lantern_post" or model_name == "torch_post" or model_name == "yard_brazier" or model_name == "yard_lantern":
 		return false
 	return true
 
@@ -444,58 +527,90 @@ func _maybe_light(node: Node3D, prop: Dictionary) -> bool:
 	var kind := str(prop.get("kind", ""))
 	var model_name := str(prop.get("model", ""))
 	var warm := light == "torch" or light == "lantern" or kind == "fire" or kind == "torch" or kind == "brazier"
-	if not warm and model_name != "crypt_brazier" and model_name != "campfire" and model_name != "town_brazier" and model_name != "town_torch":
+	if not warm and model_name != "crypt_brazier" and model_name != "campfire" and model_name != "town_brazier" and model_name != "town_torch" and model_name != "yard_brazier" and model_name != "yard_lantern":
 		return false
 	var town := _art == "kit"
+	var yard := _art == "graveyard"
 	var omni := OmniLight3D.new()
-	omni.light_color = Color("#ff7820") if town else (Color("#ffc090") if light != "lantern" else Color("#ffd8a8"))
-	# Grimhaven tiles are 32 world units. Town braziers need a wide, hot pool
-	# so the orange fire reads across several flagstones against the cool rain ambient.
-	omni.light_energy = 18.0 if town else 1.6
-	omni.omni_range = 280.0 if town else 96.0
-	omni.omni_attenuation = 1.15 if town else 1.0
-	omni.light_specular = 0.85 if town else 0.5
+	omni.light_color = Color("#ff7820") if town or yard else (Color("#ffc090") if light != "lantern" else Color("#ffd8a8"))
+	# Grimhaven tiles are 32 world units. Town and graveyard fires need a wide, hot pool
+	# so the orange fire reads across several tiles against the cool rain ambient.
+	omni.light_energy = 18.0 if town or yard else 1.6
+	omni.omni_range = 280.0 if town or yard else 96.0
+	omni.omni_attenuation = 1.15 if town or yard else 1.0
+	omni.light_specular = 0.85 if town or yard else 0.5
 	omni.shadow_enabled = false
-	omni.position = Vector3(0, 36 if town else 16, 0)
+	var lantern := yard and (light == "lantern" or model_name == "yard_lantern")
+	# Lantern cage hangs off the curved arm. Braziers keep the coal bed.
+	omni.position = Vector3(9.0 if lantern else 0.0, 40.0 if lantern else (28.0 if town or yard else 16.0), 0)
 	node.add_child(omni)
-	if town:
+	if lantern:
+		node.add_child(_lantern_glow())
+	elif town or yard:
 		node.add_child(_flame_glow())
 	_lights += 1
 	return true
 
 
+func _lantern_glow() -> Node3D:
+	var root := Node3D.new()
+	root.name = "LanternGlow"
+	var cage := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 1.3
+	ball.height = 2.6
+	cage.mesh = ball
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color("#ffb45a")
+	glow.emission_enabled = true
+	glow.emission = Color("#ff8a28")
+	glow.emission_energy_multiplier = 2.4
+	cage.material_override = glow
+	cage.position = Vector3(9.0, 40.0, 0)
+	cage.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(cage)
+	return root
+
+
 func _flame_glow() -> Node3D:
 	var root := Node3D.new()
 	root.name = "FlameGlow"
-	var ember := MeshInstance3D.new()
-	var ball := SphereMesh.new()
-	ball.radius = 3.4
-	ball.height = 6.8
-	ember.mesh = ball
-	var glow := StandardMaterial3D.new()
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.albedo_color = Color("#ff9a32")
-	glow.emission_enabled = true
-	glow.emission = Color("#ff6a18")
-	glow.emission_energy_multiplier = 6.5
-	ember.material_override = glow
-	ember.position = Vector3(0, 28, 0)
-	ember.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(ember)
-	var tongue := MeshInstance3D.new()
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.4
-	cone.bottom_radius = 2.6
-	cone.height = 11.0
-	tongue.mesh = cone
-	var flame := glow.duplicate() as StandardMaterial3D
-	flame.albedo_color = Color("#ffb24a")
-	flame.emission = Color("#ff7a22")
-	flame.emission_energy_multiplier = 4.8
-	tongue.material_override = flame
-	tongue.position = Vector3(0, 34, 0)
-	tongue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(tongue)
+	var coal := StandardMaterial3D.new()
+	coal.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	coal.albedo_color = Color("#ff6a18")
+	coal.emission_enabled = true
+	coal.emission = Color("#ff4a10")
+	coal.emission_energy_multiplier = 5.2
+	for i in 5:
+		var ember := MeshInstance3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = 1.6
+		ball.height = 2.2
+		ember.mesh = ball
+		ember.material_override = coal
+		ember.position = Vector3(cos(i * 1.3) * 2.4, 24.5, sin(i * 1.3) * 2.4)
+		ember.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(ember)
+	var wisp_mat := StandardMaterial3D.new()
+	wisp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wisp_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wisp_mat.albedo_color = Color(1.0, 0.42, 0.12, 0.38)
+	wisp_mat.emission_enabled = true
+	wisp_mat.emission = Color("#ff6a18")
+	wisp_mat.emission_energy_multiplier = 2.4
+	wisp_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for i in 3:
+		for yaw in [0.0, 90.0]:
+			var wisp := MeshInstance3D.new()
+			var quad := QuadMesh.new()
+			quad.size = Vector2(6.4 - i * 0.8, 14.0 - i * 1.8)
+			wisp.mesh = quad
+			wisp.material_override = wisp_mat
+			wisp.position = Vector3((i - 1) * 1.1, 28.5 + i * 0.6, 0)
+			wisp.rotation_degrees.y = yaw
+			wisp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(wisp)
 	return root
 
 
