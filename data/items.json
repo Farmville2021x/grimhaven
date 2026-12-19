@@ -114,9 +114,9 @@
       "projectileSpeed": 340,
       "summonCooldown": 7,
       "maxMinions": 2,
-      "minionHp": 42,
-      "minionDamage": 7,
-      "minionSpeed": 148
+      "minionHp": 96,
+      "minionDamage": 14,
+      "minionSpeed": 156
     },
     {
       "id": "shadowfang",
@@ -712,9 +712,9 @@
       "projectileSpeed": 360,
       "summonCooldown": 7,
       "maxMinions": 2,
-      "minionHp": 58,
-      "minionDamage": 10,
-      "minionSpeed": 148,
+      "minionHp": 112,
+      "minionDamage": 18,
+      "minionSpeed": 156,
       "affixes": [
         {
           "id": "extra_archers",
@@ -763,9 +763,9 @@
       "projectileSpeed": 400,
       "summonCooldown": 6,
       "maxMinions": 2,
-      "minionHp": 110,
-      "minionDamage": 19,
-      "minionSpeed": 156,
+      "minionHp": 168,
+      "minionDamage": 28,
+      "minionSpeed": 164,
       "affixes": [
         {
           "id": "max_skeletons",
@@ -823,9 +823,9 @@
       "projectileSpeed": 380,
       "summonCooldown": 6.5,
       "maxMinions": 2,
-      "minionHp": 150,
-      "minionDamage": 26,
-      "minionSpeed": 140,
+      "minionHp": 210,
+      "minionDamage": 34,
+      "minionSpeed": 150,
       "affixes": [
         {
           "id": "explode",

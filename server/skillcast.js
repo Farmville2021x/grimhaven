@@ -1,5 +1,8 @@
 // Turns a prepared skill into hits, projectiles, minions, and pending effects.
-// The world passes an api. This file does not import the world.
+// The world fills summon bodies from shared/minions.js so Call Skeleton and
+// the charm raise the same fighter.
+
+import { minionKit } from "../shared/minions.js";
 
 function casterId(api) {
   return api?.ownerId || api?.player?.id || null;
@@ -374,30 +377,24 @@ export function performSkill(plan, angle, api) {
 
 function summon(plan, api) {
   const kind = plan.shape.summon || "skeleton";
+  const kit = minionKit(kind);
   const less = Math.max(0.35, 1 - (plan.mods.minionLess || 0));
   const lifeMul = plan.mods.minionLifeMore * less * (1 + (plan.def?.qualityInfo?.stat === "minion" ? plan.gem.quality * 0.01 : 0));
   const dmgMul = plan.mods.minionDamageMore * less;
   const count = 1 + (plan.mods.extraMinions || 0);
   for (let i = 0; i < count; i++) {
-    const base = kind === "golem"
-      ? { hp: 120, damage: 14, speed: 46, radius: 14, range: 28, countsAs: 3 }
-      : kind === "archer"
-        ? { hp: 36, damage: 7, speed: 61, radius: 8, range: 210, ranged: true }
-        : { hp: 48, damage: 8, speed: 67, radius: 8, range: 26, ranged: false };
     const ang = api.player.facing + Math.PI + i * 0.4;
     api.summon({
       x: api.player.x + Math.cos(ang) * 24,
       y: api.player.y + Math.sin(ang) * 24,
-      hp: Math.max(1, Math.round(base.hp * lifeMul)),
-      maxHp: Math.max(1, Math.round(base.hp * lifeMul)),
-      damage: Math.max(1, base.damage * dmgMul),
-      speed: base.speed,
-      radius: base.radius,
-      attackRange: base.range,
-      ranged: !!base.ranged,
-      countsAs: base.countsAs || 1,
+      lifeMul,
+      damageMul: dmgMul,
+      radius: kit.radius,
+      attackRange: kit.attackRange,
+      ranged: !!kit.ranged,
+      countsAs: kit.countsAs || 1,
       explodeOnDeath: plan.mods.minionExplode > 0,
-      explodeDamage: Math.max(4, Math.round(base.hp * (plan.mods.minionExplode || 0))),
+      explodeDamage: Math.max(4, Math.round(kit.hp * (plan.mods.minionExplode || 0))),
       explodeRadius: 48 * (plan.mods.areaMore || 1),
       color: plan.color,
       kind,
