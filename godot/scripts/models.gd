@@ -100,14 +100,23 @@ func _prepare_meshes(root: Node) -> void:
 		mesh.ignore_occlusion_culling = true
 		mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		if mesh.mesh:
+			var local := mesh.mesh.duplicate() as Mesh
+			if local:
+				mesh.mesh = local
+			ensure_mesh_materials(mesh)
 			for i in mesh.mesh.get_surface_count():
 				var mat := mesh.get_active_material(i)
+				if mat == null:
+					mat = fallback_material()
 				if mat is BaseMaterial3D:
 					var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
 					copy.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 					if copy.albedo_color.a < 0.99:
 						copy.albedo_color.a = 1.0
-					mesh.set_surface_override_material(i, copy)
+					mesh.mesh.surface_set_material(i, copy)
+				elif mat is Material:
+					mesh.mesh.surface_set_material(i, mat)
+				mesh.set_surface_override_material(i, null)
 	if root is Node3D and str(root.name) != "":
 		(root as Node3D).visible = true
 	for child in root.get_children():
@@ -135,6 +144,69 @@ func _stand_in(height: float) -> Node3D:
 	inst.material_override = mat
 	inst.position.y = height * 0.5
 	return inst
+
+
+static func fallback_material() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#6a5a48")
+	mat.roughness = 0.9
+	mat.metallic = 0.0
+	return mat
+
+
+func ensure_mesh_materials(mesh_node: MeshInstance3D) -> void:
+	if mesh_node == null or mesh_node.mesh == null:
+		return
+	if mesh_node.material_override != null:
+		return
+	for i in mesh_node.mesh.get_surface_count():
+		if mesh_node.get_active_material(i) == null:
+			mesh_node.mesh.surface_set_material(i, fallback_material())
+
+
+static func ensure_tree_materials(root: Node) -> void:
+	if root is MeshInstance3D:
+		var mesh := root as MeshInstance3D
+		if mesh.mesh != null and mesh.material_override == null:
+			for i in mesh.mesh.get_surface_count():
+				if mesh.get_active_material(i) == null:
+					mesh.mesh.surface_set_material(i, fallback_material())
+	elif root is MultiMeshInstance3D:
+		var multi := root as MultiMeshInstance3D
+		if multi.material_override == null and multi.multimesh != null and multi.multimesh.mesh != null:
+			var mesh := multi.multimesh.mesh
+			var missing := false
+			for i in mesh.get_surface_count():
+				if mesh.surface_get_material(i) == null:
+					missing = true
+					mesh.surface_set_material(i, fallback_material())
+			if missing and mesh.get_surface_count() == 1 and mesh.surface_get_material(0) != null:
+				multi.material_override = mesh.surface_get_material(0)
+	for child in root.get_children():
+		ensure_tree_materials(child)
+
+
+static func release_visual(node: Node) -> void:
+	if node == null:
+		return
+	clear_overrides(node)
+	node.free()
+
+
+static func clear_overrides(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh := node as MeshInstance3D
+		mesh.material_override = null
+		if mesh.mesh != null:
+			for i in mesh.mesh.get_surface_count():
+				mesh.set_surface_override_material(i, null)
+		else:
+			for i in mesh.get_surface_override_material_count():
+				mesh.set_surface_override_material(i, null)
+	elif node is MultiMeshInstance3D:
+		(node as MultiMeshInstance3D).material_override = null
+	for child in node.get_children():
+		clear_overrides(child)
 
 
 func _bird() -> Node3D:

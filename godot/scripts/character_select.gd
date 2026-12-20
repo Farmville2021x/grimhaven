@@ -11,6 +11,7 @@ var _play: Button
 var _delete: Button
 var _stage: SubViewportContainer
 var _form: PanelContainer
+var _classes: HBoxContainer
 var _class_id := "knight"
 var _selected := -1
 var _delete_armed := false
@@ -59,8 +60,11 @@ func _ready() -> void:
 	add_child(_delete)
 	_play_hint = Label.new()
 	_play_hint.position = Vector2(248, 522)
-	_play_hint.custom_minimum_size = Vector2(280, 24)
+	_play_hint.custom_minimum_size = Vector2(220, 24)
 	_play_hint.modulate = Color("#f0d0c4")
+	_play_hint.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_play_hint.clip_text = false
+	_play_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	GameData.apply_font(_play_hint, 14)
 	_play_hint.visible = false
 	add_child(_play_hint)
@@ -123,7 +127,8 @@ func _ready() -> void:
 	_form = PanelContainer.new()
 	_form.position = Vector2(1040, 70)
 	_form.custom_minimum_size = Vector2(420, 520)
-	_form.add_theme_stylebox_override("panel", GameData.panel_box())
+	_form.add_theme_stylebox_override("panel", _form_panel())
+	_form.clip_contents = false
 	add_child(_form)
 	var form := _form
 	var box := VBoxContainer.new()
@@ -139,16 +144,19 @@ func _ready() -> void:
 	_name.max_length = 16
 	GameData.style_line(_name)
 	box.add_child(_name)
-	var classes: HBoxContainer = HBoxContainer.new()
-	classes.add_theme_constant_override("separation", 6)
-	box.add_child(classes)
+	_classes = HBoxContainer.new()
+	_classes.add_theme_constant_override("separation", 4)
+	_classes.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(_classes)
 	for class_id in GameData.class_ids():
 		var btn := Button.new()
 		btn.text = _class_name(class_id)
 		btn.name = class_id
-		GameData.style_button(btn, class_id == _class_id)
+		btn.clip_text = false
+		btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_style_class_button(btn, class_id == _class_id)
 		_bind_class(btn, class_id)
-		classes.add_child(btn)
+		_classes.add_child(btn)
 	_blurb = Label.new()
 	_blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_blurb.custom_minimum_size = Vector2(380, 160)
@@ -189,14 +197,24 @@ func _exit_tree() -> void:
 
 
 func _layout() -> void:
-	var view := get_viewport().get_visible_rect().size
-	var margin := 24.0
-	var gap := 16.0
-	var list_w := clampf(view.x * 0.34, 340.0, 500.0)
-	var form_w := clampf(view.x * 0.28, 280.0, 420.0)
-	var stage_w := maxf(200.0, view.x - margin * 2.0 - list_w - form_w - gap * 2.0)
+	var view := size
+	if view.x < 64.0 or view.y < 64.0:
+		view = get_viewport().get_visible_rect().size
+	var compact := view.x < 1320.0
+	var margin := 20.0 if compact else 24.0
+	var gap := 12.0 if compact else 16.0
+	var list_w := clampf(view.x * 0.30, 320.0, 480.0)
+	var form_w := clampf(view.x * 0.36, 400.0, 480.0)
+	var used := margin * 2.0 + list_w + form_w + gap * 2.0
+	if used + 200.0 > view.x:
+		var overflow := used + 200.0 - view.x
+		list_w = maxf(280.0, list_w - overflow * 0.45)
+		form_w = maxf(360.0, form_w - overflow * 0.55)
+	var stage_w := maxf(180.0, view.x - margin * 2.0 - list_w - form_w - gap * 2.0)
 	var top := 72.0
-	var list_h := maxf(220.0, view.y - 196.0)
+	var hint_below := _hint_needs_second_row(list_w, view.x)
+	var bottom_reserve := 228.0 if hint_below else 196.0
+	var list_h := maxf(220.0, view.y - bottom_reserve)
 	if _title:
 		_title.position = Vector2(margin, 20)
 	if _list:
@@ -207,13 +225,7 @@ func _layout() -> void:
 		_play.position = Vector2(margin, top + list_h + 12.0)
 	if _delete:
 		_delete.position = Vector2(margin + 104.0, top + list_h + 12.0)
-	if _play_hint:
-		if list_w >= 430.0:
-			_play_hint.position = Vector2(margin + 208.0, top + list_h + 18.0)
-			_play_hint.size = Vector2(maxf(180.0, list_w - 208.0), 28)
-		else:
-			_play_hint.position = Vector2(margin, top + list_h + 50.0)
-			_play_hint.size = Vector2(list_w, 28)
+	_place_play_hint(margin, top, list_w, list_h, hint_below)
 	if _stage:
 		_stage.position = Vector2(margin + list_w + gap, top)
 		_stage.size = Vector2(stage_w, list_h)
@@ -223,7 +235,117 @@ func _layout() -> void:
 		_form.size = Vector2(form_w, minf(520.0, view.y - top - 24.0))
 		_form.custom_minimum_size = Vector2(form_w, 360.0)
 	if _blurb:
-		_blurb.custom_minimum_size = Vector2(maxf(200.0, form_w - 36.0), 120.0)
+		_blurb.custom_minimum_size = Vector2(maxf(200.0, form_w - 28.0), 120.0)
+	_fit_class_row(form_w)
+
+
+func _form_panel() -> StyleBox:
+	var box := GameData.panel_box()
+	if box is StyleBoxTexture:
+		var copy := (box as StyleBoxTexture).duplicate() as StyleBoxTexture
+		copy.content_margin_left = 12
+		copy.content_margin_right = 12
+		copy.content_margin_top = 16
+		copy.content_margin_bottom = 14
+		return copy
+	if box is StyleBoxFlat:
+		var flat := (box as StyleBoxFlat).duplicate() as StyleBoxFlat
+		flat.content_margin_left = 12
+		flat.content_margin_right = 12
+		return flat
+	return box
+
+
+func _style_class_button(button: Button, primary: bool = false) -> void:
+	GameData.style_button(button, primary)
+	GameData.apply_font(button, 13)
+	button.clip_text = false
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var box := button.get_theme_stylebox(state)
+		if box is StyleBoxFlat:
+			var copy := (box as StyleBoxFlat).duplicate() as StyleBoxFlat
+			copy.content_margin_left = 5
+			copy.content_margin_right = 5
+			copy.content_margin_top = 5
+			copy.content_margin_bottom = 5
+			button.add_theme_stylebox_override(state, copy)
+
+
+func _fit_class_row(form_w: float) -> void:
+	if _classes == null:
+		return
+	var inner := maxf(240.0, form_w - 28.0)
+	var font_size := 13
+	var separation := 4
+	_apply_class_metrics(font_size, separation)
+	var needed := _class_row_width(font_size, separation)
+	if needed > inner:
+		font_size = 12
+		separation = 3
+		_apply_class_metrics(font_size, separation)
+		needed = _class_row_width(font_size, separation)
+	if needed > inner:
+		font_size = 11
+		separation = 2
+		_apply_class_metrics(font_size, separation)
+
+
+func _apply_class_metrics(font_size: int, separation: int) -> void:
+	_classes.add_theme_constant_override("separation", separation)
+	for child in _classes.get_children():
+		if child is Button:
+			var btn := child as Button
+			GameData.apply_font(btn, font_size)
+			btn.clip_text = false
+
+
+func _class_row_width(font_size: int, separation: int) -> float:
+	var total := 0.0
+	var count := 0
+	for child in _classes.get_children():
+		if child is Button:
+			var btn := child as Button
+			var text_w := 72.0
+			if GameData.font:
+				text_w = GameData.font.get_string_size(btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+			total += text_w + 16.0
+			count += 1
+	if count > 1:
+		total += float(separation * (count - 1))
+	return total
+
+
+func _hint_copy() -> String:
+	if _play_hint and _play_hint.text != "":
+		return _play_hint.text
+	return "Choose a name in the book first."
+
+
+func _hint_width() -> float:
+	if GameData.font:
+		return GameData.font.get_string_size(_hint_copy(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	return 248.0
+
+
+func _hint_needs_second_row(list_w: float, view_w: float) -> bool:
+	if view_w < 1265.0:
+		return true
+	return list_w - 208.0 < _hint_width() + 10.0
+
+
+func _place_play_hint(margin: float, top: float, list_w: float, list_h: float, hint_below: bool) -> void:
+	if _play_hint == null:
+		return
+	_play_hint.clip_text = false
+	if hint_below:
+		_play_hint.autowrap_mode = TextServer.AUTOWRAP_OFF if _hint_width() <= list_w else TextServer.AUTOWRAP_WORD_SMART
+		_play_hint.position = Vector2(margin, top + list_h + 50.0)
+		_play_hint.size = Vector2(list_w, 28.0 if _play_hint.autowrap_mode == TextServer.AUTOWRAP_OFF else 40.0)
+	else:
+		_play_hint.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_play_hint.position = Vector2(margin + 208.0, top + list_h + 18.0)
+		_play_hint.size = Vector2(maxf(180.0, list_w - 208.0), 28.0)
+	_play_hint.custom_minimum_size = _play_hint.size
 
 
 func _bind_class(button: Button, class_id: String) -> void:
@@ -271,11 +393,13 @@ func _show_class(class_id: String) -> void:
 		pass
 	var form := _find_buttons()
 	for btn in form:
-		GameData.style_button(btn, str(btn.name) == class_id)
+		_style_class_button(btn, str(btn.name) == class_id)
+	if _form:
+		_fit_class_row(_form.size.x)
 	_blurb.text = _class_text(class_id)
 	for child in _preview.get_children():
 		_preview.remove_child(child)
-		child.free()
+		GrimModels.release_visual(child)
 	var look := GameData.class_look(class_id)
 	var model := _models.spawn_look(look)
 	GrimWeapons.apply_style(model, str(look.get("weapon_style", GrimWeapons.class_style(class_id))))

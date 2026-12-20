@@ -371,7 +371,7 @@ func _attach_unique(skel: Skeleton3D, visual: Dictionary, hand: String, tag: Str
 	var names := GrimUniques.LEFT_SOCKETS if hand == "left" else GrimUniques.RIGHT_SOCKETS
 	var bone := GrimUniques.find_bone(skel, names)
 	if bone < 0:
-		model.queue_free()
+		GrimModels.release_visual(model)
 		return false
 	GrimUniques.attach_to_bone(skel, bone, model, tag)
 	_glow.append_array(GrimUniques.collect_glow(model, str(visual.get("glow", "")), GrimUniques.glow_phase(tag)))
@@ -388,7 +388,7 @@ func _attach_flask(skel: Skeleton3D, visual: Dictionary) -> void:
 	model.set_meta("unique_model", true)
 	var bone := GrimUniques.find_bone(skel, GrimUniques.HIP_SOCKETS)
 	if bone < 0:
-		model.queue_free()
+		GrimModels.release_visual(model)
 		return
 	GrimUniques.attach_to_bone(skel, bone, model, "unique_flask")
 	_glow.append_array(GrimUniques.collect_glow(model, str(visual.get("glow", "")), GrimUniques.glow_phase("flask")))
@@ -403,6 +403,7 @@ func _clear_unique() -> void:
 			stale.append(child)
 	for child in stale:
 		_skel.remove_child(child)
+		GrimModels.clear_overrides(child)
 		child.queue_free()
 
 
@@ -528,7 +529,7 @@ func _adopt_skill_clips() -> void:
 		var extra := find_anim(node)
 		if extra:
 			copy_library(_anim, extra, true, _visual)
-		node.queue_free()
+		GrimModels.release_visual(node)
 	prepare_player(_anim)
 	_anims = collect_anims(_anim)
 

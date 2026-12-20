@@ -48,6 +48,9 @@ test("the bottom HUD is two corner clusters with an open middle", () => {
   assert.match(consoleRule, /justify-content:\s*space-between/);
   assert.doesNotMatch(consoleRule, /background|grid-template-columns|1fr/);
   assert.match(block(hudCss, ".grim-cluster"), /pointer-events:\s*auto/);
+  assert.match(block(hudCss, ".grim-cluster"), /flex:\s*0 0 auto/);
+  assert.match(hudCss, /@media \(max-width:\s*1100px\)/);
+  assert.match(hudCss, /--orb-inset:\s*calc\(var\(--orb\) \* 0\.68 \+ 14px\)/);
   assert.match(hudCss, /hud-tray-frame\.png/);
   assert.match(hudCss, /border-image:[^;]*108 fill/);
   assert.match(hudCss, /max-width:\s*1100px/);
@@ -86,4 +89,23 @@ test("godot HUD keeps life and mana labels clear of the dragon frames", () => {
   assert.match(book, /_list\.select\(pick\)/);
   assert.match(book, /Choose a name in the book first/);
   assert.match(book, /_play_hint/);
+  assert.match(book, /_fit_class_row/);
+  assert.match(book, /_hint_needs_second_row/);
+  assert.match(book, /view_w < 1265/);
+  assert.match(book, /clip_text = false/);
+});
+
+test("godot zone load fills missing materials and covers the blue build flash", () => {
+  const world = readFileSync(path.join(root, "godot/scripts/world.gd"), "utf8");
+  const models = readFileSync(path.join(root, "godot/scripts/models.gd"), "utf8");
+  const map = readFileSync(path.join(root, "godot/scripts/map_builder.gd"), "utf8");
+  assert.match(world, /Entering Grimhaven/);
+  assert.match(world, /ZoneVeil/);
+  assert.match(world, /_reveal_zone/);
+  assert.match(models, /ensure_tree_materials/);
+  assert.match(models, /fallback_material/);
+  assert.match(models, /clear_overrides/);
+  assert.match(map, /_bind_multimesh_material/);
+  assert.match(map, /_bake_mesh/);
+  assert.match(map, /GrimModels.release_visual/);
 });
