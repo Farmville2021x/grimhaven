@@ -1153,21 +1153,18 @@ function scatterRoadGrass(map) {
         const lz = (pz % ts) / ts;
         const edge = lx < 0.22 || lx > 0.78 || lz < 0.22 || lz > 0.78;
         if (edge && hx > 0.62) pebbles.push([px, py, pz, hx * Math.PI * 2, 1.05 + hz * 0.7]);
-        if (edge && hz > 0.84) clumps[0].push([px, py, pz, hz * Math.PI * 2, 0.42, 0.38, 1]);
+        if (edge && hz > 0.92) clumps[0].push([px, py, pz, hz * Math.PI * 2, 0.42, 0.28, 1]);
         continue;
       }
-      if (cover > 0.46) {
+      const accent = anchored || nearWater || (nearPath && cover > 0.58);
+      const sparse = cover > 0.76 && hx > 0.7;
+      if ((accent && cover > 0.5 && hx > 0.28) || sparse) {
         const kind = drift < 0.42 ? 0 : drift > 0.68 ? 2 : 1;
         const sc = 0.95 + hx * 0.75;
-        clumps[kind].push([px, py, pz, hx * Math.PI * 2, sc, sc * (0.95 + hz * 0.3), 0.9 + hx * 0.12]);
-        if (cover > 0.58) {
-          const ox = px + (hz - 0.5) * 11;
-          const oz = pz + (hx - 0.5) * 11;
-          const oy = roadHeightAt(map, ox, oz);
-          if (oy >= -0.4) clumps[kind].push([ox, oy, oz, hz * Math.PI * 2, sc * 0.82, sc * 0.78, 0.88 + hz * 0.12]);
-        }
-        if (anchored && hz > 0.55) ferns.push([px + 8, py, pz - 6, hz * Math.PI * 2, 0.42 + hx * 0.18]);
-      } else if (hx > 0.78) {
+        clumps[kind].push([px, py, pz, hx * Math.PI * 2, sc, sc * (0.95 + hz * 0.3) * 0.72, 0.9 + hx * 0.12]);
+      }
+      if (cover > 0.46 && anchored && hz > 0.55) ferns.push([px + 8, py, pz - 6, hz * Math.PI * 2, 0.42 + hx * 0.18]);
+      if (cover <= 0.46 && hx > 0.78) {
         moss.push([px, py + 0.15, pz, hz * Math.PI * 2, 1.1 + hx]);
       }
       if ((nearPath || anchored || hz > 0.55) && hx > 0.48) pebbles.push([px + 4, py, pz - 3, hz * Math.PI * 2, 1.7 + hz * 1.1]);
@@ -1175,9 +1172,9 @@ function scatterRoadGrass(map) {
       if (hx > 0.62 && !nearWater) twigs.push([px, py + 0.35, pz, hz * Math.PI * 2, 1.15 + hx * 0.6]);
       if (anchored && hz > 0.72) chips.push([px + 3, py + 0.2, pz + 2, hx * Math.PI * 2, 0.9 + hz]);
       if (hz > 0.42) leaves.push([px - 2, py + 0.12, pz + 3, hx * Math.PI * 2, 1.5 + hx * 0.7]);
-      if (nearWater && cover > 0.46) {
+      if (nearWater && cover > 0.52 && hx > 0.42) {
         reeds.push([px, py, pz, hx * Math.PI * 2, 0.55 + hz * 0.25]);
-        sedges.push([px + 5, py, pz + 4, hz * Math.PI * 2, 0.8 + hx * 0.4, 1 + hz * 0.45, 1]);
+        sedges.push([px + 5, py, pz + 4, hz * Math.PI * 2, 0.8 + hx * 0.4, (1 + hz * 0.45) * 0.72, 1]);
       }
     }
   }

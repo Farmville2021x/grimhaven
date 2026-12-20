@@ -516,27 +516,22 @@ func _road_scatter(map: Dictionary) -> Node3D:
 				if edge and hx > 0.62:
 					var ps := 1.05 + hz * 0.7
 					pebbles.append(_scatter_xform(px, y, pz, hx * TAU, ps, ps * 0.42, ps * 0.75, 0.0))
-				if edge and hz > 0.84:
-					clumps[0].append(_scatter_xform(px, y, pz, hz * TAU, 0.42, 0.38, 0.42, (hx - 0.5) * 0.12))
+				if edge and hz > 0.92:
+					clumps[0].append(_scatter_xform(px, y, pz, hz * TAU, 0.42, 0.28, 0.42, (hx - 0.5) * 0.12))
 				z += step
 				continue
-			if cover > 0.46:
+			var accent := near_anchor or near_water or (near_path and cover > 0.58)
+			var sparse := cover > 0.76 and hx > 0.7
+			if (accent and cover > 0.5 and hx > 0.28) or sparse:
 				var kind := 0 if drift < 0.42 else (2 if drift > 0.68 else 1)
 				var sc := 0.95 + hx * 0.75
-				var tall := sc * (0.95 + hz * 0.3)
+				var tall := sc * (0.95 + hz * 0.3) * 0.72
 				var tilt := (hz - 0.5) * 0.16
 				clumps[kind].append(_scatter_xform(px, y, pz, hx * TAU, sc, tall, sc, tilt))
 				clump_colors[kind].append(Color(0.9 + hx * 0.12, 0.92 + hz * 0.1, 0.78 + hx * 0.12))
-				if cover > 0.58:
-					var ox := px + (hz - 0.5) * 11.0
-					var oz := pz + (hx - 0.5) * 11.0
-					var oy := road_height_at(map, ox, oz)
-					if oy >= -0.4:
-						clumps[kind].append(_scatter_xform(ox, oy, oz, hz * TAU, sc * 0.82, tall * 0.78, sc * 0.82, tilt * 0.6))
-						clump_colors[kind].append(Color(0.88 + hz * 0.12, 0.9 + hx * 0.1, 0.76 + hz * 0.12))
-				if near_anchor and hz > 0.55:
-					ferns.append(_scatter_xform(px + 8.0, y, pz - 6.0, hz * TAU, 0.42 + hx * 0.18, 0.42 + hx * 0.18, 0.42 + hx * 0.18, 0.0))
-			elif hx > 0.78:
+			if cover > 0.46 and near_anchor and hz > 0.55:
+				ferns.append(_scatter_xform(px + 8.0, y, pz - 6.0, hz * TAU, 0.42 + hx * 0.18, 0.42 + hx * 0.18, 0.42 + hx * 0.18, 0.0))
+			if cover <= 0.46 and hx > 0.78:
 				moss.append(_scatter_xform(px, y + 0.15, pz, hz * TAU, 1.1 + hx, 1.0, 0.9 + hz, 0.0))
 			if (near_path or near_anchor or hz > 0.55) and hx > 0.48:
 				var ps2 := 1.7 + hz * 1.1
@@ -549,9 +544,9 @@ func _road_scatter(map: Dictionary) -> Node3D:
 				chips.append(_scatter_xform(px + 3.0, y + 0.2, pz + 2.0, hx * TAU, 0.9 + hz, 0.7, 1.1, 0.15))
 			if hz > 0.42:
 				leaves.append(_scatter_xform(px - 2.0, y + 0.12, pz + 3.0, hx * TAU, 1.5 + hx * 0.7, 1.0, 1.4 + hz * 0.5, 0.05))
-			if near_water and cover > 0.46:
+			if near_water and cover > 0.52 and hx > 0.42:
 				reeds.append(_scatter_xform(px, y, pz, hx * TAU, 0.55 + hz * 0.25, 0.7 + hx * 0.3, 0.55 + hz * 0.25, 0.0))
-				sedges.append(_scatter_xform(px + 5.0, y, pz + 4.0, hz * TAU, 0.8 + hx * 0.4, 1.0 + hz * 0.45, 0.8, (hx - 0.5) * 0.1))
+				sedges.append(_scatter_xform(px + 5.0, y, pz + 4.0, hz * TAU, 0.8 + hx * 0.4, (1.0 + hz * 0.45) * 0.72, 0.8, (hx - 0.5) * 0.1))
 			z += step
 		x += step
 	for kind in 3:
