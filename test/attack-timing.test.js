@@ -11,6 +11,7 @@ import {
   ATTACK_RATE_MAX,
   attackPlayback,
   basicAttackDuration,
+  skillAttackDuration,
   skillPlayback,
 } from "../shared/attackTiming.js";
 import { loadDefs } from "../server/defs.js";
@@ -129,6 +130,20 @@ test("attack speed scaling stays synchronized with animation playback speed", ()
   world.debug.equipItem(rex.id, "paired_sabers");
   const snap = world.snapshotFor(rex.id);
   assert.ok(Math.abs(snap.you.cooldown * snap.you.attackRate - snap.you.attackAnim) < 1e-4);
+});
+
+test("batch 2 bow and spell skills keep their authored clip lengths", () => {
+  assert.equal(skillAttackDuration("skewer_shot", "bow", "ranger"), 1.0);
+  assert.equal(skillAttackDuration("arrow_rain", "bow", "ranger"), 1.2);
+  assert.equal(skillAttackDuration("emberburst", "magic", "mage"), 0.8667);
+  assert.equal(skillAttackDuration("shadow_step", "dual", "reaver"), 1.067);
+  assert.equal(skillAttackDuration("fan_of_knives", "dual", "reaver"), 1.0);
+  assert.equal(skillAttackDuration("serrated_dance", "sword", "knight"), 1.333);
+  assert.equal(skillAttackDuration("serrated_dance", "dual", "reaver"), 1.333);
+  const rain = skillPlayback("arrow_rain", "bow", "ranger", 0.55);
+  assert.ok(rain.cooldown + 1e-9 >= rain.duration / ATTACK_RATE_MAX);
+  const ember = skillPlayback("emberburst", "magic", "mage", 0.4);
+  assert.ok(ember.cooldown + 1e-9 >= ember.duration / ATTACK_RATE_MAX);
 });
 
 test("skill cooldowns cannot beat the skill clip", () => {

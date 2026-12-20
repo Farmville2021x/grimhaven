@@ -7,10 +7,23 @@ extends RefCounted
 const BLADE_GEMS: PackedStringArray = [
 	"basic_swing", "heavy_cleave", "whirling_reap", "ram_charge", "rending_strike",
 	"riposte", "dread_shout", "pyre_brand", "judgment_leap",
+	"shadow_step", "fan_of_knives", "serrated_dance",
 ]
 const MOVE_GEMS: PackedStringArray = [
 	"judgment_leap", "ram_charge", "shadow_step", "tumble", "veil_step",
 ]
+const FX_SKEWER := "res://assets/models/fx/fx_skewer_shot.glb"
+const FX_RAIN := "res://assets/models/fx/fx_arrow_rain.glb"
+const FX_EMBER := "res://assets/models/fx/fx_emberburst.glb"
+const RAIN_RING_RADIUS := 58.0
+const EMBER_RING_RADIUS := 40.0
+const RAIN_COUNT := 8
+const RAIN_FALL := 0.3
+const RAIN_STAGGER := 0.055
+const RAIN_HEIGHT := 74.0
+
+static var _fx_cache: Dictionary = {}
+static var _live_rains: Dictionary = {}
 
 
 static func is_blade(gem_id: String) -> bool:
@@ -26,14 +39,32 @@ static func is_movement_gem(gem_id: String, tags = []) -> bool:
 static func clip_for(gem_id: String, style: String) -> PackedStringArray:
 	var wants := PackedStringArray()
 	if is_blade(gem_id):
-		var hand := "dual" if style == "dual" else "sword"
-		wants.append("Skill_%s_%s" % [hand, gem_id])
-		wants.append("Skill_sword_%s" % gem_id)
+		if gem_id == "shadow_step" or gem_id == "fan_of_knives":
+			wants.append("Skill_dual_%s" % gem_id)
+		else:
+			var hand := "dual" if style == "dual" else "sword"
+			wants.append("Skill_%s_%s" % [hand, gem_id])
+			wants.append("Skill_sword_%s" % gem_id)
 	match gem_id:
-		"basic_shot", "split_shot", "skewer_shot", "arrow_rain", "pitch_arrow", "hoarfrost_shot", "wyrmgall_arrow", "ricochet_shot":
-			wants.append("Skill_bow_basic_shot" if gem_id == "basic_shot" else "Skill_bow_split_shot")
+		"basic_shot":
+			wants.append("Skill_bow_basic_shot")
 			wants.append("Attack_bow")
-		"basic_bolt", "emberburst", "rime_ring", "storm_chain", "falling_star", "scorching_beam", "icicle_lance", "blight_cloud":
+		"split_shot", "pitch_arrow", "hoarfrost_shot", "wyrmgall_arrow", "ricochet_shot":
+			wants.append("Skill_bow_split_shot")
+			wants.append("Attack_bow")
+		"skewer_shot":
+			wants.append("Skill_bow_skewer_shot")
+			wants.append("Skill_bow_split_shot")
+			wants.append("Attack_bow")
+		"arrow_rain":
+			wants.append("Skill_bow_arrow_rain")
+			wants.append("Skill_bow_split_shot")
+			wants.append("Attack_bow")
+		"basic_bolt", "rime_ring", "storm_chain", "falling_star", "scorching_beam", "icicle_lance", "blight_cloud":
+			wants.append("Skill_magic_basic_bolt")
+			wants.append("Cast_magic")
+		"emberburst":
+			wants.append("Skill_magic_emberburst")
 			wants.append("Skill_magic_basic_bolt")
 			wants.append("Cast_magic")
 		"call_skeleton", "bone_golem", "grave_command":
@@ -87,6 +118,12 @@ static func color_for(gem_id: String, tags = []) -> Color:
 			return Color("#b8e0b0")
 		"venom_edge", "blight_cloud":
 			return Color("#7dcc62")
+		"shadow_step":
+			return Color("#8a9a88")
+		"fan_of_knives":
+			return Color("#c0c8b0")
+		"serrated_dance":
+			return Color("#b04040")
 		_:
 			if typeof(tags) == TYPE_ARRAY and (tags as Array).has("Fire"):
 				return Color("#ff8a32")
@@ -103,15 +140,30 @@ static func spawn(parent: Node3D, event: Dictionary, origin: Vector3, aim: Vecto
 	var color := color_for(gem, event.get("tags", []))
 	var at := Vector3(float(event.get("x", origin.x)), 8.0, float(event.get("y", origin.z)))
 	if kind == "skill" or kind == "skillCast":
-		_cast_burst(parent, gem, origin, aim, color, at, kind)
+		_cast_burst(parent, gem, origin, aim, color, at, kind, event)
+	elif kind == "mark" and gem == "arrow_rain":
+		_start_rain(parent, event, true)
 	elif kind == "slash" or kind == "hit":
-		_slash(parent, at, float(event.get("angle", 0.0)), color, gem)
+		if gem == "skewer_shot":
+			_skewer_spark(parent, at, float(event.get("angle", 0.0)))
+		else:
+			_slash(parent, at, float(event.get("angle", 0.0)), color, gem)
 	elif kind == "cast":
 		_bolt(parent, origin + Vector3(0, 20, 0), aim + Vector3(0, 14, 0), color, 0.32)
 	elif kind == "explosion":
-		_ring(parent, at, float(event.get("radius", 28.0)), color, 0.45)
+		if gem == "emberburst":
+			_ember_splash(parent, at, float(event.get("radius", EMBER_RING_RADIUS)))
+		else:
+			_ring(parent, at, float(event.get("radius", 28.0)), color, 0.45)
 	elif kind == "summon":
 		spawn_rise(parent, Vector3(float(event.get("x", origin.x)), 0.0, float(event.get("y", origin.z))))
+
+
+static func spawn_charnel_fallback(parent: Node3D, at: Vector3, radius: float) -> void:
+	if parent == null:
+		return
+	_puff(parent, at + Vector3(0, 10, 0), Color("#b8e0b0"), 18.0)
+	_ring(parent, at, minf(radius, 28.0), Color("#b8e0b0"), 0.45)
 
 
 static func spawn_rise(parent: Node3D, at: Vector3) -> void:
@@ -127,7 +179,55 @@ static func spawn_rise(parent: Node3D, at: Vector3) -> void:
 	_puff(parent, at + Vector3(-2, 10, 2), Color("#4a3a58"), 14.0)
 
 
-static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vector3, color: Color, at: Vector3 = Vector3.ZERO, kind: String = "") -> void:
+static func make_projectile(pr: Dictionary) -> Node3D:
+	var gem := str(pr.get("gemId", ""))
+	if gem == "skewer_shot":
+		var lance := _clone_parts(FX_SKEWER, PackedStringArray(["SkewerArrow", "SkewerCore", "SkewerWindCone", "SkewerTrail"]))
+		if lance:
+			lance.set_meta("plus_z", false)
+			lance.set_meta("fly_y", 18.0)
+		return lance
+	if gem == "emberburst":
+		var ember := _clone_parts(FX_EMBER, PackedStringArray(["EmberCore", "EmberFlameHalo", "EmberSwirl", "EmberTrail"]))
+		if ember:
+			ember.set_meta("plus_z", false)
+			ember.set_meta("fly_y", 20.0)
+		return ember
+	return null
+
+
+static func prepare_fx(root: Node) -> void:
+	if root == null:
+		return
+	if root is GeometryInstance3D:
+		(root as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if root is MeshInstance3D:
+		var mesh := root as MeshInstance3D
+		if mesh.mesh != null:
+			for i in mesh.mesh.get_surface_count():
+				var mat := mesh.get_active_material(i)
+				if mat == null:
+					mat = _glow_mat(Color("#f0e2c8"), 0.85)
+					mesh.set_surface_override_material(i, mat)
+				_tune_fx_material(mat)
+	for child in root.get_children():
+		prepare_fx(child)
+
+
+static func missing_materials(root: Node) -> int:
+	var missing := 0
+	if root is MeshInstance3D:
+		var mesh := root as MeshInstance3D
+		if mesh.mesh != null:
+			for i in mesh.mesh.get_surface_count():
+				if mesh.get_active_material(i) == null:
+					missing += 1
+	for child in root.get_children():
+		missing += missing_materials(child)
+	return missing
+
+
+static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vector3, color: Color, at: Vector3 = Vector3.ZERO, kind: String = "", event: Dictionary = {}) -> void:
 	var dir := aim - origin
 	dir.y = 0.0
 	if dir.length() < 0.1:
@@ -143,7 +243,7 @@ static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vecto
 		"judgment_leap":
 			_ring(parent, origin + dir * 36.0, 42.0, color, 0.5)
 			_puff(parent, origin + dir * 36.0 + Vector3(0, 6, 0), color, 18.0)
-		"whirling_reap", "thousand_cuts", "serrated_dance", "fan_of_knives", "razor_gale":
+		"whirling_reap", "thousand_cuts", "razor_gale":
 			_ring(parent, origin, 34.0, color, 0.38)
 			_slash(parent, origin + dir * 16.0, atan2(dir.z, dir.x), color, gem)
 		"heavy_cleave", "rending_strike", "basic_swing", "riposte", "throat_cut":
@@ -152,29 +252,259 @@ static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vecto
 			var impact := at if kind == "skill" else origin
 			_puff(parent, impact + Vector3(0, 8, 0), color, 14.0)
 			_slash(parent, impact, atan2(dir.z, dir.x), color, gem)
-		"shadow_step", "tumble", "veil_step":
+		"shadow_step":
+			_shadow_step(parent, origin, aim, color, event)
+		"fan_of_knives":
+			_fan_of_knives(parent, origin, dir, color, event)
+		"serrated_dance":
+			_serrated_dance(parent, origin, color)
+		"tumble", "veil_step":
 			_puff(parent, origin + Vector3(0, 8, 0), color, 14.0)
 			_slash(parent, origin + dir * 28.0, atan2(dir.z, dir.x), color, gem)
-		"basic_shot", "split_shot", "skewer_shot", "arrow_rain", "pitch_arrow", "hoarfrost_shot", "wyrmgall_arrow", "ricochet_shot":
+		"skewer_shot":
+			_skewer_flash(parent, origin + Vector3(0, 18, 0), aim + Vector3(0, 14, 0))
+		"arrow_rain":
+			if float(event.get("radius", 0.0)) > 0.0:
+				_start_rain(parent, event, true)
+			else:
+				_rain_launch(parent, origin, aim)
+				_start_rain(parent, event, false)
+		"basic_shot", "split_shot", "pitch_arrow", "hoarfrost_shot", "wyrmgall_arrow", "ricochet_shot":
 			_bolt(parent, origin + Vector3(0, 18, 0), aim + Vector3(0, 14, 0), color, 0.28)
-		"basic_bolt", "emberburst", "icicle_lance", "scorching_beam":
+		"emberburst":
+			_ember_charge(parent, origin + Vector3(0, 20, 0), aim + Vector3(0, 14, 0))
+		"basic_bolt", "icicle_lance", "scorching_beam":
 			_bolt(parent, origin + Vector3(0, 20, 0), aim + Vector3(0, 14, 0), color, 0.32)
 		"rime_ring", "blight_cloud", "bone_cage":
 			_ring(parent, aim, 36.0, color, 0.5)
 		"storm_chain", "falling_star":
 			_puff(parent, aim + Vector3(0, 22, 0), color, 20.0)
 			_ring(parent, aim, 24.0, color, 0.4)
-		"call_skeleton", "raise_archer", "bone_golem", "grave_command":
+		"call_skeleton", "bone_golem", "grave_command":
 			_ring(parent, origin + dir * 20.0, 18.0, color, 0.55)
 			_puff(parent, origin + dir * 20.0 + Vector3(0, 10, 0), color, 16.0)
+		"raise_archer":
+			pass
 		"charnel_detonation":
-			_ring(parent, aim, 56.0, color, 0.55)
-			_puff(parent, aim + Vector3(0, 10, 0), color, 18.0)
+			pass
 		"bone_volley", "soul_drain", "curse_of_rot":
 			_bolt(parent, origin + Vector3(0, 18, 0), aim + Vector3(0, 12, 0), color, 0.3)
 			_puff(parent, aim + Vector3(0, 10, 0), color, 14.0)
 		_:
 			_slash(parent, origin + dir * 18.0 + Vector3(0, 12, 0), atan2(dir.z, dir.x), color, gem)
+
+
+static func _shadow_step(parent: Node3D, origin: Vector3, aim: Vector3, color: Color, event: Dictionary) -> void:
+	var depart := origin
+	if event.has("x2") and event.has("y2"):
+		depart = Vector3(float(event.get("x2", origin.x)), 0.0, float(event.get("y2", origin.z)))
+	var arrive := Vector3(float(event.get("x", aim.x)), 0.0, float(event.get("y", aim.z)))
+	if arrive.distance_to(origin) < 1.0:
+		arrive = origin
+	_ground_decal(parent, depart, 18.0, color, 0.42, "res://assets/textures/fx_ground_ring.png")
+	_mist(parent, depart + Vector3(0, 8, 0), color, 0.42)
+	_ground_decal(parent, arrive, 22.0, color, 0.55, "res://assets/textures/fx_ground_ring.png")
+	_mist(parent, arrive + Vector3(0, 10, 0), color, 0.55)
+	var angle := atan2((arrive - depart).z, (arrive - depart).x)
+	_slash(parent, arrive + Vector3(-6, 16, 4), angle + 0.5, color, "shadow_step")
+	_slash(parent, arrive + Vector3(6, 16, 4), angle - 0.5, color, "shadow_step")
+
+
+static func _fan_of_knives(parent: Node3D, origin: Vector3, dir: Vector3, color: Color, event: Dictionary) -> void:
+	var count := clampi(int(event.get("count", 5)), 1, 5)
+	var base := atan2(dir.z, dir.x)
+	_sprite(parent, origin + dir * 10.0 + Vector3(0, 16, 0), "res://assets/textures/fx_spark.png", color, 12.0, 0.18)
+	for i in count:
+		var fan := 0.0 if count == 1 else (float(i) / float(count - 1) - 0.5) * 0.55
+		var heading := base + fan
+		var shot_dir := Vector3(cos(heading), 0.0, sin(heading))
+		_thrown_dagger(parent, origin + Vector3(0, 14, 0), shot_dir, color)
+
+
+static func _serrated_dance(parent: Node3D, origin: Vector3, color: Color) -> void:
+	_spin_ring(parent, origin + Vector3(0, 14, 0), 28.0, color, 0.55, 1.0)
+	_spin_ring(parent, origin + Vector3(0, 17, 0), 22.0, Color("#d06060"), 0.55, -1.2)
+	_sprite(parent, origin + Vector3(0, 12, 0), "res://assets/textures/fx_bleed_splatter.png", color, 22.0, 0.42)
+	_ground_decal(parent, origin, 26.0, color, 0.62, "res://assets/textures/fx_ground_ring.png")
+	_spin_ring(parent, origin + Vector3(0, 0.6, 0), 24.0, color, 0.62, 1.0)
+
+
+static func _skewer_flash(parent: Node3D, from: Vector3, to: Vector3) -> void:
+	var flash := _clone_parts(FX_SKEWER, PackedStringArray(["SkewerMuzzleFlash"]))
+	if flash == null:
+		_bolt(parent, from, to, Color("#e8d8a0"), 0.28)
+		return
+	parent.add_child(flash)
+	flash.position = from
+	_aim_neg_z(flash, to)
+	_fade(flash, 0.18, Vector3(1.4, 1.4, 1.4))
+
+
+static func _skewer_spark(parent: Node3D, at: Vector3, angle: float) -> void:
+	var spark := _clone_parts(FX_SKEWER, PackedStringArray(["SkewerPierceSpark"]))
+	if spark == null:
+		_puff(parent, at + Vector3(0, 8, 0), Color("#fff0b8"), 12.0)
+		return
+	parent.add_child(spark)
+	spark.position = Vector3(at.x, 16.0, at.z)
+	_aim_neg_z(spark, spark.position + Vector3(cos(angle), 0.0, sin(angle)))
+	_fade(spark, 0.26, Vector3(1.6, 1.6, 1.6))
+
+
+static func _ember_charge(parent: Node3D, from: Vector3, to: Vector3) -> void:
+	var charge := _clone_parts(FX_EMBER, PackedStringArray(["EmberFlameHalo", "EmberSwirl"]))
+	if charge == null:
+		_bolt(parent, from, to, Color("#ff6a28"), 0.32)
+		return
+	parent.add_child(charge)
+	charge.position = from
+	_aim_neg_z(charge, to)
+	_fade(charge, 0.36, Vector3(1.45, 1.45, 1.45))
+
+
+static func _ember_splash(parent: Node3D, at: Vector3, radius: float) -> void:
+	var splash := _clone_parts(FX_EMBER, PackedStringArray(["EmberScorchRing", "EmberBurstFlare", "EmberFlamePetals", "EmberSparks"]))
+	if splash == null:
+		_ring(parent, at, radius, Color("#ff6a28"), 0.5)
+		_puff(parent, at + Vector3(0, 12, 0), Color("#ff6a28"), 18.0)
+		return
+	parent.add_child(splash)
+	splash.position = Vector3(at.x, 0.0, at.z)
+	var ring := splash.find_child("EmberScorchRing", true, false)
+	if ring is Node3D:
+		(ring as Node3D).scale = Vector3.ONE * (maxf(8.0, radius) / EMBER_RING_RADIUS)
+	_fade(splash, 0.62, Vector3(1.15, 1.15, 1.15))
+
+
+static func _rain_launch(parent: Node3D, origin: Vector3, _aim: Vector3) -> void:
+	var flash := _clone_parts(FX_RAIN, PackedStringArray(["RainLaunchFlash"]))
+	if flash:
+		parent.add_child(flash)
+		flash.position = origin + Vector3(0, 18, 0)
+		_fade(flash, 0.28, Vector3(1.5, 1.5, 1.5))
+	for i in 3:
+		var streak := _clone_parts(FX_RAIN, PackedStringArray(["RainStreak"]))
+		if streak == null:
+			continue
+		parent.add_child(streak)
+		streak.position = origin + Vector3(float(i - 1) * 3.0, 18.0, 0.0)
+		_aim_neg_z(streak, streak.position + Vector3(0, 18, 0))
+		var tween := streak.create_tween()
+		tween.tween_property(streak, "position:y", streak.position.y + 18.0, 0.28)
+		tween.tween_callback(func():
+			if is_instance_valid(streak):
+				streak.queue_free()
+		)
+
+
+static func _start_rain(parent: Node3D, event: Dictionary, impact: bool) -> void:
+	var x := float(event.get("x2", event.get("x", 0.0))) if not impact else float(event.get("x", 0.0))
+	var z := float(event.get("y2", event.get("y", 0.0))) if not impact else float(event.get("y", 0.0))
+	if impact:
+		x = float(event.get("x", x))
+		z = float(event.get("y", z))
+	var radius := float(event.get("radius", RAIN_RING_RADIUS))
+	if radius <= 0.0:
+		radius = RAIN_RING_RADIUS
+	var delay := 0.0 if impact else maxf(0.0, float(event.get("delay", 0.55)))
+	var key := "%s:%d:%d" % [str(event.get("casterId", event.get("id", "?"))), int(round(x)), int(round(z))]
+	if _live_rains.has(key) and is_instance_valid(_live_rains[key]):
+		if impact:
+			_drop_rain(parent, _live_rains[key] as Node3D, x, z, radius, 0.0)
+		return
+	var ring := _clone_parts(FX_RAIN, PackedStringArray(["RainTargetRing"]))
+	if ring == null:
+		_ring(parent, Vector3(x, 0.0, z), radius, Color("#c8b060"), delay + 1.1)
+		return
+	parent.add_child(ring)
+	ring.position = Vector3(x, 0.4, z)
+	ring.scale = Vector3.ONE * (radius / RAIN_RING_RADIUS)
+	_live_rains[key] = ring
+	_drop_rain(parent, ring, x, z, radius, delay)
+
+
+static func _drop_rain(parent: Node3D, ring: Node3D, x: float, z: float, radius: float, delay: float) -> void:
+	if ring == null or not ring.is_inside_tree():
+		return
+	var life := delay + float(RAIN_COUNT) * RAIN_STAGGER + RAIN_FALL + 0.35
+	var tween := ring.create_tween()
+	tween.tween_interval(life)
+	tween.tween_callback(func():
+		if is_instance_valid(ring):
+			ring.queue_free()
+	)
+	for i in RAIN_COUNT:
+		var wait := delay + float(i) * RAIN_STAGGER
+		var shot := ring.create_tween()
+		shot.tween_interval(wait)
+		shot.tween_callback(_plunge_arrow.bind(parent, x, z, radius, i))
+
+
+static func _plunge_arrow(parent: Node3D, x: float, z: float, radius: float, index: int) -> void:
+	if parent == null or not is_instance_valid(parent) or not parent.is_inside_tree():
+		return
+	var arrow := _clone_parts(FX_RAIN, PackedStringArray(["RainArrow", "RainStreak"]))
+	if arrow == null:
+		return
+	var ang := (float(index) / float(RAIN_COUNT)) * TAU + 0.4
+	var dist := radius * (0.18 + float(index % 3) * 0.22)
+	var px := x + cos(ang) * dist
+	var pz := z + sin(ang) * dist
+	parent.add_child(arrow)
+	arrow.position = Vector3(px, RAIN_HEIGHT, pz)
+	_aim_neg_z(arrow, Vector3(px, 0.0, pz))
+	var tween := arrow.create_tween()
+	tween.tween_property(arrow, "position:y", 0.0, RAIN_FALL)
+	tween.tween_callback(func():
+		if is_instance_valid(arrow):
+			arrow.queue_free()
+		if is_instance_valid(parent):
+			var puff := _clone_parts(FX_RAIN, PackedStringArray(["RainImpactPuff"]))
+			if puff:
+				parent.add_child(puff)
+				puff.position = Vector3(px, 0.0, pz)
+				_fade(puff, 0.32, Vector3(1.4, 1.4, 1.4))
+	)
+
+
+static func _thrown_dagger(parent: Node3D, from: Vector3, dir: Vector3, color: Color) -> void:
+	var dagger := _sprite_node("res://assets/textures/fx_thrown_dagger.png", color, 11.0)
+	parent.add_child(dagger)
+	dagger.position = from
+	var trail := MeshInstance3D.new()
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(3.2, 12.0)
+	trail.mesh = mesh
+	trail.material_override = _glow_mat(Color("#e8eedc"), 0.55)
+	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(trail)
+	trail.position = from
+	var dest := from + dir * 42.0
+	var tween := dagger.create_tween()
+	tween.tween_property(dagger, "position", dest, 0.42)
+	tween.parallel().tween_property(trail, "position", dest - dir * 7.0, 0.42)
+	tween.tween_callback(func():
+		if is_instance_valid(dagger):
+			dagger.queue_free()
+		if is_instance_valid(trail):
+			trail.queue_free()
+	)
+	_aim_neg_z(trail, dest)
+
+
+static func _mist(parent: Node3D, at: Vector3, color: Color, life: float) -> void:
+	for i in 3:
+		var puff := _sprite_node("res://assets/textures/fx_shadow_mist.png", color, 12.0)
+		parent.add_child(puff)
+		var ang := float(i) * 2.1
+		puff.position = at + Vector3(sin(ang) * 3.0, float(i) * 2.0, cos(ang) * 3.0)
+		var tween := puff.create_tween()
+		tween.tween_property(puff, "position", puff.position + Vector3(sin(ang) * 8.0, 8.0, cos(ang) * 8.0), life)
+		tween.parallel().tween_property(puff, "scale", Vector3(1.8, 1.8, 1.8), life)
+		tween.tween_callback(func():
+			if is_instance_valid(puff):
+				puff.queue_free()
+		)
 
 
 static func _slash(parent: Node3D, at: Vector3, angle: float, color: Color, _gem: String) -> void:
@@ -204,6 +534,26 @@ static func _ring(parent: Node3D, at: Vector3, radius: float, color: Color, life
 	_fade(inst, life, Vector3(1.25, 1.25, 1.25))
 
 
+static func _spin_ring(parent: Node3D, at: Vector3, radius: float, color: Color, life: float, turns: float) -> void:
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = maxf(2.0, radius * 0.82)
+	mesh.outer_radius = maxf(3.0, radius)
+	var inst := MeshInstance3D.new()
+	inst.mesh = mesh
+	inst.material_override = _glow_mat(color, 0.78)
+	inst.position = at
+	inst.rotation.x = PI * 0.5
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(inst)
+	var tween := inst.create_tween()
+	tween.tween_property(inst, "rotation:y", turns * TAU, life)
+	tween.parallel().tween_property(inst, "scale", Vector3(1.25, 1.25, 1.25), life)
+	tween.tween_callback(func():
+		if is_instance_valid(inst):
+			inst.queue_free()
+	)
+
+
 static func _puff(parent: Node3D, at: Vector3, color: Color, radius: float) -> void:
 	var mesh := SphereMesh.new()
 	mesh.radius = radius * 0.35
@@ -228,12 +578,124 @@ static func _bolt(parent: Node3D, from: Vector3, to: Vector3, color: Color, life
 	inst.mesh = mesh
 	inst.material_override = _glow_mat(color, 0.9)
 	inst.position = from.lerp(to, 0.5)
-	if delta.length() > 0.01:
-		inst.look_at(to, Vector3.UP)
-		inst.rotate_object_local(Vector3.RIGHT, PI * 0.5)
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(inst)
+	if delta.length() > 0.01:
+		inst.look_at(to, Vector3.UP)
+		inst.rotate_object_local(Vector3.RIGHT, -PI * 0.5)
 	_fade(inst, life, Vector3.ONE)
+
+
+static func _ground_decal(parent: Node3D, at: Vector3, radius: float, color: Color, life: float, tex_path: String) -> void:
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2(radius * 2.0, radius * 2.0)
+	var inst := MeshInstance3D.new()
+	inst.mesh = mesh
+	var mat := _glow_mat(color, 0.7)
+	var tex := _load_tex(tex_path)
+	if tex:
+		mat.albedo_texture = tex
+	inst.material_override = mat
+	inst.position = Vector3(at.x, 0.18, at.z)
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(inst)
+	_fade(inst, life, Vector3(1.25, 1.0, 1.25))
+
+
+static func _sprite(parent: Node3D, at: Vector3, tex_path: String, color: Color, size: float, life: float) -> void:
+	var sprite := _sprite_node(tex_path, color, size)
+	parent.add_child(sprite)
+	sprite.position = at
+	_fade(sprite, life, Vector3(1.4, 1.4, 1.4))
+
+
+static func _sprite_node(tex_path: String, color: Color, size: float) -> Sprite3D:
+	var sprite := Sprite3D.new()
+	sprite.texture = _load_tex(tex_path)
+	sprite.modulate = Color(color.r, color.g, color.b, 0.9)
+	sprite.pixel_size = size / 64.0
+	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sprite.shaded = false
+	sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if sprite.texture == null:
+		var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+		img.fill(Color(color.r, color.g, color.b, 0.9))
+		sprite.texture = ImageTexture.create_from_image(img)
+	return sprite
+
+
+static func _clone_parts(path: String, names: PackedStringArray) -> Node3D:
+	var src := _instantiate_fx(path)
+	if src == null:
+		return null
+	var group := Node3D.new()
+	group.name = path.get_file().get_basename()
+	for want in names:
+		var part := src.find_child(str(want), true, false)
+		if part == null:
+			continue
+		var copy := part.duplicate() as Node
+		if copy:
+			group.add_child(copy)
+	src.free()
+	if group.get_child_count() == 0:
+		group.free()
+		return null
+	prepare_fx(group)
+	return group
+
+
+static func _instantiate_fx(path: String) -> Node3D:
+	if path == "":
+		return null
+	if _fx_cache.has(path):
+		var cached = _fx_cache[path]
+		if cached is PackedScene:
+			return (cached as PackedScene).instantiate() as Node3D
+		return null
+	if not ResourceLoader.exists(path):
+		_fx_cache[path] = null
+		return null
+	var loaded = load(path)
+	if loaded is PackedScene:
+		_fx_cache[path] = loaded
+		return (loaded as PackedScene).instantiate() as Node3D
+	_fx_cache[path] = null
+	return null
+
+
+static func _aim_neg_z(node: Node3D, target: Vector3) -> void:
+	if node == null or not node.is_inside_tree():
+		return
+	if node.global_position.distance_to(target) < 0.01:
+		return
+	node.look_at(target, Vector3.UP)
+
+
+static func _tune_fx_material(mat: Material) -> void:
+	if mat is BaseMaterial3D:
+		var base := mat as BaseMaterial3D
+		base.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		if base.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or base.albedo_color.a < 0.99:
+			base.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			base.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		base.emission_enabled = true
+		if base.emission == Color.BLACK:
+			base.emission = Color(base.albedo_color.r, base.albedo_color.g, base.albedo_color.b)
+
+
+static func _load_tex(path: String) -> Texture2D:
+	if path == "":
+		return null
+	if ResourceLoader.exists(path):
+		var loaded = load(path)
+		if loaded is Texture2D:
+			return loaded
+	if FileAccess.file_exists(path):
+		var image := Image.new()
+		if image.load(path) == OK:
+			return ImageTexture.create_from_image(image)
+	return null
 
 
 static func _glow_mat(color: Color, alpha: float) -> StandardMaterial3D:
@@ -245,10 +707,13 @@ static func _glow_mat(color: Color, alpha: float) -> StandardMaterial3D:
 	mat.emission = color
 	mat.emission_energy_multiplier = 1.6
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	return mat
 
 
 static func _fade(node: Node3D, life: float, grow: Vector3) -> void:
+	if node == null or not node.is_inside_tree():
+		return
 	var tween := node.create_tween()
 	tween.tween_property(node, "scale", grow, life)
 	tween.tween_callback(func():
