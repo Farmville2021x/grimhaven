@@ -226,6 +226,40 @@ def earth_mat():
     )
 
 
+def iron_mat():
+    mat = bpy.data.materials.new("barrow_iron")
+    mat.use_nodes = True
+    mat.blend_method = "OPAQUE"
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (0.07, 0.055, 0.04, 1)
+    bsdf.inputs["Roughness"].default_value = 0.62
+    bsdf.inputs["Metallic"].default_value = 0.78
+    return mat
+
+
+def ember_mat():
+    mat = bpy.data.materials.new("barrow_ember")
+    mat.use_nodes = True
+    mat.blend_method = "OPAQUE"
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (0.35, 0.12, 0.04, 1)
+    bsdf.inputs["Roughness"].default_value = 0.55
+    bsdf.inputs["Emission Color"].default_value = (1.0, 0.38, 0.08, 1)
+    bsdf.inputs["Emission Strength"].default_value = 2.4
+    return mat
+
+
+def bevel(obj, width=0.018):
+    mod = obj.modifiers.new("bevel", "BEVEL")
+    mod.width = width
+    mod.segments = 2
+    mod.limit_method = "ANGLE"
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+
+
 def dark_mat():
     mat = bpy.data.materials.new("barrow_dark")
     mat.use_nodes = True
@@ -256,10 +290,10 @@ def hill_height(x, y):
     radial = math.sqrt((px / 3.85) ** 2 + (py / 3.22) ** 2)
     wobble = 0.045 * math.sin(x * 1.35 + y * 0.9) + 0.03 * math.sin(x * 2.6 - y * 1.7)
     edge = max(0.0, 1.0 - radial + wobble)
-    crest = 1.68 * (edge ** 1.48)
-    # Keep the entrance face lower so the stone doorway reads, while turf still covers the lintel.
-    if y < -1.15 and abs(x) < 1.45:
-        crest *= 0.72 + 0.28 * min(1.0, abs(x) / 1.45)
+    crest = 1.52 * (edge ** 1.12)
+    # Broaden the crest and open a cut in the front bank for the stone portal.
+    if y < -1.05 and abs(x) < 1.55:
+        crest *= 0.62 + 0.38 * min(1.0, abs(x) / 1.55)
     n = noise.noise(Vector((x * 0.48 + 1.7, y * 0.48, 0.3)))
     return max(0.0, crest + n * 0.07 * edge)
 
@@ -315,18 +349,116 @@ def build_mound():
         displace_mesh(rock, 0.05, 1.9, 40 + i)
         assign(rock, stone)
 
-    # Dark stone dolmen entrance cut into the front bank.
-    left = cube("jamb_l", (0.34, 0.46, 1.18), (-0.72, -2.42, 0.59), (0.015, 0.02, 0.03))
-    right = cube("jamb_r", (0.36, 0.44, 1.22), (0.74, -2.44, 0.61), (-0.015, -0.02, -0.025))
-    lintel = cube("lintel", (2.05, 0.58, 0.32), (0.01, -2.40, 1.28), (0.01, 0.0, 0.015))
-    threshold = cube("threshold", (1.42, 0.70, 0.08), (0.0, -2.55, 0.03))
-    for obj, seed in ((left, 21), (right, 22), (lintel, 23), (threshold, 26)):
-        displace_mesh(obj, 0.022, 1.8, seed)
-        assign(obj, stone)
-    chamber = cube("chamber", (0.96, 0.42, 1.00), (0.0, -1.92, 0.52))
-    assign(chamber, dark)
-    back = cube("chamber_back", (1.08, 0.12, 1.08), (0.0, -1.68, 0.56))
+    iron = iron_mat()
+    ember = ember_mat()
+    moss = moss_stone_mat()
+
+    # Coursed jambs, voussoir arch, and keystone cut into the front bank.
+    for side, sx in (("l", -1.0), ("r", 1.0)):
+        for course in range(4):
+            block = cube(
+                f"jamb_{side}_{course}",
+                (0.34 + (course % 2) * 0.03, 0.42, 0.23),
+                (sx * (0.78 + (course % 2) * 0.015), -2.48, 0.13 + course * 0.24),
+                (0.01 * sx, 0.012 * ((course % 3) - 1), 0.02 * sx),
+            )
+            bevel(block, 0.016)
+            displace_mesh(block, 0.012, 2.1, 20 + course + (0 if sx < 0 else 7))
+            assign(block, stone)
+    for i in range(7):
+        t = (i + 0.5) / 7.0
+        ang = math.pi * (0.08 + 0.84 * t)
+        vx = math.cos(ang) * 0.70
+        vz = 0.96 + math.sin(ang) * 0.58
+        voussoir = cube(
+            f"voussoir_{i}",
+            (0.28, 0.40, 0.22),
+            (vx, -2.46, vz),
+            (0.0, -(ang - math.pi * 0.5), 0.0),
+        )
+        bevel(voussoir, 0.014)
+        displace_mesh(voussoir, 0.01, 2.2, 40 + i)
+        assign(voussoir, stone)
+    key = cube("keystone", (0.26, 0.46, 0.34), (0.0, -2.50, 1.58), (0.02, 0.0, 0.0))
+    bevel(key, 0.016)
+    displace_mesh(key, 0.012, 2.0, 51)
+    assign(key, stone)
+    rune = cube("keystone_rune", (0.10, 0.04, 0.12), (0.0, -2.74, 1.58))
+    assign(rune, moss)
+
+    # Wing walls flare out and step back into the slope.
+    for side, sx in (("l", -1.0), ("r", 1.0)):
+        for step in range(3):
+            wall = cube(
+                f"wing_{side}_{step}",
+                (0.46, 0.36, 0.42 - step * 0.08),
+                (sx * (1.18 + step * 0.34), -2.28 + step * 0.28, 0.20 - step * 0.03),
+                (0.0, 0.0, sx * (0.18 + step * 0.08)),
+            )
+            bevel(wall, 0.018)
+            displace_mesh(wall, 0.016, 1.8, 60 + step + (0 if sx < 0 else 5))
+            assign(wall, stone)
+
+    # Recessed stone vestibule behind the arch.
+    for side, sx in (("l", -1.0), ("r", 1.0)):
+        inner = cube(f"inner_{side}", (0.10, 0.85, 1.15), (sx * 0.58, -1.95, 0.60))
+        assign(inner, stone)
+    ceiling = cube("vestibule_ceiling", (1.16, 0.85, 0.10), (0.0, -1.95, 1.18))
+    assign(ceiling, stone)
+    back = cube("vestibule_back", (1.16, 0.12, 1.18), (0.0, -1.52, 0.60))
     assign(back, dark)
+    floor = cube("vestibule_floor", (1.10, 0.85, 0.06), (0.0, -1.95, 0.03))
+    assign(floor, stone)
+
+    # Flagstone apron, kept flush with the walkable ground.
+    for i, (fx, fy, fw) in enumerate(((-0.42, -2.72, 0.52), (0.18, -2.74, 0.48), (-0.08, -2.98, 0.62), (0.46, -2.94, 0.40))):
+        flag = cube(f"flag_{i}", (fw, 0.36, 0.045), (fx, fy, 0.018), (0.0, 0.0, 0.04 * (i - 1.5)))
+        bevel(flag, 0.008)
+        displace_mesh(flag, 0.006, 2.4, 80 + i)
+        assign(flag, stone)
+
+    # Iron gate recessed inside the arch, slightly ajar, with one broken bar.
+    gate = bpy.data.objects.new("gate_root", None)
+    bpy.context.collection.objects.link(gate)
+    for i, gx in enumerate((-0.36, -0.18, 0.0, 0.18, 0.36)):
+        height = 0.72 if i == 3 else 1.02
+        bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.032, depth=height, location=(gx, -2.38, 0.08 + height * 0.5))
+        bar = bpy.context.active_object
+        bar.name = f"bar_{i}"
+        assign(bar, iron)
+        bar.parent = gate
+    for zi, gz in enumerate((0.28, 0.62, 0.96)):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.028, depth=0.82, location=(0.0, -2.38, gz), rotation=(0.0, math.pi * 0.5, 0.0))
+        rail = bpy.context.active_object
+        rail.name = f"rail_{zi}"
+        assign(rail, iron)
+        rail.parent = gate
+    gate.rotation_euler = (0.0, 0.0, 0.16)
+    gate.location = (0.04, 0.0, 0.0)
+
+    # Low stone post and a restrained ember bowl beside the entrance.
+    post = cube("brazier_post", (0.16, 0.16, 0.42), (1.28, -2.72, 0.21))
+    bevel(post, 0.012)
+    assign(post, stone)
+    bowl = cube("brazier_bowl", (0.28, 0.28, 0.08), (1.28, -2.72, 0.46))
+    assign(bowl, iron)
+    coal = cube("brazier_ember", (0.16, 0.16, 0.05), (1.28, -2.72, 0.52))
+    assign(coal, ember)
+
+    # Small mossy stones along the lower slope so the dirt edge breaks up.
+    for i in range(6):
+        a = -0.9 + i * 0.38
+        sx = math.cos(a) * 3.15
+        sy = math.sin(a) * 2.55
+        if sy < -1.6 and abs(sx) < 1.6:
+            continue
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.12 + (i % 3) * 0.03, location=(sx, sy, 0.05))
+        chip = bpy.context.active_object
+        chip.name = f"slope_stone_{i}"
+        chip.scale = (1.3, 1.0, 0.55)
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        displace_mesh(chip, 0.02, 2.2, 90 + i)
+        assign(chip, stone)
 
     join_all("burial_mound")
     ground_and_center()

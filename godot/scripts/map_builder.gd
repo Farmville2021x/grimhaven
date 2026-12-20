@@ -1272,9 +1272,9 @@ func _barrow_hill_height(lx: float, lz: float) -> float:
 	var radial := sqrt((px / 3.85) * (px / 3.85) + (pz / 3.22) * (pz / 3.22))
 	var wobble := 0.045 * sin(lx * 1.35 + lz * 0.9) + 0.03 * sin(lx * 2.6 - lz * 1.7)
 	var edge := maxf(0.0, 1.0 - radial + wobble)
-	var crest := 1.68 * pow(edge, 1.48)
-	if lz < -1.15 and absf(lx) < 1.45:
-		crest *= 0.72 + 0.28 * minf(1.0, absf(lx) / 1.45)
+	var crest := 1.52 * pow(edge, 1.12)
+	if lz < -1.05 and absf(lx) < 1.55:
+		crest *= 0.62 + 0.38 * minf(1.0, absf(lx) / 1.55)
 	return maxf(0.0, crest)
 
 

@@ -89,9 +89,26 @@ func _ready() -> void:
 	camera.near = 1
 	camera.far = 4000
 	world.add_child(camera)
-	await _shot(camera, mound_focus, "/opt/cursor/artifacts/godot-barrow-mounds.png", true)
+	await _entrance_shot(camera, mound_focus, "/opt/cursor/artifacts/godot-barrow-entrance.png")
 	await _shot(camera, path_focus, "/opt/cursor/artifacts/godot-barrow-path.png", false)
 	get_tree().quit(0)
+
+
+func _entrance_shot(camera: Camera3D, focus: Vector2, path: String) -> void:
+	# Diagonal ARPG view of the north mound portal: 35 deg azimuth, 48 deg pitch, 38 deg FOV.
+	camera.fov = 38.0
+	var look := Vector3(focus.x, 16.0, focus.y + 58.0)
+	var pitch := deg_to_rad(48.0)
+	var azimuth := deg_to_rad(35.0)
+	var dist := 175.0
+	camera.global_position = look + Vector3(sin(azimuth) * cos(pitch), sin(pitch), cos(azimuth) * cos(pitch)) * dist
+	camera.look_at(look, Vector3.UP)
+	for _i in 8:
+		await get_tree().process_frame
+	await get_tree().create_timer(0.4).timeout
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(path)
+	print("BARROW_SHOT ", path)
 
 
 func _shot(camera: Camera3D, focus: Vector2, path: String, low: bool) -> void:

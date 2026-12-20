@@ -1676,8 +1676,8 @@ function barrowHillHeight(lx, lz) {
   const radial = Math.hypot(px / 3.85, pz / 3.22);
   const wobble = 0.045 * Math.sin(lx * 1.35 + lz * 0.9) + 0.03 * Math.sin(lx * 2.6 - lz * 1.7);
   const edge = Math.max(0, 1 - radial + wobble);
-  let crest = 1.68 * edge ** 1.48;
-  if (lz < -1.15 && Math.abs(lx) < 1.45) crest *= 0.72 + 0.28 * Math.min(1, Math.abs(lx) / 1.45);
+  let crest = 1.52 * edge ** 1.12;
+  if (lz < -1.05 && Math.abs(lx) < 1.55) crest *= 0.62 + 0.38 * Math.min(1, Math.abs(lx) / 1.55);
   return Math.max(0, crest);
 }
 
