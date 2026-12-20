@@ -6,6 +6,7 @@ import { T } from "../shared/tiles.js";
 import { blockedCircle } from "../shared/move.js";
 import { loadDefs } from "../server/defs.js";
 import { createWorld } from "../server/world.js";
+import { readFileSync, existsSync } from "node:fs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -91,4 +92,22 @@ test("the kit town keeps its people, its gate, and a solid set of buildings", ()
     }
   }
   assert.equal(edge, 0);
+});
+
+test("town ground uses 2K cobble, dirt, and earth photo maps", () => {
+  for (const name of [
+    "town_cobble_albedo.jpg",
+    "town_cobble_normal.jpg",
+    "town_dirt_albedo.jpg",
+    "town_dirt_normal.jpg",
+    "town_earth_albedo.jpg",
+    "town_earth_normal.jpg",
+    "town_cobble_height.png",
+    "town_dirt_height.png",
+    "town_earth_height.png",
+  ]) {
+    const file = path.join(root, "client/textures", name);
+    assert.equal(existsSync(file), true, name);
+    assert.ok(readFileSync(file).length > 80000, name);
+  }
 });

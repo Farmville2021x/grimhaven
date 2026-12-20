@@ -82,10 +82,22 @@ const TEX_URLS = {
   moor: "/textures/moor.png",
   millFlood: "/textures/mill_flood.png",
   townCobble: "/textures/town_cobble_albedo.jpg",
-  townCobbleN: "/textures/town_cobble_normal.png",
+  townCobbleN: "/textures/town_cobble_normal.jpg",
   townCobbleR: "/textures/town_cobble_rough.png",
+  townCobbleH: "/textures/town_cobble_height.png",
+  townCobbleAO: "/textures/town_cobble_ao.png",
+  townDirt: "/textures/town_dirt_albedo.jpg",
+  townDirtN: "/textures/town_dirt_normal.jpg",
+  townDirtR: "/textures/town_dirt_rough.png",
+  townDirtH: "/textures/town_dirt_height.png",
+  townDirtAO: "/textures/town_dirt_ao.png",
+  townEarth: "/textures/town_earth_albedo.jpg",
+  townEarthN: "/textures/town_earth_normal.jpg",
+  townEarthR: "/textures/town_earth_rough.png",
+  townEarthH: "/textures/town_earth_height.png",
+  townEarthAO: "/textures/town_earth_ao.png",
   townMud: "/textures/town_mud_albedo.jpg",
-  townMudN: "/textures/town_mud_normal.png",
+  townMudN: "/textures/town_mud_normal.jpg",
   townMudR: "/textures/town_mud_rough.png",
   roadGrass: "/textures/road_grass_albedo.jpg",
   roadGrassN: "/textures/road_grass_normal.jpg",
@@ -474,17 +486,17 @@ function tuneMood(view) {
   // Gallows Road is dusk-wood: cool fog, a dark lane, warm lanterns.
   // Town is an overcast sanctuary: cool sky, grounded shadows, warm firelight, still readable.
   const fog = gallows ? 0x1c2630 : mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x243848 : yard ? 0x243444 : crypt ? 0x1a1824 : town ? 0x243140 : 0x243848;
-  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.15 : road ? 0.96 : yard ? 0.82 : crypt ? 0.45 : town ? 0.48 : 0.85;
-  hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xb4c8dc : yard ? 0x8aa0b4 : crypt ? 0x8a84b0 : town ? 0x4b6078 : 0xa4c4ec);
+  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.15 : road ? 0.96 : yard ? 0.82 : crypt ? 0.45 : town ? 0.78 : 0.85;
+  hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xb4c8dc : yard ? 0x8aa0b4 : crypt ? 0x8a84b0 : town ? 0x6a7e96 : 0xa4c4ec);
   hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x3a2c20 : barrow ? 0x2c2822 : cryptZone ? 0x3a3024 : road ? 0x2c2822 : yard ? 0x3a3228 : town ? 0x3a3228 : crypt ? 0x2c261e : 0x3a3026);
-  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.35 : road ? 1.22 : yard ? 1.12 : crypt ? 0.5 : town ? 0.72 : 1.05;
+  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.35 : road ? 1.22 : yard ? 1.12 : crypt ? 0.5 : town ? 1.08 : 1.05;
   if (rimLight) {
     rimLight.intensity = cryptZone ? 0.85 : town ? 0.22 : 0.15;
     rimLight.position.set(view.camera.x + 80, 110, view.camera.y + 70);
     rimLight.target.position.set(view.camera.x, 0, view.camera.y);
     rimLight.target.updateMatrixWorld();
   }
-  keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xffe2c4 : barrow ? 0xd5e0ee : cryptZone ? 0xe4eaf6 : road ? 0xd0deee : yard ? 0xc5d4e6 : crypt ? 0xd0c4e8 : town ? 0x8aa4be : 0xb7d4f4);
+  keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xffe2c4 : barrow ? 0xd5e0ee : cryptZone ? 0xe4eaf6 : road ? 0xd0deee : yard ? 0xc5d4e6 : crypt ? 0xd0c4e8 : town ? 0xc5d4e6 : 0xb7d4f4);
   if (renderer) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   scene.fog.density = gallows ? 0.00132 : mill ? 0.00048 : barrow ? 0.00215 : cryptZone ? 0.00042 : road ? 0.00098 : yard ? 0.00105 : crypt ? 0.0024 : town ? 0.00118 : 0.00105;
   if (renderer) {
@@ -1298,6 +1310,134 @@ function placeRoadPlantScatter(map) {
   if (waiting.length) loadUrls(waiting, () => { if (mapRef === map) placeRoadPlantScatter(map); });
 }
 
+function townAnchorModel(name) {
+  return name.startsWith("tree_") || name.startsWith("rock_") || name.startsWith("bush_") || name.startsWith("house_") || name === "inn" || name === "chapel" || name === "town_wall" || name === "town_gate" || name === "well" || name === "market_stall" || name === "road_beech" || name === "road_alder" || name.startsWith("road_rock");
+}
+
+function scatterTownGrass(map) {
+  const clumps = [[], [], []];
+  const pebbles = [];
+  const stones = [];
+  const twigs = [];
+  const moss = [];
+  const ferns = [];
+  const well = townProp(map, "well");
+  const plaza = well || map.spawn || { x: 0, y: 0 };
+  const anchors = (map.props || []).filter((prop) => townAnchorModel(String(prop.model || "")));
+  const nearAnchor = (x, z, radius) => anchors.some((prop) => {
+    const dx = x - prop.x;
+    const dz = z - prop.y;
+    return dx * dx + dz * dz <= radius * radius;
+  });
+  const ts = map.tileSize;
+  const step = 20;
+  for (let x = step; x < (map.cols - 1) * ts; x += step) {
+    for (let z = step; z < (map.rows - 1) * ts; z += step) {
+      const col = Math.floor(x / ts);
+      const row = Math.floor(z / ts);
+      const tile = map.tiles[row * map.cols + col];
+      if (tile !== T.STONE && tile !== T.BRIDGE) continue;
+      const patch = roadFbm(x / 78, z / 78);
+      const drift = roadFbm(x / 29 + 5, z / 29 - 2);
+      const nearWall = townNearWall(map, col, row, 2);
+      const anchored = nearAnchor(x, z, 38);
+      const plazaDist = Math.hypot(x - plaza.x, z - plaza.y);
+      const hx = roadHash(x * 0.17, z * 0.13);
+      const hz = roadHash(z * 0.19, x * 0.11);
+      const px = x + (hx - 0.5) * step * 0.8;
+      const pz = z + (hz - 0.5) * step * 0.8;
+      let cover = patch * 0.58 + drift * 0.42;
+      if (nearWall) cover += 0.12;
+      if (anchored) cover += 0.1;
+      if (plazaDist < 250) continue;
+      const accent = nearWall || anchored;
+      if (accent && cover > 0.56 && hx > 0.58) {
+        const kind = drift < 0.42 ? 0 : drift > 0.68 ? 2 : 1;
+        const sc = 0.62 + hx * 0.38;
+        clumps[kind].push([px, 0, pz, hx * Math.PI * 2, sc, sc * (0.88 + hz * 0.18) * 0.62, 0.92 + hx * 0.1]);
+      }
+      if (cover > 0.58 && accent && hz > 0.84) ferns.push([px + 7, 0, pz - 5, hz * Math.PI * 2, 0.36 + hx * 0.12]);
+      if (cover <= 0.46 && hx > 0.86) moss.push([px, 0.12, pz, hz * Math.PI * 2, 0.9 + hx]);
+      if (accent && hx > 0.62) pebbles.push([px + 3, 0, pz - 2, hz * Math.PI * 2, 1.25 + hz * 0.7]);
+      if (nearWall && drift > 0.66 && hz > 0.58) stones.push([px - 4, 0, pz + 3, hx * Math.PI * 2, 1.1 + hz]);
+      if (hx > 0.78 && anchored) twigs.push([px, 0.28, pz, hz * Math.PI * 2, 0.95 + hx * 0.4]);
+    }
+  }
+  const add = (geo, mat, spots, mode) => {
+    if (!spots.length) return;
+    const inst = new THREE.InstancedMesh(geo, mat, spots.length);
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    spots.forEach((spot, i) => {
+      dummy.position.set(spot[0], spot[1], spot[2]);
+      dummy.rotation.set(mode === "twig" ? 1.25 : mode === "moss" ? -Math.PI / 2 : 0, spot[3], 0);
+      if (mode === "clump") dummy.scale.set(spot[4], spot[5], spot[4]);
+      else if (mode === "pebble" || mode === "stone") dummy.scale.set(spot[4], spot[4] * 0.42, spot[4] * 0.8);
+      else dummy.scale.setScalar(spot[4] || 1);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+      if (mode === "clump") {
+        color.setRGB(spot[6], spot[6], spot[6] * 0.9);
+        inst.setColorAt(i, color);
+      }
+    });
+    inst.castShadow = false;
+    inst.receiveShadow = true;
+    inst.frustumCulled = false;
+    terrainGroup.add(inst);
+  };
+  const grassMat = () => new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.94, side: THREE.DoubleSide });
+  add(roadGrassClumpGeometry(0), grassMat(), clumps[0], "clump");
+  add(roadGrassClumpGeometry(1), grassMat(), clumps[1], "clump");
+  add(roadGrassClumpGeometry(2), grassMat(), clumps[2], "clump");
+  add(new THREE.SphereGeometry(1.15, 6, 4), new THREE.MeshStandardMaterial({ color: 0x574f45, roughness: 0.94 }), pebbles, "pebble");
+  add(new THREE.SphereGeometry(1.7, 6, 4), new THREE.MeshStandardMaterial({ color: 0x4c463e, roughness: 0.94 }), stones, "stone");
+  add(new THREE.CylinderGeometry(0.06, 0.16, 5.2, 5), new THREE.MeshStandardMaterial({ color: 0x3d2b1a, roughness: 0.9 }), twigs, "twig");
+  add(new THREE.CircleGeometry(1.5, 6), new THREE.MeshStandardMaterial({ color: 0x1f2914, roughness: 0.96, side: THREE.DoubleSide }), moss, "moss");
+  terrainGroup.userData.townFerns = ferns;
+  placeTownPlantScatter(map);
+}
+
+function placeTownPlantScatter(map) {
+  const ferns = terrainGroup.userData.townFerns || [];
+  if (!ferns.length) return;
+  const url = envUrl("road_fern");
+  const src = templates.get(url);
+  if (!src) {
+    if (!templates.has(url)) loadUrls([url], () => { if (mapRef === map) placeTownPlantScatter(map); });
+    return;
+  }
+  src.updateMatrixWorld(true);
+  const meshes = [];
+  src.traverse((child) => {
+    if (child.isMesh) meshes.push(child);
+  });
+  const dummy = new THREE.Object3D();
+  const final = new THREE.Matrix4();
+  for (const mesh of meshes) {
+    const prev = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    const mat = standardFrom(prev, mesh);
+    mat.alphaTest = Math.max(mat.alphaTest || 0, 0.45);
+    mat.side = THREE.DoubleSide;
+    mat.transparent = false;
+    mat.depthWrite = true;
+    const inst = new THREE.InstancedMesh(mesh.geometry, mat, ferns.length);
+    const local = mesh.matrixWorld.clone();
+    ferns.forEach((spot, i) => {
+      dummy.position.set(spot[0], spot[1], spot[2]);
+      dummy.rotation.set(0, spot[3], 0);
+      dummy.scale.setScalar(21 * spot[4]);
+      dummy.updateMatrix();
+      final.multiplyMatrices(dummy.matrix, local);
+      inst.setMatrixAt(i, final);
+    });
+    inst.castShadow = false;
+    inst.receiveShadow = true;
+    inst.frustumCulled = false;
+    terrainGroup.add(inst);
+  }
+}
+
 function buildTerrain(map) {
   while (terrainGroup.children.length) terrainGroup.remove(terrainGroup.children[0]);
   const wallTown = [];
@@ -1329,7 +1469,7 @@ function buildTerrain(map) {
     if (found != null) return found;
     const id = positions.length / 3;
     lookup.set(key, id);
-    let y = road ? 0 : gallowsZone ? 0.04 : 0.08;
+    let y = road || map.art === "kit" ? 0 : gallowsZone ? 0.04 : 0.08;
     let wet = 0;
     let flood = 0;
     if (millZone) {
@@ -1393,6 +1533,7 @@ function buildTerrain(map) {
     mesh.frustumCulled = false;
     terrainGroup.add(mesh);
   }
+  if (map.art === "kit") scatterTownGrass(map);
   if (water.length) addTileLayer(water, 0x163040, null, 1.2, -1.1, false, 1);
   if (map.art !== "kit" && map.art !== "graveyard" && map.art !== "road" && map.art !== "crypt" && map.art !== "barrow" && map.art !== "mill" && map.art !== "gallows") {
     if (!addWallLayer(wallTown, "wall")) addTileLayer(wallTown.map(([x, z]) => [x, z]), 0x8a8680, maps.crypt, 34, 17, true, 1);
@@ -1403,7 +1544,63 @@ function buildTerrain(map) {
   }
 }
 
+function townProp(map, model) {
+  return (map.props || []).find((prop) => prop.model === model) || null;
+}
+
+function townNearWall(map, col, row, radius) {
+  for (let dz = -radius; dz <= radius; dz++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      const c = col + dx;
+      const r = row + dz;
+      if (c < 0 || r < 0 || c >= map.cols || r >= map.rows) return true;
+      if (map.tiles[r * map.cols + c] === T.WALL) return true;
+    }
+  }
+  return false;
+}
+
+function townVisualBlend(map, col, row, tile) {
+  const ts = map.tileSize;
+  const x = (col + 0.5) * ts;
+  const z = (row + 0.5) * ts;
+  const well = townProp(map, "well");
+  const gate = townProp(map, "town_gate");
+  const plaza = well || map.spawn || { x, y: z };
+  const distPlaza = Math.hypot(x - plaza.x, z - plaza.y);
+  const distGate = gate ? Math.hypot(x - gate.x, z - gate.y) : 9999;
+  let dirt = 0.16;
+  let cobble = 0.84;
+  let earth = 0;
+  if (distPlaza < 150) {
+    cobble = 1;
+    dirt = 0.06;
+  } else if (distPlaza < 250) {
+    cobble = 0.64;
+    dirt = 0.36;
+  } else {
+    cobble = 0.4;
+    dirt = 0.52;
+  }
+  if (distGate < 168 || tile === T.BRIDGE) {
+    dirt = Math.max(dirt, 0.74);
+    cobble = Math.min(cobble, 0.36);
+  }
+  if (townNearWall(map, col, row, 2)) {
+    earth = 0.78;
+    cobble *= 0.32;
+    dirt *= 0.42;
+  }
+  if (tile === T.WALL) {
+    earth = 0.58;
+    cobble = 0.42;
+    dirt = 0.1;
+  }
+  return [dirt, cobble, earth, 0];
+}
+
 function cellBlend(tile, map, col, row) {
+  if (map.art === "kit") return townVisualBlend(map, col, row, tile);
   if (tile === T.PATH) return [1, 0, 0, 0];
   if (tile === T.STONE || tile === T.WELL) return [0, 1, 0, 0];
   if (tile === T.CRYPT) return [0, 0, 1, 0];
@@ -1482,6 +1679,17 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
     shader.uniforms.uMillFlood = { value: maps.millFlood || maps.mud || null };
     shader.uniforms.uTownCobble = { value: maps.townCobble || maps.cobble || maps.stone || null };
     shader.uniforms.uTownMud = { value: maps.townMud || maps.mud || null };
+    shader.uniforms.uTownDirt = { value: maps.townDirt || maps.townMud || maps.mud || null };
+    shader.uniforms.uTownEarth = { value: maps.townEarth || maps.grass || null };
+    shader.uniforms.uTownCobbleH = { value: maps.townCobbleH || maps.townCobble || null };
+    shader.uniforms.uTownDirtH = { value: maps.townDirtH || maps.townDirt || null };
+    shader.uniforms.uTownEarthH = { value: maps.townEarthH || maps.townEarth || null };
+    shader.uniforms.uTownCobbleN = { value: maps.townCobbleN || null };
+    shader.uniforms.uTownDirtN = { value: maps.townDirtN || null };
+    shader.uniforms.uTownEarthN = { value: maps.townEarthN || null };
+    shader.uniforms.uTownCobbleAO = { value: maps.townCobbleAO || maps.townCobble || null };
+    shader.uniforms.uTownDirtAO = { value: maps.townDirtAO || maps.townDirt || null };
+    shader.uniforms.uTownEarthAO = { value: maps.townEarthAO || maps.townEarth || null };
     shader.uniforms.uYardPath = { value: maps.yardPath || maps.graveyard || null };
     shader.uniforms.uYardStone = { value: maps.yardStone || maps.cobble || null };
     shader.uniforms.uRoadGrass = { value: maps.roadGrass || maps.grass || null };
@@ -1526,6 +1734,17 @@ uniform sampler2D uMoor;
 uniform sampler2D uMillFlood;
 uniform sampler2D uTownCobble;
 uniform sampler2D uTownMud;
+uniform sampler2D uTownDirt;
+uniform sampler2D uTownEarth;
+uniform sampler2D uTownCobbleH;
+uniform sampler2D uTownDirtH;
+uniform sampler2D uTownEarthH;
+uniform sampler2D uTownCobbleN;
+uniform sampler2D uTownDirtN;
+uniform sampler2D uTownEarthN;
+uniform sampler2D uTownCobbleAO;
+uniform sampler2D uTownDirtAO;
+uniform sampler2D uTownEarthAO;
 uniform sampler2D uYardPath;
 uniform sampler2D uYardStone;
 uniform sampler2D uRoadGrass;
@@ -1753,33 +1972,51 @@ if (uCryptZone > 0.5) {
   col = mix(flag, ring, smoothstep(0.2, 0.75, vBlend.x));
 }
 if (uKit > 0.5) {
-  vec2 cA = vWorld / 92.0;
-  vec2 cB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 210.0);
-  vec2 cC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
+  vec2 cA = vWorld / 78.0;
+  vec2 cB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 168.0);
+  vec2 cC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 48.0);
   vec3 cobble = texture2D(uTownCobble, cA).rgb * 0.58
     + texture2D(uTownCobble, cB).rgb * 0.28
     + texture2D(uTownCobble, cC).rgb * 0.14;
-  float kWide = yardNoise(vWorld / 280.0);
-  float kMid = yardNoise(mat2(0.66, -0.75, 0.75, 0.66) * (vWorld / 110.0));
-  vec2 cD = mat2(0.28, -0.96, 0.96, 0.28) * (vWorld / 147.0);
-  cobble = mix(cobble, texture2D(uTownCobble, cD).rgb, 0.22 + 0.16 * yardNoise(vWorld / 73.0));
-  cobble *= mix(vec3(0.86, 0.90, 0.96), vec3(1.04, 0.98, 0.90), smoothstep(0.3, 0.72, kWide));
-  cobble *= 0.92 + (kMid - 0.5) * 0.11;
-  float gritBreak = yardNoise(vWorld / 38.0);
-  float stoneShift = yardNoise(mat2(0.2, -0.98, 0.98, 0.2) * (vWorld / 51.0));
-  cobble = mix(cobble, cobble * vec3(0.78, 0.74, 0.68), smoothstep(0.55, 0.82, gritBreak) * 0.35);
-  cobble *= mix(vec3(0.9, 0.88, 0.84), vec3(1.08, 1.02, 0.94), smoothstep(0.28, 0.74, stoneShift));
-  vec2 mA = vWorld / 78.0;
-  vec2 mB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 190.0);
-  vec3 mud = texture2D(uTownMud, mA).rgb * 0.64 + texture2D(uTownMud, mB).rgb * 0.36;
-  float wet = yardNoise(vWorld / 64.0);
-  mud *= mix(vec3(0.78, 0.74, 0.68), vec3(0.62, 0.66, 0.70), smoothstep(0.42, 0.7, wet));
-  float mudMask = smoothstep(0.38, 0.72, yardNoise(vWorld / 86.0) + (1.0 - vBlend.y) * 0.35);
-  vec3 townGround = mix(cobble, mud, mudMask * 0.34);
-  townGround = mix(townGround, mud, smoothstep(0.28, 0.86, vBlend.x) * 0.55);
-  col = townGround;
-  float wetStone = smoothstep(0.4, 0.72, wet) * (0.35 + mudMask * 0.65);
-  col *= mix(vec3(1.0), vec3(0.78, 0.82, 0.88), wetStone * 0.45);
+  cobble *= vec3(0.92, 0.94, 0.90);
+  vec2 dA = vWorld / 70.0;
+  vec2 dB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 150.0);
+  vec3 dirt = texture2D(uTownDirt, dA).rgb * 0.64 + texture2D(uTownDirt, dB).rgb * 0.36;
+  dirt *= vec3(1.16, 0.98, 0.74);
+  vec2 eA = vWorld / 74.0;
+  vec2 eB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 158.0);
+  vec3 earth = texture2D(uTownEarth, eA).rgb * 0.62 + texture2D(uTownEarth, eB).rgb * 0.38;
+  earth *= vec3(0.84, 0.88, 0.72);
+  vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 64.0) - 0.5) * 140.0;
+  float fbm = yardNoise(warp / 24.0) * 0.52 + yardNoise(warp / 11.0) * 0.30 + yardNoise(warp / 6.0) * 0.18;
+  float dirtMask = clamp(vBlend.x + (fbm - 0.5) * 1.35, 0.0, 1.0);
+  float cobbleMask = clamp(vBlend.y + (yardNoise(warp / 28.0) - 0.5) * 0.85, 0.0, 1.0);
+  float earthMask = clamp(vBlend.z + (fbm - 0.5) * 1.25, 0.0, 1.0);
+  float ch = texture2D(uTownCobbleH, vWorld / 78.0).r;
+  float dh = texture2D(uTownDirtH, vWorld / 70.0).r;
+  float eh = texture2D(uTownEarthH, vWorld / 74.0).r;
+  float dirtT = smoothstep(0.16, 0.84, dirtMask);
+  float wa = ch + (1.0 - dirtT);
+  float wb = dh + dirtT;
+  float hm = max(wa, wb) - 0.18;
+  dirtT = max(wb - hm, 0.0) / max(max(wa - hm, 0.0) + max(wb - hm, 0.0), 1e-4);
+  col = mix(cobble, dirt, dirtT);
+  float earthT = smoothstep(0.14, 0.82, earthMask);
+  float ea = mix(ch, dh, dirtT) + (1.0 - earthT);
+  float eb = eh + earthT;
+  float em = max(ea, eb) - 0.18;
+  earthT = max(eb - em, 0.0) / max(max(ea - em, 0.0) + max(eb - em, 0.0), 1e-4);
+  col = mix(col, earth, earthT);
+  float wear = yardNoise(vec2((-vWorld.x * 0.92 + vWorld.y * 0.38) / 30.0, (vWorld.x * 0.38 + vWorld.y * 0.92) / 140.0));
+  col = mix(col, col * vec3(0.64, 0.58, 0.50), smoothstep(0.50, 0.72, wear) * dirtT * (1.0 - earthT) * 0.45);
+  float wet = smoothstep(0.42, 0.74, yardNoise(vWorld / 58.0));
+  float puddle = wet * dirtT * (1.0 - cobbleMask * 0.55) * (1.0 - earthT * 0.4);
+  puddle *= smoothstep(0.32, 0.62, 1.0 - dh);
+  col = mix(col, col * vec3(0.46, 0.52, 0.58), puddle);
+  col *= mix(vec3(1.0), vec3(0.78, 0.82, 0.88), wet * 0.38);
+  float ao = mix(texture2D(uTownCobbleAO, vWorld / 78.0).r, texture2D(uTownDirtAO, vWorld / 70.0).r, dirtT);
+  ao = mix(ao, texture2D(uTownEarthAO, vWorld / 74.0).r, earthT);
+  col *= mix(0.84, 1.0, ao);
 }
 if (uMill > 0.5) {
   float nWide = yardNoise(vWorld / 260.0);
@@ -1982,6 +2219,7 @@ function buildProps(map) {
   lay("mausoleum", piles.crypt);
   for (const spot of piles.candle.concat(piles.skull)) warmSpots.push({ x: spot[0], z: spot[1], candle: true });
   for (const prop of map.props) {
+    if (map.art === "kit" && prop.model === "grass_tufts") continue;
     if (prop.model) {
       const drawn = placeKit(prop);
       if (prop.light === "lantern" || prop.light === "torch") {
@@ -2011,7 +2249,10 @@ function buildProps(map) {
     else if (prop.kind === "gibbet") propGroup.add(makeGibbet(prop.x, prop.y));
     else if (prop.kind === "shrine") propGroup.add(makeShrine(prop.x, prop.y));
   }
-  if (map.art === "kit") addTownMist(map);
+  if (map.art === "kit") {
+    addTownMist(map);
+    placeTownPlantScatter(map);
+  }
   if (map.art !== "kit" && templates.get(PROP_URLS.pillar) && map.cols > 42 && map.rows > 36) {
     const col = 40;
     const row = 34;
@@ -2038,6 +2279,7 @@ function buildKitProps(map) {
       continue;
     }
     if (!prop.model) continue;
+    if (map.art === "kit" && prop.model === "grass_tufts") continue;
     if (prop.light === "lantern" || prop.light === "torch" || prop.light === "shrine" || prop.light === "fire") {
       warmSpots.push({
         x: prop.x,
@@ -2054,7 +2296,8 @@ function buildKitProps(map) {
   }
   const waiting = [];
   for (const [model, list] of groups) {
-    const url = envUrl(model);
+    const drawn = map.art === "kit" ? townMesh(model, true, list[0]) : model;
+    const url = envUrl(drawn);
     const src = templates.get(url);
     if (src) {
       instanceKit(src, list, map.art === "kit", map.art === "graveyard" || map.art === "road");
@@ -2064,6 +2307,7 @@ function buildKitProps(map) {
   }
   if (waiting.length) loadUrls(waiting, () => { if (mapRef === map) buildProps(map); });
   if (mists.length) addMoorMist(mists);
+  if (map.art === "kit") placeTownPlantScatter(map);
 }
 
 function moorMistMaterial() {
@@ -2166,8 +2410,12 @@ const TOWN_MESH = {
   chest: "town_crate",
   signpost: "town_notice",
   banner: "town_banner",
-  rock_a: "town_rock_a",
-  rock_c: "town_rock_c",
+  rock_a: "road_rock_a",
+  rock_c: "road_rock_c",
+  tree_oak: "road_beech",
+  tree_pine: "road_alder",
+  bush_a: "road_bush_a",
+  bush_b: "road_bush_b",
 };
 
 function townMesh(model, town, prop) {
@@ -4005,11 +4253,13 @@ function townKitMaterial(prev, mesh) {
   if (name.startsWith("town_") || ownMap) {
     const mat = standardFrom(prev, mesh);
     keepPbrMaps(mat, prev);
-    mat.side = /banner|cloth|flag|thatch|stall/.test(name) ? THREE.DoubleSide : THREE.FrontSide;
+    const foliage = /fern|leaf|grass|frond|card/.test(name) || !!(prev && (prev.alphaTest > 0.01 || prev.alphaMap));
+    mat.side = foliage || /banner|cloth|flag|thatch|stall/.test(name) ? THREE.DoubleSide : THREE.FrontSide;
     mat.transparent = false;
     mat.opacity = 1;
     mat.depthWrite = true;
-    mat.alphaTest = 0;
+    mat.alphaTest = foliage ? Math.max(prev && prev.alphaTest ? prev.alphaTest : 0, 0.45) : 0;
+    if (foliage) mat.color.setRGB(0.40, 0.48, 0.32);
     return mat;
   }
   const mat = standardFrom(prev, mesh);
