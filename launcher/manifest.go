@@ -20,22 +20,28 @@ const (
 // Older releases only published windowsUrl/windowsSize/windowsSha256 for a
 // combined Grimhaven.exe. Newer releases split the engine and the game pack.
 type Manifest struct {
-	Commit         string `json:"commit"`
-	Short          string `json:"short"`
-	BuiltAt        string `json:"builtAt"`
-	Tag            string `json:"tag"`
-	WindowsURL     string `json:"windowsUrl"`
-	WindowsSize    int64  `json:"windowsSize"`
-	WindowsSHA256  string `json:"windowsSha256"`
-	EngineURL      string `json:"engineUrl"`
-	EngineSize     int64  `json:"engineSize"`
-	EngineSHA256   string `json:"engineSha256"`
-	PckURL         string `json:"pckUrl"`
-	PckSize        int64  `json:"pckSize"`
-	PckSHA256      string `json:"pckSha256"`
-	LauncherURL    string `json:"launcherUrl"`
-	LauncherSize   int64  `json:"launcherSize"`
-	LauncherSHA256 string `json:"launcherSha256"`
+	Commit          string `json:"commit"`
+	Short           string `json:"short"`
+	BuiltAt         string `json:"builtAt"`
+	Tag             string `json:"tag"`
+	WindowsURL      string `json:"windowsUrl"`
+	WindowsSize     int64  `json:"windowsSize"`
+	WindowsSHA256   string `json:"windowsSha256"`
+	EngineURL       string `json:"engineUrl"`
+	EngineSize      int64  `json:"engineSize"`
+	EngineSHA256    string `json:"engineSha256"`
+	PckURL          string `json:"pckUrl"`
+	PckSize         int64  `json:"pckSize"`
+	PckSHA256       string `json:"pckSha256"`
+	LauncherURL     string `json:"launcherUrl"`
+	LauncherSize    int64  `json:"launcherSize"`
+	LauncherSHA256  string `json:"launcherSha256"`
+	EngineZstURL    string `json:"engineZstUrl"`
+	EngineZstSize   int64  `json:"engineZstSize"`
+	EngineZstSHA256 string `json:"engineZstSha256"`
+	PckZstURL       string `json:"pckZstUrl"`
+	PckZstSize      int64  `json:"pckZstSize"`
+	PckZstSHA256    string `json:"pckZstSha256"`
 }
 
 func ParseManifest(data []byte) (Manifest, error) {
@@ -61,6 +67,10 @@ func (m *Manifest) normalize() {
 	m.PckSHA256 = strings.ToLower(strings.TrimSpace(m.PckSHA256))
 	m.LauncherURL = strings.TrimSpace(m.LauncherURL)
 	m.LauncherSHA256 = strings.ToLower(strings.TrimSpace(m.LauncherSHA256))
+	m.EngineZstURL = strings.TrimSpace(m.EngineZstURL)
+	m.EngineZstSHA256 = strings.ToLower(strings.TrimSpace(m.EngineZstSHA256))
+	m.PckZstURL = strings.TrimSpace(m.PckZstURL)
+	m.PckZstSHA256 = strings.ToLower(strings.TrimSpace(m.PckZstSHA256))
 	if m.Short == "" && len(m.Commit) >= 7 {
 		m.Short = m.Commit[:7]
 	}

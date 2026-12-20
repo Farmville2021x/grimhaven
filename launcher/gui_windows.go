@@ -544,10 +544,11 @@ func startSync(repair bool) {
 
 	exe, _ := os.Executable()
 	result := Sync(SyncOptions{
-		HomeDir:      homeDir,
-		Log:          logger,
-		Repair:       repair,
-		LauncherPath: exe,
+		HomeDir:            homeDir,
+		Log:                logger,
+		Repair:             repair,
+		LauncherPath:       exe,
+		AutoUpdateLauncher: true,
 		Progress: func(p Progress) {
 			ui.mu.Lock()
 			ui.status = FormatProgress(p)
@@ -580,7 +581,17 @@ func startSync(repair bool) {
 		ui.installed = "Not installed"
 		ui.playable = false
 	}
-	ui.banner = result.LauncherOutdated
+	if result.LauncherRestart {
+		ui.status = "Restarting to finish the launcher update…"
+		ui.busy = true
+		ui.playEnabled = false
+		ui.mu.Unlock()
+		post(hwnd, wmAppDone)
+		logger.Printf("exiting so the launcher update can finish")
+		post(hwnd, wmClose)
+		return
+	}
+	ui.banner = result.LauncherOutdated && !result.LauncherRestart
 	ui.launcherURL = result.LauncherURL
 	if result.LauncherURL == "" {
 		ui.launcherURL = "https://github.com/Farmville2021x/grimhaven/releases/download/latest/GrimhavenLauncher.exe"
