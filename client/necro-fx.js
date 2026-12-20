@@ -1,10 +1,11 @@
-// Spawn cracks, spinning bone shards, skeleton arrows, corpse bursts, and impact puffs.
-// A few clones are reused. Nothing here changes damage or timing on the server.
+// Spawn cracks, spinning bone shards, skeleton arrows, corpse bursts, impact puffs,
+// Bone Cage, and Soul Drain. A few clones are reused. Nothing here changes damage
+// or timing on the server.
 
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { assetUrl } from "./asset-url.js";
-import { BONE_VOLLEY_URL, CHARNEL_FX_URL, SKELETON_ARROW_URL, SPAWN_FX_URL } from "./looks.js";
+import { BONE_CAGE_FX_URL, BONE_VOLLEY_URL, CHARNEL_FX_URL, SKELETON_ARROW_URL, SOUL_DRAIN_FX_URL, SPAWN_FX_URL } from "./looks.js";
 import {
   IMPACT_SHEET,
   SPAWN_BURST,
@@ -20,11 +21,21 @@ const BONE_LENGTH = 20;
 const ARROW_LENGTH = 22;
 // Bind-pose ring is about 2 units across. The Detonate clip opens to this radius.
 const CHARNEL_AUTHORED_RADIUS = 2.35;
+// Cage radius 1.2 m is 28 game units. Drain length 4.0 m uses that same scale.
+export const CAGE_AUTHORED_RADIUS = 1.2;
+export const CAGE_GAME_RADIUS = 28;
+export const DRAIN_AUTHORED_LENGTH = 4;
+export const DRAIN_CHANNEL = 1.2;
+export const CAGE_GUARD = 5;
+const UNIT = CAGE_GAME_RADIUS / CAGE_AUTHORED_RADIUS;
 const POOL_SPAWN = 8;
 const POOL_BONE = 24;
 const POOL_ARROW = 16;
 const POOL_CHARNEL = 6;
+const POOL_CAGE = 4;
+const POOL_DRAIN = 4;
 const POOL_IMPACT = 16;
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
 const TEX = {
   burst: "/textures/fx_spawn_burst_4x4.png",
@@ -35,7 +46,46 @@ const TEX = {
   impact: "/textures/fx_bone_impact_4x4.webp",
   ring: "/textures/fx_detonation_ring.png",
   smoke: "/textures/fx_detonation_smoke.png",
+  cageRing: "/textures/fx_bone_cage_ring.png",
+  soulRibbon: "/textures/fx_soul_ribbon.png",
+  soulOrb: "/textures/fx_soul_orb.png",
+  soulVortex: "/textures/fx_soul_vortex.png",
 };
+
+// First foe on the drain line, otherwise the beam endpoint.
+export function drainAim(fromX, fromY, toX, toY, foes) {
+  const dx = (Number(toX) || 0) - (Number(fromX) || 0);
+  const dy = (Number(toY) || 0) - (Number(fromY) || 0);
+  const reach = Math.hypot(dx, dy);
+  if (!(reach > 1) || !foes) return { x: Number(toX) || 0, y: Number(toY) || 0, id: null };
+  const ux = dx / reach;
+  const uy = dy / reach;
+  let best = null;
+  let bestAlong = Infinity;
+  const list = typeof foes.values === "function" ? foes.values() : foes;
+  for (const foe of list || []) {
+    if (!foe || foe.dead) continue;
+    const ex = (foe.rx ?? foe.x) - fromX;
+    const ey = (foe.ry ?? foe.y) - fromY;
+    const along = ex * ux + ey * uy;
+    const side = Math.abs(-ex * uy + ey * ux);
+    if (along > 0 && along < reach && side < 18 + (foe.radius || 0) && along < bestAlong) {
+      best = foe;
+      bestAlong = along;
+    }
+  }
+  if (!best) return { x: Number(toX) || 0, y: Number(toY) || 0, id: null };
+  return { x: best.rx ?? best.x, y: best.ry ?? best.y, id: best.id ?? null };
+}
+
+export function casterPoint(view, id, fallbackX, fallbackZ) {
+  if (view && id != null && id === view.selfId && view.ghost) {
+    return { x: view.ghost.x, z: view.ghost.y };
+  }
+  const player = view && view.players && typeof view.players.get === "function" ? view.players.get(id) : null;
+  if (player) return { x: player.rx ?? player.x, z: player.ry ?? player.y };
+  return { x: fallbackX, z: fallbackZ };
+}
 
 export function createNecroFx(parent) {
   const textures = {};
@@ -55,13 +105,19 @@ export function createNecroFx(parent) {
   const bones = [];
   const arrows = [];
   const charnels = [];
+  const cages = [];
+  const drains = [];
   const impacts = [];
   const boneById = new Map();
   const arrowById = new Map();
+  const cageByCaster = new Map();
+  const drainByCaster = new Map();
   let spawnReady = null;
   let boneReady = null;
   let arrowReady = null;
   let charnelReady = null;
+  let cageReady = null;
+  let drainReady = null;
 
   function fxLabel(obj) {
     let current = obj;
@@ -72,6 +128,8 @@ export function createNecroFx(parent) {
       if (name === "ArrowGlow" || name === "ArrowTrail" || name.startsWith("BoneArrow")) return name;
       if (name === "ShockwaveRing" || name === "CoreBurst" || name === "CenterGlow") return name;
       if (name.startsWith("Mist_") || name.startsWith("Splinter_")) return name;
+      if (name === "CageRing" || name === "CageGlow" || name.startsWith("CageChains") || name.startsWith("Rib_")) return name;
+      if (name.startsWith("Soul")) return name;
       current = current.parent;
     }
     return "";
@@ -143,6 +201,55 @@ export function createNecroFx(parent) {
   function prepareCharnel(src) {
     if (charnelReady || !src) return;
     charnelReady = src;
+  }
+
+  function prepareCage(src) {
+    if (cageReady || !src) return;
+    cageReady = src;
+  }
+
+  function prepareDrain(src) {
+    if (drainReady || !src) return;
+    drainReady = src;
+  }
+
+  function paintCage(root) {
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const label = fxLabel(obj);
+      if (label === "CageRing" && textures.cageRing) obj.material.map = textures.cageRing;
+      if (label === "CageGlow" && textures.glow) obj.material.map = textures.glow;
+      if (label === "CageChains_1" && textures.soulRibbon) obj.material.map = textures.soulRibbon;
+      if (label === "CageChains_2" && textures.smoke) obj.material.map = textures.smoke;
+      obj.material.needsUpdate = true;
+    });
+  }
+
+  function paintDrain(root) {
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const label = fxLabel(obj);
+      if ((label === "SoulRibbon_A" || label === "SoulRibbon_B") && textures.soulRibbon) obj.material.map = textures.soulRibbon;
+      if ((label === "SoulAbsorb_Caster" || label.startsWith("SoulMote_")) && textures.soulOrb) obj.material.map = textures.soulOrb;
+      if (label === "SoulVortex_Target" && textures.soulVortex) obj.material.map = textures.soulVortex;
+      if (label === "SoulShadowWisp" && textures.smoke) obj.material.map = textures.smoke;
+      obj.material.needsUpdate = true;
+    });
+  }
+
+  function switchClip(item, name, once) {
+    if (!item || !item.rig || !item.clips) return;
+    const clip = item.clips.find((row) => row.name === name);
+    if (!clip) return;
+    const next = item.rig.mixer.clipAction(clip);
+    if (item.rig.action && item.rig.action !== next) item.rig.action.fadeOut(0.08);
+    next.reset();
+    next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+    next.clampWhenFinished = !!once;
+    next.fadeIn(0.08);
+    next.play();
+    item.rig.action = next;
+    item.clipName = name;
   }
 
   function makeSpawn(src) {
@@ -228,6 +335,48 @@ export function createNecroFx(parent) {
     group.userData.fx = "charnel";
     parent.add(group);
     return { group, root, rig, age: 0 };
+  }
+
+  function makeCage(src) {
+    prepareCage(src);
+    const root = cloneGraphic(src, true);
+    paintCage(root);
+    const rig = playClip(root, src.animations, "Erupt", true);
+    const group = new THREE.Group();
+    group.add(root);
+    group.visible = false;
+    group.userData.fx = "bone_cage";
+    parent.add(group);
+    return { group, root, rig, clips: src.animations || [], clipName: "Erupt", age: 0, hold: CAGE_GUARD, casterId: null, x: 0, z: 0 };
+  }
+
+  function makeDrain(src) {
+    prepareDrain(src);
+    const root = cloneGraphic(src, true);
+    paintDrain(root);
+    const rig = playClip(root, src.animations, "Drain", false);
+    const group = new THREE.Group();
+    group.add(root);
+    group.visible = false;
+    group.userData.fx = "soul_drain";
+    parent.add(group);
+    return {
+      group,
+      root,
+      rig,
+      clips: src.animations || [],
+      clipName: "Drain",
+      age: 0,
+      left: DRAIN_CHANNEL,
+      casterId: null,
+      targetId: null,
+      x: 0,
+      z: 0,
+      x2: 0,
+      z2: 0,
+      beamX: 0,
+      beamZ: 0,
+    };
   }
 
   function makeImpact() {
@@ -494,21 +643,193 @@ export function createNecroFx(parent) {
     }
   }
 
-  function update(dt, camera, templates) {
+  function placeCage(item, x, z, radius) {
+    const reach = Number.isFinite(radius) && radius > 0 ? radius : CAGE_GAME_RADIUS;
+    item.root.scale.setScalar(reach / CAGE_AUTHORED_RADIUS);
+    item.root.position.set(0, 0, 0);
+    item.group.position.set(x, 0.2, z);
+    item.group.rotation.set(0, 0, 0);
+    item.x = x;
+    item.z = z;
+  }
+
+  function placeDrain(item, x, z, x2, z2) {
+    const dx = x2 - x;
+    const dz = z2 - z;
+    const dist = Math.max(8, Math.hypot(dx, dz));
+    item.group.position.set(x, 0, z);
+    item.root.position.set(0, 0, 0);
+    item.root.scale.set(UNIT, UNIT, dist / DRAIN_AUTHORED_LENGTH);
+    if (dx * dx + dz * dz > 1) {
+      item.group.quaternion.setFromUnitVectors(Z_AXIS, _drainDir.set(dx, 0, dz).normalize());
+    }
+    item.x = x;
+    item.z = z;
+    item.x2 = x2;
+    item.z2 = z2;
+  }
+
+  function takePool(list, poolMax, make, template) {
+    let item = take(list, null);
+    if (!item) {
+      if (list.length >= poolMax) item = list[0];
+      else item = take(list, () => make(template));
+    }
+    return item;
+  }
+
+  function cage(spec, template) {
+    if (!template || !spec || !Number.isFinite(spec.x) || !Number.isFinite(spec.z)) return;
+    prepareCage(template);
+    const casterId = spec.casterId != null ? spec.casterId : spec.id;
+    let item = casterId != null ? cageByCaster.get(casterId) : null;
+    if (!item) {
+      item = takePool(cages, POOL_CAGE, makeCage, template);
+      if (!item) return;
+      if (item.casterId != null) cageByCaster.delete(item.casterId);
+    }
+    paintCage(item.root);
+    item.casterId = casterId;
+    item.hold = Number(spec.duration) > 0 ? Number(spec.duration) : CAGE_GUARD;
+    item.age = 0;
+    item.phase = "erupt";
+    placeCage(item, spec.x, spec.z, spec.radius);
+    item.group.visible = true;
+    switchClip(item, "Erupt", true);
+    if (casterId != null) cageByCaster.set(casterId, item);
+    cages.splice(cages.indexOf(item), 1);
+    cages.push(item);
+  }
+
+  function drain(spec, template) {
+    if (!template || !spec || !Number.isFinite(spec.x) || !Number.isFinite(spec.z)) return;
+    prepareDrain(template);
+    const casterId = spec.casterId != null ? spec.casterId : spec.id;
+    let item = casterId != null ? drainByCaster.get(casterId) : null;
+    const fresh = !item;
+    if (!item) {
+      item = takePool(drains, POOL_DRAIN, makeDrain, template);
+      if (!item) return;
+      if (item.casterId != null) drainByCaster.delete(item.casterId);
+    }
+    paintDrain(item.root);
+    item.casterId = casterId;
+    item.targetId = spec.targetId ?? item.targetId ?? null;
+    const channel = Number(spec.duration) > 0 ? Number(spec.duration) : DRAIN_CHANNEL;
+    item.left = fresh ? channel : Math.max(item.left, 0.28);
+    if (fresh) item.age = 0;
+    const beamX = Number.isFinite(spec.x2) ? spec.x2 : spec.x + Math.cos(spec.angle || 0) * 200;
+    const beamZ = Number.isFinite(spec.z2) ? spec.z2 : spec.z + Math.sin(spec.angle || 0) * 200;
+    item.beamX = beamX;
+    item.beamZ = beamZ;
+    const aim = spec.foes ? drainAim(spec.x, spec.z, beamX, beamZ, spec.foes) : { x: beamX, y: beamZ, id: spec.targetId ?? null };
+    item.targetId = aim.id ?? spec.targetId ?? item.targetId ?? null;
+    placeDrain(item, spec.x, spec.z, aim.x, aim.y);
+    item.group.visible = true;
+    if (fresh && item.rig) {
+      item.rig.action.reset();
+      item.rig.action.setLoop(THREE.LoopRepeat, Infinity);
+      item.rig.action.play();
+    }
+    if (casterId != null) drainByCaster.set(casterId, item);
+    drains.splice(drains.indexOf(item), 1);
+    drains.push(item);
+  }
+
+  function follow(view) {
+    for (const item of cages) {
+      if (!item.group.visible) continue;
+      const at = casterPoint(view, item.casterId, item.x, item.z);
+      item.group.position.x = at.x;
+      item.group.position.z = at.z;
+      item.x = at.x;
+      item.z = at.z;
+    }
+    for (const item of drains) {
+      if (!item.group.visible) continue;
+      const at = casterPoint(view, item.casterId, item.x, item.z);
+      let x2 = item.x2;
+      let z2 = item.z2;
+      const foe = item.targetId != null && view && view.enemies && view.enemies.get(item.targetId);
+      if (foe && !foe.dead) {
+        x2 = foe.rx ?? foe.x;
+        z2 = foe.ry ?? foe.y;
+      } else if (view) {
+        const aim = drainAim(at.x, at.z, item.beamX ?? item.x2, item.beamZ ?? item.z2, view.enemies);
+        x2 = aim.x;
+        z2 = aim.y;
+        item.targetId = aim.id;
+      }
+      placeDrain(item, at.x, at.z, x2, z2);
+    }
+  }
+
+  function stepCage(item, dt) {
+    item.age += dt;
+    if (item.rig) item.rig.mixer.update(dt);
+    const erupt = item.clips.find((clip) => clip.name === "Erupt");
+    const crumble = item.clips.find((clip) => clip.name === "Crumble");
+    const eruptDur = erupt && erupt.duration ? erupt.duration : 0.367;
+    const crumbleDur = crumble && crumble.duration ? crumble.duration : 0.467;
+    if (item.phase === "erupt" && item.age >= eruptDur - 0.001) {
+      item.phase = "hold";
+      switchClip(item, "Hold", false);
+    }
+    if (item.phase !== "crumble" && item.age >= item.hold) {
+      item.phase = "crumble";
+      switchClip(item, "Crumble", true);
+    }
+    if (item.phase === "crumble" && item.age >= item.hold + crumbleDur - 0.001) {
+      item.group.visible = false;
+      if (item.casterId != null) cageByCaster.delete(item.casterId);
+    }
+  }
+
+  function stepDrain(item, dt) {
+    item.age += dt;
+    item.left -= dt;
+    if (item.rig) item.rig.mixer.update(dt);
+    if (item.left <= 0) {
+      item.group.visible = false;
+      if (item.casterId != null) drainByCaster.delete(item.casterId);
+    }
+  }
+
+  function clear() {
+    for (const item of cages) {
+      item.group.visible = false;
+    }
+    for (const item of drains) {
+      item.group.visible = false;
+    }
+    cageByCaster.clear();
+    drainByCaster.clear();
+  }
+
+  function update(dt, camera, templates, view) {
     const spawnSrc = templates(SPAWN_FX_URL);
     const boneSrc = templates(BONE_VOLLEY_URL);
     const arrowSrc = templates(SKELETON_ARROW_URL);
     const charnelSrc = templates(CHARNEL_FX_URL);
+    const cageSrc = templates(BONE_CAGE_FX_URL);
+    const drainSrc = templates(SOUL_DRAIN_FX_URL);
     if (spawnSrc) prepareSpawn(spawnSrc);
     if (boneSrc) prepareBone(boneSrc);
     if (arrowSrc) prepareArrow(arrowSrc);
     if (charnelSrc) prepareCharnel(charnelSrc);
+    if (cageSrc) prepareCage(cageSrc);
+    if (drainSrc) prepareDrain(drainSrc);
+    if (view) follow(view);
     for (const item of spawns) if (item.group.visible) stepSpawn(item, dt);
     for (const item of charnels) if (item.group.visible) stepCharnel(item, dt, camera);
+    for (const item of cages) if (item.group.visible) stepCage(item, dt);
+    for (const item of drains) if (item.group.visible) stepDrain(item, dt);
     stepFlight(bones, dt, camera, "Glow");
     stepFlight(arrows, dt, camera, "ArrowGlow");
     for (const item of impacts) if (item.sprite.visible) stepImpact(item, dt);
   }
 
-  return { burst, detonate, syncBones, syncArrows, update, puff };
+  return { burst, detonate, cage, drain, follow, clear, syncBones, syncArrows, update, puff };
 }
+
+const _drainDir = new THREE.Vector3();

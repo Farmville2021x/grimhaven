@@ -53,6 +53,8 @@ export const ATTACK_CLIPS = {
     bone_volley: { necro: 0.7333 },
     raise_archer: { necro: 0.9333 },
     charnel_detonation: { necro: 0.8667 },
+    bone_cage: { necro: 0.9 },
+    soul_drain: { necro: 1 },
   },
 };
 
