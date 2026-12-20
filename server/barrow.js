@@ -35,9 +35,9 @@ export const BARROW_MODELS = [
 ];
 
 const BOUNDS = {
-  burial_mound: { minX: -3.91, maxX: 4.01, minZ: -3.22, maxZ: 3.48 },
-  standing_stone: { minX: -0.59, maxX: 0.98, minZ: -0.58, maxZ: 0.42 },
-  standing_stone_pair: { minX: -1.72, maxX: 1.92, minZ: -1.88, maxZ: 0.41 },
+  burial_mound: { minX: -3.95, maxX: 3.95, minZ: -3.32, maxZ: 3.32 },
+  standing_stone: { minX: -0.59, maxX: 0.59, minZ: -0.45, maxZ: 0.45 },
+  standing_stone_pair: { minX: -1.64, maxX: 1.64, minZ: -1.36, maxZ: 1.36 },
   rock_a: { minX: -1.12, maxX: 1.29, minZ: -0.96, maxZ: 0.91 },
   rock_b: { minX: -0.73, maxX: 1.27, minZ: -0.79, maxZ: 0.71 },
   rock_c: { minX: -0.75, maxX: 0.9, minZ: -0.56, maxZ: 0.74 },
@@ -877,7 +877,10 @@ function dress(tiles, role, taken, cols, rows, props) {
     }
     const fit = overhang ? 0.86 + (hash(col, row) % 10) / 120 : maxScale(model, w, h, yaw);
     if (!(fit > 0.4)) return false;
-    const scale = overhang ? Math.min(1, fit) : fit * (0.94 + (hash(col + 1, row + 2) % 5) / 100);
+    const rocky = model.startsWith("rock_") || model === "outcrop" || model.startsWith("cliff_");
+    const scale = overhang
+      ? Math.min(1, fit)
+      : fit * (rocky ? 0.68 + (hash(col + 3, row + 5) % 28) / 100 : 0.94 + (hash(col + 1, row + 2) % 5) / 100);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) taken[(row + y) * cols + (col + x)] = 1;
     }
@@ -950,7 +953,7 @@ function dress(tiles, role, taken, cols, rows, props) {
     const col = index % cols;
     const row = (index / cols) | 0;
     const h = hash(col, row);
-    const yawJ = ((h % 100) / 100 - 0.5) * 0.35;
+    const yawJ = ((h % 100) / 100 - 0.5) * 1.6;
     if (dist[index] <= 4 && role[index] !== "ravine" && h % 9 === 0) {
       const tree = h % 2 ? "tree_dead" : "tree_pine";
       if (put(tree, col, row, 2, 2, ((h % 360) * Math.PI) / 180, true)) continue;
@@ -965,53 +968,14 @@ function dress(tiles, role, taken, cols, rows, props) {
 }
 
 function scatterLife(tiles, keep, cols, rows, props, pockets) {
-  let bushes = 0;
-  let tufts = 0;
-  for (let row = 3; row < rows - 3; row++) {
-    for (let col = 3; col < cols - 3; col++) {
-      const i = row * cols + col;
-      if (isSolid(tiles[i]) || keep[i]) continue;
-      if (pockets.some((pocket) => Math.hypot(pocket.col - col, pocket.row - row) < pocket.clear - 1)) continue;
-      let beside = false;
-      for (const [dc, dr] of [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ]) {
-        const c = col + dc;
-        const r = row + dr;
-        if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
-        if (isSolid(tiles[r * cols + c])) beside = true;
-      }
-      const h = hash(col, row);
-      if (!beside && h % 19 !== 0) continue;
-      const yaw = ((h % 20) - 10) * 0.1;
-      if (bushes < 70 && beside && h % 7 === 0) {
-        props.push({
-          model: h % 2 ? "bush_b" : "bush_a",
-          x: (col + 0.45 + (h % 5) * 0.03) * TILE_SIZE,
-          y: (row + 0.5) * TILE_SIZE,
-          yaw,
-          scale: 0.78 + (h % 4) * 0.05,
-          overhang: true,
-          blocks: [],
-        });
-        bushes += 1;
-      } else if (tufts < 140 && h % 6 === 0) {
-        props.push({
-          model: "grass_tufts",
-          x: (col + 0.5) * TILE_SIZE,
-          y: (row + 0.42) * TILE_SIZE,
-          yaw,
-          scale: 0.72 + (h % 5) * 0.06,
-          overhang: true,
-          blocks: [],
-        });
-        tufts += 1;
-      }
-    }
-  }
+  // Pale kit bushes and chunky grass tufts stay off the moor. Both clients
+  // scatter the approved slender wild-grass drifts, ferns, and stone clutter.
+  void tiles;
+  void keep;
+  void cols;
+  void rows;
+  void props;
+  void pockets;
 }
 
 function placeLights(tiles, cols, rows, props, trail) {
@@ -1035,5 +999,20 @@ function placeLights(tiles, cols, rows, props, trail) {
     });
     if (lantern) lanterns += 1;
     else torches += 1;
+  }
+  for (const mound of props.filter((prop) => prop.model === "burial_mound")) {
+    const col = clamp(Math.round(mound.x / TILE_SIZE) + 4, 3, cols - 4);
+    const row = clamp(Math.round(mound.y / TILE_SIZE) + 3, 3, rows - 4);
+    if (isSolid(tiles[row * cols + col])) continue;
+    props.push({
+      model: "torch_post",
+      x: (col + 0.5) * TILE_SIZE,
+      y: (row + 0.5) * TILE_SIZE,
+      yaw: ((hash(col, row) % 8) - 4) * 0.08,
+      scale: 0.94,
+      light: "torch",
+      overhang: true,
+      blocks: [],
+    });
   }
 }

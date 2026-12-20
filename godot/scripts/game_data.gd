@@ -316,7 +316,7 @@ func zone_mood(zone_id: String, art: String) -> Dictionary:
 		"crypt":
 			return _mood(Color("#141c26"), 0.00105, Color("#8aa0b8"), Color("#241c16"), Color("#c5d0de"), 0.82, 0.64, false)
 		"barrow", "barrow_downs":
-			return _mood(Color("#2a3e4e"), 0.00215, Color("#a8bdd2"), Color("#2c2822"), Color("#d5e0ee"), 1.08, 0.96, false)
+			return _mood(Color("#243444"), 0.00135, Color("#9aadc0"), Color("#2a241c"), Color("#d0dae6"), 1.10, 0.92, false)
 		"mill", "drowned_mill":
 			return _mood(Color("#2a3330"), 0.00048, Color("#d2c4ae"), Color("#3a2c20"), Color("#ffe2c4"), 1.08, 1.0, false)
 		"gallows", "gallows_road", "gibbet_fields":

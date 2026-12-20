@@ -10,7 +10,7 @@ export const GROUND_SAMPLERS = {
   crypt: ["uCryptFloor", "uCryptMortar", "uCryptFlagH", "uCryptMortarH", "uCryptFlagAO", "uCryptMortarAO"],
   kit: ["uTownCobble", "uTownDirt", "uTownEarth", "uTownCobbleH", "uTownDirtH", "uTownEarthH", "uTownCobbleAO", "uTownDirtAO", "uTownEarthAO"],
   road: ["uRoadGrass", "uRoadMud", "uRoadBank", "uRoadStone", "uRoadGrassH", "uRoadMudH", "uRoadBankH", "uRoadStoneH", "uRoadWaterN"],
-  barrow: ["uMoor", "uMoss", "uGrave"],
+  barrow: ["uBarrowEarth", "uBarrowPath", "uBarrowMoss", "uBarrowStone"],
   mill: ["uMud", "uMillFlood", "uCryptFloor", "uMoss", "uWood"],
   gallows: ["uMoss", "uGrave", "uMud", "uDirt"],
   "": ["uGrass", "uDirt", "uStone", "uCrypt", "uWood"],
@@ -51,6 +51,12 @@ float wetPatch = smoothstep(0.32, 0.72, yardNoise(vWorld / 64.0));
 float wetAmt = max(wetPatch, vRiver);
 float roadPuddle = smoothstep(0.58, 0.78, yardNoise(vWorld / 54.0));
 roughnessFactor = mix(roughnessFactor, 0.08, max(wetAmt, roadPuddle) * 0.9);`;
+  }
+  if (mode === "barrow") {
+    return `#include <roughnessmap_fragment>
+float wetPatch = smoothstep(0.32, 0.72, yardNoise(vWorld / 64.0));
+float roadPuddle = smoothstep(0.58, 0.78, yardNoise(vWorld / 54.0));
+roughnessFactor = mix(roughnessFactor, 0.08, max(wetPatch, roadPuddle) * 0.9);`;
   }
   if (mode === "kit") {
     return `#include <roughnessmap_fragment>
@@ -216,27 +222,57 @@ col = mix(col, deep, smoothstep(0.18, 0.72, vRiver));
 col *= mix(0.78, 1.0, mix(gh, mh, roadT));
 diffuseColor.rgb = col;`;
 
-const BARROW_COLOR = `vec2 hA = vWorld / 86.0;
-vec2 hB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 190.0);
-vec2 hC = mat2(-0.40, 0.92, -0.92, -0.40) * (vWorld / 54.0);
-vec3 heath = texture2D(uMoor, hA).rgb * 0.52
-  + texture2D(uMoor, hB).rgb * 0.30
-  + texture2D(uMoss, hC).rgb * 0.18;
-float bWide = yardNoise(vWorld / 240.0);
-float bMid = yardNoise(mat2(0.62, -0.78, 0.78, 0.62) * (vWorld / 96.0));
-heath *= mix(vec3(0.72, 0.80, 0.78), vec3(1.08, 1.0, 0.86), smoothstep(0.28, 0.74, bWide));
-heath *= 0.92 + (bMid - 0.5) * 0.28;
-float hLum = dot(heath, vec3(0.30, 0.52, 0.18));
-heath = mix(vec3(hLum), heath, 0.8);
-heath *= vec3(0.62, 0.72, 0.64);
-vec2 pA = vWorld / 70.0;
-vec2 pB = mat2(0.84, -0.54, 0.54, 0.84) * (vWorld / 160.0);
-vec3 peatTex = texture2D(uGrave, pA).rgb * 0.65 + texture2D(uGrave, pB).rgb * 0.35;
-float pLum = dot(peatTex, vec3(0.30, 0.52, 0.18));
-vec3 peat = vec3(0.40, 0.27, 0.15) * (0.78 + pLum * 1.35);
-peat *= mix(0.86, 1.12, yardNoise(vWorld / 64.0));
-vec3 col = mix(heath, peat, smoothstep(0.15, 0.85, vBlend.x));
-col = mix(col, peat, smoothstep(0.15, 0.85, vBlend.y));
+const BARROW_COLOR = `vec2 hA = vWorld / 94.0;
+vec2 hB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 202.0);
+vec2 hC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 58.0);
+vec3 heath = texture2D(uBarrowEarth, hA).rgb * 0.58
+  + texture2D(uBarrowEarth, hB).rgb * 0.28
+  + texture2D(uBarrowEarth, hC).rgb * 0.14;
+heath *= vec3(0.90, 0.94, 0.82);
+vec2 pA = vWorld / 86.0;
+vec2 pB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 184.0);
+vec3 peat = texture2D(uBarrowPath, pA).rgb * 0.64 + texture2D(uBarrowPath, pB).rgb * 0.36;
+peat *= vec3(1.22, 1.02, 0.76);
+vec2 mA = vWorld / 90.0;
+vec2 mB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 194.0);
+vec3 mossMoor = texture2D(uBarrowMoss, mA).rgb * 0.62 + texture2D(uBarrowMoss, mB).rgb * 0.38;
+mossMoor *= vec3(0.82, 0.88, 0.72);
+vec2 sA = vWorld / 78.0;
+vec2 sB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 168.0);
+vec2 sC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 48.0);
+vec3 stone = texture2D(uBarrowStone, sA).rgb * 0.58
+  + texture2D(uBarrowStone, sB).rgb * 0.28
+  + texture2D(uBarrowStone, sC).rgb * 0.14;
+stone *= vec3(0.88, 0.90, 0.84);
+vec3 ground = mix(heath, mossMoor, smoothstep(0.36, 0.64, yardNoise(vWorld / 46.0)));
+vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 64.0) - 0.5) * 150.0;
+float fbm = yardNoise(warp / 22.0) * 0.52 + yardNoise(warp / 11.0) * 0.30 + yardNoise(warp / 6.0) * 0.18;
+float roadMask = clamp(vBlend.x + (fbm - 0.5) * 1.55, 0.0, 1.0);
+float eh = dot(texture2D(uBarrowEarth, vWorld / 78.0).rgb, vec3(0.30, 0.52, 0.18));
+float ph = dot(texture2D(uBarrowPath, vWorld / 70.0).rgb, vec3(0.30, 0.52, 0.18));
+float mh = dot(texture2D(uBarrowMoss, vWorld / 74.0).rgb, vec3(0.30, 0.52, 0.18));
+float mossT = smoothstep(0.38, 0.62, yardNoise(vWorld / 48.0));
+float waM = eh + (1.0 - mossT);
+float wbM = mh + mossT;
+float hmM = max(waM, wbM) - 0.18;
+mossT = max(wbM - hmM, 0.0) / max(max(waM - hmM, 0.0) + max(wbM - hmM, 0.0), 1e-4);
+vec3 mossTint = texture2D(uBarrowMoss, vWorld / 74.0).rgb * vec3(0.70, 0.76, 0.62);
+vec3 col = mix(ground, mossTint, mossT * (1.0 - roadMask));
+float pathT = smoothstep(0.18, 0.82, roadMask);
+float wa = mix(eh, mh, mossT) + (1.0 - pathT);
+float wb = ph + pathT;
+float hm = max(wa, wb) - 0.18;
+pathT = max(wb - hm, 0.0) / max(max(wa - hm, 0.0) + max(wb - hm, 0.0), 1e-4);
+col = mix(col, peat, pathT);
+float cobbleT = smoothstep(0.18, 0.82, vBlend.y);
+col = mix(col, stone, cobbleT);
+float flags = smoothstep(0.40, 0.68, pathT) * smoothstep(0.36, 0.62, yardNoise(vWorld / 36.0)) * (1.0 - cobbleT);
+col = mix(col, stone * vec3(0.70, 0.72, 0.68), flags * 0.7);
+col *= mix(vec3(1.0), vec3(0.62, 0.68, 0.74), smoothstep(0.38, 0.72, yardNoise(vWorld / 58.0)) * 0.55);
+float puddle = smoothstep(0.58, 0.78, yardNoise(vWorld / 54.0)) * pathT * (1.0 - cobbleT);
+puddle *= smoothstep(0.35, 0.62, 1.0 - ph);
+col = mix(col, col * vec3(0.42, 0.48, 0.52), puddle);
+col *= mix(0.84, 1.0, mix(eh, ph, pathT));
 diffuseColor.rgb = col;`;
 
 const MILL_COLOR = `float nWide = yardNoise(vWorld / 260.0);

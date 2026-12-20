@@ -145,6 +145,7 @@ test("the barrow downs are an open moor of mounds, stones, and ravines", () => {
     assert.equal(used.has(model), true, model);
   }
   assert.ok(map.props.filter((prop) => prop.kind === "mist").length >= 4);
+  assert.equal(map.props.some((prop) => prop.model === "bush_a" || prop.model === "bush_b" || prop.model === "grass_tufts"), false);
 
   const world = createWorld(defs);
   const zone = world.debug.zone("barrow_downs");
