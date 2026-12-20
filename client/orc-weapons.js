@@ -151,7 +151,7 @@ export function combatClipName(style, index = 0) {
   return names[Math.abs(index) % names.length];
 }
 
-const SKILL_BOW_CLIPS = new Set(["Skill_bow_basic_shot", "Skill_bow_split_shot"]);
+const SKILL_BOW_CLIPS = new Set(["Skill_bow_basic_shot", "Skill_bow_split_shot", "Skill_bow_skewer_shot", "Skill_bow_arrow_rain"]);
 
 export function isBowDrivenClip(name) {
   if (SKILL_BOW_CLIPS.has(name)) return true;

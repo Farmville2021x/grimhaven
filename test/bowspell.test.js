@@ -116,6 +116,101 @@ test("basic bolt names the gem on the shot and on the splash", () => {
   assert.equal(boom.style, "magic");
 });
 
+test("skewer shot names the caster, the gem, and each pierce", () => {
+  const { world, player } = worldOf();
+  world.debug.setLevel(player.id, 6);
+  const gem = giveGem(player, "skewer_shot", "skewer");
+  hold(world, player, "hunters_bow", [gem]);
+  const rat = quietRat(world);
+  world.debug.place(player.id, rat.x - 80, rat.y);
+  world.consumeEvents();
+  assert.equal(world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y }).ok, true);
+
+  const cast = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "skewer_shot");
+  assert.ok(cast);
+  assert.equal(cast.casterId, player.id);
+  assert.equal(cast.id, player.id);
+
+  const shot = world.snapshotFor(player.id).projectiles.find((pr) => pr.gemId === "skewer_shot");
+  assert.ok(shot);
+  assert.equal(shot.style, "bow");
+  assert.equal(shot.ownerId, player.id);
+
+  for (let i = 0; i < 20; i++) world.step(0.05);
+  const hit = world.consumeEvents().find((event) => event.kind === "hit" && event.gemId === "skewer_shot");
+  assert.ok(hit, "the pierce should carry gemId");
+  assert.equal(hit.casterId, player.id);
+  assert.equal(hit.id, player.id);
+  assert.equal(typeof hit.angle, "number");
+});
+
+test("arrow rain marks the patch, then lands with the gem", () => {
+  const { world, player } = worldOf();
+  world.debug.setLevel(player.id, 10);
+  const gem = giveGem(player, "arrow_rain", "rain");
+  hold(world, player, "hunters_bow", [gem]);
+  const rat = quietRat(world);
+  world.debug.place(player.id, rat.x - 70, rat.y);
+  world.consumeEvents();
+  assert.equal(world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y }).ok, true);
+
+  const events = world.consumeEvents();
+  const cast = events.find((event) => event.kind === "skill" && event.gemId === "arrow_rain" && event.radius == null);
+  const mark = events.find((event) => event.kind === "mark");
+  assert.ok(cast);
+  assert.equal(cast.casterId, player.id);
+  assert.equal(cast.id, player.id);
+  assert.equal(cast.delay, 0.55);
+  assert.ok(Math.abs(cast.x2 - rat.x) < 1);
+  assert.ok(Math.abs(cast.y2 - rat.y) < 1);
+  assert.ok(mark);
+  assert.equal(mark.gemId, "arrow_rain");
+  assert.equal(mark.casterId, player.id);
+  assert.equal(mark.id, player.id);
+  assert.equal(mark.radius, 58);
+  assert.equal(mark.delay, 0.55);
+  assert.ok(Math.abs(mark.x - rat.x) < 1);
+  assert.ok(Math.abs(mark.y - rat.y) < 1);
+  assert.equal(world.snapshotFor(player.id).projectiles.filter((pr) => pr.gemId === "arrow_rain").length, 0);
+
+  for (let i = 0; i < 8; i++) world.step(0.05);
+  assert.equal(world.consumeEvents().some((event) => event.kind === "skill" && event.gemId === "arrow_rain" && event.radius === 58), false);
+  for (let i = 0; i < 6; i++) world.step(0.05);
+  const land = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "arrow_rain" && event.radius === 58);
+  assert.ok(land, "the barrage should name the gem when it lands");
+  assert.equal(land.casterId, player.id);
+  assert.equal(land.delay, 0);
+  assert.ok(Math.abs(land.x - mark.x) < 1);
+  assert.ok(Math.abs(land.y - mark.y) < 1);
+});
+
+test("emberburst names the gem on the shot and on the splash", () => {
+  const { world, player } = worldOf();
+  const gem = giveGem(player, "emberburst", "ember");
+  hold(world, player, "ash_staff", [gem]);
+  const rat = quietRat(world);
+  world.debug.place(player.id, rat.x - 70, rat.y);
+  world.consumeEvents();
+  assert.equal(world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y }).ok, true);
+
+  const cast = world.consumeEvents().find((event) => event.kind === "skill");
+  assert.equal(cast.gemId, "emberburst");
+  assert.equal(cast.casterId, player.id);
+  assert.equal(cast.id, player.id);
+
+  const shot = world.snapshotFor(player.id).projectiles.find((pr) => pr.gemId === "emberburst");
+  assert.ok(shot);
+  assert.equal(shot.style, "magic");
+  assert.equal(shot.ownerId, player.id);
+
+  for (let i = 0; i < 24; i++) world.step(0.05);
+  const boom = world.consumeEvents().find((event) => event.kind === "explosion" && event.gemId === "emberburst");
+  assert.ok(boom, "the ember splash should carry gemId");
+  assert.equal(boom.style, "magic");
+  assert.equal(boom.casterId, player.id);
+  assert.equal(boom.radius, 40);
+});
+
 test("a plain bow shot still omits gemId", () => {
   const { world, player } = worldOf();
   world.debug.equipItem(player.id, "hunters_bow");
@@ -153,6 +248,9 @@ test("the bow and bolt files are served", async () => {
       "/models/skill_clips_bowspell.meshopt.glb",
       "/models/fx/fx_arrow.glb",
       "/models/fx/fx_basic_bolt.glb",
+      "/models/fx/fx_skewer_shot.glb",
+      "/models/fx/fx_arrow_rain.glb",
+      "/models/fx/fx_emberburst.glb",
     ]) {
       const redirect = await get(server.port, urlPath);
       assert.equal(redirect.status, 302, urlPath);

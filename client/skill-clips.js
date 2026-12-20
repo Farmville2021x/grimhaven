@@ -1,4 +1,4 @@
-// Skill clips for Basic Shot, Split Shot, and Basic Bolt.
+// Skill clips for the bow and spell gems.
 // They live in skill_clips_bowspell.meshopt.glb and bind by bone name
 // onto any actor that uses the shared 25-bone orc skeleton.
 // A KayKit rig keeps its own attack clip. The new effects still play.
@@ -30,6 +30,27 @@ export const SKILL_CLIPS = {
     style: "magic",
     duration: 0.733333,
     impact: 0.4545,
+  },
+  skewer_shot: {
+    clip: "Skill_bow_skewer_shot",
+    gem: "skewer_shot",
+    style: "bow",
+    duration: 1,
+    impact: 0.5667,
+  },
+  arrow_rain: {
+    clip: "Skill_bow_arrow_rain",
+    gem: "arrow_rain",
+    style: "bow",
+    duration: 1.2,
+    impact: 0.5278,
+  },
+  emberburst: {
+    clip: "Skill_magic_emberburst",
+    gem: "emberburst",
+    style: "magic",
+    duration: 0.866667,
+    impact: 0.4615,
   },
   call_skeleton: {
     clip: "Skill_necro_call_skeleton",
@@ -236,6 +257,9 @@ export function armSkillCast(state, event) {
   const gemId = event && event.gemId;
   const casterId = event && event.casterId != null ? event.casterId : event && event.id;
   if (!skillClipInfo(gemId) || casterId == null || !state) return false;
+  // Arrow Rain lands later as a second skill event. That one is the volley,
+  // not another draw of the bow.
+  if (gemId === "arrow_rain" && Number(event.radius) > 0) return false;
   const ent = state.players && state.players.get(casterId);
   if (!ent) {
     if (!state.pendingSkills) state.pendingSkills = [];

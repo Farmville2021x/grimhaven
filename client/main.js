@@ -927,7 +927,7 @@ function applyEvent(event) {
     burst(event.x, event.y, "#d8c8ff", 12);
     audio.magic();
   }
-  if (event.kind === "mark") {
+  if (event.kind === "mark" && !spellFx) {
     state.particles.push({
       kind: "ring",
       x: event.x,

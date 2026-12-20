@@ -413,9 +413,36 @@ export function performSkill(plan, angle, api) {
       x: api.player.x + Math.cos(angle) * Math.min(160, plan.shape.range || 160),
       y: api.player.y + Math.sin(angle) * Math.min(160, plan.shape.range || 160),
     };
-    api.event({ kind: "mark", x: aim.x, y: aim.y, radius: plan.shape.radius || 40, color: plan.color });
+    const radius = plan.shape.radius || 40;
+    const delay = plan.shape.delay || 0.4;
+    const id = casterId(api);
+    const gemId = gemIdOf(plan);
+    // Arrow Rain needs the telegraph on the client as soon as the bow lifts.
+    if (gemId === "arrow_rain") {
+      skillEvent(api, plan, {
+        fx: plan.fx,
+        x: api.player.x,
+        y: api.player.y,
+        angle,
+        color: plan.color,
+        x2: aim.x,
+        y2: aim.y,
+        delay,
+      });
+    }
+    api.event({
+      kind: "mark",
+      x: aim.x,
+      y: aim.y,
+      radius,
+      color: plan.color,
+      delay,
+      id,
+      casterId: id,
+      gemId,
+    });
     queue(api, {
-      t: plan.shape.delay || 0.4,
+      t: delay,
       kind: "ground",
       x: aim.x,
       y: aim.y,
@@ -594,7 +621,14 @@ export function tickGemEffects(player, dt, api) {
       for (const enemy of enemiesIn(api, effect.x, effect.y, effect.radius || 40)) {
         strike(effect.plan, enemy, api, damageOf(effect.plan, enemy, api), "spell");
       }
-      skillEvent(api, effect.plan, { fx: effect.plan.fx || "rain", x: effect.x, y: effect.y, radius: effect.radius, color: effect.plan.color });
+      skillEvent(api, effect.plan, {
+        fx: effect.plan.fx || "rain",
+        x: effect.x,
+        y: effect.y,
+        radius: effect.radius,
+        color: effect.plan.color,
+        delay: 0,
+      });
       effect.hits -= 1;
       if (effect.hits > 0) {
         effect.t = effect.every || 0.8;

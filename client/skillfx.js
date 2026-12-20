@@ -1,4 +1,4 @@
-// 3D shots for Basic Shot, Split Shot, and Basic Bolt.
+// 3D shots for the bow and spell gems.
 // Geometries and the steady materials are shared. Fading bursts clone a
 // material each, keep it in a small pool, and never allocate past the cap.
 
@@ -6,7 +6,10 @@ import * as THREE from "three";
 
 export const FX_ARROW_URL = "/models/fx/fx_arrow.glb";
 export const FX_BOLT_URL = "/models/fx/fx_basic_bolt.glb";
-export const FX_URLS = [FX_ARROW_URL, FX_BOLT_URL];
+export const FX_SKEWER_URL = "/models/fx/fx_skewer_shot.glb";
+export const FX_RAIN_URL = "/models/fx/fx_arrow_rain.glb";
+export const FX_EMBER_URL = "/models/fx/fx_emberburst.glb";
+export const FX_URLS = [FX_ARROW_URL, FX_BOLT_URL, FX_SKEWER_URL, FX_RAIN_URL, FX_EMBER_URL];
 
 // Skull tip of Weapon_Wand, in that node's glTF space (metres).
 export const WAND_TIP = new THREE.Vector3(0, 0, -0.5537);
@@ -15,35 +18,60 @@ const SHOT_PARTS = {
   basic_shot: ["Arrow_basic_shot", "ArrowTrail_basic_shot"],
   split_shot: ["Arrow_split_shot", "ArrowTrail_split_shot"],
   basic_bolt: ["BoltCore", "BoltHalo", "BoltSwirl", "BoltTrail"],
+  skewer_shot: ["SkewerArrow", "SkewerCore", "SkewerWindCone", "SkewerTrail"],
+  emberburst: ["EmberCore", "EmberFlameHalo", "EmberSwirl", "EmberTrail"],
 };
 
-const FLY_Y = { basic_shot: 18, split_shot: 18, basic_bolt: 20 };
+const SPELL_GEMS = new Set([...Object.keys(SHOT_PARTS), "arrow_rain"]);
+const WAND_GEMS = new Set(["basic_bolt", "emberburst"]);
+const BOW_GEMS = new Set(["basic_shot", "split_shot", "skewer_shot", "arrow_rain"]);
+
+const FLY_Y = { basic_shot: 18, split_shot: 18, basic_bolt: 20, skewer_shot: 18, emberburst: 20 };
 const LAUNCH = 0.1;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
+const NEG_Z = new THREE.Vector3(0, 0, -1);
+// Batch 2 arrows and trails are authored pointing down -Z. Batch 1 points +Z.
+const NEG_Z_GEMS = new Set(["skewer_shot", "emberburst"]);
+
+const RAIN_RING_RADIUS = 58;
+const EMBER_RING_RADIUS = 40;
+const RAIN_COUNT = 8;
+const RAIN_FALL = 0.3;
+const RAIN_STAGGER = 0.055;
+const RAIN_HEIGHT = 74;
 
 const parts = new Map();
 let arrowReady = false;
 let boltReady = false;
+let skewerReady = false;
+let rainReady = false;
+let emberReady = false;
 
 const shotPool = new Map();
 const liveShots = new Map();
 const burstPool = new Map();
 const liveBursts = [];
+const liveRains = [];
 const madeShots = new Map();
 const madeBursts = new Map();
 const SHOT_CAP = 16;
-const BURST_CAP = 8;
+const BURST_CAP = 16;
+const RAIN_CAP = 4;
 
 const castQueue = [];
 const impactQueue = [];
+const rainQueue = [];
 
 export function spellGem(gemId) {
-  return Object.prototype.hasOwnProperty.call(SHOT_PARTS, gemId);
+  return SPELL_GEMS.has(gemId);
 }
 
 export function fxReady(gemId) {
   if (gemId === "basic_bolt") return boltReady;
   if (gemId === "basic_shot" || gemId === "split_shot") return arrowReady;
+  if (gemId === "skewer_shot") return skewerReady;
+  if (gemId === "arrow_rain") return rainReady;
+  if (gemId === "emberburst") return emberReady;
   return false;
 }
 
@@ -54,25 +82,56 @@ export function tuneFxMaterial(mat, geometry) {
     mat.transparent = true;
     mat.depthWrite = false;
     mat.toneMapped = false;
+  } else if (mat.transparent && mat.userData && mat.userData.fx) {
+    mat.depthWrite = false;
+    mat.toneMapped = false;
+  } else if (mat.transparent && !mat.depthWrite) {
+    mat.blending = THREE.AdditiveBlending;
+    mat.depthWrite = false;
+    mat.toneMapped = false;
   }
   if (geometry && geometry.getAttribute && geometry.getAttribute("color")) mat.vertexColors = true;
   mat.needsUpdate = true;
   return mat;
 }
 
+function tunePart(obj) {
+  if (!obj) return;
+  obj.traverse((child) => {
+    if (!child.isMesh) return;
+    const mats = Array.isArray(child.material) ? child.material : [child.material];
+    for (const mat of mats) {
+      tuneFxMaterial(mat, child.geometry);
+      if (child.name === "EmberFlamePetals" && mat) {
+        mat.blending = THREE.AdditiveBlending;
+        mat.transparent = true;
+        mat.depthWrite = false;
+        mat.toneMapped = false;
+        mat.needsUpdate = true;
+      }
+    }
+    child.castShadow = false;
+    child.receiveShadow = false;
+  });
+}
+
 export function adoptFxScene(scene) {
   if (!scene || typeof scene.traverse !== "function") return 0;
   let n = 0;
   scene.traverse((obj) => {
-    if (!obj.isMesh || !obj.name) return;
-    tuneFxMaterial(obj.material, obj.geometry);
-    obj.castShadow = false;
-    obj.receiveShadow = false;
-    parts.set(obj.name, obj);
-    n += 1;
+    if (!obj.name || obj === scene) return;
+    if (obj.isMesh || (obj.children && obj.children.length && !obj.isMesh)) {
+      tunePart(obj);
+      parts.set(obj.name, obj);
+      n += 1;
+    }
   });
   arrowReady = SHOT_PARTS.basic_shot.every((name) => parts.has(name)) && parts.has("ArrowHitSpark") && parts.has("ArrowHitFlash");
   boltReady = SHOT_PARTS.basic_bolt.every((name) => parts.has(name)) && parts.has("SplashDecal") && parts.has("SplashFlare") && parts.has("SplashShards");
+  skewerReady = SHOT_PARTS.skewer_shot.every((name) => parts.has(name)) && parts.has("SkewerMuzzleFlash") && parts.has("SkewerPierceSpark");
+  rainReady = ["RainArrow", "RainStreak", "RainTargetRing", "RainImpactPuff", "RainLaunchFlash"].every((name) => parts.has(name));
+  emberReady = SHOT_PARTS.emberburst.every((name) => parts.has(name))
+    && ["EmberScorchRing", "EmberBurstFlare", "EmberFlamePetals", "EmberSparks"].every((name) => parts.has(name));
   return n;
 }
 
@@ -110,19 +169,33 @@ function actorRoot(actor) {
   return null;
 }
 
+function rainImpact(event) {
+  return event && event.gemId === "arrow_rain" && event.kind === "skill" && Number(event.radius) > 0;
+}
+
 export function queueSpellFx(event) {
   if (!event || !spellGem(event.gemId) || !fxReady(event.gemId)) return false;
   if (event.kind === "skill") {
+    if (rainImpact(event)) {
+      rainQueue.push(event);
+      if (rainQueue.length > 12) rainQueue.shift();
+      return true;
+    }
     castQueue.push(event);
     if (castQueue.length > 24) castQueue.shift();
     return true;
   }
-  if (event.kind === "hit" && (event.gemId === "basic_shot" || event.gemId === "split_shot")) {
+  if (event.kind === "mark" && event.gemId === "arrow_rain") {
+    rainQueue.push(event);
+    if (rainQueue.length > 12) rainQueue.shift();
+    return true;
+  }
+  if (event.kind === "hit" && (event.gemId === "basic_shot" || event.gemId === "split_shot" || event.gemId === "skewer_shot")) {
     impactQueue.push(event);
     if (impactQueue.length > 24) impactQueue.shift();
     return true;
   }
-  if (event.kind === "explosion" && event.gemId === "basic_bolt") {
+  if (event.kind === "explosion" && (event.gemId === "basic_bolt" || event.gemId === "emberburst")) {
     impactQueue.push(event);
     if (impactQueue.length > 24) impactQueue.shift();
     return true;
@@ -143,6 +216,36 @@ function meshFrom(src, material) {
   return mesh;
 }
 
+function cloneFadeMaterial(src) {
+  const mat = src.material.clone();
+  mat.depthWrite = false;
+  return mat;
+}
+
+function partFrom(src, fade) {
+  if (!src) return null;
+  if (src.isMesh) {
+    const mat = fade ? cloneFadeMaterial(src) : src.material;
+    const mesh = meshFrom(src, mat);
+    if (fade) mesh.userData.baseOpacity = mat.opacity == null ? 1 : mat.opacity;
+    return mesh;
+  }
+  const group = new THREE.Group();
+  group.name = src.name;
+  group.position.copy(src.position);
+  group.quaternion.copy(src.quaternion);
+  group.scale.copy(src.scale);
+  src.traverse((child) => {
+    if (!child.isMesh) return;
+    const mat = fade ? cloneFadeMaterial(child) : child.material;
+    const mesh = meshFrom(child, mat);
+    if (fade) mesh.userData.baseOpacity = mat.opacity == null ? 1 : mat.opacity;
+    group.add(mesh);
+  });
+  group.userData.rest = group.position.clone();
+  return group;
+}
+
 function takeShot(gemId) {
   const names = SHOT_PARTS[gemId];
   if (!names || names.some((name) => !parts.has(name))) return null;
@@ -156,7 +259,7 @@ function takeShot(gemId) {
   if ((madeShots.get(gemId) || 0) >= SHOT_CAP) return null;
   const next = new THREE.Group();
   next.name = gemId;
-  for (const name of names) next.add(meshFrom(parts.get(name)));
+  for (const name of names) next.add(partFrom(parts.get(name), false));
   next.userData.gemId = gemId;
   madeShots.set(gemId, (madeShots.get(gemId) || 0) + 1);
   return next;
@@ -182,20 +285,19 @@ function takeBurst(key, names) {
     group = new THREE.Group();
     group.name = key;
     group.userData.poolKey = key;
-    for (const name of names) {
-      const src = parts.get(name);
-      const mat = src.material.clone();
-      mat.depthWrite = false;
-      const mesh = meshFrom(src, mat);
-      mesh.userData.baseOpacity = mat.opacity == null ? 1 : mat.opacity;
-      group.add(mesh);
-    }
+    for (const name of names) group.add(partFrom(parts.get(name), true));
     madeBursts.set(key, (madeBursts.get(key) || 0) + 1);
   }
   group.visible = true;
   group.scale.set(1, 1, 1);
   group.rotation.set(0, 0, 0);
+  group.quaternion.identity();
   group.traverse((obj) => {
+    if (!obj.isMesh && obj !== group) {
+      obj.position.copy(obj.userData.rest || new THREE.Vector3());
+      obj.scale.set(1, 1, 1);
+      obj.rotation.set(0, 0, 0);
+    }
     if (!obj.isMesh) return;
     obj.position.copy(obj.userData.rest || new THREE.Vector3());
     obj.scale.set(1, 1, 1);
@@ -218,7 +320,7 @@ function retireBurst(burst, poolIt) {
 
 function aimPoint(event, y) {
   const angle = Number(event.angle) || 0;
-  const reach = event.gemId === "basic_bolt" ? 18 : 14;
+  const reach = WAND_GEMS.has(event.gemId) ? 18 : 14;
   return new THREE.Vector3(
     (Number(event.x) || 0) + Math.cos(angle) * reach,
     y,
@@ -232,7 +334,7 @@ function casterOf(event) {
 }
 
 function placeCast(group, event, actor) {
-  if (event.gemId === "basic_bolt") {
+  if (WAND_GEMS.has(event.gemId)) {
     const tip = wandTip(actor) || aimPoint(event, 22);
     group.position.copy(tip);
     return;
@@ -241,12 +343,22 @@ function placeCast(group, event, actor) {
   group.position.copy(bow);
 }
 
+function forwardOf(gemId) {
+  return NEG_Z_GEMS.has(gemId) ? NEG_Z : Z_AXIS;
+}
+
+function orient(obj, dir, gemId) {
+  if (!obj || dir.lengthSq() <= 1) return;
+  dir.normalize();
+  obj.quaternion.setFromUnitVectors(forwardOf(gemId), dir);
+}
+
 export function syncSpellShots(projectiles, group, actorById, now) {
   const handled = new Set();
   if (!group) return handled;
   const seen = new Set();
   for (const pr of projectiles || []) {
-    if (!spellGem(pr.gemId) || !fxReady(pr.gemId)) continue;
+    if (!SHOT_PARTS[pr.gemId] || !fxReady(pr.gemId)) continue;
     const id = pr.id;
     if (id == null || seen.has(id)) continue;
     let obj = liveShots.get(id);
@@ -255,7 +367,7 @@ export function syncSpellShots(projectiles, group, actorById, now) {
       if (!obj) continue;
       obj.userData.born = now;
       obj.userData.origin = null;
-      if (pr.gemId === "basic_bolt" && actorById && pr.ownerId != null) {
+      if (WAND_GEMS.has(pr.gemId) && actorById && pr.ownerId != null) {
         const tip = wandTip(actorById(pr.ownerId));
         if (tip) obj.userData.origin = tip;
       }
@@ -271,7 +383,7 @@ export function syncSpellShots(projectiles, group, actorById, now) {
     let x = px;
     let z = pz;
     const origin = obj.userData.origin;
-    if (origin && pr.gemId === "basic_bolt") {
+    if (origin && WAND_GEMS.has(pr.gemId)) {
       const age = Math.max(0, (now - obj.userData.born) / 1000);
       const t = Math.min(1, age / LAUNCH);
       x = origin.x + (px - origin.x) * t;
@@ -279,12 +391,8 @@ export function syncSpellShots(projectiles, group, actorById, now) {
       z = origin.z + (pz - origin.z) * t;
     }
     obj.position.set(x, y, z);
-    const dir = _dir.set(pr.vx || 0, 0, pr.vy || 0);
-    if (dir.lengthSq() > 1) {
-      dir.normalize();
-      obj.quaternion.setFromUnitVectors(Z_AXIS, dir);
-    }
-    const swirl = obj.getObjectByName("BoltSwirl");
+    orient(obj, _dir.set(pr.vx || 0, 0, pr.vy || 0), pr.gemId);
+    const swirl = obj.getObjectByName("BoltSwirl") || obj.getObjectByName("EmberSwirl");
     if (swirl) swirl.rotation.z += 0.15;
   }
   for (const [id, obj] of liveShots) {
@@ -298,21 +406,76 @@ export function syncSpellShots(projectiles, group, actorById, now) {
 const _dir = new THREE.Vector3();
 
 function spawnCast(event, parent, actor) {
-  const names = event.gemId === "basic_bolt" ? ["BoltHalo", "BoltSwirl"] : ["ArrowHitFlash"];
-  const group = takeBurst(event.gemId === "basic_bolt" ? "charge" : "flash", names);
+  if (event.gemId === "arrow_rain") return spawnRainLaunch(event, parent, actor);
+  const wand = WAND_GEMS.has(event.gemId);
+  const names = event.gemId === "emberburst"
+    ? ["EmberFlameHalo", "EmberSwirl"]
+    : event.gemId === "basic_bolt"
+      ? ["BoltHalo", "BoltSwirl"]
+      : event.gemId === "skewer_shot"
+        ? ["SkewerMuzzleFlash"]
+        : ["ArrowHitFlash"];
+  const key = wand ? (event.gemId === "emberburst" ? "ember-charge" : "charge") : (event.gemId === "skewer_shot" ? "skewer-flash" : "flash");
+  const group = takeBurst(key, names);
   if (!group) return null;
   placeCast(group, event, actor);
   parent.add(group);
   return {
     group,
-    kind: event.gemId === "basic_bolt" ? "charge" : "flash",
-    life: event.gemId === "basic_bolt" ? 0.36 : 0.18,
+    kind: wand ? "charge" : "flash",
+    life: wand ? 0.36 : 0.18,
     age: 0,
     event,
   };
 }
 
+function spawnRainLaunch(event, parent, actor) {
+  const flash = takeBurst("rain-flash", ["RainLaunchFlash"]);
+  if (!flash) return null;
+  placeCast(flash, event, actor);
+  parent.add(flash);
+  const streaks = [];
+  for (let i = 0; i < 3; i++) {
+    const streak = takeBurst("rain-up", ["RainStreak"]);
+    if (!streak) break;
+    placeCast(streak, event, actor);
+    streak.position.x += (i - 1) * 3;
+    streak.quaternion.setFromUnitVectors(NEG_Z, _up);
+    parent.add(streak);
+    streaks.push(streak);
+  }
+  return {
+    group: flash,
+    extras: streaks,
+    kind: "rain-launch",
+    life: 0.28,
+    age: 0,
+    event,
+  };
+}
+
+const _up = new THREE.Vector3(0, 1, 0);
+const _down = new THREE.Vector3(0, -1, 0);
+
 function spawnImpact(event, parent) {
+  if (event.kind === "explosion" && event.gemId === "emberburst") {
+    const group = takeBurst("ember-splash", ["EmberScorchRing", "EmberBurstFlare", "EmberFlamePetals", "EmberSparks"]);
+    if (!group) return null;
+    group.position.set(Number(event.x) || 0, 0, Number(event.y) || 0);
+    parent.add(group);
+    return { group, kind: "ember-splash", life: 0.62, age: 0, event };
+  }
+  if (event.gemId === "skewer_shot") {
+    const group = takeBurst("skewer-spark", ["SkewerPierceSpark"]);
+    if (!group) return null;
+    group.position.set(Number(event.x) || 0, 16, Number(event.y) || 0);
+    const angle = Number(event.angle);
+    if (Number.isFinite(angle)) {
+      group.quaternion.setFromUnitVectors(Z_AXIS, _dir.set(Math.cos(angle), 0, Math.sin(angle)));
+    }
+    parent.add(group);
+    return { group, kind: "spark", life: 0.26, age: 0, event };
+  }
   const splash = event.kind === "explosion" && event.gemId === "basic_bolt";
   const names = splash ? ["SplashDecal", "SplashFlare", "SplashShards"] : ["ArrowHitSpark", "ArrowHitFlash"];
   const group = takeBurst(splash ? "splash" : "spark", names);
@@ -329,23 +492,174 @@ function fadeMeshes(group, opacity) {
   });
 }
 
+function rainKey(event) {
+  const id = casterOf(event);
+  const x = Math.round(Number(event.x2 != null ? event.x2 : event.x) || 0);
+  const y = Math.round(Number(event.y2 != null ? event.y2 : event.y) || 0);
+  return `${id || "?"}:${x}:${y}`;
+}
+
+function findRain(event) {
+  const key = rainKey(event);
+  return liveRains.find((rain) => rain.key === key) || null;
+}
+
+function startRain(event, parent) {
+  if (liveRains.length >= RAIN_CAP) {
+    const old = liveRains.shift();
+    retireRain(old);
+  }
+  const x = Number(event.x2 != null && event.kind === "skill" && !rainImpact(event) ? event.x2 : event.x) || 0;
+  const y = Number(event.y2 != null && event.kind === "skill" && !rainImpact(event) ? event.y2 : event.y) || 0;
+  const radius = Number(event.radius) > 0 ? Number(event.radius) : RAIN_RING_RADIUS;
+  const delay = rainImpact(event) ? 0 : Math.max(0, Number(event.delay) || 0.55);
+  let rain = findRain({ ...event, x, y, x2: x, y2: y });
+  if (rain) {
+    if (rainImpact(event)) rain.delay = Math.min(rain.delay, rain.age);
+    return rain;
+  }
+  const ring = takeBurst("rain-ring", ["RainTargetRing"]);
+  if (!ring) return null;
+  ring.position.set(x, 0.4, y);
+  ring.scale.setScalar(radius / RAIN_RING_RADIUS);
+  parent.add(ring);
+  rain = {
+    key: rainKey({ ...event, x, y, x2: x, y2: y }),
+    group: ring,
+    x,
+    y,
+    radius,
+    delay,
+    age: 0,
+    spawned: 0,
+    arrows: [],
+    parent,
+    event,
+  };
+  liveRains.push(rain);
+  return rain;
+}
+
+function spawnRainArrow(rain) {
+  const arrow = takeBurst("rain-arrow", ["RainArrow", "RainStreak"]);
+  if (!arrow) return;
+  const i = rain.spawned;
+  const ang = (i / RAIN_COUNT) * Math.PI * 2 + 0.4;
+  const dist = rain.radius * (0.18 + (i % 3) * 0.22);
+  const x = rain.x + Math.cos(ang) * dist;
+  const z = rain.y + Math.sin(ang) * dist;
+  arrow.position.set(x, RAIN_HEIGHT, z);
+  arrow.quaternion.setFromUnitVectors(NEG_Z, _down);
+  rain.parent.add(arrow);
+  rain.arrows.push({ group: arrow, x, z, age: 0, landed: false });
+}
+
+function retireRain(rain) {
+  if (!rain) return;
+  if (rain.group) {
+    rain.group.visible = false;
+    if (rain.group.parent) rain.group.parent.remove(rain.group);
+    const pool = burstPool.get("rain-ring") || [];
+    burstPool.set("rain-ring", pool);
+    pool.push(rain.group);
+  }
+  for (const shot of rain.arrows) {
+    if (!shot.group) continue;
+    shot.group.visible = false;
+    if (shot.group.parent) shot.group.parent.remove(shot.group);
+    const pool = burstPool.get("rain-arrow") || [];
+    burstPool.set("rain-arrow", pool);
+    pool.push(shot.group);
+  }
+}
+
+function stepRain(rain, dt) {
+  rain.age += dt;
+  const ringLife = rain.delay + RAIN_COUNT * RAIN_STAGGER + RAIN_FALL + 0.35;
+  if (rain.group) {
+    const fade = Math.max(0, 1 - rain.age / ringLife);
+    fadeMeshes(rain.group, fade);
+    rain.group.rotation.y += dt * 0.6;
+  }
+  if (rain.age >= rain.delay && rain.spawned < RAIN_COUNT) {
+    const due = Math.min(RAIN_COUNT, 1 + Math.floor((rain.age - rain.delay) / RAIN_STAGGER));
+    while (rain.spawned < due) {
+      spawnRainArrow(rain);
+      rain.spawned += 1;
+    }
+  }
+  for (const shot of rain.arrows) {
+    if (shot.landed) continue;
+    shot.age += dt;
+    const t = Math.min(1, shot.age / RAIN_FALL);
+    shot.group.position.y = RAIN_HEIGHT * (1 - t);
+    fadeMeshes(shot.group, 1);
+    if (t < 1) continue;
+    shot.landed = true;
+    shot.group.visible = false;
+    const puff = takeBurst("rain-puff", ["RainImpactPuff"]);
+    if (puff) {
+      puff.position.set(shot.x, 0, shot.z);
+      rain.parent.add(puff);
+      liveBursts.push({ group: puff, kind: "rain-puff", life: 0.32, age: 0, event: rain.event });
+    }
+  }
+  const flying = rain.arrows.some((shot) => !shot.landed);
+  return rain.age < ringLife || flying || rain.spawned < RAIN_COUNT;
+}
+
 function stepBurst(burst, dt, actorById) {
   burst.age += dt;
   const t = burst.life > 0 ? burst.age / burst.life : 1;
   if (t >= 1) return false;
   const fade = 1 - t;
-  if (burst.kind === "charge" || burst.kind === "flash") {
+  if (burst.kind === "charge" || burst.kind === "flash" || burst.kind === "rain-launch") {
     const actor = actorById && casterOf(burst.event) != null ? actorById(casterOf(burst.event)) : null;
     placeCast(burst.group, burst.event, actor);
     burst.group.scale.setScalar(burst.kind === "charge" ? 0.55 + t * 0.9 : 0.4 + t * 1.1);
     fadeMeshes(burst.group, fade);
-    const swirl = burst.group.getObjectByName("BoltSwirl");
+    const swirl = burst.group.getObjectByName("BoltSwirl") || burst.group.getObjectByName("EmberSwirl");
     if (swirl) swirl.rotation.z += dt * 9;
+    if (burst.extras) {
+      for (const extra of burst.extras) {
+        placeCast(extra, burst.event, actor);
+        extra.position.y += t * 18;
+        extra.quaternion.setFromUnitVectors(NEG_Z, _up);
+        fadeMeshes(extra, fade);
+      }
+    }
     return true;
   }
-  if (burst.kind === "spark") {
+  if (burst.kind === "spark" || burst.kind === "rain-puff") {
     burst.group.scale.setScalar(0.45 + t * 1.15);
     fadeMeshes(burst.group, fade);
+    return true;
+  }
+  if (burst.kind === "ember-splash") {
+    const radius = Number(burst.event && burst.event.radius) > 0 ? Number(burst.event.radius) : EMBER_RING_RADIUS;
+    const ring = burst.group.getObjectByName("EmberScorchRing");
+    const flare = burst.group.getObjectByName("EmberBurstFlare");
+    const petals = burst.group.getObjectByName("EmberFlamePetals");
+    const sparks = burst.group.getObjectByName("EmberSparks");
+    if (ring) {
+      const s = (radius / EMBER_RING_RADIUS) * (0.25 + Math.min(1, t * 1.35) * 0.75);
+      ring.scale.setScalar(s);
+      ring.material.opacity = fade * 0.95;
+    }
+    if (flare) {
+      flare.scale.setScalar(0.3 + t * 1.15);
+      flare.material.opacity = Math.max(0, 1 - t * 1.25);
+    }
+    if (petals) {
+      petals.scale.setScalar(0.35 + t * 0.9);
+      petals.material.opacity = fade;
+    }
+    if (sparks) {
+      const rest = sparks.userData.rest || _zero;
+      sparks.position.set(rest.x, rest.y + t * 14, rest.z);
+      sparks.scale.setScalar(0.4 + t * 0.85);
+      sparks.material.opacity = fade;
+    }
     return true;
   }
   const decal = burst.group.getObjectByName("SplashDecal");
@@ -371,6 +685,18 @@ function stepBurst(burst, dt, actorById) {
 
 const _zero = new THREE.Vector3();
 
+function retireLaunch(burst) {
+  retireBurst(burst, true);
+  if (!burst.extras) return;
+  for (const extra of burst.extras) {
+    extra.visible = false;
+    if (extra.parent) extra.parent.remove(extra);
+    const pool = burstPool.get("rain-up") || [];
+    burstPool.set("rain-up", pool);
+    pool.push(extra);
+  }
+}
+
 export function tickSpellFx(dt, parent, actorById) {
   if (!parent) return;
   while (castQueue.length) {
@@ -379,16 +705,26 @@ export function tickSpellFx(dt, parent, actorById) {
     const burst = spawnCast(event, parent, actor);
     if (burst) liveBursts.push(burst);
   }
+  while (rainQueue.length) {
+    startRain(rainQueue.shift(), parent);
+  }
   while (impactQueue.length) {
     const event = impactQueue.shift();
     const burst = spawnImpact(event, parent);
     if (burst) liveBursts.push(burst);
   }
+  for (let i = liveRains.length - 1; i >= 0; i--) {
+    const rain = liveRains[i];
+    if (stepRain(rain, dt)) continue;
+    liveRains.splice(i, 1);
+    retireRain(rain);
+  }
   for (let i = liveBursts.length - 1; i >= 0; i--) {
     const burst = liveBursts[i];
     if (stepBurst(burst, dt, actorById)) continue;
     liveBursts.splice(i, 1);
-    retireBurst(burst, true);
+    if (burst.kind === "rain-launch") retireLaunch(burst);
+    else retireBurst(burst, true);
   }
 }
 
@@ -396,8 +732,14 @@ export function tickSpellFx(dt, parent, actorById) {
 export function resetSpellFx() {
   for (const obj of liveShots.values()) freeShot(obj);
   liveShots.clear();
-  for (const burst of liveBursts) retireBurst(burst, true);
+  for (const burst of liveBursts) {
+    if (burst.kind === "rain-launch") retireLaunch(burst);
+    else retireBurst(burst, true);
+  }
   liveBursts.length = 0;
+  for (const rain of liveRains) retireRain(rain);
+  liveRains.length = 0;
   castQueue.length = 0;
   impactQueue.length = 0;
+  rainQueue.length = 0;
 }
