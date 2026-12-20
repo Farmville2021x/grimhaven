@@ -3,13 +3,15 @@ package main
 import (
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"time"
 )
 
 func newHTTPClient(timeout time.Duration) *http.Client {
 	return &http.Client{
-		Timeout: timeout,
+		Timeout:   timeout,
+		Transport: newDownloadTransport(),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
 				return fmt.Errorf("stopped after 10 redirects")
@@ -17,6 +19,24 @@ func newHTTPClient(timeout time.Duration) *http.Client {
 			req.Header.Set("User-Agent", UserAgent)
 			return nil
 		},
+	}
+}
+
+func newDownloadTransport() *http.Transport {
+	return &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   20 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     false, // separate TCP connections, not HTTP/2 multiplex
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   DownloadConnections,
+		MaxConnsPerHost:       DownloadConnections + 2,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   15 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+		DisableCompression:    true,
 	}
 }
 

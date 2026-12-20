@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -20,23 +19,28 @@ type Progress struct {
 }
 
 type FileNeed struct {
-	Name   string
-	URL    string
-	Size   int64
-	SHA256 string
-	Dest   string
+	Name      string
+	URL       string
+	Size      int64
+	SHA256    string
+	Dest      string
+	ZstURL    string
+	ZstSize   int64
+	ZstSHA256 string
+	PatchPack bool
 }
 
 type SyncOptions struct {
-	HomeDir      string
-	ManifestURL  string
-	APIURL       string
-	Client       *http.Client
-	Log          *Logger
-	Repair       bool
-	Progress     func(Progress)
-	GameRunning  func() bool
-	LauncherPath string
+	HomeDir            string
+	ManifestURL        string
+	APIURL             string
+	Client             *http.Client
+	Log                *Logger
+	Repair             bool
+	Progress           func(Progress)
+	GameRunning        func() bool
+	LauncherPath       string
+	AutoUpdateLauncher bool
 }
 
 type SyncResult struct {
@@ -47,6 +51,7 @@ type SyncResult struct {
 	Updated          bool
 	NeedsCloseGame   bool
 	LauncherOutdated bool
+	LauncherRestart  bool
 	LauncherURL      string
 	Message          string
 	Err              error
@@ -108,11 +113,14 @@ func PlanDownloads(dir string, remote Manifest, repair bool) ([]FileNeed, error)
 	}
 	if engineNeed {
 		needs = append(needs, FileNeed{
-			Name:   EngineFileName,
-			URL:    remote.EngineURL,
-			Size:   remote.EngineSize,
-			SHA256: remote.EngineSHA256,
-			Dest:   enginePath(dir),
+			Name:      EngineFileName,
+			URL:       remote.EngineURL,
+			Size:      remote.EngineSize,
+			SHA256:    remote.EngineSHA256,
+			Dest:      enginePath(dir),
+			ZstURL:    remote.EngineZstURL,
+			ZstSize:   remote.EngineZstSize,
+			ZstSHA256: remote.EngineZstSHA256,
 		})
 	}
 	if remote.SplitPack() {
@@ -122,11 +130,15 @@ func PlanDownloads(dir string, remote Manifest, repair bool) ([]FileNeed, error)
 		}
 		if packNeed {
 			needs = append(needs, FileNeed{
-				Name:   PackFileName,
-				URL:    remote.PckURL,
-				Size:   remote.PckSize,
-				SHA256: remote.PckSHA256,
-				Dest:   packPath(dir),
+				Name:      PackFileName,
+				URL:       remote.PckURL,
+				Size:      remote.PckSize,
+				SHA256:    remote.PckSHA256,
+				Dest:      packPath(dir),
+				ZstURL:    remote.PckZstURL,
+				ZstSize:   remote.PckZstSize,
+				ZstSHA256: remote.PckZstSHA256,
+				PatchPack: true,
 			})
 		}
 	}
@@ -198,10 +210,30 @@ func Sync(opts SyncOptions) SyncResult {
 	}
 	result.Remote = remote
 	result.LauncherURL = remote.LauncherURL
-	if remote.LauncherSHA256 != "" && opts.LauncherPath != "" && fileExists(opts.LauncherPath) {
-		got, _, hashErr := sha256File(opts.LauncherPath)
-		if hashErr == nil && !strings.EqualFold(got, remote.LauncherSHA256) {
-			result.LauncherOutdated = true
+	if launcherNeedsUpdate(opts.LauncherPath, remote.LauncherSHA256) {
+		result.LauncherOutdated = true
+		if opts.AutoUpdateLauncher {
+			if opts.Log != nil {
+				opts.Log.Printf("launcher is outdated; downloading %s", remote.LauncherURL)
+			}
+			if opts.Progress != nil {
+				opts.Progress(Progress{Phase: "Updating launcher", File: LauncherName})
+			}
+			staged, stageErr := stageLauncherUpdate(opts, remote)
+			if stageErr != nil {
+				if opts.Log != nil {
+					opts.Log.Printf("launcher self-update download failed: %v", stageErr)
+				}
+			} else if applyErr := applyLauncherUpdate(opts.LauncherPath, staged, opts.Log); applyErr != nil {
+				if opts.Log != nil {
+					opts.Log.Printf("launcher self-update could not restart: %v", applyErr)
+				}
+			} else {
+				result.LauncherRestart = true
+				result.Message = "Restarting to finish the launcher update"
+				result.Playable = localInstallPlayable(dir, remote.SplitPack())
+				return result
+			}
 		}
 	}
 
@@ -275,74 +307,43 @@ func downloadAndReplace(client *http.Client, need FileNeed, progress func(Progre
 	if err := os.MkdirAll(filepath.Dir(need.Dest), 0o755); err != nil {
 		return err
 	}
-	req, err := http.NewRequest(http.MethodGet, need.URL, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("User-Agent", UserAgent)
-	req.Header.Set("Accept", "application/octet-stream")
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("HTTP %d while downloading %s", resp.StatusCode, need.Name)
-	}
-	out, err := os.Create(part)
-	if err != nil {
-		return err
-	}
-	total := need.Size
-	if total <= 0 && resp.ContentLength > 0 {
-		total = resp.ContentLength
-	}
-	phase := "Downloading " + friendlyName(need.Name)
-	started := time.Now()
-	var downloaded int64
-	buf := make([]byte, 64*1024)
-	lastReport := time.Time{}
-	for {
-		n, readErr := resp.Body.Read(buf)
-		if n > 0 {
-			if _, err := out.Write(buf[:n]); err != nil {
-				out.Close()
+
+	if need.PatchPack && fileExists(need.Dest) {
+		if log != nil {
+			log.Printf("trying incremental pack sync for %s", need.Name)
+		}
+		if _, err := syncPackIncremental(client, need.Dest, need.URL, part, need.Size, need.SHA256, progress, log); err == nil {
+			if err := replaceFile(part, need.Dest); err != nil {
 				_ = os.Remove(part)
 				return err
 			}
-			downloaded += int64(n)
-			if progress != nil && time.Since(lastReport) > 80*time.Millisecond {
-				elapsed := time.Since(started).Seconds()
-				speed := 0.0
-				if elapsed > 0 {
-					speed = float64(downloaded) / elapsed
-				}
-				progress(Progress{Phase: phase, File: need.Name, Downloaded: downloaded, Total: total, BytesPerSec: speed})
-				lastReport = time.Now()
+			if log != nil {
+				log.Printf("installed patched %s", need.Name)
 			}
-		}
-		if readErr == io.EOF {
-			break
-		}
-		if readErr != nil {
-			out.Close()
+			return nil
+		} else if log != nil {
+			log.Printf("incremental pack sync failed (%v); downloading full pack", err)
 			_ = os.Remove(part)
-			return readErr
 		}
 	}
-	if err := out.Close(); err != nil {
-		_ = os.Remove(part)
-		return err
-	}
-	if progress != nil {
-		elapsed := time.Since(started).Seconds()
-		speed := 0.0
-		if elapsed > 0 {
-			speed = float64(downloaded) / elapsed
+
+	if strings.TrimSpace(need.ZstURL) != "" {
+		if err := downloadCompressedAndReplace(client, need, part, progress, log); err == nil {
+			return nil
+		} else if log != nil {
+			log.Printf("compressed download failed for %s (%v); falling back to uncompressed", need.Name, err)
+			_ = os.Remove(part)
+			_ = os.Remove(part + ".zst")
 		}
-		progress(Progress{Phase: phase, File: need.Name, Downloaded: downloaded, Total: total, BytesPerSec: speed})
 	}
-	if err := verifyDownload(part, need.Size, need.SHA256); err != nil {
+
+	if err := downloadFile(client, downloadTarget{
+		URL:    need.URL,
+		Dest:   part,
+		Name:   need.Name,
+		Size:   need.Size,
+		SHA256: need.SHA256,
+	}, progress, log); err != nil {
 		_ = os.Remove(part)
 		if log != nil {
 			log.Printf("rejected %s: %v", need.Name, err)
@@ -354,7 +355,51 @@ func downloadAndReplace(client *http.Client, need FileNeed, progress func(Progre
 		return err
 	}
 	if log != nil {
-		log.Printf("installed %s (%d bytes)", need.Name, downloaded)
+		info, _ := os.Stat(need.Dest)
+		size := need.Size
+		if info != nil {
+			size = info.Size()
+		}
+		log.Printf("installed %s (%d bytes)", need.Name, size)
+	}
+	return nil
+}
+
+func downloadCompressedAndReplace(client *http.Client, need FileNeed, part string, progress func(Progress), log *Logger) error {
+	zstPart := part + ".zst"
+	_ = os.Remove(zstPart)
+	if log != nil {
+		log.Printf("downloading compressed %s from %s", need.Name, need.ZstURL)
+	}
+	if err := downloadFile(client, downloadTarget{
+		URL:    need.ZstURL,
+		Dest:   zstPart,
+		Name:   need.Name,
+		Size:   need.ZstSize,
+		SHA256: need.ZstSHA256,
+	}, progress, log); err != nil {
+		_ = os.Remove(zstPart)
+		return err
+	}
+	if progress != nil {
+		progress(Progress{Phase: "Unpacking " + friendlyName(need.Name), File: need.Name, Downloaded: need.ZstSize, Total: need.ZstSize})
+	}
+	if err := decompressZstdFile(zstPart, part); err != nil {
+		_ = os.Remove(zstPart)
+		_ = os.Remove(part)
+		return err
+	}
+	_ = os.Remove(zstPart)
+	if err := verifyDownload(part, need.Size, need.SHA256); err != nil {
+		_ = os.Remove(part)
+		return err
+	}
+	if err := replaceFile(part, need.Dest); err != nil {
+		_ = os.Remove(part)
+		return err
+	}
+	if log != nil {
+		log.Printf("installed %s from zstd payload", need.Name)
 	}
 	return nil
 }
@@ -385,10 +430,28 @@ func FormatProgress(p Progress) string {
 	if phase == "" {
 		phase = "Downloading"
 	}
+	eta := formatETA(p)
 	if p.Total > 0 {
-		return fmt.Sprintf("%s… %.1f / %.1f MB (%d%%) — %.1f MB/s", phase, gotMB, totalMB, pct, speedMB)
+		return fmt.Sprintf("%s… %.1f / %.1f MB (%d%%) — %.1f MB/s%s", phase, gotMB, totalMB, pct, speedMB, eta)
 	}
-	return fmt.Sprintf("%s… %.1f MB — %.1f MB/s", phase, gotMB, speedMB)
+	return fmt.Sprintf("%s… %.1f MB — %.1f MB/s%s", phase, gotMB, speedMB, eta)
+}
+
+func formatETA(p Progress) string {
+	if p.BytesPerSec <= 1 || p.Total <= p.Downloaded {
+		return ""
+	}
+	secs := int((float64(p.Total-p.Downloaded) / p.BytesPerSec) + 0.5)
+	if secs < 1 {
+		secs = 1
+	}
+	if secs < 60 {
+		return fmt.Sprintf(" — ETA %ds", secs)
+	}
+	if secs < 3600 {
+		return fmt.Sprintf(" — ETA %dm %02ds", secs/60, secs%60)
+	}
+	return fmt.Sprintf(" — ETA %dh %02dm", secs/3600, (secs%3600)/60)
 }
 
 func replaceFile(src, dest string) error {

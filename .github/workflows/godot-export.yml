@@ -132,6 +132,15 @@ jobs:
           test -f build/windows/Grimhaven.pck
           ls -l build/windows/Grimhaven.exe build/windows/Grimhaven.pck build/windows/GrimhavenLauncher.exe
 
+      - name: Compress Windows payloads with zstd
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zstd
+          zstd -9 -T0 -f godot/build/windows/Grimhaven.exe -o godot/build/windows/Grimhaven.exe.zst
+          zstd -9 -T0 -f godot/build/windows/Grimhaven.pck -o godot/build/windows/Grimhaven.pck.zst
+          ls -l godot/build/windows/Grimhaven.exe godot/build/windows/Grimhaven.exe.zst godot/build/windows/Grimhaven.pck godot/build/windows/Grimhaven.pck.zst
+
       - name: Write the release manifest
         id: manifest
         run: |
@@ -139,12 +148,18 @@ jobs:
           ENGINE="godot/build/windows/Grimhaven.exe"
           PACK="godot/build/windows/Grimhaven.pck"
           LAUNCHER="godot/build/windows/GrimhavenLauncher.exe"
+          ENGINE_ZST="godot/build/windows/Grimhaven.exe.zst"
+          PACK_ZST="godot/build/windows/Grimhaven.pck.zst"
           ENGINE_SIZE="$(stat -c%s "${ENGINE}")"
           PACK_SIZE="$(stat -c%s "${PACK}")"
           LAUNCHER_SIZE="$(stat -c%s "${LAUNCHER}")"
+          ENGINE_ZST_SIZE="$(stat -c%s "${ENGINE_ZST}")"
+          PACK_ZST_SIZE="$(stat -c%s "${PACK_ZST}")"
           ENGINE_SHA="$(sha256sum "${ENGINE}" | awk '{print tolower($1)}')"
           PACK_SHA="$(sha256sum "${PACK}" | awk '{print tolower($1)}')"
           LAUNCHER_SHA="$(sha256sum "${LAUNCHER}" | awk '{print tolower($1)}')"
+          ENGINE_ZST_SHA="$(sha256sum "${ENGINE_ZST}" | awk '{print tolower($1)}')"
+          PACK_ZST_SHA="$(sha256sum "${PACK_ZST}" | awk '{print tolower($1)}')"
           python3 - <<PY
           import json
           payload = {
@@ -155,9 +170,15 @@ jobs:
               "engineUrl": "https://github.com/Farmville2021x/grimhaven/releases/download/latest/Grimhaven.exe",
               "engineSize": int("${ENGINE_SIZE}"),
               "engineSha256": "${ENGINE_SHA}",
+              "engineZstUrl": "https://github.com/Farmville2021x/grimhaven/releases/download/latest/Grimhaven.exe.zst",
+              "engineZstSize": int("${ENGINE_ZST_SIZE}"),
+              "engineZstSha256": "${ENGINE_ZST_SHA}",
               "pckUrl": "https://github.com/Farmville2021x/grimhaven/releases/download/latest/Grimhaven.pck",
               "pckSize": int("${PACK_SIZE}"),
               "pckSha256": "${PACK_SHA}",
+              "pckZstUrl": "https://github.com/Farmville2021x/grimhaven/releases/download/latest/Grimhaven.pck.zst",
+              "pckZstSize": int("${PACK_ZST_SIZE}"),
+              "pckZstSha256": "${PACK_ZST_SHA}",
               "launcherUrl": "https://github.com/Farmville2021x/grimhaven/releases/download/latest/GrimhavenLauncher.exe",
               "launcherSize": int("${LAUNCHER_SIZE}"),
               "launcherSha256": "${LAUNCHER_SHA}",
@@ -190,7 +211,9 @@ jobs:
           path: |
             godot/build/windows/GrimhavenLauncher.exe
             godot/build/windows/Grimhaven.exe
+            godot/build/windows/Grimhaven.exe.zst
             godot/build/windows/Grimhaven.pck
+            godot/build/windows/Grimhaven.pck.zst
             godot/build/windows/version.json
           if-no-files-found: error
 
@@ -214,8 +237,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          NOTES="Automatic Windows build ${GITHUB_SHA}. Download GrimhavenLauncher.exe once; later updates patch Grimhaven.pck."
-          ASSETS="godot/build/windows/GrimhavenLauncher.exe godot/build/windows/Grimhaven.exe godot/build/windows/Grimhaven.pck godot/build/windows/version.json"
+          NOTES="Automatic Windows build ${GITHUB_SHA}. Download GrimhavenLauncher.exe once; later updates reuse unchanged Grimhaven.pck files and fetch zstd payloads for full downloads."
+          ASSETS="godot/build/windows/GrimhavenLauncher.exe godot/build/windows/Grimhaven.exe godot/build/windows/Grimhaven.exe.zst godot/build/windows/Grimhaven.pck godot/build/windows/Grimhaven.pck.zst godot/build/windows/version.json"
           if gh release view latest >/dev/null 2>&1; then
             gh release upload latest ${ASSETS} --clobber
             gh release edit latest --title "Latest Grimhaven desktop build" --notes "${NOTES}"

@@ -12,7 +12,7 @@ You need a GitHub login that can see this repository.
 2. Download **GrimhavenLauncher.exe**.
 3. Double-click **GrimhavenLauncher.exe**.
 
-Keep that launcher wherever you like, including the Desktop. It installs the game under `%LocalAppData%\Grimhaven\game\` and writes `%LocalAppData%\Grimhaven\launcher.log` if something goes wrong. On later launches it checks GitHub and downloads only the files whose SHA-256 changed: usually **Grimhaven.pck**, and **Grimhaven.exe** only when the Godot engine itself changes. Press **PLAY** after the launcher says it is ready. If GitHub is unreachable and a local install already exists, **PLAY** still works. The login screen shows the short build hash in a corner, such as `Build b9b38ba`.
+Keep that launcher wherever you like, including the Desktop. It installs the game under `%LocalAppData%\Grimhaven\game\` and writes `%LocalAppData%\Grimhaven\launcher.log` if something goes wrong. On later launches it checks GitHub and downloads only what changed: usually a few MB of **Grimhaven.pck** files, and **Grimhaven.exe** only when the Godot engine itself changes. Full downloads use parallel Range requests and the smaller `.zst` payloads. Press **PLAY** after the launcher says it is ready. If GitHub is unreachable and a local install already exists, **PLAY** still works. The login screen shows the short build hash in a corner, such as `Build b9b38ba`.
 
 You can still download a zip from **Actions → Godot desktop build** if you want the Linux or Mac export from a specific run. Windows builds now ship **Grimhaven.exe** (the engine) next to **Grimhaven.pck** (the game). Keep those two files together if you copy a build by hand.
 
