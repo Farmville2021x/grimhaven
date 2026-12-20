@@ -50,7 +50,8 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 			var z1 := z0 + ts
 			var y := 0.0
 			if tile == GrimSim.T_WATER:
-				y = -14.0 if art == "road" else -2.5
+				# A shallow dip keeps the bank from becoming a straight cliff face.
+				y = -0.7 if art == "road" else -2.5
 			elif (tile == GrimSim.T_WALL or tile == GrimSim.T_WELL) and not modeled:
 				_box(st, x0, z0, x1, z1, 0.0, 10.0, GameData.tile_tint(tile))
 				continue
@@ -158,8 +159,6 @@ func _road_ground_material() -> Material:
 	var mud := _load_tex("res://assets/textures/road_mud_albedo.jpg")
 	var bank := _load_tex("res://assets/textures/road_bank_albedo.jpg")
 	var stone := _load_tex("res://assets/textures/road_stone_albedo.jpg")
-	var nrm := _load_tex("res://assets/textures/road_grass_normal.png")
-	var rough := _load_tex("res://assets/textures/road_grass_rough.png")
 	if shader is Shader and grass and mud and bank and stone:
 		var mat := ShaderMaterial.new()
 		mat.shader = shader
@@ -167,11 +166,28 @@ func _road_ground_material() -> Material:
 		mat.set_shader_parameter("mud_tex", mud)
 		mat.set_shader_parameter("bank_tex", bank)
 		mat.set_shader_parameter("stone_tex", stone)
-		if nrm:
-			mat.set_shader_parameter("grass_n", nrm)
-		if rough:
-			mat.set_shader_parameter("grass_r", rough)
-		mat.set_shader_parameter("normal_depth", 1.15)
+		var pairs := {
+			"grass_n": "road_grass_normal.jpg",
+			"mud_n": "road_mud_normal.jpg",
+			"bank_n": "road_bank_normal.jpg",
+			"stone_n": "road_stone_normal.jpg",
+			"water_n": "road_water_normal.jpg",
+			"grass_h": "road_grass_height.png",
+			"mud_h": "road_mud_height.png",
+			"bank_h": "road_bank_height.png",
+			"stone_h": "road_stone_height.png",
+			"grass_r": "road_grass_rough.png",
+			"mud_r": "road_mud_rough.png",
+			"bank_r": "road_bank_rough.png",
+			"stone_r": "road_stone_rough.png",
+			"grass_ao": "road_grass_ao.png",
+			"mud_ao": "road_mud_ao.png",
+		}
+		for key in pairs.keys():
+			var tex := _load_tex("res://assets/textures/" + str(pairs[key]))
+			if tex:
+				mat.set_shader_parameter(key, tex)
+		mat.set_shader_parameter("normal_depth", 1.35)
 		return mat
 	var fallback := StandardMaterial3D.new()
 	fallback.roughness = 0.72
@@ -182,6 +198,42 @@ func _road_ground_material() -> Material:
 		fallback.uv1_scale = Vector3(1.0 / 92.0, 1.0 / 92.0, 1.0)
 		fallback.texture_repeat = true
 	return fallback
+
+
+func _road_water(map: Dictionary) -> MeshInstance3D:
+	var cols := int(map.get("cols", 0))
+	var rows := int(map.get("rows", 0))
+	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
+	var tiles: Array = map.get("tiles", [])
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in rows:
+		for col in cols:
+			var i := row * cols + col
+			if i >= tiles.size() or int(tiles[i]) != GrimSim.T_WATER:
+				continue
+			var x0 := col * ts
+			var z0 := row * ts
+			_quad(st, x0, z0, x0 + ts, z0 + ts, -1.55, Color(0.08, 0.12, 0.14))
+	var inst := MeshInstance3D.new()
+	inst.name = "River"
+	inst.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.05, 0.09, 0.11, 0.82)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.06
+	mat.metallic = 0.0
+	mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	var nrm := _load_tex("res://assets/textures/road_water_normal.jpg")
+	if nrm:
+		mat.normal_enabled = true
+		mat.normal_texture = nrm
+		mat.normal_scale = 1.4
+		mat.uv1_scale = Vector3(0.08, 0.08, 1)
+		mat.texture_repeat = true
+	inst.material_override = mat
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return inst
 
 
 func _load_tex(path: String) -> Texture2D:
@@ -511,8 +563,27 @@ func _mesh_parts(path: String) -> Array:
 	if node:
 		_collect_mesh_parts(node, Transform3D.IDENTITY, parts)
 		node.free()
+	if _art == "road" and (path.contains("road_dead") or path.contains("road_snag") or path.contains("road_alder") or path.contains("road_beech")):
+		for part in parts:
+			_tint_bark_mesh(part["mesh"])
 	_mesh_cache[path] = parts
 	return parts
+
+
+func _tint_bark_mesh(mesh: Mesh) -> void:
+	if mesh == null:
+		return
+	for i in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(i)
+		if mat is BaseMaterial3D:
+			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+			var mat_name := str(copy.resource_name).to_lower()
+			if mat_name.contains("leaf") or mat_name.contains("card"):
+				continue
+			if copy.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				continue
+			copy.albedo_color = Color(0.36, 0.30, 0.24)
+			mesh.surface_set_material(i, copy)
 
 
 func _collect_mesh_parts(node: Node, xform: Transform3D, parts: Array) -> void:
@@ -595,6 +666,8 @@ func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 				copy.emission = Color("#ff6a18")
 				copy.emission_energy_multiplier = 5.5
 				copy.albedo_color = Color("#ff8a28")
+			elif _art == "road" and (mat_name.contains("bark") or mat_name.contains("trunk") or mat_name.contains("dead_bark")):
+				copy.albedo_color = Color(0.40, 0.34, 0.28)
 			mesh_node.mesh.surface_set_material(i, copy)
 			mesh_node.set_surface_override_material(i, copy)
 
@@ -603,6 +676,25 @@ func _apply_prop_draw(root: Node, model_name: String) -> void:
 	var shadows := _casts_shadow(model_name)
 	var small := _is_small(model_name)
 	_paint_draw(root, shadows, small)
+	if _art == "road" and (model_name.begins_with("road_dead") or model_name == "road_snag" or model_name == "road_alder" or model_name == "road_beech"):
+		_darken_bark(root)
+
+
+func _darken_bark(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh:
+			for i in mesh_node.mesh.get_surface_count():
+				var mat := mesh_node.get_active_material(i)
+				if mat is BaseMaterial3D:
+					var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+					var mat_name := str(copy.resource_name).to_lower()
+					if mat_name.contains("leaf") or mat_name.contains("card") or copy.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+						continue
+					copy.albedo_color = Color(0.38, 0.32, 0.26)
+					mesh_node.set_surface_override_material(i, copy)
+	for child in node.get_children():
+		_darken_bark(child)
 
 
 func _paint_draw(node: Node, shadows: bool, small: bool) -> void:
@@ -618,7 +710,7 @@ func _paint_draw(node: Node, shadows: bool, small: bool) -> void:
 
 
 func _maybe_light(node: Node3D, prop: Dictionary) -> bool:
-	if _lights >= 16:
+	if _lights >= (28 if _art == "road" else 16):
 		return false
 	var light := str(prop.get("light", ""))
 	var kind := str(prop.get("kind", ""))
@@ -637,7 +729,7 @@ func _maybe_light(node: Node3D, prop: Dictionary) -> bool:
 	omni.omni_range = 280.0 if town or yard or road else 96.0
 	omni.omni_attenuation = 1.15 if town or yard or road else 1.0
 	omni.light_specular = 0.85 if town or yard or road else 0.5
-	omni.shadow_enabled = false
+	omni.shadow_enabled = road
 	var lantern := (yard or road) and (light == "lantern" or model_name == "yard_lantern" or model_name == "road_lantern")
 	# Lantern cage hangs off the curved arm. Braziers keep the coal bed.
 	omni.position = Vector3(9.0 if lantern else 0.0, 40.0 if lantern else (28.0 if town or yard or road else 16.0), 0)

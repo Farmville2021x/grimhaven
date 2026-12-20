@@ -88,17 +88,22 @@ const TEX_URLS = {
   townMudN: "/textures/town_mud_normal.png",
   townMudR: "/textures/town_mud_rough.png",
   roadGrass: "/textures/road_grass_albedo.jpg",
-  roadGrassN: "/textures/road_grass_normal.png",
+  roadGrassN: "/textures/road_grass_normal.jpg",
   roadGrassR: "/textures/road_grass_rough.png",
+  roadGrassH: "/textures/road_grass_height.png",
   roadMud: "/textures/road_mud_albedo.jpg",
-  roadMudN: "/textures/road_mud_normal.png",
+  roadMudN: "/textures/road_mud_normal.jpg",
   roadMudR: "/textures/road_mud_rough.png",
+  roadMudH: "/textures/road_mud_height.png",
   roadBank: "/textures/road_bank_albedo.jpg",
-  roadBankN: "/textures/road_bank_normal.png",
+  roadBankN: "/textures/road_bank_normal.jpg",
   roadBankR: "/textures/road_bank_rough.png",
+  roadBankH: "/textures/road_bank_height.png",
   roadStone: "/textures/road_stone_albedo.jpg",
-  roadStoneN: "/textures/road_stone_normal.png",
+  roadStoneN: "/textures/road_stone_normal.jpg",
   roadStoneR: "/textures/road_stone_rough.png",
+  roadStoneH: "/textures/road_stone_height.png",
+  roadWaterN: "/textures/road_water_normal.jpg",
   townAtlas: "/models/env/kit_atlas_town.jpg",
   townAtlasN: "/models/env/kit_atlas_town_n.png",
   townAtlasR: "/models/env/kit_atlas_town_r.png",
@@ -964,6 +969,11 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
     shader.uniforms.uRoadMud = { value: maps.roadMud || maps.mud || null };
     shader.uniforms.uRoadBank = { value: maps.roadBank || maps.moss || null };
     shader.uniforms.uRoadStone = { value: maps.roadStone || maps.cobble || null };
+    shader.uniforms.uRoadGrassH = { value: maps.roadGrassH || maps.roadGrass || null };
+    shader.uniforms.uRoadMudH = { value: maps.roadMudH || maps.roadMud || null };
+    shader.uniforms.uRoadBankH = { value: maps.roadBankH || maps.roadBank || null };
+    shader.uniforms.uRoadStoneH = { value: maps.roadStoneH || maps.roadStone || null };
+    shader.uniforms.uRoadWaterN = { value: maps.roadWaterN || maps.roadBankN || null };
     shader.uniforms.uYard = { value: yard ? 1 : 0 };
     shader.uniforms.uRoad = { value: road ? 1 : 0 };
     shader.uniforms.uCryptZone = { value: cryptZone ? 1 : 0 };
@@ -1003,6 +1013,11 @@ uniform sampler2D uRoadGrass;
 uniform sampler2D uRoadMud;
 uniform sampler2D uRoadBank;
 uniform sampler2D uRoadStone;
+uniform sampler2D uRoadGrassH;
+uniform sampler2D uRoadMudH;
+uniform sampler2D uRoadBankH;
+uniform sampler2D uRoadStoneH;
+uniform sampler2D uRoadWaterN;
 uniform float uYard;
 uniform float uRoad;
 uniform float uCryptZone;
@@ -1175,22 +1190,31 @@ col = mix(col, stone, smoothstep(0.15, 0.85, vBlend.y));
 col = mix(col, cryptC, smoothstep(0.15, 0.85, vBlend.z));
 col = mix(col, wood, smoothstep(0.15, 0.85, vBlend.w));
 if (uRoad > 0.5) {
-  vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 62.0) - 0.5) * 78.0;
-  float fbm = yardNoise(warp / 46.0) * 0.50 + yardNoise(warp / 21.0) * 0.32 + yardNoise(warp / 11.0) * 0.18;
-  float roadMask = clamp(vBlend.x + (fbm - 0.5) * 0.85, 0.0, 1.0);
-  col = mix(ground, path, smoothstep(0.18, 0.72, roadMask));
-  float flags = smoothstep(0.48, 0.74, roadMask) * smoothstep(0.40, 0.64, yardNoise(vWorld / 38.0));
-  col = mix(col, stone * vec3(0.70, 0.72, 0.68), flags * 0.42);
-  col = mix(col, stone, smoothstep(0.18, 0.82, vBlend.y));
-  float rip = yardNoise(vWorld / 42.0);
-  float rip2 = yardNoise(mat2(0.86, -0.5, 0.5, 0.86) * (vWorld / 96.0));
-  vec3 bank = texture2D(uRoadBank, vWorld / 92.0).rgb * vec3(0.62, 0.66, 0.58);
-  vec3 deep = vec3(0.07, 0.14, 0.18);
-  deep += vec3(0.04, 0.06, 0.07) * (rip - 0.5) + vec3(0.02, 0.03, 0.035) * (rip2 - 0.5);
-  vec3 wetMud = path * vec3(0.58, 0.64, 0.68);
-  vec3 shore = mix(mix(col, bank, 0.55), mix(wetMud, deep, smoothstep(0.28, 0.78, vRiver)), smoothstep(0.18, 0.62, vRiver));
-  col = mix(col, shore, smoothstep(0.04, 0.42, vRiver));
-  col *= mix(vec3(1.0), vec3(0.62, 0.68, 0.74), smoothstep(0.32, 0.72, yardNoise(vWorld / 64.0)) * 0.55);
+  vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 64.0) - 0.5) * 160.0;
+  float fbm = yardNoise(warp / 28.0) * 0.52 + yardNoise(warp / 13.0) * 0.30 + yardNoise(warp / 7.0) * 0.18;
+  float roadMask = clamp(vBlend.x + (fbm - 0.5) * 1.35, 0.0, 1.0);
+  float gh = texture2D(uRoadGrassH, vWorld / 78.0).r;
+  float mh = texture2D(uRoadMudH, vWorld / 70.0).r;
+  float sh = texture2D(uRoadStoneH, vWorld / 64.0).r;
+  float bh = texture2D(uRoadBankH, vWorld / 74.0).r;
+  float roadT = smoothstep(0.12, 0.78, roadMask);
+  float wa = gh + (1.0 - roadT);
+  float wb = mh + roadT;
+  float hm = max(wa, wb) - 0.18;
+  roadT = max(wb - hm, 0.0) / max(max(wa - hm, 0.0) + max(wb - hm, 0.0), 1e-4);
+  col = mix(ground * vec3(0.92, 0.98, 0.78), path * vec3(1.15, 0.92, 0.68), roadT);
+  float cobbleT = smoothstep(0.18, 0.82, vBlend.y);
+  col = mix(col, stone * vec3(0.70, 0.72, 0.68), cobbleT);
+  vec3 bank = texture2D(uRoadBank, vWorld / 74.0).rgb * vec3(0.58, 0.62, 0.54);
+  float shore = smoothstep(0.02, 0.55, vRiver + (yardNoise(vWorld / 46.0) - 0.5) * 0.35);
+  col = mix(col, bank, shore * (1.0 - cobbleT));
+  float puddle = smoothstep(0.58, 0.78, yardNoise(vWorld / 54.0)) * roadT * (1.0 - cobbleT) * (1.0 - smoothstep(0.2, 0.6, vRiver));
+  puddle *= smoothstep(0.35, 0.62, 1.0 - mh);
+  col = mix(col, col * vec3(0.42, 0.48, 0.52), puddle);
+  vec3 nA = texture2D(uRoadWaterN, vWorld / 86.0).rgb;
+  vec3 deep = vec3(0.035, 0.07, 0.08) + vec3(0.03, 0.05, 0.055) * (nA.r - 0.5);
+  col = mix(col, deep, smoothstep(0.18, 0.72, vRiver));
+  col *= mix(0.78, 1.0, mix(gh, mh, roadT));
 }
 if (uCryptZone > 0.5) {
   vec2 cA = vWorld / 220.0;
@@ -1290,7 +1314,8 @@ diffuseColor.rgb = col;`)
 if (uKit > 0.5 || uYard > 0.5 || uRoad > 0.5) {
   float wetPatch = smoothstep(0.32, 0.72, yardNoise(vWorld / 64.0));
   float wetAmt = uRoad > 0.5 ? max(wetPatch, vRiver) : wetPatch;
-  roughnessFactor = mix(roughnessFactor, (uYard > 0.5 || uRoad > 0.5) ? 0.14 : 0.24, wetAmt * ((uYard > 0.5 || uRoad > 0.5) ? 0.84 : 0.72));
+  float roadPuddle = uRoad > 0.5 ? smoothstep(0.58, 0.78, yardNoise(vWorld / 54.0)) : 0.0;
+  roughnessFactor = mix(roughnessFactor, uRoad > 0.5 ? 0.08 : ((uYard > 0.5) ? 0.14 : 0.24), max(wetAmt, roadPuddle) * ((uYard > 0.5 || uRoad > 0.5) ? 0.9 : 0.72));
 }`);
   };
   return mat;

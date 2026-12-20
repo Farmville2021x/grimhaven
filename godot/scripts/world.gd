@@ -1332,6 +1332,8 @@ func _apply_mood(zone_id: String, art: String) -> void:
 	_env.environment.fog_density = float(mood["density"])
 	_env.environment.ambient_light_color = mood["sky"]
 	var town := bool(mood.get("town", false))
+	_env.environment.ssao_enabled = false
+	_env.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	_env.environment.ambient_light_energy = float(mood["fill"]) * (0.85 if town else 0.45)
 	_sun.light_color = mood["sun"]
 	_sun.light_energy = float(mood["sun_energy"])
@@ -1356,13 +1358,17 @@ func _apply_mood(zone_id: String, art: String) -> void:
 		_fill.light_energy = float(mood["fill"]) * 0.32
 	elif road:
 		_sun.rotation_degrees = Vector3(-38, 42, 0)
-		_sun.shadow_blur = 0.28
+		_sun.shadow_blur = 0.42
 		_sun.shadow_enabled = true
-		_env.environment.ambient_light_energy = float(mood["fill"]) * 0.52
-		_env.environment.glow_intensity = 0.48
-		_env.environment.glow_bloom = 0.1
-		_env.environment.glow_hdr_threshold = 0.74
-		_fill.light_energy = float(mood["fill"]) * 0.32
+		_env.environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+		_env.environment.ssao_enabled = true
+		_env.environment.ssao_radius = 1.4
+		_env.environment.ssao_intensity = 2.4
+		_env.environment.ambient_light_energy = float(mood["fill"]) * 0.70
+		_env.environment.glow_intensity = 0.55
+		_env.environment.glow_bloom = 0.12
+		_env.environment.glow_hdr_threshold = 0.68
+		_fill.light_energy = float(mood["fill"]) * 0.28
 	else:
 		_sun.rotation_degrees = Vector3(-48, 32, 0)
 		_sun.shadow_blur = 0.6

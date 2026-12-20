@@ -23,19 +23,22 @@ func _ready() -> void:
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	environment.ssao_enabled = true
+	environment.ssao_radius = 1.4
+	environment.ssao_intensity = 2.4
 	environment.glow_enabled = true
-	environment.glow_intensity = 0.48
-	environment.glow_bloom = 0.1
-	environment.glow_hdr_threshold = 0.74
+	environment.glow_intensity = 0.55
+	environment.glow_bloom = 0.12
+	environment.glow_hdr_threshold = 0.68
 	var mood := GameData.zone_mood("north_road", "road")
 	environment.background_color = mood["fog"]
 	environment.fog_light_color = mood["fog"]
 	environment.fog_density = float(mood["density"])
 	environment.ambient_light_color = mood["sky"]
-	environment.ambient_light_energy = float(mood["fill"]) * 0.52
+	environment.ambient_light_energy = float(mood["fill"]) * 0.72
 	env.environment = environment
 	world.add_child(env)
 
@@ -44,7 +47,7 @@ func _ready() -> void:
 	sun.light_color = mood["sun"]
 	sun.light_energy = float(mood["sun_energy"])
 	sun.rotation_degrees = Vector3(-38, 42, 0)
-	sun.shadow_blur = 0.28
+	sun.shadow_blur = 0.42
 	world.add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.light_color = mood["ground"]

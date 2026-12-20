@@ -53,23 +53,23 @@ export const ROAD_MODELS = [
 ];
 
 const BOUNDS = {
-  road_rock_a: { minX: -1.10, maxX: 1.10, minZ: -0.70, maxZ: 0.70 },
-  road_rock_b: { minX: -0.90, maxX: 0.90, minZ: -0.58, maxZ: 0.57 },
-  road_rock_c: { minX: -0.63, maxX: 0.63, minZ: -0.60, maxZ: 0.60 },
+  road_rock_a: { minX: -0.62, maxX: 0.62, minZ: -0.92, maxZ: 0.92 },
+  road_rock_b: { minX: -0.54, maxX: 0.54, minZ: -0.77, maxZ: 0.77 },
+  road_rock_c: { minX: -0.36, maxX: 0.36, minZ: -0.67, maxZ: 0.67 },
   road_outcrop: { minX: -2.81, maxX: 2.80, minZ: -0.70, maxZ: 0.69 },
   road_outcrop_b: { minX: -2.45, maxX: 2.45, minZ: -1.60, maxZ: 1.60 },
   road_cliff_a: { minX: -3.70, maxX: 3.70, minZ: -1.20, maxZ: 1.20 },
   road_cliff_b: { minX: -3.60, maxX: 3.60, minZ: -1.15, maxZ: 1.15 },
   road_cliff_end: { minX: -2.30, maxX: 2.30, minZ: -1.20, maxZ: 1.20 },
-  road_log: { minX: -1.80, maxX: 1.80, minZ: -0.14, maxZ: 0.14 },
+  road_log: { minX: -1.36, maxX: 1.36, minZ: -0.36, maxZ: 0.36 },
   road_fence: { minX: -1.55, maxX: 1.55, minZ: -0.11, maxZ: 0.11 },
   road_gate: { minX: -1.65, maxX: 1.65, minZ: -0.09, maxZ: 0.09 },
-  road_cart: { minX: -1.86, maxX: 1.86, minZ: -1.03, maxZ: 1.03 },
+  road_cart: { minX: -1.95, maxX: 1.95, minZ: -1.44, maxZ: 1.44 },
   road_tent: { minX: -1.70, maxX: 1.70, minZ: -1.25, maxZ: 1.25 },
   road_palisade: { minX: -1.74, maxX: 1.74, minZ: -0.66, maxZ: 0.66 },
   road_watchtower: { minX: -1.76, maxX: 1.76, minZ: -1.76, maxZ: 1.76 },
-  road_barrel: { minX: -0.37, maxX: 0.37, minZ: -0.37, maxZ: 0.37 },
-  road_crate: { minX: -0.35, maxX: 0.35, minZ: -0.35, maxZ: 0.35 },
+  road_barrel: { minX: -0.41, maxX: 0.41, minZ: -0.41, maxZ: 0.41 },
+  road_crate: { minX: -0.36, maxX: 0.36, minZ: -0.18, maxZ: 0.18 },
 };
 
 // Deck occupies two columns. The parapets sit on the columns to either side.

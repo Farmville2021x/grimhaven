@@ -3,7 +3,8 @@
 #
 # Sources:
 #   /tmp/cc0-road/unpacked/*.glb   tevy.dev roadside models, already unpacked
-#   /tmp/cc0-road/ph/*.jpg         Poly Haven photo maps for the built pieces
+#   /tmp/cc0-road/ph2k/*.jpg       Poly Haven 2K photo maps for the built pieces
+#   /tmp/cc0-road/phmodels/*       Poly Haven 2K photo-scanned models
 # Writes plain GLBs to /tmp/cc0-road/export for meshopt packing.
 
 import math
@@ -13,7 +14,8 @@ from mathutils import Vector
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 UNPACKED = "/tmp/cc0-road/unpacked"
-PH = "/tmp/cc0-road/ph"
+PH = "/tmp/cc0-road/ph2k"
+PHM = "/tmp/cc0-road/phmodels"
 OUT = "/tmp/cc0-road/export"
 os.makedirs(OUT, exist_ok=True)
 
@@ -165,18 +167,20 @@ def make_opaque(keep_clip=False):
                     bsdf.inputs["Transmission"].default_value = 0.0
 
 
-def shrink_images(limit=512):
-    for image in bpy.data.images:
-        if not image.has_data or image.size[0] <= 0 or image.size[1] <= 0:
-            continue
+def shrink_images(limit=1024):
+    for image in list(bpy.data.images):
         w, h = image.size
+        if w <= 0 or h <= 0:
+            continue
         longest = max(w, h)
         if longest > limit:
             scale = limit / float(longest)
             image.scale(max(1, int(w * scale)), max(1, int(h * scale)))
-            image.pack()
-        elif not image.packed_file:
-            image.pack()
+        if image.has_data and not image.packed_file:
+            try:
+                image.pack()
+            except Exception:
+                pass
 
 
 def decimate_if_heavy(limit_tris):
@@ -193,7 +197,7 @@ def decimate_if_heavy(limit_tris):
 
 def export_glb(name, keep_clip=False):
     make_opaque(keep_clip=keep_clip)
-    shrink_images(512)
+    shrink_images(1024)
     shade_smooth()
     path = os.path.join(OUT, f"{name}.glb")
     bpy.ops.export_scene.gltf(
@@ -231,6 +235,57 @@ def load_unpacked(slug, ground=True):
     apply_all()
     if ground:
         ground_and_center()
+
+
+def load_ph(slug, ground=True):
+    reset()
+    import_any(os.path.join(PHM, slug, f"{slug}_2k.gltf"))
+    delete_non_mesh()
+    apply_all()
+    if ground:
+        ground_and_center()
+
+
+def keep_largest():
+    objs = meshes()
+    if len(objs) <= 1:
+        return
+    best = None
+    best_vol = -1
+    for obj in objs:
+        size = obj.dimensions
+        vol = size.x * size.y * size.z
+        if vol > best_vol:
+            best_vol = vol
+            best = obj
+    for obj in objs:
+        if obj != best:
+            bpy.data.objects.remove(obj, do_unlink=True)
+    ground_and_center()
+
+
+def darken_bark():
+    for mat in bpy.data.materials:
+        if not mat or not mat.use_nodes:
+            continue
+        name = (mat.name or "").lower()
+        bsdf = mat.node_tree.nodes.get("Principled BSDF")
+        if not bsdf or "Base Color" not in bsdf.inputs:
+            continue
+        leafy = any(token in name for token in ("leaf", "leaves", "needle", "card"))
+        if leafy:
+            continue
+        col = bsdf.inputs["Base Color"].default_value
+        bsdf.inputs["Base Color"].default_value = (col[0] * 0.38, col[1] * 0.34, col[2] * 0.28, 1)
+        link = bsdf.inputs["Base Color"].links[0] if bsdf.inputs["Base Color"].links else None
+        if link:
+            mix = mat.node_tree.nodes.new("ShaderNodeMix")
+            mix.data_type = "RGBA"
+            mix.blend_type = "MULTIPLY"
+            mix.inputs["Factor"].default_value = 1.0
+            mix.inputs[7].default_value = (0.38, 0.34, 0.28, 1)
+            mat.node_tree.links.new(link.from_socket, mix.inputs[6])
+            mat.node_tree.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
 
 
 def finish_prop(name, max_x=None, max_y=None, max_z=None, tris=4000, keep_clip=False, yaw=0):
@@ -351,72 +406,108 @@ def add_arch_ring(name, span, rise, depth, loc, mat, thick=0.28):
 def stone_mats():
     ashlar = image_mat(
         "road_ashlar",
-        os.path.join(PH, "stone_diff.jpg"),
-        os.path.join(PH, "stone_nor_gl.jpg"),
-        os.path.join(PH, "stone_rough.jpg"),
+        os.path.join(PH, "mossy_cobblestone_diff_2k.jpg"),
+        os.path.join(PH, "mossy_cobblestone_nor_gl_2k.jpg"),
+        os.path.join(PH, "mossy_cobblestone_rough_2k.jpg"),
         color=(0.28, 0.29, 0.27, 1),
         roughness=0.88,
     )
     moss = image_mat(
         "road_moss_stone",
-        os.path.join(PH, "mossrock_diff.jpg"),
-        os.path.join(PH, "mossrock_nor_gl.jpg"),
-        os.path.join(PH, "mossrock_rough.jpg"),
+        os.path.join(PH, "mossy_rock_diff_2k.jpg"),
+        os.path.join(PH, "mossy_rock_nor_gl_2k.jpg"),
+        os.path.join(PH, "mossy_rock_rough_2k.jpg"),
         color=(0.22, 0.24, 0.20, 1),
         roughness=0.92,
     )
     mud = image_mat(
         "road_deck_mud",
-        os.path.join(PH, "mud_diff.jpg"),
-        os.path.join(PH, "mud_nor_gl.jpg"),
-        os.path.join(PH, "mud_rough.jpg"),
+        os.path.join(PH, "mud_forest_diff_2k.jpg"),
+        os.path.join(PH, "mud_forest_nor_gl_2k.jpg"),
+        os.path.join(PH, "mud_forest_rough_2k.jpg"),
         color=(0.24, 0.18, 0.12, 1),
         roughness=0.7,
     )
     return ashlar, moss, mud
 
 
+def bevel_mesh(obj, width=0.035, segments=2):
+    mod = obj.modifiers.new("bev", "BEVEL")
+    mod.width = width
+    mod.segments = segments
+    mod.limit_method = "ANGLE"
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+
+
+def add_block(name, loc, scale, mat, yaw=0.0, bevel=0.03):
+    obj = add_cube(name, loc, scale, mat)
+    if yaw:
+        obj.rotation_euler.z = yaw
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+    bevel_mesh(obj, bevel, 2)
+    paint_uv(obj, 0.85)
+    return obj
+
+
 def build_bridge():
     reset()
     ashlar, moss, mud = stone_mats()
     half = BRIDGE_LEN * 0.5
-    # Deck stays flush with the road. Characters stand on this plane.
-    deck = add_cube("bridge_deck", (0, 0, -0.03), (BRIDGE_LEN - 0.18, DECK_WID - 0.08, 0.08), ashlar)
-    paint_uv(deck, 0.72)
-    wear = add_cube("bridge_wear", (0, 0, 0.012), (BRIDGE_LEN - 0.55, DECK_WID - 0.42, 0.018), ashlar)
-    paint_uv(wear, 0.62)
+    # Solid deck under the cobbles so gaps cannot open onto the river.
+    deck = add_cube("bridge_deck", (0, 0, -0.05), (BRIDGE_LEN - 0.12, DECK_WID - 0.06, 0.08), ashlar)
+    paint_uv(deck, 0.7)
+    # Worn cobble deck. Top stays on the road plane.
+    cols = 18
+    rows = 6
+    deck_w = DECK_WID - 0.12
+    for ix in range(cols):
+        for iy in range(rows):
+            x = -half + 0.38 + ix * ((BRIDGE_LEN - 0.76) / (cols - 1))
+            y = -deck_w * 0.5 + 0.18 + iy * ((deck_w - 0.36) / (rows - 1))
+            wobble = ((ix * 17 + iy * 9) % 7) * 0.008
+            add_block(
+                "bridge_cobble",
+                (x + wobble, y - wobble * 0.4, -0.035),
+                (0.58, 0.42, 0.07),
+                ashlar if (ix + iy) % 3 else moss,
+                yaw=((ix * 3 + iy) % 5 - 2) * 0.04,
+                bevel=0.018,
+            )
 
-    # Worn parapets sit on the non-walkable rail tiles.
+    # Parapets of individual weathered blocks, with carved coping.
     for side in (-1, 1):
         y = side * (DECK_WID * 0.5 + 0.38)
-        wall = add_cube("bridge_parapet", (0, y, 0.48), (BRIDGE_LEN - 0.7, 0.42, 0.92), ashlar)
-        paint_uv(wall, 0.68)
-        cope = add_cube("bridge_cope", (0, y, 0.98), (BRIDGE_LEN - 0.55, 0.50, 0.12), moss)
-        paint_uv(cope, 0.7)
-        for i, x in enumerate((-half + 0.55, -half * 0.35, 0.0, half * 0.35, half - 0.55)):
-            pier = add_cube("bridge_piercap", (x, y, 0.58), (0.48, 0.52, 1.16), ashlar)
-            paint_uv(pier, 0.7)
+        for i in range(16):
+            x = -half + 0.45 + i * ((BRIDGE_LEN - 0.9) / 15)
+            h = 0.78 + ((i * 5) % 4) * 0.06
+            add_block("bridge_parapet", (x, y, h * 0.5), (0.68, 0.38, h), ashlar if i % 3 else moss, bevel=0.028)
+            add_block("bridge_cope", (x, y, h + 0.07), (0.74, 0.46, 0.12), moss, bevel=0.02)
+        for x in (-half + 0.4, 0.0, half - 0.4):
+            add_block("bridge_piercap", (x, y, 0.62), (0.52, 0.50, 1.24), ashlar, bevel=0.03)
 
-    # Two stone arches and a centre pier drop into the river below y = 0.
+    # Two masonry arches and buttressed piers drop into the river.
     for x in (-BRIDGE_LEN * 0.24, BRIDGE_LEN * 0.24):
-        add_arch_ring("bridge_arch", 4.55, 2.55, DECK_WID + 0.85, (x, 0, -2.58), ashlar, thick=0.42)
-        add_arch_ring("bridge_arch_moss", 4.85, 2.72, DECK_WID + 1.05, (x, 0, -2.64), moss, thick=0.22)
-    pier = add_cube("bridge_cutwater", (0, 0, -1.35), (0.72, DECK_WID + 0.85, 2.55), moss)
-    paint_uv(pier, 0.6)
-    nose_n = add_cube("bridge_nose_n", (0, DECK_WID * 0.5 + 0.55, -1.15), (0.55, 0.7, 2.2), ashlar)
-    nose_s = add_cube("bridge_nose_s", (0, -(DECK_WID * 0.5 + 0.55), -1.15), (0.55, 0.7, 2.2), ashlar)
-    paint_uv(nose_n, 0.6)
-    paint_uv(nose_s, 0.6)
+        add_arch_ring("bridge_arch", 4.55, 2.55, DECK_WID + 0.95, (x, 0, -2.58), ashlar, thick=0.46)
+        add_arch_ring("bridge_arch_moss", 4.9, 2.78, DECK_WID + 1.15, (x, 0, -2.66), moss, thick=0.2)
+        for k in range(9):
+            t = k / 8
+            ang = math.pi * (1.0 - t)
+            vx = x + math.cos(ang) * 2.15
+            vz = -2.58 + math.sin(ang) * 2.35
+            add_block("bridge_voussoir", (vx, 0, vz), (0.42, DECK_WID + 0.7, 0.28), ashlar, yaw=ang - math.pi * 0.5, bevel=0.02)
+    add_block("bridge_cutwater", (0, 0, -1.35), (0.78, DECK_WID + 0.95, 2.6), moss, bevel=0.04)
+    add_block("bridge_nose_n", (0, DECK_WID * 0.5 + 0.62, -1.2), (0.42, 0.7, 2.3), ashlar, bevel=0.03)
+    add_block("bridge_nose_s", (0, -(DECK_WID * 0.5 + 0.62), -1.2), (0.42, 0.7, 2.3), ashlar, bevel=0.03)
     for end in (-1, 1):
-        abut = add_cube("bridge_abutment", (end * (half - 0.55), 0, -1.15), (1.15, BRIDGE_WID - 0.35, 2.35), moss)
-        paint_uv(abut, 0.58)
-        wing = add_cube("bridge_wing", (end * (half - 0.15), 0, -0.55), (0.55, BRIDGE_WID + 0.15, 1.15), ashlar)
-        paint_uv(wing, 0.58)
+        add_block("bridge_abutment", (end * (half - 0.55), 0, -1.2), (1.2, BRIDGE_WID - 0.3, 2.45), moss, bevel=0.04)
+        add_block("bridge_wing", (end * (half - 0.12), 0, -0.55), (0.5, BRIDGE_WID + 0.2, 1.2), ashlar, bevel=0.03)
+        for side in (-1, 1):
+            add_block("bridge_buttress", (end * (half - 1.15), side * (DECK_WID * 0.5 + 0.15), -1.05), (0.7, 0.42, 2.1), ashlar, bevel=0.03)
 
     apply_all()
     join_named("bridge_stone")
     mins, maxs = world_bounds()
-    # Keep the deck at the road plane. Do not lift the arches onto the ground.
     for obj in meshes():
         obj.location.x -= (mins.x + maxs.x) * 0.5
         obj.location.y -= (mins.y + maxs.y) * 0.5
@@ -429,9 +520,9 @@ def build_lantern():
     iron = image_mat("road_lantern_iron", None, None, None, color=(0.16, 0.14, 0.12, 1), roughness=0.38)
     stone = image_mat(
         "road_lantern_stone",
-        os.path.join(PH, "stone_diff.jpg"),
-        os.path.join(PH, "stone_nor_gl.jpg"),
-        os.path.join(PH, "stone_rough.jpg"),
+        os.path.join(PH, "mossy_cobblestone_diff_2k.jpg"),
+        os.path.join(PH, "mossy_cobblestone_nor_gl_2k.jpg"),
+        os.path.join(PH, "mossy_cobblestone_rough_2k.jpg"),
         color=(0.22, 0.22, 0.20, 1),
         roughness=0.9,
     )
@@ -525,17 +616,17 @@ def build_tent():
     reset()
     canvas = image_mat(
         "road_tent_canvas",
-        os.path.join(PH, "earth_diff.jpg"),
-        os.path.join(PH, "earth_nor_gl.jpg"),
-        os.path.join(PH, "earth_rough.jpg"),
+        os.path.join(PH, "brown_mud_leaves_01_diff_2k.jpg"),
+        os.path.join(PH, "brown_mud_leaves_01_nor_gl_2k.jpg"),
+        os.path.join(PH, "brown_mud_leaves_01_rough_2k.jpg"),
         color=(0.28, 0.22, 0.16, 1),
         roughness=0.9,
     )
     oak = image_mat(
         "road_tent_oak",
-        os.path.join(PH, "mud_diff.jpg"),
-        None,
-        None,
+        os.path.join(PH, "oak_wood_planks_diff_2k.jpg"),
+        os.path.join(PH, "oak_wood_planks_nor_gl_2k.jpg"),
+        os.path.join(PH, "oak_wood_planks_rough_2k.jpg"),
         color=(0.18, 0.12, 0.08, 1),
         roughness=0.86,
     )
@@ -563,47 +654,59 @@ def build_tent():
     export_glb("road_tent")
 
 
+def add_spoked_wheel(name, loc, oak, iron, fallen=False):
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.58, minor_radius=0.045, location=loc, major_segments=28, minor_segments=10)
+    rim = bpy.context.active_object
+    rim.name = name + "_rim"
+    rim.rotation_euler.x = math.radians(78 if fallen else 90)
+    rim.rotation_euler.z = math.radians(22 if fallen else 0)
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    rim.data.materials.append(iron)
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.09, depth=0.16, location=loc)
+    hub = bpy.context.active_object
+    hub.name = name + "_hub"
+    hub.rotation_euler.x = math.radians(78 if fallen else 90)
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    hub.data.materials.append(iron)
+    for i in range(10):
+        ang = i * math.pi / 5
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.025, depth=1.05, location=loc)
+        spoke = bpy.context.active_object
+        spoke.name = name + "_spoke"
+        spoke.rotation_euler.x = math.radians(78 if fallen else 90)
+        spoke.rotation_euler.z = ang
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        spoke.data.materials.append(oak)
+
+
 def build_cart():
     reset()
     oak = image_mat(
         "road_cart_oak",
-        os.path.join(PH, "mud_diff.jpg"),
-        os.path.join(PH, "mud_nor_gl.jpg"),
-        os.path.join(PH, "mud_rough.jpg"),
+        os.path.join(PH, "wood_planks_dirt_diff_2k.jpg"),
+        os.path.join(PH, "wood_planks_dirt_nor_gl_2k.jpg"),
+        os.path.join(PH, "wood_planks_dirt_rough_2k.jpg"),
         color=(0.22, 0.15, 0.09, 1),
         roughness=0.84,
     )
-    iron = image_mat("road_cart_iron", None, None, None, color=(0.08, 0.07, 0.06, 1), roughness=0.42)
-    bed = add_cube("cart_bed", (0, 0, 0.62), (2.6, 1.35, 0.12), oak)
-    bed.rotation_euler.z = math.radians(8)
-    bed.rotation_euler.y = math.radians(-11)
-    add_cube("cart_side_l", (0.05, 0.62, 0.92), (2.4, 0.08, 0.48), oak)
-    add_cube("cart_side_r", (-0.1, -0.58, 0.78), (2.2, 0.08, 0.42), oak)
-    add_cube("cart_front", (1.22, 0.02, 0.88), (0.08, 1.2, 0.5), oak)
-    bpy.ops.mesh.primitive_cylinder_add(radius=0.52, depth=0.12, location=(-0.7, 0.78, 0.52))
-    wheel = bpy.context.active_object
-    wheel.name = "cart_wheel"
-    wheel.rotation_euler.x = math.radians(90)
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    wheel.data.materials.append(oak)
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.52, minor_radius=0.035, location=(-0.7, 0.78, 0.52))
-    tyre = bpy.context.active_object
-    tyre.name = "cart_tyre"
-    tyre.rotation_euler.x = math.radians(90)
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    tyre.data.materials.append(iron)
-    bpy.ops.mesh.primitive_cylinder_add(radius=0.50, depth=0.10, location=(0.85, -0.95, 0.18))
-    fallen = bpy.context.active_object
-    fallen.name = "cart_wheel_fallen"
-    fallen.rotation_euler.x = math.radians(78)
-    fallen.rotation_euler.z = math.radians(24)
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    fallen.data.materials.append(oak)
-    add_cube("cart_axle", (0.1, 0.05, 0.42), (0.12, 1.55, 0.12), iron)
-    add_cube("cart_shaft", (1.7, 0.1, 0.38), (1.3, 0.08, 0.08), oak)
+    iron = image_mat("road_cart_iron", None, None, None, color=(0.10, 0.09, 0.08, 1), roughness=0.38)
+    bed = add_cube("cart_bed", (0, 0, 0.68), (2.7, 1.38, 0.10), oak)
+    bed.rotation_euler.z = math.radians(7)
+    bed.rotation_euler.y = math.radians(-9)
+    bevel_mesh(bed, 0.02, 2)
+    for i in range(5):
+        plank = add_cube("cart_plank", (-1.05 + i * 0.52, 0.0, 0.76), (0.48, 1.28, 0.05), oak)
+        bevel_mesh(plank, 0.012, 1)
+    add_cube("cart_side_l", (0.04, 0.66, 0.98), (2.5, 0.07, 0.52), oak)
+    add_cube("cart_side_r", (-0.08, -0.62, 0.86), (2.3, 0.07, 0.46), oak)
+    add_cube("cart_front", (1.28, 0.02, 0.94), (0.08, 1.22, 0.52), oak)
+    add_spoked_wheel("cart_wheel", (-0.72, 0.82, 0.58), oak, iron, False)
+    add_spoked_wheel("cart_wheel_fallen", (0.92, -0.98, 0.22), oak, iron, True)
+    add_cube("cart_axle", (0.08, 0.06, 0.46), (0.12, 1.62, 0.12), iron)
+    add_cube("cart_shaft", (1.78, 0.12, 0.40), (1.35, 0.08, 0.08), oak)
     apply_all()
     for obj in meshes():
-        paint_uv(obj, 0.7)
+        paint_uv(obj, 0.85)
     join_named("road_cart")
     ground_and_center()
     export_glb("road_cart")
@@ -613,17 +716,17 @@ def build_milestone():
     reset()
     stone = image_mat(
         "road_mile_stone",
-        os.path.join(PH, "stone_diff.jpg"),
-        os.path.join(PH, "stone_nor_gl.jpg"),
-        os.path.join(PH, "stone_rough.jpg"),
+        os.path.join(PH, "mossy_cobblestone_diff_2k.jpg"),
+        os.path.join(PH, "mossy_cobblestone_nor_gl_2k.jpg"),
+        os.path.join(PH, "mossy_cobblestone_rough_2k.jpg"),
         color=(0.30, 0.30, 0.28, 1),
         roughness=0.9,
     )
     moss = image_mat(
         "road_mile_moss",
-        os.path.join(PH, "mossrock_diff.jpg"),
-        os.path.join(PH, "mossrock_nor_gl.jpg"),
-        os.path.join(PH, "mossrock_rough.jpg"),
+        os.path.join(PH, "mossy_rock_diff_2k.jpg"),
+        os.path.join(PH, "mossy_rock_nor_gl_2k.jpg"),
+        os.path.join(PH, "mossy_rock_rough_2k.jpg"),
         color=(0.22, 0.24, 0.18, 1),
         roughness=0.92,
     )
@@ -643,17 +746,17 @@ def build_pillar():
     reset()
     stone = image_mat(
         "road_pillar_stone",
-        os.path.join(PH, "stone_diff.jpg"),
-        os.path.join(PH, "stone_nor_gl.jpg"),
-        os.path.join(PH, "stone_rough.jpg"),
+        os.path.join(PH, "mossy_cobblestone_diff_2k.jpg"),
+        os.path.join(PH, "mossy_cobblestone_nor_gl_2k.jpg"),
+        os.path.join(PH, "mossy_cobblestone_rough_2k.jpg"),
         color=(0.28, 0.28, 0.26, 1),
         roughness=0.9,
     )
     moss = image_mat(
         "road_pillar_moss",
-        os.path.join(PH, "mossrock_diff.jpg"),
-        os.path.join(PH, "mossrock_nor_gl.jpg"),
-        os.path.join(PH, "mossrock_rough.jpg"),
+        os.path.join(PH, "mossy_rock_diff_2k.jpg"),
+        os.path.join(PH, "mossy_rock_nor_gl_2k.jpg"),
+        os.path.join(PH, "mossy_rock_rough_2k.jpg"),
         color=(0.20, 0.22, 0.18, 1),
         roughness=0.92,
     )
@@ -714,47 +817,60 @@ def prep_watchtower():
 
 def main():
     load_unpacked("spooky-tree")
-    finish_prop("road_dead", max_z=8.4, tris=4200, keep_clip=True)
+    darken_bark()
+    finish_prop("road_dead", max_z=8.6, tris=9000, keep_clip=True)
     load_unpacked("spooky-tree")
-    finish_prop("road_dead_b", max_z=7.4, tris=4200, keep_clip=True, yaw=38)
+    darken_bark()
+    finish_prop("road_dead_b", max_z=7.6, tris=9000, keep_clip=True, yaw=38)
     load_unpacked("dead-spruce")
-    finish_prop("road_snag", max_z=9.2, tris=2800, keep_clip=True)
+    darken_bark()
+    finish_prop("road_snag", max_z=9.4, tris=5200, keep_clip=True)
     load_unpacked("grey-alder")
-    finish_prop("road_alder", max_z=9.0, tris=3600, keep_clip=True)
+    darken_bark()
+    finish_prop("road_alder", max_z=9.2, tris=7800, keep_clip=True)
     load_unpacked("european-beech")
-    finish_prop("road_beech", max_z=10.2, tris=3800, keep_clip=True)
-    load_unpacked("mossy-rocks")
-    finish_prop("road_rock_a", max_x=2.2, max_y=1.6, tris=2400)
-    load_unpacked("mossy-rocks")
-    finish_prop("road_rock_b", max_x=1.8, max_y=1.3, tris=2400, yaw=40)
-    load_unpacked("granite-river-boulder")
-    finish_prop("road_rock_c", max_x=1.5, max_y=1.2, max_z=0.95, tris=1400)
-    load_unpacked("fallen-log")
-    finish_prop("road_log", max_x=3.6, max_y=0.7, max_z=0.55, tris=1800)
+    darken_bark()
+    finish_prop("road_beech", max_z=10.4, tris=8200, keep_clip=True)
+    load_ph("rock_moss_set_01")
+    keep_largest()
+    finish_prop("road_rock_a", max_x=2.4, max_y=1.8, tris=7000)
+    load_ph("boulder_01")
+    finish_prop("road_rock_b", max_x=1.9, max_y=1.5, tris=6000, yaw=28)
+    load_ph("rock_07")
+    finish_prop("road_rock_c", max_x=1.6, max_y=1.3, max_z=1.05, tris=5000)
+    load_ph("dead_tree_trunk_02")
+    finish_prop("road_log", max_x=3.8, max_y=0.85, max_z=0.7, tris=5000)
     load_unpacked("dead-thornbush")
     finish_prop("road_bush_a", max_x=1.8, max_y=1.6, tris=1600, keep_clip=True)
     load_unpacked("dead-thornbush")
     finish_prop("road_bush_b", max_x=1.6, max_y=1.5, tris=1600, keep_clip=True, yaw=50)
-    load_unpacked("male-fern")
-    finish_prop("road_fern", max_x=1.15, max_y=1.15, tris=900, keep_clip=True)
+    load_ph("fern_02")
+    finish_prop("road_fern", max_x=1.2, max_y=1.2, tris=4000, keep_clip=True)
     load_unpacked("bracken-fern")
-    finish_prop("road_fern_b", max_x=1.35, max_y=1.25, tris=900, keep_clip=True)
+    finish_prop("road_fern_b", max_x=1.35, max_y=1.25, tris=1400, keep_clip=True)
     load_unpacked("common-reed")
-    finish_prop("road_reed", max_x=1.6, max_y=1.4, max_z=2.1, tris=1400, keep_clip=True)
+    finish_prop("road_reed", max_x=1.6, max_y=1.4, max_z=2.1, tris=1800, keep_clip=True)
     load_unpacked("grass-clump")
-    finish_prop("road_grass", max_x=1.3, max_y=1.3, tris=800, keep_clip=True)
+    finish_prop("road_grass", max_x=1.3, max_y=1.3, tris=1200, keep_clip=True)
     load_unpacked("moss-tufts")
     finish_prop("road_moss", max_x=0.9, max_y=0.9, tris=600, keep_clip=True)
     load_unpacked("roundpole-fence")
-    finish_prop("road_fence", max_x=3.1, max_z=1.35, tris=1800)
+    finish_prop("road_fence", max_x=3.1, max_z=1.35, tris=2200)
     load_unpacked("wooden-gate")
     finish_prop("road_gate", max_x=3.3, max_z=1.55, tris=800)
     load_unpacked("wooden-palisade-straight")
     finish_prop("road_palisade", max_x=4.1, max_z=3.3, tris=1800)
-    load_unpacked("wooden-crate")
-    finish_prop("road_crate", max_x=0.7, max_y=0.7, max_z=0.7, tris=700)
-    load_unpacked("wooden-barrel")
-    finish_prop("road_barrel", max_x=0.78, max_y=0.78, max_z=0.95, tris=1400)
+    load_ph("wooden_crate_01")
+    mins, maxs = world_bounds()
+    size = maxs - mins
+    if size.z <= size.x and size.z <= size.y:
+        for obj in meshes():
+            obj.rotation_euler.x += math.radians(90)
+        apply_all()
+        ground_and_center()
+    finish_prop("road_crate", max_x=0.70, max_y=0.70, max_z=0.62, tris=2500)
+    load_ph("wine_barrel_01")
+    finish_prop("road_barrel", max_x=0.8, max_y=0.8, max_z=0.98, tris=3500)
     load_unpacked("laden-wooden-handcart")
     finish_prop("road_handcart", max_x=2.4, max_y=1.4, tris=1800)
     load_unpacked("frontier-wagon-wheel")

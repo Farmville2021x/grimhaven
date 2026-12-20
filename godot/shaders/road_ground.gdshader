@@ -6,8 +6,21 @@ uniform sampler2D mud_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D bank_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D stone_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D grass_n : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D mud_n : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D bank_n : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D stone_n : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D water_n : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D grass_h : filter_linear_mipmap, repeat_enable;
+uniform sampler2D mud_h : filter_linear_mipmap, repeat_enable;
+uniform sampler2D bank_h : filter_linear_mipmap, repeat_enable;
+uniform sampler2D stone_h : filter_linear_mipmap, repeat_enable;
 uniform sampler2D grass_r : filter_linear_mipmap, repeat_enable;
-uniform float normal_depth = 1.15;
+uniform sampler2D mud_r : filter_linear_mipmap, repeat_enable;
+uniform sampler2D bank_r : filter_linear_mipmap, repeat_enable;
+uniform sampler2D stone_r : filter_linear_mipmap, repeat_enable;
+uniform sampler2D grass_ao : filter_linear_mipmap, repeat_enable;
+uniform sampler2D mud_ao : filter_linear_mipmap, repeat_enable;
+uniform float normal_depth = 1.35;
 
 varying vec3 world_pos;
 varying vec4 tint;
@@ -27,20 +40,33 @@ float value_noise(vec2 p) {
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
+float fbm(vec2 p) {
+	return value_noise(p) * 0.52 + value_noise(p * 2.13) * 0.30 + value_noise(p * 4.27) * 0.18;
+}
+
 vec2 rot(vec2 p, float c, float s) {
 	return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
 }
 
-vec3 sample_photo(sampler2D tex, vec2 w) {
-	vec2 cA = w / 92.0;
-	vec2 cB = rot(w, 0.80, -0.60) / 210.0;
-	vec2 cC = rot(w, -0.42, 0.91) / 54.0;
-	vec2 cD = rot(w, 0.28, -0.96) / 147.0;
-	vec3 col = texture(tex, cA).rgb * 0.58
-		+ texture(tex, cB).rgb * 0.28
-		+ texture(tex, cC).rgb * 0.14;
-	col = mix(col, texture(tex, cD).rgb, 0.22 + 0.16 * value_noise(w / 73.0));
+vec3 sample_photo(sampler2D tex, vec2 w, float scale) {
+	vec2 cA = w / scale;
+	vec2 cB = rot(w, 0.80, -0.60) / (scale * 2.15);
+	vec2 cC = rot(w, -0.42, 0.91) / (scale * 0.62);
+	vec3 col = texture(tex, cA).rgb * 0.58 + texture(tex, cB).rgb * 0.28 + texture(tex, cC).rgb * 0.14;
 	return col;
+}
+
+float sample_h(sampler2D tex, vec2 w, float scale) {
+	return texture(tex, w / scale).r * 0.7 + texture(tex, rot(w, 0.8, -0.6) / (scale * 2.1)).r * 0.3;
+}
+
+float height_blend(float a, float b, float ha, float hb, float t) {
+	float wa = ha + (1.0 - t);
+	float wb = hb + t;
+	float m = max(wa, wb) - 0.18;
+	float aa = max(wa - m, 0.0);
+	float bb = max(wb - m, 0.0);
+	return bb / max(aa + bb, 1e-4);
 }
 
 void vertex() {
@@ -50,47 +76,70 @@ void vertex() {
 
 void fragment() {
 	vec2 w = world_pos.xz;
-	vec3 grass = sample_photo(grass_tex, w);
-	float nWide = value_noise(w / 280.0);
-	float nMid = value_noise(rot(w, 0.66, -0.75) / 110.0);
-	grass *= mix(vec3(0.78, 0.92, 0.70), vec3(0.96, 1.02, 0.78), smoothstep(0.3, 0.72, nWide));
-	grass *= 0.96 + (nMid - 0.5) * 0.10;
+	vec3 grass = sample_photo(grass_tex, w, 78.0) * vec3(0.92, 0.98, 0.78);
+	vec3 mud = sample_photo(mud_tex, w, 70.0) * vec3(1.15, 0.92, 0.68);
+	vec3 stone = sample_photo(stone_tex, w, 64.0) * vec3(0.86, 0.88, 0.82);
+	vec3 bank = sample_photo(bank_tex, w, 74.0) * vec3(0.78, 0.82, 0.70);
 
-	vec2 pA = w / 84.0;
-	vec2 pB = rot(w, 0.78, -0.63) / 196.0;
-	vec3 mud = texture(mud_tex, pA).rgb * 0.64 + texture(mud_tex, pB).rgb * 0.36;
-	float wet = value_noise(w / 64.0);
-	mud *= mix(vec3(1.18, 0.92, 0.62), vec3(0.78, 0.70, 0.58), smoothstep(0.40, 0.72, wet));
-	float along = w.x * 0.35 + w.y * 0.94;
-	float across = -w.x * 0.94 + w.y * 0.35;
-	float rut = value_noise(vec2(across / 26.0, along / 140.0));
-	mud = mix(mud, mud * vec3(0.55, 0.50, 0.44), smoothstep(0.42, 0.64, rut) * 0.62);
+	float gh = sample_h(grass_h, w, 78.0);
+	float mh = sample_h(mud_h, w, 70.0);
+	float sh = sample_h(stone_h, w, 64.0);
+	float bh = sample_h(bank_h, w, 74.0);
 
-	vec3 stone = sample_photo(stone_tex, w) * vec3(0.78, 0.80, 0.76);
-	vec3 bank = sample_photo(bank_tex, w) * vec3(0.62, 0.66, 0.58);
+	vec2 warp = w + vec2(fbm(w / 70.0) - 0.5, fbm(w.yx / 64.0) - 0.5) * 160.0;
+	float pathMask = smoothstep(0.0, 0.22, tint.r - tint.g);
+	pathMask = clamp(pathMask + (fbm(warp / 28.0) - 0.5) * 1.35 + (fbm(warp / 13.0) - 0.5) * 0.45, 0.0, 1.0);
+	float stoneMask = smoothstep(0.34, 0.48, tint.g) * (1.0 - smoothstep(0.05, 0.14, abs(tint.r - tint.b)));
+	float waterMask = smoothstep(0.02, 0.28, tint.b - tint.r + (fbm(w / 52.0) - 0.5) * 0.22);
 
-	float pathMask = smoothstep(0.015, 0.08, tint.r - tint.g);
-	float stoneMask = smoothstep(0.36, 0.46, tint.g) * (1.0 - smoothstep(0.04, 0.12, abs(tint.r - tint.b)));
-	float waterMask = smoothstep(0.06, 0.18, tint.b - tint.r);
-	vec2 warped = w + vec2(value_noise(w / 70.0) - 0.5, value_noise(w.yx / 62.0) - 0.5) * 78.0;
-	float fbm = value_noise(warped / 46.0) * 0.50 + value_noise(warped / 21.0) * 0.32 + value_noise(warped / 11.0) * 0.18;
-	pathMask = clamp(pathMask + (fbm - 0.5) * 0.85, 0.0, 1.0);
-	vec3 col = mix(grass, mud, smoothstep(0.08, 0.55, pathMask));
-	float flags = smoothstep(0.48, 0.74, pathMask) * smoothstep(0.40, 0.64, value_noise(w / 38.0));
-	col = mix(col, stone * vec3(0.70, 0.72, 0.68), flags * 0.42);
-	col = mix(col, stone, stoneMask * 0.88);
-	col = mix(col, bank, waterMask * 0.35);
-	float rip = value_noise(w / 42.0);
-	vec3 deep = vec3(0.07, 0.14, 0.18) + vec3(0.04, 0.06, 0.07) * (rip - 0.5);
-	col = mix(col, deep, waterMask);
-	col *= mix(vec3(1.0), vec3(0.62, 0.68, 0.74), smoothstep(0.32, 0.72, wet) * 0.55);
-	col *= 0.90;
+	float roadT = height_blend(0.45, 0.55, gh, mh, smoothstep(0.18, 0.82, pathMask));
+	vec3 col = mix(grass, mud, roadT);
+	float cobbleT = height_blend(0.4, 0.6, mh, sh, stoneMask);
+	col = mix(col, stone, cobbleT);
+	float shore = smoothstep(0.02, 0.55, waterMask + (fbm(w / 46.0) - 0.5) * 0.35);
+	col = mix(col, bank, height_blend(0.42, 0.58, mh, bh, shore) * (1.0 - stoneMask));
+
+	float rut = fbm(vec2((-w.x * 0.94 + w.y * 0.35) / 28.0, (w.x * 0.35 + w.y * 0.94) / 150.0));
+	col = mix(col, col * vec3(0.62, 0.56, 0.48), smoothstep(0.48, 0.70, rut) * roadT * 0.55);
+
+	float puddle = smoothstep(0.58, 0.78, fbm(w / 54.0)) * roadT * (1.0 - stoneMask) * (1.0 - waterMask);
+	puddle *= smoothstep(0.35, 0.62, 1.0 - mh);
+	col = mix(col, col * vec3(0.42, 0.48, 0.52), puddle);
+
+	float t = TIME;
+	vec2 flowA = w / 86.0 + vec2(t * 0.018, t * 0.011);
+	vec2 flowB = rot(w, 0.74, -0.67) / 140.0 + vec2(-t * 0.012, t * 0.016);
+	vec3 nA = texture(water_n, flowA).rgb;
+	vec3 nB = texture(water_n, flowB).rgb;
+	vec3 waterN = normalize(nA + nB - 1.0);
+	vec3 deep = vec3(0.08, 0.14, 0.16);
+	deep += vec3(0.03, 0.05, 0.055) * (nA.r - 0.5);
+	float fres = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
+	deep = mix(deep, vec3(0.16, 0.22, 0.26), fres * 0.55);
+	float water = smoothstep(0.18, 0.72, waterMask);
+	col = mix(col, deep, water);
+
+	float ao = mix(texture(grass_ao, w / 78.0).r, texture(mud_ao, w / 70.0).r, roadT);
+	col *= mix(0.86, 1.0, ao);
 
 	ALBEDO = col;
-	NORMAL_MAP = texture(grass_n, w / 92.0).rgb;
+	vec3 nGrass = texture(grass_n, w / 78.0).rgb;
+	vec3 nMud = texture(mud_n, w / 70.0).rgb;
+	vec3 nStone = texture(stone_n, w / 64.0).rgb;
+	vec3 nBank = texture(bank_n, w / 74.0).rgb;
+	vec3 nrm = mix(nGrass, nMud, roadT);
+	nrm = mix(nrm, nStone, cobbleT);
+	nrm = mix(nrm, nBank, shore * (1.0 - water));
+	nrm = mix(nrm, waterN, water);
+	NORMAL_MAP = nrm;
 	NORMAL_MAP_DEPTH = normal_depth;
-	float rough = texture(grass_r, w / 92.0).r;
-	ROUGHNESS = mix(rough, 0.12, max(smoothstep(0.32, 0.72, wet), waterMask) * 0.86);
+
+	float rough = mix(texture(grass_r, w / 78.0).r, texture(mud_r, w / 70.0).r, roadT);
+	rough = mix(rough, texture(stone_r, w / 64.0).r, cobbleT);
+	rough = mix(rough, texture(bank_r, w / 74.0).r, shore);
+	rough = mix(rough, 0.08, puddle);
+	rough = mix(rough, 0.06, water);
+	ROUGHNESS = clamp(rough, 0.06, 0.95);
 	METALLIC = 0.0;
-	SPECULAR = 0.86;
+	SPECULAR = mix(0.55, 0.92, max(puddle, water));
 }
