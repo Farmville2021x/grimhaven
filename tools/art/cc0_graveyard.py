@@ -4,7 +4,10 @@
 # Sources:
 #   /tmp/cc0-yard/unpacked/*.glb   tevy.dev cemetery models, already unpacked
 #   /tmp/cc0-yard/ph/*.jpg         Poly Haven photo maps for the built mausoleum
+#   /tmp/cc0-yard/ph2k/*.jpg       Poly Haven 2K photo maps for trees
+#   /tmp/cc0-yard/phmodels/*       Poly Haven 2K photo-scanned models
 # Writes plain GLBs to /tmp/cc0-yard/export for meshopt packing.
+# YARD_PARTIAL=1 rebuilds only the dead trees, mossy boulders, and ferns.
 
 import math
 import os
@@ -14,6 +17,8 @@ from mathutils import Vector
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 UNPACKED = "/tmp/cc0-yard/unpacked"
 PH = "/tmp/cc0-yard/ph"
+PH2K = "/tmp/cc0-yard/ph2k"
+PHM = "/tmp/cc0-yard/phmodels"
 OUT = "/tmp/cc0-yard/export"
 os.makedirs(OUT, exist_ok=True)
 
@@ -138,7 +143,7 @@ def make_opaque(keep_clip=False):
         if not mat:
             continue
         name = (mat.name or "").lower()
-        leafy = keep_clip and any(token in name for token in ("leaf", "leaves", "grass", "bush", "needle", "frond"))
+        leafy = keep_clip and any(token in name for token in ("leaf", "leaves", "grass", "bush", "needle", "frond", "fern"))
         if leafy:
             mat.blend_method = "CLIP"
             if hasattr(mat, "shadow_method"):
@@ -160,7 +165,7 @@ def make_opaque(keep_clip=False):
                     bsdf.inputs["Transmission"].default_value = 0.0
 
 
-def shrink_images(limit=512):
+def shrink_images(limit=1024):
     for image in bpy.data.images:
         if not image.has_data or image.size[0] <= 0 or image.size[1] <= 0:
             continue
@@ -224,6 +229,146 @@ def load_unpacked(slug, ground=True):
     apply_all()
     if ground:
         ground_and_center()
+
+
+def load_ph(slug, ground=True):
+    reset()
+    import_any(os.path.join(PHM, slug, f"{slug}_2k.gltf"))
+    delete_non_mesh()
+    apply_all()
+    if ground:
+        ground_and_center()
+
+
+def keep_largest():
+    objs = meshes()
+    if len(objs) <= 1:
+        return
+    best = None
+    best_vol = -1
+    for obj in objs:
+        size = obj.dimensions
+        vol = size.x * size.y * size.z
+        if vol > best_vol:
+            best_vol = vol
+            best = obj
+    for obj in objs:
+        if obj != best:
+            bpy.data.objects.remove(obj, do_unlink=True)
+    ground_and_center()
+
+
+def build_gnarled_tree(name, height, seed):
+    reset()
+    bark = image_mat(
+        name + "_bark",
+        os.path.join(PH2K, "bark_willow_02_diff_2k.jpg"),
+        os.path.join(PH2K, "bark_willow_02_nor_gl_2k.jpg"),
+        os.path.join(PH2K, "bark_willow_02_rough_2k.jpg"),
+        color=(0.16, 0.13, 0.10, 1),
+        roughness=0.9,
+    )
+    rings = 22
+    segs = 18
+    verts = []
+    faces = []
+    for i in range(rings):
+        t = i / (rings - 1)
+        z = height * t
+        rad = 0.32 * (1.0 - 0.58 * t)
+        cx = math.sin(seed + z * 0.33) * 0.045 * z
+        cy = math.cos(seed * 0.7 + z * 0.27) * 0.035 * z
+        for s in range(segs):
+            ang = math.tau * s / segs
+            flare = 0.0
+            if t < 0.18:
+                lobe = 0.0
+                for k in range(5):
+                    root_ang = seed + k * (math.tau / 5.0)
+                    delta = abs((ang - root_ang + math.pi) % math.tau - math.pi)
+                    lobe = max(lobe, max(0.0, math.cos(min(delta, 1.15) / 1.15 * math.pi * 0.5)) ** 1.2)
+                flare = lobe * ((1.0 - t / 0.18) ** 1.15) * 0.62
+            r = rad + flare
+            zz = max(0.0, z - flare * 0.22)
+            verts.append((cx + math.cos(ang) * r, cy + math.sin(ang) * r, zz))
+    for i in range(rings - 1):
+        for s in range(segs):
+            a = i * segs + s
+            b = i * segs + (s + 1) % segs
+            c = (i + 1) * segs + (s + 1) % segs
+            d = (i + 1) * segs + s
+            faces.append((a, b, c, d))
+    bottom = len(verts)
+    verts.append((0.0, 0.0, 0.0))
+    top = len(verts)
+    tip_z = height
+    verts.append((math.sin(seed + tip_z * 0.33) * 0.045 * tip_z, math.cos(seed * 0.7 + tip_z * 0.27) * 0.035 * tip_z, tip_z))
+    for s in range(segs):
+        faces.append((bottom, (s + 1) % segs, s))
+        a = (rings - 1) * segs + s
+        b = (rings - 1) * segs + (s + 1) % segs
+        faces.append((top, a, b))
+    mesh = bpy.data.meshes.new(name + "_trunk")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    trunk = bpy.data.objects.new(name + "_trunk", mesh)
+    bpy.context.scene.collection.objects.link(trunk)
+    trunk.data.materials.append(bark)
+    bpy.context.view_layer.objects.active = trunk
+    trunk.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.normals_make_consistent(inside=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    sub = trunk.modifiers.new("smooth", "SUBSURF")
+    sub.levels = 1
+    sub.render_levels = 1
+    bpy.ops.object.modifier_apply(modifier=sub.name)
+    bark_tex = bpy.data.textures.new(name + "_bark_disp", "CLOUDS")
+    bark_tex.noise_scale = 0.28
+    disp = trunk.modifiers.new("bark", "DISPLACE")
+    disp.texture = bark_tex
+    disp.strength = 0.012
+    disp.mid_level = 0.5
+    bpy.ops.object.modifier_apply(modifier=disp.name)
+    paint_uv(trunk, 0.65)
+    bpy.ops.object.shade_smooth()
+    for i in range(8):
+        ang = seed + i * 0.78
+        bz = height * (0.22 + (i % 4) * 0.10)
+        length = 2.6 + (i % 3) * 0.4
+        bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.14, radius2=0.04, depth=length, location=(math.cos(ang) * 0.18, math.sin(ang) * 0.18, bz))
+        branch = bpy.context.active_object
+        branch.name = name + "_branch"
+        branch.rotation_euler.x = math.radians(74)
+        branch.rotation_euler.z = ang
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        branch.data.materials.append(bark)
+        paint_uv(branch, 0.65)
+    join_named(name)
+    joined = bpy.context.active_object
+    bpy.context.view_layer.objects.active = joined
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.normals_make_consistent(inside=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    ground_and_center()
+    export_glb(name)
+
+
+def rebuild_upgraded():
+    build_gnarled_tree("yard_dead", 8.2, 0.55)
+    build_gnarled_tree("yard_dead_b", 7.2, 1.85)
+    load_ph("rock_moss_set_01")
+    keep_largest()
+    finish_prop("yard_rock_a", max_x=2.2, max_y=1.6, tris=14000)
+    load_ph("boulder_01")
+    finish_prop("yard_rock_b", max_x=1.8, max_y=1.3, tris=12000, yaw=34)
+    load_ph("namaqualand_boulder_02")
+    finish_prop("yard_rock_c", max_x=1.5, max_y=1.2, tris=12000, yaw=18)
+    load_ph("fern_02")
+    finish_prop("yard_fern", max_x=1.7, max_y=1.55, tris=9000, keep_clip=True)
+    print("graveyard upgrade export done")
 
 
 def finish_prop(name, max_x=None, max_y=None, max_z=None, tris=4000, keep_clip=False, yaw=0):
@@ -646,24 +791,13 @@ def main():
     finish_prop("yard_gate", max_x=5.8, max_z=3.1, tris=1200)
     load_unpacked("italian-cypress-mature")
     finish_prop("yard_yew", max_z=9.2, tris=2800, keep_clip=True)
-    load_unpacked("spooky-tree")
-    finish_prop("yard_dead", max_z=8.2, tris=4200, keep_clip=True)
-    load_unpacked("spooky-tree")
-    finish_prop("yard_dead_b", max_z=7.2, tris=4200, keep_clip=True, yaw=40)
-    load_unpacked("mossy-rocks")
-    finish_prop("yard_rock_a", max_x=2.2, max_y=1.6, tris=2400)
-    load_unpacked("mossy-rocks")
-    finish_prop("yard_rock_b", max_x=1.8, max_y=1.3, tris=2400, yaw=40)
-    load_unpacked("rock-outcrop")
-    finish_prop("yard_rock_c", max_x=1.5, max_y=1.2, max_z=0.9, tris=1200)
+    rebuild_upgraded()
     load_unpacked("dead-branches")
     finish_prop("yard_rubble", max_x=1.6, max_y=1.5, max_z=0.35, tris=900, keep_clip=True)
     load_unpacked("dead-thornbush")
     finish_prop("yard_bush_a", max_x=1.8, max_y=1.6, tris=1600, keep_clip=True)
     load_unpacked("dead-thornbush")
     finish_prop("yard_bush_b", max_x=1.6, max_y=1.5, tris=1600, keep_clip=True, yaw=50)
-    load_unpacked("male-fern")
-    finish_prop("yard_fern", max_x=1.15, max_y=1.15, tris=900, keep_clip=True)
     load_unpacked("moss-tufts")
     finish_prop("yard_moss", max_x=0.9, max_y=0.9, tris=600, keep_clip=True)
     load_unpacked("grass-clump")
@@ -677,4 +811,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if os.environ.get("YARD_PARTIAL"):
+        rebuild_upgraded()
+    else:
+        main()

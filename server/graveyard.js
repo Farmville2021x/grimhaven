@@ -62,11 +62,11 @@ const BOUNDS = {
   mausoleum: { minX: -3.23, maxX: 3.23, minZ: -3.90, maxZ: 3.90 },
   iron_fence: { minX: -1.30, maxX: 1.30, minZ: -0.05, maxZ: 0.05 },
   yard_yew: { minX: -1.32, maxX: 0.88, minZ: -0.92, maxZ: 0.94 },
-  yard_dead: { minX: -5.49, maxX: 5.49, minZ: -4.61, maxZ: 4.61 },
-  yard_dead_b: { minX: -4.82, maxX: 4.82, minZ: -4.05, maxZ: 4.05 },
-  yard_rock_a: { minX: -1.10, maxX: 1.10, minZ: -0.71, maxZ: 0.71 },
-  yard_rock_b: { minX: -0.90, maxX: 0.90, minZ: -0.58, maxZ: 0.58 },
-  yard_rock_c: { minX: -0.75, maxX: 0.75, minZ: -0.49, maxZ: 0.49 },
+  yard_dead: { minX: -1.62, maxX: 1.62, minZ: -1.43, maxZ: 1.43 },
+  yard_dead_b: { minX: -1.43, maxX: 1.43, minZ: -1.61, maxZ: 1.61 },
+  yard_rock_a: { minX: -0.54, maxX: 0.54, minZ: -0.81, maxZ: 0.81 },
+  yard_rock_b: { minX: -0.47, maxX: 0.46, minZ: -0.66, maxZ: 0.66 },
+  yard_rock_c: { minX: -0.76, maxX: 0.76, minZ: -0.37, maxZ: 0.37 },
   yard_outcrop: { minX: -2.80, maxX: 2.80, minZ: -0.68, maxZ: 0.68 },
   yard_cliff_a: { minX: -3.70, maxX: 3.70, minZ: -1.20, maxZ: 1.20 },
   yard_cliff_b: { minX: -3.60, maxX: 3.60, minZ: -1.15, maxZ: 1.15 },
@@ -74,7 +74,7 @@ const BOUNDS = {
   yard_rubble: { minX: -0.80, maxX: 0.80, minZ: -0.75, maxZ: 0.75 },
   yard_bush_a: { minX: -0.81, maxX: 0.81, minZ: -0.80, maxZ: 0.80 },
   yard_bush_b: { minX: -0.76, maxX: 0.76, minZ: -0.75, maxZ: 0.75 },
-  yard_fern: { minX: -0.48, maxX: 0.50, minZ: -0.47, maxZ: 0.55 },
+  yard_fern: { minX: -0.85, maxX: 0.85, minZ: -0.75, maxZ: 0.75 },
   yard_moss: { minX: -0.45, maxX: 0.45, minZ: -0.34, maxZ: 0.34 },
   yard_grass: { minX: -0.61, maxX: 0.61, minZ: -0.65, maxZ: 0.65 },
   shrine: { minX: -1.39, maxX: 1.42, minZ: -1.42, maxZ: 1.4 },
@@ -983,12 +983,12 @@ function scatterLife(tiles, keep, cols, rows, props, pockets) {
       ]) {
         if (isSolid(tiles[(row + dr) * cols + (col + dc)])) beside = true;
       }
-      if (beside ? h % 2 !== 0 : h % 5 !== 0) continue;
+      if (beside ? h % 3 !== 0 : h % 7 !== 0) continue;
       const plant = beside
-        ? (h % 5 === 0 ? "yard_fern" : h % 5 === 1 ? "yard_moss" : h % 5 === 2 ? "yard_bush_a" : h % 5 === 3 ? "yard_bush_b" : "yard_grass")
-        : (h % 2 ? "yard_grass" : "yard_moss");
-      if (plant.startsWith("yard_bush") && bushes >= 220) continue;
-      if (!plant.startsWith("yard_bush") && tufts >= 420) continue;
+        ? (h % 5 === 0 ? "yard_fern" : h % 5 === 1 ? "yard_moss" : h % 5 === 2 ? "yard_bush_a" : h % 5 === 3 ? "yard_bush_b" : "yard_moss")
+        : "yard_moss";
+      if (plant.startsWith("yard_bush") && bushes >= 160) continue;
+      if (!plant.startsWith("yard_bush") && tufts >= 220) continue;
       props.push({
         model: plant,
         x: (col + 0.5) * TILE_SIZE,

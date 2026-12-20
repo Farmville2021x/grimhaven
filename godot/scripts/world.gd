@@ -1367,14 +1367,19 @@ func _apply_mood(zone_id: String, art: String) -> void:
 		_env.environment.glow_bloom = 0.08
 		_env.environment.glow_hdr_threshold = 0.85
 	elif yard:
-		_sun.rotation_degrees = Vector3(-38, 42, 0)
-		_sun.shadow_blur = 0.28
+		_sun.rotation_degrees = Vector3(-32, 44, 0)
+		_sun.shadow_blur = 0.22
 		_sun.shadow_enabled = true
-		_env.environment.ambient_light_energy = float(mood["fill"]) * 0.52
-		_env.environment.glow_intensity = 0.46
-		_env.environment.glow_bloom = 0.09
-		_env.environment.glow_hdr_threshold = 0.78
-		_fill.light_energy = float(mood["fill"]) * 0.32
+		_sun.directional_shadow_max_distance = 980.0
+		_env.environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+		_env.environment.ssao_enabled = true
+		_env.environment.ssao_radius = 1.4
+		_env.environment.ssao_intensity = 2.4
+		_env.environment.ambient_light_energy = float(mood["fill"]) * 0.74
+		_env.environment.glow_intensity = 0.52
+		_env.environment.glow_bloom = 0.11
+		_env.environment.glow_hdr_threshold = 0.70
+		_fill.light_energy = float(mood["fill"]) * 0.30
 	elif road:
 		_sun.rotation_degrees = Vector3(-28, 48, 0)
 		_sun.shadow_blur = 0.22
