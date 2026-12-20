@@ -1262,8 +1262,59 @@ func _barrow_scatter(map: Dictionary) -> Node3D:
 	_add_scatter_mesh(root, _yard_stone_chip_mesh(), stone_chips, [])
 	_add_scatter_mesh(root, _moss_patch_mesh(), moss, [])
 	_add_model_scatter(root, "yard_fern", ferns)
+	_barrow_mound_growth(root, map)
 	return root
 
+
+func _barrow_hill_height(lx: float, lz: float) -> float:
+	var px := lx - 0.18
+	var pz := lz + 0.08
+	var radial := sqrt((px / 3.85) * (px / 3.85) + (pz / 3.22) * (pz / 3.22))
+	var wobble := 0.045 * sin(lx * 1.35 + lz * 0.9) + 0.03 * sin(lx * 2.6 - lz * 1.7)
+	var edge := maxf(0.0, 1.0 - radial + wobble)
+	var crest := 1.68 * pow(edge, 1.48)
+	if lz < -1.15 and absf(lx) < 1.45:
+		crest *= 0.72 + 0.28 * minf(1.0, absf(lx) / 1.45)
+	return maxf(0.0, crest)
+
+
+func _barrow_mound_growth(root: Node3D, map: Dictionary) -> void:
+	var clumps: Array = [[], [], []]
+	var colors: Array = [[], [], []]
+	var ferns: Array[Transform3D] = []
+	for prop in map.get("props", []):
+		if typeof(prop) != TYPE_DICTIONARY or str(prop.get("model", "")) != "burial_mound":
+			continue
+		var ox := float(prop.get("x", 0.0))
+		var oz := float(prop.get("y", 0.0))
+		var yaw := float(prop.get("yaw", 0.0))
+		var scale := float(prop.get("scale", 1.0))
+		var cy := cos(yaw)
+		var sy := sin(yaw)
+		for i in 28:
+			var hx := _road_hash(ox * 0.01 + float(i) * 1.7, oz * 0.01)
+			var hz := _road_hash(oz * 0.01, ox * 0.01 + float(i) * 2.3)
+			var lx := (hx - 0.5) * 5.4
+			var lz := (hz - 0.5) * 4.6
+			if lz < -1.7 and absf(lx) < 1.15:
+				continue
+			var h := _barrow_hill_height(lx, lz)
+			if h < 0.08:
+				continue
+			var wx := ox + (lx * cy + lz * sy) * METRE * scale
+			var wz := oz + (-lx * sy + lz * cy) * METRE * scale
+			var wy := h * METRE * scale
+			if i % 3 == 0:
+				var fern_scale := 0.34 + hx * 0.12
+				ferns.append(_scatter_xform(wx, wy, wz, hz * TAU, fern_scale, fern_scale, fern_scale, 0.0))
+			else:
+				var kind := i % 3
+				var sc := 0.72 + hx * 0.35
+				clumps[kind].append(_scatter_xform(wx, wy, wz, hx * TAU, sc, sc * 0.72, sc, (hz - 0.5) * 0.12))
+				colors[kind].append(Color(0.70 + hx * 0.08, 0.78 + hz * 0.05, 0.56))
+	for kind in 3:
+		_add_scatter_mesh(root, _grass_clump_mesh(kind, true), clumps[kind], colors[kind])
+	_add_model_scatter(root, "yard_fern", ferns)
 
 
 func _town_anchor(model_name: String) -> bool:
@@ -2288,7 +2339,7 @@ func _tint_bark_mesh(mesh: Mesh) -> void:
 				continue
 			if copy.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 				continue
-			copy.albedo_color = Color(0.36, 0.30, 0.24)
+			copy.albedo_color = Color(0.62, 0.56, 0.48) if _art == "barrow" else Color(0.36, 0.30, 0.24)
 			mesh.surface_set_material(i, copy)
 
 
@@ -2436,7 +2487,7 @@ func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 				copy.emission_energy_multiplier = 5.5
 				copy.albedo_color = Color("#ff8a28")
 			elif (_art == "road" or _art == "graveyard" or _art == "kit" or _art == "barrow") and (mat_name.contains("bark") or mat_name.contains("trunk") or mat_name.contains("dead_bark")):
-				copy.albedo_color = Color(0.40, 0.34, 0.28)
+				copy.albedo_color = Color(0.62, 0.56, 0.48) if _art == "barrow" else Color(0.40, 0.34, 0.28)
 			elif (_art == "road" or _art == "graveyard" or _art == "barrow") and (mat_name.contains("lantern") or mat_name.contains("iron")):
 				copy.albedo_color = Color("#26282b")
 				copy.metallic = 0.7
@@ -2533,7 +2584,7 @@ func _darken_bark(node: Node) -> void:
 					var mat_name := str(copy.resource_name).to_lower()
 					if mat_name.contains("leaf") or mat_name.contains("card") or copy.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 						continue
-					copy.albedo_color = Color(0.38, 0.32, 0.26)
+					copy.albedo_color = Color(0.62, 0.56, 0.48) if _art == "barrow" else Color(0.38, 0.32, 0.26)
 					mesh_node.set_surface_override_material(i, copy)
 	for child in node.get_children():
 		_darken_bark(child)

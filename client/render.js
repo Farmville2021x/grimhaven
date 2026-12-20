@@ -1606,6 +1606,31 @@ function scatterBarrowGrass(map) {
       if (anchored && hz > 0.74) chips.push([px + 3, 0.14, pz + 2, hx * Math.PI * 2, 0.95 + hz]);
     }
   }
+  for (const prop of map.props || []) {
+    if (prop.model !== "burial_mound") continue;
+    const yaw = prop.yaw || 0;
+    const scale = prop.scale || 1;
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    for (let i = 0; i < 28; i++) {
+      const hx = roadHash(prop.x * 0.01 + i * 1.7, prop.y * 0.01);
+      const hz = roadHash(prop.y * 0.01, prop.x * 0.01 + i * 2.3);
+      const lx = (hx - 0.5) * 5.4;
+      const lz = (hz - 0.5) * 4.6;
+      if (lz < -1.7 && Math.abs(lx) < 1.15) continue;
+      const h = barrowHillHeight(lx, lz);
+      if (h < 0.08) continue;
+      const wx = prop.x + (lx * cy + lz * sy) * 21 * scale;
+      const wz = prop.y + (-lx * sy + lz * cy) * 21 * scale;
+      const wy = h * 21 * scale;
+      if (i % 3 === 0) ferns.push([wx, wy, wz, hz * Math.PI * 2, 0.34 + hx * 0.12]);
+      else {
+        const kind = i % 3;
+        const sc = 0.72 + hx * 0.35;
+        clumps[kind].push([wx, wy, wz, hx * Math.PI * 2, sc, sc * 0.72, 0.70 + hx * 0.08]);
+      }
+    }
+  }
   const add = (geo, mat, spots, mode) => {
     if (!spots.length) return;
     const inst = new THREE.InstancedMesh(geo, mat, spots.length);
@@ -1643,6 +1668,17 @@ function scatterBarrowGrass(map) {
   add(new THREE.CircleGeometry(1.5, 6), new THREE.MeshStandardMaterial({ color: 0x1a2412, roughness: 0.96, side: THREE.DoubleSide }), moss, "moss");
   terrainGroup.userData.barrowFerns = ferns;
   placeBarrowPlantScatter(map);
+}
+
+function barrowHillHeight(lx, lz) {
+  const px = lx - 0.18;
+  const pz = lz + 0.08;
+  const radial = Math.hypot(px / 3.85, pz / 3.22);
+  const wobble = 0.045 * Math.sin(lx * 1.35 + lz * 0.9) + 0.03 * Math.sin(lx * 2.6 - lz * 1.7);
+  const edge = Math.max(0, 1 - radial + wobble);
+  let crest = 1.68 * edge ** 1.48;
+  if (lz < -1.15 && Math.abs(lx) < 1.45) crest *= 0.72 + 0.28 * Math.min(1, Math.abs(lx) / 1.45);
+  return Math.max(0, crest);
 }
 
 function placeBarrowPlantScatter(map) {

@@ -24,6 +24,21 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 const files = fs.readdirSync(srcDir).filter((name) => name.endsWith(".glb"));
 for (const file of files) {
   const doc = await io.read(path.join(srcDir, file));
+  for (const material of doc.getRoot().listMaterials()) {
+    const factor = material.getBaseColorFactor();
+    const texture = material.getBaseColorTexture();
+    if (!texture || !factor || (factor[0] > 0.98 && factor[1] > 0.98 && factor[2] > 0.98)) continue;
+    const image = texture.getImage();
+    if (!image) continue;
+    const tinted = await sharp(Buffer.from(image))
+      .modulate({ brightness: 1 })
+      .linear([factor[0], factor[1], factor[2]], [0, 0, 0])
+      .jpeg({ quality: 90 })
+      .toBuffer();
+    texture.setImage(tinted);
+    texture.setMimeType("image/jpeg");
+    material.setBaseColorFactor([1, 1, 1, factor[3] ?? 1]);
+  }
   await doc.transform(
     prune(),
     dedup(),

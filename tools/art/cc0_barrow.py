@@ -199,7 +199,7 @@ def stone_mat():
         os.path.join(PH, "mossy_rock_diff_2k.jpg"),
         os.path.join(PH, "mossy_rock_nor_gl_2k.jpg"),
         os.path.join(PH, "mossy_rock_rough_2k.jpg"),
-        tint=(0.14, 0.15, 0.14),
+        tint=(0.30, 0.31, 0.28),
         scale=1.4,
     )
 
@@ -221,8 +221,8 @@ def earth_mat():
         os.path.join(PH, "forest_ground_05_diff_2k.jpg"),
         os.path.join(PH, "forest_ground_05_nor_gl_2k.jpg"),
         os.path.join(PH, "forest_ground_05_rough_2k.jpg"),
-        tint=(0.34, 0.36, 0.28),
-        scale=2.8,
+        tint=(0.46, 0.48, 0.36),
+        scale=2.4,
     )
 
 
@@ -249,57 +249,84 @@ def megalith(name, radius, loc, scale, seed, mat):
     return obj
 
 
+def hill_height(x, y):
+    # Low, wide, slightly asymmetric earth bank. The skirt reaches y = 0.
+    px = x - 0.18
+    py = y + 0.08
+    radial = math.sqrt((px / 3.85) ** 2 + (py / 3.22) ** 2)
+    wobble = 0.045 * math.sin(x * 1.35 + y * 0.9) + 0.03 * math.sin(x * 2.6 - y * 1.7)
+    edge = max(0.0, 1.0 - radial + wobble)
+    crest = 1.68 * (edge ** 1.48)
+    # Keep the entrance face lower so the stone doorway reads, while turf still covers the lintel.
+    if y < -1.15 and abs(x) < 1.45:
+        crest *= 0.72 + 0.28 * min(1.0, abs(x) / 1.45)
+    n = noise.noise(Vector((x * 0.48 + 1.7, y * 0.48, 0.3)))
+    return max(0.0, crest + n * 0.07 * edge)
+
+
 def build_mound():
     reset()
+    earth = earth_mat()
     stone = stone_mat()
-    moss = moss_stone_mat()
     dark = dark_mat()
 
-    # Organic mossy dome. The lower hemisphere is removed and the rim is
-    # eased down so the skirt meets the ground with no flat collar.
-    mound = uv_sphere("mound", 3.35, (0, 0.05, 0.15), 36, 20)
-    mound.scale = (1.06, 0.92, 0.52)
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    import bmesh
-    bm = bmesh.new()
-    bm.from_mesh(mound.data)
-    doomed = [v for v in bm.verts if v.co.z < 0.02]
-    bmesh.ops.delete(bm, geom=doomed, context="VERTS")
-    bm.to_mesh(mound.data)
-    bm.free()
-    mound.data.update()
-    displace_mesh(mound, 0.18, 0.62, 3.1)
-    for vert in mound.data.vertices:
-        radial = math.sqrt(vert.co.x ** 2 + vert.co.y ** 2)
-        if radial > 2.55:
-            t = min(1.0, (radial - 2.55) / 0.95)
-            vert.co.z *= 1.0 - t * 0.92
-        if vert.co.z < 0.0:
-            vert.co.z = 0.0
-    mound.data.update()
-    assign(mound, moss)
+    segments = 56
+    rings = 18
+    verts = [(0.0, 0.0, hill_height(0.0, 0.0))]
+    for ring in range(1, rings + 1):
+        t = ring / rings
+        for seg in range(segments):
+            a = seg / segments * math.tau
+            x = math.cos(a) * 3.95 * t
+            y = math.sin(a) * 3.32 * t
+            verts.append((x, y, hill_height(x, y)))
+    faces = []
+    for seg in range(segments):
+        faces.append((0, 1 + seg, 1 + (seg + 1) % segments))
+    for ring in range(1, rings):
+        start = 1 + (ring - 1) * segments
+        nxt = 1 + ring * segments
+        for seg in range(segments):
+            a = start + seg
+            b = start + (seg + 1) % segments
+            c = nxt + (seg + 1) % segments
+            d = nxt + seg
+            faces.append((a, d, c, b))
+    mesh = bpy.data.meshes.new("mound")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    mound = bpy.data.objects.new("mound", mesh)
+    bpy.context.collection.objects.link(mound)
+    assign(mound, earth)
 
-    # Half-sunken mossy boulders tucked into the skirt.
-    for i in range(9):
-        a = i / 9.0 * math.tau + 0.18
-        radial = 2.85 + (i % 3) * 0.14
-        megalith(
-            f"skirt_{i}",
-            0.28 + (i % 4) * 0.05,
-            (math.sin(a) * radial, math.cos(a) * radial * 0.86, 0.02),
-            (1.35, 1.05, 0.55),
-            40 + i,
-            stone if i % 2 == 0 else moss,
-        )
+    # Partially sunken irregular kerbstones around the earth bank, skipping the doorway.
+    for i in range(12):
+        a = i / 12.0 * math.tau + 0.11
+        if math.sin(a) < -0.72:
+            continue
+        x = math.cos(a) * 3.48
+        y = math.sin(a) * 2.88
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=0.28 + (i % 3) * 0.04, location=(x, y, 0.02))
+        rock = bpy.context.active_object
+        rock.name = f"kerb_{i}"
+        rock.scale = (1.35, 1.05, 0.62)
+        rock.rotation_euler = (0.2, 0.1, a)
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        displace_mesh(rock, 0.05, 1.9, 40 + i)
+        assign(rock, stone)
 
-    # Craggy megalithic doorway facing -Y, with a solid dark recess behind it.
-    megalith("upright_l", 0.50, (-1.18, -3.22, 0.82), (0.92, 0.74, 2.05), 21, stone)
-    megalith("upright_r", 0.52, (1.22, -3.26, 0.86), (0.90, 0.76, 2.12), 22, stone)
-    megalith("lintel", 0.58, (0.02, -3.20, 1.92), (2.85, 0.82, 0.62), 23, stone)
-    chamber = cube("chamber", (1.42, 0.62, 1.38), (0.0, -2.82, 0.70))
+    # Dark stone dolmen entrance cut into the front bank.
+    left = cube("jamb_l", (0.34, 0.46, 1.18), (-0.72, -2.42, 0.59), (0.015, 0.02, 0.03))
+    right = cube("jamb_r", (0.36, 0.44, 1.22), (0.74, -2.44, 0.61), (-0.015, -0.02, -0.025))
+    lintel = cube("lintel", (2.05, 0.58, 0.32), (0.01, -2.40, 1.28), (0.01, 0.0, 0.015))
+    threshold = cube("threshold", (1.42, 0.70, 0.08), (0.0, -2.55, 0.03))
+    for obj, seed in ((left, 21), (right, 22), (lintel, 23), (threshold, 26)):
+        displace_mesh(obj, 0.022, 1.8, seed)
+        assign(obj, stone)
+    chamber = cube("chamber", (0.96, 0.42, 1.00), (0.0, -1.92, 0.52))
     assign(chamber, dark)
-    back = megalith("chamber_back", 0.72, (0.0, -2.42, 0.72), (1.4, 0.5, 1.3), 24, stone)
-    roof = megalith("chamber_roof", 0.5, (0.0, -2.7, 1.42), (1.75, 0.95, 0.4), 25, stone)
+    back = cube("chamber_back", (1.08, 0.12, 1.08), (0.0, -1.68, 0.56))
+    assign(back, dark)
 
     join_all("burial_mound")
     ground_and_center()

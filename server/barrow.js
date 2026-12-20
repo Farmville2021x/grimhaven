@@ -35,7 +35,7 @@ export const BARROW_MODELS = [
 ];
 
 const BOUNDS = {
-  burial_mound: { minX: -3.57, maxX: 3.57, minZ: -3.43, maxZ: 3.43 },
+  burial_mound: { minX: -3.95, maxX: 3.95, minZ: -3.32, maxZ: 3.32 },
   standing_stone: { minX: -0.59, maxX: 0.59, minZ: -0.45, maxZ: 0.45 },
   standing_stone_pair: { minX: -1.64, maxX: 1.64, minZ: -1.36, maxZ: 1.36 },
   rock_a: { minX: -1.12, maxX: 1.29, minZ: -0.96, maxZ: 0.91 },
