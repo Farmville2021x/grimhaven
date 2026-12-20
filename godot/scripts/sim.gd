@@ -699,6 +699,9 @@ static func skill_clip_duration(gem_id: String, style: String, class_id: String 
 		"dread_shout": 1.1333,
 		"pyre_brand": 1.2,
 		"judgment_leap": 1.4,
+		"shadow_step": 1.067,
+		"fan_of_knives": 1.0,
+		"serrated_dance": 1.333,
 	}
 	var dual := {
 		"basic_swing": 0.8,
@@ -710,6 +713,9 @@ static func skill_clip_duration(gem_id: String, style: String, class_id: String 
 		"dread_shout": 1.1333,
 		"pyre_brand": 1.2,
 		"judgment_leap": 1.4,
+		"shadow_step": 1.067,
+		"fan_of_knives": 1.0,
+		"serrated_dance": 1.333,
 	}
 	if resolved == "dual" and dual.has(gem_id):
 		return float(dual[gem_id])
@@ -720,8 +726,14 @@ static func skill_clip_duration(gem_id: String, style: String, class_id: String 
 			return 0.8
 		"split_shot":
 			return 0.8333
+		"skewer_shot":
+			return 1.0
+		"arrow_rain":
+			return 1.2
 		"basic_bolt":
 			return 0.7333
+		"emberburst":
+			return 0.8667
 		"call_skeleton":
 			return 1.0
 		"bone_volley":

@@ -550,6 +550,9 @@ func _on_events(events) -> void:
 				_play_skill_event(event)
 				if str(event.get("gemId", "")) == "charnel_detonation" or str(event.get("fx", "")) == "charnel":
 					_charnel_fx(Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))), float(event.get("radius", 56.0)))
+			"mark":
+				if str(event.get("gemId", "")) == "arrow_rain":
+					GrimSkillFx.spawn(_fx_root, event, Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))), Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))))
 			"slash", "hit", "explosion", "cast":
 				_play_skill_event(event)
 				if str(event.get("minionId", "")) != "":
@@ -793,7 +796,8 @@ func _sync_shots(projectiles) -> void:
 				node = _make_shot(pr)
 				_fx_root.add_child(node)
 				_shots[id] = node
-			node.position = Vector3(float(pr.get("x", 0)), 14.0, float(pr.get("y", 0)))
+			var fly_y := float(node.get_meta("fly_y", 14.0))
+			node.position = Vector3(float(pr.get("x", 0)), fly_y, float(pr.get("y", 0)))
 			var vx := float(pr.get("vx", 0))
 			var vy := float(pr.get("vy", 0))
 			if absf(vx) + absf(vy) > 0.01:
@@ -814,6 +818,9 @@ func _sync_shots(projectiles) -> void:
 
 
 func _make_shot(pr: Dictionary) -> Node3D:
+	var custom := GrimSkillFx.make_projectile(pr)
+	if custom:
+		return custom
 	if str(pr.get("fx", "")) == "arrow":
 		var arrow := _models.instantiate("res://assets/models/fx_skeleton_arrow.glb")
 		if arrow:
@@ -885,11 +892,12 @@ func _charnel_fx(at: Vector3, radius: float) -> void:
 		return
 	var node := _models.instantiate("res://assets/models/fx_charnel_detonation.glb")
 	if node == null:
-		GrimSkillFx.spawn(_fx_root, {"kind": "skill", "gemId": "charnel_detonation", "x": at.x, "y": at.z, "radius": radius}, at, at)
+		GrimSkillFx.spawn_charnel_fallback(_fx_root, at, radius)
 		return
 	_fx_root.add_child(node)
 	node.position = at
 	node.scale = Vector3.ONE * (radius / 2.35)
+	GrimSkillFx.prepare_fx(node)
 	var anim := GrimActor.find_anim(node)
 	if anim:
 		GrimActor.prepare_player(anim)
@@ -907,13 +915,14 @@ func _rise_fx(at: Vector3, key: String) -> void:
 		return
 	if key != "":
 		_risen[key] = true
-	GrimSkillFx.spawn_rise(_fx_root, at)
 	var node := _models.instantiate("res://assets/models/fx_skeleton_spawn.glb")
 	if node == null:
+		GrimSkillFx.spawn_rise(_fx_root, at)
 		return
 	_fx_root.add_child(node)
 	node.position = at
 	node.scale = Vector3.ONE * 18.0
+	GrimSkillFx.prepare_fx(node)
 	var anim := GrimActor.find_anim(node)
 	if anim:
 		GrimActor.prepare_player(anim)
@@ -939,7 +948,9 @@ func _play_skill_event(event: Dictionary) -> void:
 	if actor:
 		origin = actor.global_position
 		if str(event.get("kind", "")) == "skill" or str(event.get("kind", "")) == "skillCast":
-			actor.play_skill(str(event.get("gemId", "")), str(event.get("style", Network.you.get("style", "sword"))), float(event.get("attackRate", 1.0)))
+			var rain_land := str(event.get("gemId", "")) == "arrow_rain" and float(event.get("radius", 0.0)) > 0.0
+			if not rain_land:
+				actor.play_skill(str(event.get("gemId", "")), str(event.get("style", Network.you.get("style", "sword"))), float(event.get("attackRate", 1.0)))
 	if str(event.get("kind", "")) == "skill" and str(event.get("gemId", "")) == "ram_charge" and event.has("x") and event.has("y"):
 		if caster == "" or caster == Network.self_id:
 			_ghost["x"] = float(event.get("x", _ghost["x"]))

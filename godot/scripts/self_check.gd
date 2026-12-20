@@ -65,6 +65,7 @@ func _run() -> int:
 	failed += _passive_checks()
 	failed += _vendor_gem_checks()
 	failed += _skill_checks()
+	failed += _skill_fx_checks()
 	failed += _model_checks()
 	failed += _skill_track_checks()
 	failed += _weapon_checks()
@@ -264,12 +265,98 @@ func _skill_checks() -> int:
 	failed += _expect(GrimSkillFx.is_movement_gem("judgment_leap", ["Attack", "Movement"]), "judgment leap is a movement skill")
 	failed += _expect(not GrimSkillFx.is_movement_gem("heavy_cleave", ["Attack", "Melee"]), "cleave is not a movement skill")
 	failed += _expect(GrimSkillFx.is_blade("dread_shout") and GrimSkillFx.is_blade("pyre_brand"), "batch 3 blade skills")
+	failed += _expect(GrimSkillFx.is_blade("shadow_step") and GrimSkillFx.is_blade("fan_of_knives") and GrimSkillFx.is_blade("serrated_dance"), "batch 4 blade skills")
 	failed += _expect(GrimSkillFx.clip_for("judgment_leap", "sword").has("Skill_sword_judgment_leap"), "leap clip name")
 	failed += _expect(GrimSkillFx.clip_for("dread_shout", "dual").has("Skill_dual_dread_shout"), "dual shout clip")
+	failed += _expect(GrimSkillFx.clip_for("shadow_step", "dual")[0] == "Skill_dual_shadow_step", "shadow step dual clip")
+	failed += _expect(GrimSkillFx.clip_for("shadow_step", "sword")[0] == "Skill_dual_shadow_step", "shadow step keeps the dual clip on a sword")
+	failed += _expect(GrimSkillFx.clip_for("fan_of_knives", "dual")[0] == "Skill_dual_fan_of_knives", "fan of knives dual clip")
+	failed += _expect(GrimSkillFx.clip_for("fan_of_knives", "sword")[0] == "Skill_dual_fan_of_knives", "fan of knives keeps the dual clip on a sword")
+	failed += _expect(GrimSkillFx.clip_for("serrated_dance", "dual")[0] == "Skill_dual_serrated_dance", "serrated dance dual clip")
+	failed += _expect(GrimSkillFx.clip_for("serrated_dance", "sword")[0] == "Skill_sword_serrated_dance", "serrated dance sword clip")
+	failed += _expect(GrimSkillFx.clip_for("skewer_shot", "bow")[0] == "Skill_bow_skewer_shot", "skewer shot clip")
+	failed += _expect(GrimSkillFx.clip_for("arrow_rain", "bow")[0] == "Skill_bow_arrow_rain", "arrow rain clip")
+	failed += _expect(GrimSkillFx.clip_for("emberburst", "magic")[0] == "Skill_magic_emberburst", "emberburst clip")
 	failed += _expect(GrimSkillFx.clip_for("raise_archer", "necro").has("Skill_necro_raise_archer"), "raise archer clip")
 	failed += _expect(GrimSkillFx.clip_for("charnel_detonation", "necro").has("Skill_necro_charnel_detonation"), "charnel detonation clip")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("shadow_step", "dual", "reaver"), 1.067), "shadow step duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("fan_of_knives", "dual", "reaver"), 1.0), "fan of knives duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("serrated_dance", "sword", "knight"), 1.333), "serrated dance sword duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("serrated_dance", "dual", "reaver"), 1.333), "serrated dance dual duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("skewer_shot", "bow", "ranger"), 1.0), "skewer shot duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("arrow_rain", "bow", "ranger"), 1.2), "arrow rain duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("emberburst", "magic", "mage"), 0.8667), "emberburst duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("raise_archer", "necro", "necromancer"), 0.9333), "raise archer duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("charnel_detonation", "necro", "necromancer"), 0.8667), "charnel detonation duration")
 	failed += _expect(GrimSkillFx.color_for("pyre_brand") == Color("#ff6a28"), "pyre brand colour")
 	failed += _expect(Sim.is_movement_skill(["Attack", "Melee", "Area", "Movement", "Physical"]), "leap tags from the gem")
+	return failed
+
+
+func _skill_fx_checks() -> int:
+	var failed := 0
+	var parent := Node3D.new()
+	root.add_child(parent)
+	var origin := Vector3(0, 0, 0)
+	var aim := Vector3(40, 0, 0)
+	GrimSkillFx.spawn(parent, {"kind": "cast", "gemId": "basic_bolt"}, origin, aim)
+	failed += _expect(parent.get_child_count() > 0, "basic bolt spawns a mesh")
+	var bolt := parent.get_child(0) as Node3D
+	failed += _expect(bolt != null and bolt.is_inside_tree(), "bolt is inside the scene tree before it is aimed")
+	if bolt:
+		var along := (aim + Vector3(0, 14, 0) - (origin + Vector3(0, 20, 0))).normalized()
+		var facing := bolt.global_transform.basis.y.normalized()
+		failed += _expect(facing.dot(along) > 0.85, "bolt cylinder points along the shot")
+		failed += _expect(GrimSkillFx.missing_materials(bolt) == 0, "bolt has no null materials")
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "skewer_shot", "x": 40, "y": 0}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "arrow_rain", "x": 0, "y": 0, "x2": 40, "y2": 0, "delay": 0.55, "casterId": "self"}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "mark", "gemId": "arrow_rain", "x": 40, "y": 0, "radius": 58, "delay": 0.55, "casterId": "self"}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "emberburst", "x": 40, "y": 0}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "explosion", "gemId": "emberburst", "x": 40, "y": 0, "radius": 40}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "shadow_step", "x": 20, "y": 0, "x2": 0, "y2": 0}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "fan_of_knives", "x": 20, "y": 0, "count": 5}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "serrated_dance", "x": 0, "y": 0}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "charnel_detonation", "x": 12, "y": 8, "radius": 56}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "raise_archer", "x": 0, "y": 0}, origin, aim)
+	failed += _expect(GrimSkillFx.missing_materials(parent) == 0, "custom skill VFX have no null materials")
+	failed += _expect(FileAccess.file_exists("res://assets/models/fx/fx_skewer_shot.glb"), "skewer shot GLB synced")
+	failed += _expect(FileAccess.file_exists("res://assets/models/fx/fx_arrow_rain.glb"), "arrow rain GLB synced")
+	failed += _expect(FileAccess.file_exists("res://assets/models/fx/fx_emberburst.glb"), "emberburst GLB synced")
+	failed += _expect(FileAccess.file_exists("res://assets/textures/fx_shadow_mist.png"), "shadow mist texture synced")
+	failed += _expect(FileAccess.file_exists("res://assets/textures/fx_thrown_dagger.png"), "thrown dagger texture synced")
+	var lance := GrimSkillFx.make_projectile({"gemId": "skewer_shot"})
+	failed += _expect(lance != null, "skewer shot projectile uses the custom GLB")
+	if lance:
+		parent.add_child(lance)
+		lance.look_at(lance.global_position + Vector3(10, 0, 0), Vector3.UP)
+		failed += _expect(GrimSkillFx.missing_materials(lance) == 0, "skewer lance has no null materials")
+	var ember := GrimSkillFx.make_projectile({"gemId": "emberburst"})
+	failed += _expect(ember != null, "emberburst projectile uses the custom GLB")
+	if ember:
+		parent.add_child(ember)
+		ember.look_at(ember.global_position + Vector3(10, 0, 0), Vector3.UP)
+		failed += _expect(GrimSkillFx.missing_materials(ember) == 0, "emberburst bolt has no null materials")
+	var models := GrimModels.new()
+	var charnel := models.instantiate("res://assets/models/fx_charnel_detonation.glb")
+	failed += _expect(charnel != null, "charnel detonation GLB instantiates")
+	if charnel:
+		parent.add_child(charnel)
+		GrimSkillFx.prepare_fx(charnel)
+		failed += _expect(GrimSkillFx.missing_materials(charnel) == 0, "charnel GLB has no null materials")
+	var spawn_fx := models.instantiate("res://assets/models/fx_skeleton_spawn.glb")
+	failed += _expect(spawn_fx != null, "skeleton spawn GLB instantiates")
+	if spawn_fx:
+		parent.add_child(spawn_fx)
+		GrimSkillFx.prepare_fx(spawn_fx)
+		failed += _expect(GrimSkillFx.missing_materials(spawn_fx) == 0, "skeleton spawn GLB has no null materials")
+	var charnel_rings := 0
+	for child in parent.get_children():
+		if child is MeshInstance3D and (child as MeshInstance3D).mesh is TorusMesh:
+			var torus := (child as MeshInstance3D).mesh as TorusMesh
+			if torus.outer_radius >= 50.0:
+				charnel_rings += 1
+	failed += _expect(charnel_rings == 0, "charnel detonation does not stack a radius-56 generic ring")
+	parent.free()
 	return failed
 
 
@@ -405,11 +492,18 @@ func _skill_track_checks() -> int:
 		"Skill_dual_basic_swing",
 		"Skill_bow_basic_shot",
 		"Skill_bow_split_shot",
+		"Skill_bow_skewer_shot",
+		"Skill_bow_arrow_rain",
 		"Skill_magic_basic_bolt",
+		"Skill_magic_emberburst",
 		"Skill_necro_call_skeleton",
 		"Skill_necro_bone_volley",
 		"Skill_necro_raise_archer",
 		"Skill_necro_charnel_detonation",
+		"Skill_dual_shadow_step",
+		"Skill_dual_fan_of_knives",
+		"Skill_dual_serrated_dance",
+		"Skill_sword_serrated_dance",
 	])
 	for class_id in skills.keys():
 		var actor := GrimActor.new()
