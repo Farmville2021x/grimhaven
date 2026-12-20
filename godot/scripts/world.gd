@@ -553,7 +553,7 @@ func _on_events(events) -> void:
 			"mark":
 				if str(event.get("gemId", "")) == "arrow_rain":
 					GrimSkillFx.spawn(_fx_root, event, Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))), Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))))
-			"slash", "hit", "explosion", "cast":
+			"slash", "hit", "explosion", "cast", "burn":
 				_play_skill_event(event)
 				if str(event.get("minionId", "")) != "":
 					_minion_swing["m:" + str(event.get("minionId", ""))] = 0.55
@@ -948,9 +948,12 @@ func _play_skill_event(event: Dictionary) -> void:
 	if actor:
 		origin = actor.global_position
 		if str(event.get("kind", "")) == "skill" or str(event.get("kind", "")) == "skillCast":
-			var rain_land := str(event.get("gemId", "")) == "arrow_rain" and float(event.get("radius", 0.0)) > 0.0
-			if not rain_land:
-				actor.play_skill(str(event.get("gemId", "")), str(event.get("style", Network.you.get("style", "sword"))), float(event.get("attackRate", 1.0)))
+			var gem := str(event.get("gemId", ""))
+			var rain_land := gem == "arrow_rain" and float(event.get("radius", 0.0)) > 0.0
+			var gale_tick := gem == "razor_gale" and event.has("radius")
+			var pitch_tick := gem == "pitch_arrow" and float(event.get("radius", 0.0)) > 0.0
+			if not rain_land and not gale_tick and not pitch_tick:
+				actor.play_skill(gem, str(event.get("style", Network.you.get("style", "sword"))), float(event.get("attackRate", 1.0)))
 	if str(event.get("kind", "")) == "skill" and str(event.get("gemId", "")) == "ram_charge" and event.has("x") and event.has("y"):
 		if caster == "" or caster == Network.self_id:
 			_ghost["x"] = float(event.get("x", _ghost["x"]))
