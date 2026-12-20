@@ -29,6 +29,7 @@ export const CRYPT_MODELS = [
   "bone_niche",
   "iron_grate",
   "crypt_brazier",
+  "crypt_sconce",
   "rock_a",
   "rock_b",
   "rock_c",
@@ -42,15 +43,16 @@ export const CRYPT_MODELS = [
 const BOUNDS = {
   crypt_wall: { minX: -3.64, maxX: 3.92, minZ: -0.91, maxZ: 1.3 },
   crypt_arch: { minX: -2.56, maxX: 2.54, minZ: -0.65, maxZ: 1.12 },
-  crypt_pillar: { minX: -0.81, maxX: 1.11, minZ: -0.97, maxZ: 0.84 },
-  sarcophagus: { minX: -0.75, maxX: 0.99, minZ: -1.25, maxZ: 1.59 },
+  crypt_pillar: { minX: -0.4, maxX: 0.4, minZ: -0.4, maxZ: 0.4 },
+  sarcophagus: { minX: -1.23, maxX: 1.23, minZ: -0.58, maxZ: 0.58 },
   rubble_edge: { minX: -3.45, maxX: 3.14, minZ: -1.34, maxZ: 1.43 },
   roots_edge: { minX: -3.85, maxX: 3.95, minZ: -2.0, maxZ: 2.09 },
   bone_niche: { minX: -0.89, maxX: 0.86, minZ: -0.41, maxZ: 0.33 },
   rock_a: { minX: -1.12, maxX: 1.29, minZ: -0.96, maxZ: 0.91 },
   rock_b: { minX: -0.73, maxX: 1.27, minZ: -0.79, maxZ: 0.71 },
   rock_c: { minX: -0.75, maxX: 0.9, minZ: -0.56, maxZ: 0.74 },
-  crypt_brazier: { minX: -0.36, maxX: 0.36, minZ: -0.36, maxZ: 0.36 },
+  crypt_brazier: { minX: -0.42, maxX: 0.42, minZ: -0.42, maxZ: 0.42 },
+  crypt_sconce: { minX: -0.22, maxX: 0.22, minZ: -0.18, maxZ: 0.28 },
 };
 
 const ROOMS = [
@@ -751,14 +753,16 @@ export function buildCrypt(spec) {
           blocks: [],
         });
         grates += 1;
-      } else if (torches < 14 && h % 19 === 4) {
+      } else if (torches < 18 && h % 17 === 4) {
+        const dirs = openDirs(col, row);
+        const open = dirs[0] || { dc: 0, dr: 1 };
         props.push({
-          model: h % 2 ? "torch_post" : "lantern_post",
+          model: "crypt_sconce",
           x: (col + 0.5) * TILE_SIZE,
           y: (row + 0.5) * TILE_SIZE,
-          yaw: ((h % 8) - 4) * 0.06,
-          scale: 0.92,
-          light: h % 2 ? "torch" : "lantern",
+          yaw: Math.atan2(open.dc, open.dr),
+          scale: 2.35,
+          light: "torch",
           overhang: true,
           blocks: [],
         });
