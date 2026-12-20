@@ -35,7 +35,7 @@ export const BARROW_MODELS = [
 ];
 
 const BOUNDS = {
-  burial_mound: { minX: -4.01, maxX: 4.01, minZ: -3.46, maxZ: 3.46 },
+  burial_mound: { minX: -3.57, maxX: 3.57, minZ: -3.43, maxZ: 3.43 },
   standing_stone: { minX: -0.59, maxX: 0.59, minZ: -0.45, maxZ: 0.45 },
   standing_stone_pair: { minX: -1.64, maxX: 1.64, minZ: -1.36, maxZ: 1.36 },
   rock_a: { minX: -1.12, maxX: 1.29, minZ: -0.96, maxZ: 0.91 },
@@ -877,7 +877,10 @@ function dress(tiles, role, taken, cols, rows, props) {
     }
     const fit = overhang ? 0.86 + (hash(col, row) % 10) / 120 : maxScale(model, w, h, yaw);
     if (!(fit > 0.4)) return false;
-    const scale = overhang ? Math.min(1, fit) : fit * (0.94 + (hash(col + 1, row + 2) % 5) / 100);
+    const rocky = model.startsWith("rock_") || model === "outcrop" || model.startsWith("cliff_");
+    const scale = overhang
+      ? Math.min(1, fit)
+      : fit * (rocky ? 0.68 + (hash(col + 3, row + 5) % 28) / 100 : 0.94 + (hash(col + 1, row + 2) % 5) / 100);
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) taken[(row + y) * cols + (col + x)] = 1;
     }
@@ -950,7 +953,7 @@ function dress(tiles, role, taken, cols, rows, props) {
     const col = index % cols;
     const row = (index / cols) | 0;
     const h = hash(col, row);
-    const yawJ = ((h % 100) / 100 - 0.5) * 0.35;
+    const yawJ = ((h % 100) / 100 - 0.5) * 1.6;
     if (dist[index] <= 4 && role[index] !== "ravine" && h % 9 === 0) {
       const tree = h % 2 ? "tree_dead" : "tree_pine";
       if (put(tree, col, row, 2, 2, ((h % 360) * Math.PI) / 180, true)) continue;

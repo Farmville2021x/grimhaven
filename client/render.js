@@ -2911,13 +2911,15 @@ function buildKitProps(map) {
         fire: prop.light === "fire",
       });
     }
-    const list = groups.get(prop.model) || [];
+    const groupKey = map.art === "barrow" ? `${prop.model}|${barrowMesh(prop.model, prop)}` : prop.model;
+    const list = groups.get(groupKey) || [];
     list.push(prop);
-    groups.set(prop.model, list);
+    groups.set(groupKey, list);
   }
   const waiting = [];
-  for (const [model, list] of groups) {
-    const drawn = map.art === "kit" ? townMesh(model, true, list[0]) : map.art === "barrow" ? barrowMesh(model) : model;
+  for (const [groupKey, list] of groups) {
+    const model = map.art === "barrow" ? String(list[0].model) : groupKey;
+    const drawn = map.art === "kit" ? townMesh(model, true, list[0]) : map.art === "barrow" ? barrowMesh(model, list[0]) : model;
     const url = envUrl(drawn);
     const src = templates.get(url);
     if (src) {
@@ -3010,6 +3012,7 @@ function instanceKit(src, list, town, yard) {
     const cryptWall = mapRef && mapRef.art === "crypt" && /crypt_(face|corner|cap)/.test(modelName);
     const cryptGrate = mapRef && mapRef.art === "crypt" && modelName === "iron_grate";
     const mat = town ? townKitMaterial(prev, mesh) : cryptWall ? cryptWallMaterial(modelName.startsWith("crypt_cap")) : cryptGrate ? cryptGrateMaterial() : standardFrom(prev, mesh);
+    if (mapRef && mapRef.art === "barrow" && /rock_|cliff_|outcrop/.test(modelName) && mat.color) mat.color.setRGB(0.40, 0.44, 0.36);
     const inst = new THREE.InstancedMesh(mesh.geometry, mat, list.length);
     const fireBowl = (town || yard) && /bowl|ember|brazier|torch|lantern/.test(mesh.name || "");
     inst.castShadow = !fireBowl;
@@ -3020,7 +3023,8 @@ function instanceKit(src, list, town, yard) {
       const groundY = mapRef && mapRef.art === "road" ? roadPropGround(mapRef, prop) : 0;
       dummy.position.set(prop.x, (prop.lift || 0) + groundY, prop.y);
       dummy.rotation.set(0, prop.yaw || 0, 0);
-      dummy.scale.setScalar(21 * (prop.scale || 1));
+      const drawScale = mapRef && mapRef.art === "barrow" ? barrowDrawScale(prop.model, prop.scale) : (prop.scale || 1);
+      dummy.scale.setScalar(21 * drawScale);
       dummy.updateMatrix();
       final.multiplyMatrices(dummy.matrix, local);
       inst.setMatrixAt(i, final);
@@ -3087,27 +3091,37 @@ function townMesh(model, town, prop) {
 }
 
 const BARROW_MESH = {
-  tree_pine: "yard_dead_b",
+  tree_pine: "road_dead_b",
   tree_dead: "yard_dead",
-  rock_a: "yard_rock_a",
+  rock_a: "road_rock_a",
   rock_b: "yard_rock_b",
-  rock_c: "yard_rock_c",
-  outcrop: "yard_outcrop",
-  cliff_a: "yard_cliff_a",
-  cliff_b: "yard_cliff_b",
-  cliff_end: "yard_cliff_end",
+  rock_c: "road_rock_c",
+  outcrop: "yard_rock_a",
+  cliff_a: "road_rock_a",
+  cliff_b: "yard_rock_a",
+  cliff_end: "road_rock_b",
   torch_post: "yard_brazier",
   lantern_post: "yard_lantern",
 };
 
-function barrowMesh(model) {
+function barrowMesh(model, prop) {
+  if (model === "tree_dead" && prop && ((Math.round(prop.x) + Math.round(prop.y)) & 1)) return "road_dead";
+  if (model === "rock_b" && prop && ((Math.round(prop.x * 0.1) + Math.round(prop.y * 0.1)) & 1)) return "road_rock_b";
+  if (model === "rock_c" && prop && ((Math.round(prop.x * 0.07) + Math.round(prop.y * 0.13)) & 1)) return "yard_rock_c";
   return BARROW_MESH[model] || model;
+}
+
+function barrowDrawScale(model, scale) {
+  if (model === "cliff_a" || model === "cliff_b" || model === "cliff_end") return (scale || 1) * 2.35;
+  if (model === "outcrop") return (scale || 1) * 1.55;
+  if (model === "tree_dead" || model === "tree_pine") return (scale || 1) * 1.12;
+  return scale || 1;
 }
 
 function placeKit(prop) {
   const town = mapRef && mapRef.art === "kit";
   const barrow = mapRef && mapRef.art === "barrow";
-  const src = templates.get(envUrl(town ? townMesh(prop.model, true, prop) : barrow ? barrowMesh(prop.model) : prop.model));
+  const src = templates.get(envUrl(town ? townMesh(prop.model, true, prop) : barrow ? barrowMesh(prop.model, prop) : prop.model));
   if (!src) return false;
   // Geometry is shared by every copy, so the roof paint runs once.
   // Town keeps the darker slate; the old lift made those roofs read as pale holes.
@@ -3127,10 +3141,17 @@ function placeKit(prop) {
     });
   } else {
     adoptMaps(obj);
+    if (barrow && /rock_|cliff_|outcrop/.test(prop.model || "")) {
+      obj.traverse((child) => {
+        if (!child.isMesh || !child.material) return;
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        for (const rockMat of mats) if (rockMat.color) rockMat.color.setRGB(0.40, 0.44, 0.36);
+      });
+    }
   }
   const wrap = new THREE.Group();
   wrap.add(obj);
-  wrap.scale.setScalar(21 * (prop.scale || 1));
+  wrap.scale.setScalar(21 * (barrow ? barrowDrawScale(prop.model, prop.scale) : (prop.scale || 1)));
   wrap.rotation.y = prop.yaw || 0;
   wrap.position.set(prop.x, mapRef && mapRef.art === "road" ? roadPropGround(mapRef, prop) : 0, prop.y);
   wrap.traverse((child) => {

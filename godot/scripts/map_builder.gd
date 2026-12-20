@@ -1971,31 +1971,51 @@ func _drawn_prop(prop: Dictionary) -> Dictionary:
 		return drawn
 	if _art == "barrow":
 		var drawn := prop.duplicate()
-		drawn["model"] = _barrow_mesh(str(prop.get("model", "")))
+		var source := str(prop.get("model", ""))
+		drawn["model"] = _barrow_mesh(source, prop)
+		drawn["scale"] = _barrow_draw_scale(source, float(prop.get("scale", 1.0)))
 		return drawn
 	return prop
 
 
-func _barrow_mesh(model_name: String) -> String:
+func _barrow_draw_scale(model_name: String, scale: float) -> float:
+	if model_name == "cliff_a" or model_name == "cliff_b" or model_name == "cliff_end":
+		return scale * 2.35
+	if model_name == "outcrop":
+		return scale * 1.55
+	if model_name == "tree_dead" or model_name == "tree_pine":
+		return scale * 1.12
+	return scale
+
+
+func _barrow_mesh(model_name: String, prop: Dictionary = {}) -> String:
+	var hx := int(round(float(prop.get("x", 0.0))))
+	var hy := int(round(float(prop.get("y", 0.0))))
+	if model_name == "tree_dead" and ((hx + hy) & 1) == 1:
+		return "road_dead"
+	if model_name == "rock_b" and ((int(round(float(prop.get("x", 0.0)) * 0.1)) + int(round(float(prop.get("y", 0.0)) * 0.1))) & 1) == 1:
+		return "road_rock_b"
+	if model_name == "rock_c" and ((int(round(float(prop.get("x", 0.0)) * 0.07)) + int(round(float(prop.get("y", 0.0)) * 0.13))) & 1) == 1:
+		return "yard_rock_c"
 	match model_name:
 		"tree_pine":
-			return "yard_dead_b"
+			return "road_dead_b"
 		"tree_dead":
 			return "yard_dead"
 		"rock_a":
-			return "yard_rock_a"
+			return "road_rock_a"
 		"rock_b":
 			return "yard_rock_b"
 		"rock_c":
-			return "yard_rock_c"
+			return "road_rock_c"
 		"outcrop":
-			return "yard_outcrop"
+			return "yard_rock_a"
 		"cliff_a":
-			return "yard_cliff_a"
+			return "road_rock_a"
 		"cliff_b":
-			return "yard_cliff_b"
+			return "yard_rock_a"
 		"cliff_end":
-			return "yard_cliff_end"
+			return "road_rock_b"
 		"torch_post":
 			return "yard_brazier"
 		"lantern_post":
@@ -2147,12 +2167,14 @@ func _mesh_parts(path: String) -> Array:
 	if node:
 		_collect_mesh_parts(node, Transform3D.IDENTITY, parts)
 		GrimModels.release_visual(node)
-	if ((_art == "road" or _art == "kit") and (path.contains("road_dead") or path.contains("road_snag") or path.contains("road_alder") or path.contains("road_beech"))) or ((_art == "graveyard" or _art == "barrow") and path.contains("yard_dead")):
+	if ((_art == "road" or _art == "kit" or _art == "barrow") and (path.contains("road_dead") or path.contains("road_snag") or path.contains("road_alder") or path.contains("road_beech"))) or ((_art == "graveyard" or _art == "barrow") and path.contains("yard_dead")):
 		for part in parts:
 			_tint_bark_mesh(part["mesh"])
-	if ((_art == "road" or _art == "kit") and (path.contains("road_rock_") or path.contains("road_lantern"))) or ((_art == "graveyard" or _art == "barrow") and (path.contains("yard_rock_") or path.contains("yard_lantern"))):
+	if ((_art == "road" or _art == "kit" or _art == "barrow") and (path.contains("road_rock_") or path.contains("road_lantern"))) or ((_art == "graveyard" or _art == "barrow") and (path.contains("yard_rock_") or path.contains("yard_lantern"))):
 		for part in parts:
 			_matte_road_mesh(part["mesh"], path.contains("lantern"))
+			if _art == "barrow" and not path.contains("lantern"):
+				_darken_barrow_rock(part["mesh"])
 	if _art == "road" and path.contains("bridge_stone"):
 		for part in parts:
 			_darken_bridge_mesh(part["mesh"])
@@ -2267,6 +2289,35 @@ func _tint_bark_mesh(mesh: Mesh) -> void:
 			if copy.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 				continue
 			copy.albedo_color = Color(0.36, 0.30, 0.24)
+			mesh.surface_set_material(i, copy)
+
+
+func _darken_barrow_rock_node(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh:
+			for i in mesh_node.mesh.get_surface_count():
+				var mat := mesh_node.get_active_material(i)
+				if mat is BaseMaterial3D:
+					var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+					copy.albedo_color = Color(0.40, 0.44, 0.36)
+					copy.roughness = 0.92
+					copy.metallic = 0.0
+					mesh_node.set_surface_override_material(i, copy)
+	for child in node.get_children():
+		_darken_barrow_rock_node(child)
+
+
+func _darken_barrow_rock(mesh: Mesh) -> void:
+	if mesh == null:
+		return
+	for i in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(i)
+		if mat is BaseMaterial3D:
+			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+			copy.albedo_color = Color(0.40, 0.44, 0.36)
+			copy.roughness = 0.92
+			copy.metallic = 0.0
 			mesh.surface_set_material(i, copy)
 
 
@@ -2461,8 +2512,10 @@ func _apply_prop_draw(root: Node, model_name: String) -> void:
 	var shadows := _casts_shadow(model_name)
 	var small := _is_small(model_name)
 	_paint_draw(root, shadows, small)
-	if ((_art == "road" or _art == "kit") and (model_name.begins_with("road_dead") or model_name == "road_snag" or model_name == "road_alder" or model_name == "road_beech")) or ((_art == "graveyard" or _art == "barrow") and model_name.begins_with("yard_dead")):
+	if ((_art == "road" or _art == "kit" or _art == "barrow") and (model_name.begins_with("road_dead") or model_name == "road_snag" or model_name == "road_alder" or model_name == "road_beech")) or ((_art == "graveyard" or _art == "barrow") and model_name.begins_with("yard_dead")):
 		_darken_bark(root)
+	if _art == "barrow" and (model_name.begins_with("road_rock") or model_name.begins_with("yard_rock")):
+		_darken_barrow_rock_node(root)
 	if _art == "crypt" and (model_name.begins_with("crypt_face") or model_name.begins_with("crypt_cap") or model_name == "crypt_corner"):
 		_paint_crypt_wall(root, model_name)
 	if _art == "crypt" and model_name == "iron_grate":

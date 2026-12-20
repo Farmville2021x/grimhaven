@@ -196,11 +196,11 @@ def export_glb(name):
 def stone_mat():
     return pbr_material(
         "barrow_stone",
-        os.path.join(PH, "medieval_blocks_06_diff_2k.jpg"),
-        os.path.join(PH, "medieval_blocks_06_nor_gl_2k.jpg"),
-        os.path.join(PH, "medieval_blocks_06_rough_2k.jpg"),
-        tint=(0.34, 0.36, 0.34),
-        scale=1.6,
+        os.path.join(PH, "mossy_rock_diff_2k.jpg"),
+        os.path.join(PH, "mossy_rock_nor_gl_2k.jpg"),
+        os.path.join(PH, "mossy_rock_rough_2k.jpg"),
+        tint=(0.14, 0.15, 0.14),
+        scale=1.4,
     )
 
 
@@ -210,7 +210,7 @@ def moss_stone_mat():
         os.path.join(PH, "mossy_rock_diff_2k.jpg"),
         os.path.join(PH, "mossy_rock_nor_gl_2k.jpg"),
         os.path.join(PH, "mossy_rock_rough_2k.jpg"),
-        tint=(0.28, 0.32, 0.26),
+        tint=(0.16, 0.18, 0.15),
         scale=1.8,
     )
 
@@ -237,70 +237,69 @@ def dark_mat():
     return mat
 
 
+def megalith(name, radius, loc, scale, seed, mat):
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=radius, location=loc)
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.scale = scale
+    obj.rotation_euler = (0.08 * ((seed % 5) - 2), 0.06 * ((seed % 3) - 1), 0.2 * ((seed % 7) - 3))
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    displace_mesh(obj, radius * 0.22, 1.7, seed)
+    assign(obj, mat)
+    return obj
+
+
 def build_mound():
     reset()
-    earth = earth_mat()
     stone = stone_mat()
     moss = moss_stone_mat()
     dark = dark_mat()
 
-    mound = uv_sphere("mound", 3.7, (0, 0.15, 0.0), 32, 18)
-    mound.scale = (1.08, 0.92, 0.44)
+    # Organic mossy dome. The lower hemisphere is removed and the rim is
+    # eased down so the skirt meets the ground with no flat collar.
+    mound = uv_sphere("mound", 3.35, (0, 0.05, 0.15), 36, 20)
+    mound.scale = (1.06, 0.92, 0.52)
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="DESELECT")
-    bpy.ops.object.mode_set(mode="OBJECT")
     import bmesh
     bm = bmesh.new()
     bm.from_mesh(mound.data)
-    doomed = [v for v in bm.verts if v.co.z < -0.02]
+    doomed = [v for v in bm.verts if v.co.z < 0.02]
     bmesh.ops.delete(bm, geom=doomed, context="VERTS")
     bm.to_mesh(mound.data)
     bm.free()
     mound.data.update()
-    displace_mesh(mound, 0.22, 0.48, 3.1)
+    displace_mesh(mound, 0.18, 0.62, 3.1)
     for vert in mound.data.vertices:
+        radial = math.sqrt(vert.co.x ** 2 + vert.co.y ** 2)
+        if radial > 2.55:
+            t = min(1.0, (radial - 2.55) / 0.95)
+            vert.co.z *= 1.0 - t * 0.92
         if vert.co.z < 0.0:
             vert.co.z = 0.0
     mound.data.update()
-    mound.data.materials.clear()
-    mound.data.materials.append(earth)
-    mound.data.materials.append(moss)
-    bpy.ops.object.select_all(action="DESELECT")
-    mound.select_set(True)
-    bpy.context.view_layer.objects.active = mound
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.cube_project(cube_size=2.4)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    for poly in mound.data.polygons:
-        poly.material_index = 1 if poly.normal.z > 0.34 else 0
+    assign(mound, moss)
 
-    # Solid stone kerb around the mound base.
-    for i in range(12):
-        a = i / 12.0 * math.tau
-        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=0.34 + (i % 3) * 0.04, location=(math.sin(a) * 3.55, math.cos(a) * 3.05, 0.18))
-        rock = bpy.context.active_object
-        rock.name = f"kerb_{i}"
-        rock.scale = (1.25, 0.95, 0.72)
-        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-        displace_mesh(rock, 0.05, 1.8, 11 + i)
-        assign(rock, stone if i % 2 == 0 else moss)
+    # Half-sunken mossy boulders tucked into the skirt.
+    for i in range(9):
+        a = i / 9.0 * math.tau + 0.18
+        radial = 2.85 + (i % 3) * 0.14
+        megalith(
+            f"skirt_{i}",
+            0.28 + (i % 4) * 0.05,
+            (math.sin(a) * radial, math.cos(a) * radial * 0.86, 0.02),
+            (1.35, 1.05, 0.55),
+            40 + i,
+            stone if i % 2 == 0 else moss,
+        )
 
-    # Entrance facing -Y: two uprights, a solid lintel, and a closed dark chamber.
-    left = cube("upright_l", (0.48, 0.52, 1.72), (-0.92, -3.05, 0.86), (0.05, 0.03, 0.06))
-    right = cube("upright_r", (0.46, 0.54, 1.76), (0.94, -3.08, 0.88), (-0.04, -0.03, -0.07))
-    lintel = cube("lintel", (2.62, 0.68, 0.46), (0.02, -3.02, 1.88), (0.03, 0.0, 0.04))
-    for obj, seed in ((left, 21), (right, 22), (lintel, 23)):
-        displace_mesh(obj, 0.055, 1.6, seed)
-        assign(obj, stone)
-
-    chamber = cube("chamber", (1.35, 0.55, 1.42), (0.0, -2.72, 0.72))
+    # Craggy megalithic doorway facing -Y, with a solid dark recess behind it.
+    megalith("upright_l", 0.50, (-1.18, -3.22, 0.82), (0.92, 0.74, 2.05), 21, stone)
+    megalith("upright_r", 0.52, (1.22, -3.26, 0.86), (0.90, 0.76, 2.12), 22, stone)
+    megalith("lintel", 0.58, (0.02, -3.20, 1.92), (2.85, 0.82, 0.62), 23, stone)
+    chamber = cube("chamber", (1.42, 0.62, 1.38), (0.0, -2.82, 0.70))
     assign(chamber, dark)
-    back = cube("chamber_back", (1.55, 0.28, 1.55), (0.0, -2.42, 0.78))
-    assign(back, stone)
-    roof = cube("chamber_roof", (1.7, 0.9, 0.22), (0.0, -2.7, 1.48))
-    assign(roof, stone)
+    back = megalith("chamber_back", 0.72, (0.0, -2.42, 0.72), (1.4, 0.5, 1.3), 24, stone)
+    roof = megalith("chamber_roof", 0.5, (0.0, -2.7, 1.42), (1.75, 0.95, 0.4), 25, stone)
 
     join_all("burial_mound")
     ground_and_center()
