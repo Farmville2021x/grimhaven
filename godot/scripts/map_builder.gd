@@ -1565,6 +1565,9 @@ func _props(map: Dictionary) -> Node3D:
 		if model_name == "":
 			singles.append(prop)
 			continue
+		if _art == "graveyard" and _is_south_yard_gate(prop):
+			singles.append(prop)
+			continue
 		var path := _model_path(model_name)
 		if path == "":
 			singles.append(prop)
@@ -1911,7 +1914,16 @@ func _prop_node(prop: Dictionary) -> Node3D:
 		var caption := str(prop.get("name", ""))
 		if caption != "":
 			node.add_child(_caption(caption, 46.0))
+	if _is_south_yard_gate(prop):
+		node.set_meta("south_gate", true)
 	return node
+
+
+func _is_south_yard_gate(prop: Dictionary) -> bool:
+	if str(prop.get("model", "")) != "yard_gate":
+		return false
+	var dest := str(prop.get("to", prop.get("name", "")))
+	return dest == "north_road" or str(prop.get("edge", "")) == "south"
 
 
 func _cutout_foliage(node: Node) -> void:
