@@ -409,7 +409,7 @@ def stone_mats():
         os.path.join(PH, "mossy_cobblestone_diff_2k.jpg"),
         os.path.join(PH, "mossy_cobblestone_nor_gl_2k.jpg"),
         os.path.join(PH, "mossy_cobblestone_rough_2k.jpg"),
-        color=(0.16, 0.17, 0.15, 1),
+        color=(0.22, 0.22, 0.20, 1),
         roughness=0.88,
     )
     moss = image_mat(
@@ -454,65 +454,36 @@ def build_bridge():
     reset()
     ashlar, moss, mud = stone_mats()
     half = BRIDGE_LEN * 0.5
-    # Continuous worn cobble deck. Top stays on the road plane.
-    deck = add_cube("bridge_deck", (0, 0, -0.04), (BRIDGE_LEN - 0.08, DECK_WID - 0.04, 0.08), ashlar)
-    paint_uv(deck, 0.55)
-    # Continuous weathered parapets. A row of cubes reads as a block wall.
+    # One continuous deck. Top stays on the road plane.
+    deck = add_cube("bridge_deck", (0, 0, -0.05), (BRIDGE_LEN, DECK_WID, 0.10), ashlar)
+    bevel_mesh(deck, 0.02, 2)
+    paint_uv(deck, 0.42)
+    # Straight chamfered parapets, not a displaced ribbon.
     for side in (-1, 1):
-        y = side * (DECK_WID * 0.5 + 0.32)
-        verts = []
-        faces = []
-        steps = 28
-        for i in range(steps + 1):
-            t = i / steps
-            x = -half + 0.2 + t * (BRIDGE_LEN - 0.4)
-            wobble = math.sin(i * 1.7) * 0.05 + math.sin(i * 0.6) * 0.03
-            h = 0.62 + 0.08 * math.sin(i * 0.9) + (0.04 if i % 5 == 0 else 0.0)
-            if i in (6, 7, 19):
-                h -= 0.16
-            outer = y + side * (0.16 + wobble)
-            inner = y - side * 0.16
-            base = len(verts)
-            verts.extend([
-                (x, inner, 0.02),
-                (x, outer, 0.02),
-                (x, outer, h),
-                (x, inner, h - 0.03),
-            ])
-            if i:
-                p = base - 4
-                faces.append((p, base, base + 1, p + 1))
-                faces.append((p + 1, base + 1, base + 2, p + 2))
-                faces.append((p + 2, base + 2, base + 3, p + 3))
-                faces.append((p + 3, base + 3, base, p))
-        mesh = bpy.data.meshes.new("bridge_parapet")
-        mesh.from_pydata(verts, [], faces)
-        mesh.update()
-        wall = bpy.data.objects.new("bridge_parapet", mesh)
-        bpy.context.scene.collection.objects.link(wall)
-        wall.data.materials.append(moss)
-        paint_uv(wall, 0.7)
-
-    # Two masonry arches and buttressed piers drop into the river.
-    for x in (-BRIDGE_LEN * 0.24, BRIDGE_LEN * 0.24):
-        add_arch_ring("bridge_arch", 4.55, 2.55, DECK_WID + 0.95, (x, 0, -2.58), ashlar, thick=0.46)
-        add_arch_ring("bridge_arch_moss", 4.9, 2.78, DECK_WID + 1.15, (x, 0, -2.66), moss, thick=0.2)
-        for k in range(9):
-            t = k / 8
-            ang = math.pi * (1.0 - t)
-            vx = x + math.cos(ang) * 2.15
-            vz = -2.58 + math.sin(ang) * 2.35
-            add_block("bridge_voussoir", (vx, 0, vz), (0.42, DECK_WID + 0.7, 0.28), ashlar, yaw=ang - math.pi * 0.5, bevel=0.02)
-    add_block("bridge_cutwater", (0, 0, -1.35), (0.78, DECK_WID + 0.95, 2.6), moss, bevel=0.04)
-    add_block("bridge_nose_n", (0, DECK_WID * 0.5 + 0.62, -1.2), (0.42, 0.7, 2.3), ashlar, bevel=0.03)
-    add_block("bridge_nose_s", (0, -(DECK_WID * 0.5 + 0.62), -1.2), (0.42, 0.7, 2.3), ashlar, bevel=0.03)
+        y = side * (DECK_WID * 0.5 + 0.22)
+        wall = add_cube("bridge_parapet", (0, y, 0.38), (BRIDGE_LEN - 0.35, 0.32, 0.72), ashlar)
+        bevel_mesh(wall, 0.035, 2)
+        paint_uv(wall, 0.55)
+        cope = add_cube("bridge_cope", (0, y, 0.78), (BRIDGE_LEN - 0.2, 0.40, 0.10), moss)
+        bevel_mesh(cope, 0.02, 2)
+        paint_uv(cope, 0.55)
+        for x in (-half + 0.28, half - 0.28):
+            post = add_cube("bridge_endpost", (x, y, 0.52), (0.42, 0.42, 1.04), ashlar)
+            bevel_mesh(post, 0.03, 2)
+            paint_uv(post, 0.6)
+    # Two clean arches and piers drop into the open river.
+    for x in (-BRIDGE_LEN * 0.22, BRIDGE_LEN * 0.22):
+        add_arch_ring("bridge_arch", 4.7, 2.7, DECK_WID + 0.55, (x, 0, -2.55), ashlar, thick=0.38)
+    pier = add_cube("bridge_pier", (0, 0, -1.45), (0.7, DECK_WID + 0.4, 2.7), ashlar)
+    bevel_mesh(pier, 0.04, 2)
+    paint_uv(pier, 0.55)
     for end in (-1, 1):
-        add_block("bridge_abutment", (end * (half - 0.55), 0, -1.2), (1.2, BRIDGE_WID - 0.3, 2.45), moss, bevel=0.04)
-        add_block("bridge_wing", (end * (half + 0.35), 0, -0.7), (1.3, BRIDGE_WID + 1.1, 1.5), ashlar, bevel=0.05)
-        add_block("bridge_wing_flare", (end * (half + 1.15), 0.9, -1.05), (1.1, 1.4, 1.8), moss, yaw=0.35 * end, bevel=0.05)
-        add_block("bridge_wing_flare_b", (end * (half + 1.15), -0.9, -1.05), (1.1, 1.4, 1.8), moss, yaw=-0.35 * end, bevel=0.05)
-        for side in (-1, 1):
-            add_block("bridge_buttress", (end * (half - 1.15), side * (DECK_WID * 0.5 + 0.15), -1.05), (0.7, 0.42, 2.1), ashlar, bevel=0.03)
+        abut = add_cube("bridge_abutment", (end * (half - 0.45), 0, -1.25), (0.9, DECK_WID + 0.5, 2.4), ashlar)
+        bevel_mesh(abut, 0.04, 2)
+        paint_uv(abut, 0.55)
+        wing = add_cube("bridge_wing", (end * (half + 0.55), 0, -0.85), (1.1, DECK_WID + 1.3, 1.6), moss)
+        bevel_mesh(wing, 0.04, 2)
+        paint_uv(wing, 0.55)
 
     apply_all()
     join_named("bridge_stone")
@@ -524,9 +495,57 @@ def build_bridge():
     export_glb("bridge_stone")
 
 
+def build_rock(name, sx, sy, sz, yaw):
+    reset()
+    stone = image_mat(
+        name + "_stone",
+        os.path.join(PH, "mossy_rock_diff_2k.jpg"),
+        os.path.join(PH, "mossy_rock_nor_gl_2k.jpg"),
+        os.path.join(PH, "mossy_rock_rough_2k.jpg"),
+        color=(0.28, 0.30, 0.26, 1),
+        roughness=0.88,
+    )
+    if stone.use_nodes:
+        bsdf = stone.node_tree.nodes.get("Principled BSDF")
+        if bsdf and "Metallic" in bsdf.inputs:
+            bsdf.inputs["Metallic"].default_value = 0.0
+        if bsdf and "Roughness" in bsdf.inputs:
+            bsdf.inputs["Roughness"].default_value = 0.88
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0, 0, sz * 0.42))
+    rock = bpy.context.active_object
+    rock.name = name
+    rock.scale = (sx, sy, sz)
+    rock.rotation_euler.z = yaw
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    bevel_mesh(rock, min(sx, sy, sz) * 0.18, 2)
+    # Cut a couple of flat faces so the silhouette reads as broken stone, not a capsule.
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.subdivide(number_cuts=1)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for vert in rock.data.vertices:
+        vert.co.x += math.sin(vert.co.y * 3.1 + yaw) * 0.04
+        vert.co.y += math.cos(vert.co.x * 2.7 + yaw) * 0.03
+        if vert.co.z < sz * 0.15:
+            vert.co.z = min(vert.co.z, 0.02)
+    rock.data.materials.append(stone)
+    paint_uv(rock, 0.7)
+    join_named(name)
+    ground_and_center()
+    # Seat the stone slightly into the ground.
+    for obj in meshes():
+        obj.location.z -= 0.06
+    apply_all()
+    export_glb(name)
+
+
 def build_lantern():
     reset()
-    iron = image_mat("road_lantern_iron", None, None, None, color=(0.04, 0.035, 0.03, 1), roughness=0.48)
+    iron = image_mat("road_lantern_iron", None, None, None, color=(0.15, 0.16, 0.17, 1), roughness=0.45)
+    if iron.use_nodes:
+        iron_bsdf = iron.node_tree.nodes.get("Principled BSDF")
+        if iron_bsdf and "Metallic" in iron_bsdf.inputs:
+            iron_bsdf.inputs["Metallic"].default_value = 0.7
     stone = image_mat(
         "road_lantern_stone",
         os.path.join(PH, "mossy_cobblestone_diff_2k.jpg"),
@@ -843,13 +862,9 @@ def main():
     load_unpacked("european-beech")
     darken_bark()
     finish_prop("road_beech", max_z=10.4, tris=8200, keep_clip=True)
-    load_ph("rock_moss_set_01")
-    keep_largest()
-    finish_prop("road_rock_a", max_x=2.4, max_y=1.8, tris=7000)
-    load_ph("boulder_01")
-    finish_prop("road_rock_b", max_x=1.9, max_y=1.5, tris=6000, yaw=28)
-    load_ph("rock_07")
-    finish_prop("road_rock_c", max_x=1.6, max_y=1.3, max_z=1.05, tris=5000)
+    build_rock("road_rock_a", 1.7, 1.15, 0.85, 0.2)
+    build_rock("road_rock_b", 1.35, 0.95, 0.72, 1.1)
+    build_rock("road_rock_c", 1.05, 0.78, 0.58, 2.2)
     load_ph("dead_tree_trunk_02")
     finish_prop("road_log", max_x=3.8, max_y=0.85, max_z=0.7, tris=5000)
     load_unpacked("dead-thornbush")

@@ -53,9 +53,9 @@ export const ROAD_MODELS = [
 ];
 
 const BOUNDS = {
-  road_rock_a: { minX: -0.62, maxX: 0.62, minZ: -0.92, maxZ: 0.92 },
-  road_rock_b: { minX: -0.54, maxX: 0.54, minZ: -0.77, maxZ: 0.77 },
-  road_rock_c: { minX: -0.36, maxX: 0.36, minZ: -0.67, maxZ: 0.67 },
+  road_rock_a: { minX: -0.90, maxX: 0.90, minZ: -0.62, maxZ: 0.62 },
+  road_rock_b: { minX: -0.72, maxX: 0.72, minZ: -0.52, maxZ: 0.52 },
+  road_rock_c: { minX: -0.56, maxX: 0.56, minZ: -0.42, maxZ: 0.42 },
   road_outcrop: { minX: -2.81, maxX: 2.80, minZ: -0.70, maxZ: 0.69 },
   road_outcrop_b: { minX: -2.45, maxX: 2.45, minZ: -1.60, maxZ: 1.60 },
   road_cliff_a: { minX: -3.70, maxX: 3.70, minZ: -1.20, maxZ: 1.20 },

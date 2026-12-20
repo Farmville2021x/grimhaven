@@ -793,40 +793,107 @@ function roadHash(x, z) {
   return n - Math.floor(n);
 }
 
-function roadHeightAt(map, x, z) {
-  const ts = map.tileSize;
-  const col = Math.floor(x / ts);
-  const row = Math.floor(z / ts);
+function roadChannel(map, col, row) {
   const tile = roadTileAt(map, col, row);
-  if (roadWalkTile(tile) || tile === T.BRIDGE) return 0;
-  if (tile === T.WATER) {
-    let best = 8;
-    for (let dz = -3; dz <= 3; dz++) {
-      for (let dx = -3; dx <= 3; dx++) {
-        if (roadTileAt(map, col + dx, row + dz) === T.WATER) continue;
-        const cx = (col + dx + 0.5) * ts;
-        const cz = (row + dz + 0.5) * ts;
-        best = Math.min(best, Math.hypot(x - cx, z - cz) / ts);
-      }
-    }
-    let t = Math.max(0, Math.min(1, best / 1.35));
-    t = t * t * (3 - 2 * t);
-    const wobble = (roadHash(x * 0.07, z * 0.07) - 0.5) * 4;
-    return (-0.15 * 21) * (1 - t) + (-3.15 * 21 + wobble) * t;
-  }
+  if (tile === T.WATER) return true;
+  if (tile !== T.BRIDGE) return false;
   for (let dz = -1; dz <= 1; dz++) {
     for (let dx = -1; dx <= 1; dx++) {
-      if (roadWalkTile(roadTileAt(map, col + dx, row + dz))) return 0;
+      if (roadTileAt(map, col + dx, row + dz) === T.WATER) return true;
     }
   }
-  const n = roadHash(Math.floor(x / 18), Math.floor(z / 18));
-  const n2 = roadHash(Math.floor(x / 47) + 3, Math.floor(z / 41));
-  return Math.min(3.4 * 21, (0.55 + n * 1.7 + n2 * 1.1) * 21);
+  return false;
+}
+
+let roadHeightCache = null;
+
+function buildRoadHeights(map) {
+  const ts = map.tileSize;
+  const subdiv = 4;
+  const step = ts / subdiv;
+  const gw = map.cols * subdiv + 1;
+  const gh = map.rows * subdiv + 1;
+  let raw = new Float32Array(gw * gh);
+  const bed = -3.05 * 21;
+  const slope = 2.4 * ts;
+  for (let gz = 0; gz < gh; gz++) {
+    for (let gx = 0; gx < gw; gx++) {
+      const x = gx * step;
+      const z = gz * step;
+      const col = Math.max(0, Math.min(map.cols - 1, Math.floor(x / ts)));
+      const row = Math.max(0, Math.min(map.rows - 1, Math.floor(z / ts)));
+      let h = 0;
+      if (roadChannel(map, col, row)) {
+        let best = slope;
+        for (let dz = -4; dz <= 4; dz++) {
+          for (let dx = -4; dx <= 4; dx++) {
+            if (roadChannel(map, col + dx, row + dz)) continue;
+            best = Math.min(best, Math.hypot(x - (col + dx + 0.5) * ts, z - (row + dz + 0.5) * ts));
+          }
+        }
+        const t = Math.max(0, Math.min(1, best / slope));
+        h = bed * (0.5 - 0.5 * Math.cos(t * Math.PI));
+      } else if (!roadWalkTile(roadTileAt(map, col, row))) {
+        let near = 99;
+        for (let dz = -5; dz <= 5; dz++) {
+          for (let dx = -5; dx <= 5; dx++) {
+            if (roadWalkTile(roadTileAt(map, col + dx, row + dz))) near = Math.min(near, Math.hypot(dx, dz));
+          }
+        }
+        let rise = Math.max(0, Math.min(1, (near - 1.2) / 3.6));
+        rise = rise * rise * (3 - 2 * rise);
+        h = rise * 0.85 * 21;
+      }
+      raw[gz * gw + gx] = h;
+    }
+  }
+  for (let pass = 0; pass < 3; pass++) {
+    const next = raw.slice();
+    for (let gz = 1; gz < gh - 1; gz++) {
+      for (let gx = 1; gx < gw - 1; gx++) {
+        let sum = 0;
+        for (let oz = -1; oz <= 1; oz++) {
+          for (let ox = -1; ox <= 1; ox++) sum += raw[(gz + oz) * gw + gx + ox];
+        }
+        next[gz * gw + gx] = sum / 9;
+      }
+    }
+    raw = next;
+  }
+  for (let gz = 0; gz < gh; gz++) {
+    for (let gx = 0; gx < gw; gx++) {
+      const x = gx * step;
+      const z = gz * step;
+      const col = Math.max(0, Math.min(map.cols - 1, Math.floor(x / ts)));
+      const row = Math.max(0, Math.min(map.rows - 1, Math.floor(z / ts)));
+      if (roadWalkTile(roadTileAt(map, col, row)) && !roadChannel(map, col, row)) raw[gz * gw + gx] = 0;
+    }
+  }
+  roadHeightCache = { raw, gw, gh, step };
+}
+
+function roadHeightAt(map, x, z) {
+  if (!roadHeightCache) buildRoadHeights(map);
+  const { raw, gw, gh, step } = roadHeightCache;
+  const gx = Math.max(0, Math.min(gw - 1, x / step));
+  const gz = Math.max(0, Math.min(gh - 1, z / step));
+  const x0 = Math.floor(gx);
+  const z0 = Math.floor(gz);
+  const x1 = Math.min(x0 + 1, gw - 1);
+  const z1 = Math.min(z0 + 1, gh - 1);
+  const tx = gx - x0;
+  const tz = gz - z0;
+  const h00 = raw[z0 * gw + x0];
+  const h10 = raw[z0 * gw + x1];
+  const h01 = raw[z1 * gw + x0];
+  const h11 = raw[z1 * gw + x1];
+  return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
 }
 
 function buildRoadTerrain(map) {
+  buildRoadHeights(map);
   const ts = map.tileSize;
-  const subdiv = 3;
+  const subdiv = 4;
   const positions = [];
   const blends = [];
   const rivers = [];
@@ -878,11 +945,11 @@ function buildRoadTerrain(map) {
   let wi = 0;
   for (let row = 0; row < map.rows; row++) {
     for (let col = 0; col < map.cols; col++) {
-      if (map.tiles[row * map.cols + col] !== T.WATER) continue;
+      if (!roadChannel(map, col, row)) continue;
       const x0 = col * ts;
       const z0 = row * ts;
-      const y = -1.6 * 21;
-      waterPos.push(x0, y, z0, x0 + ts, y, z0, x0 + ts, y, z0 + ts, x0, y, z0 + ts);
+      const y = -1.55 * 21;
+      waterPos.push(x0 - 2, y, z0 - 2, x0 + ts + 2, y, z0 - 2, x0 + ts + 2, y, z0 + ts + 2, x0 - 2, y, z0 + ts + 2);
       waterIdx.push(wi, wi + 3, wi + 2, wi, wi + 2, wi + 1);
       wi += 4;
     }
@@ -961,6 +1028,7 @@ function buildTerrain(map) {
   const ts = map.tileSize;
   const road = map.art === "road";
   if (road) {
+    roadHeightCache = null;
     while (terrainGroup.children.length) terrainGroup.remove(terrainGroup.children[0]);
     buildRoadTerrain(map);
     return;

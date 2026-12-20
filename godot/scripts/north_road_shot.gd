@@ -69,7 +69,7 @@ func _ready() -> void:
 	for row in rows:
 		for col in cols:
 			var tile := int(tiles[row * cols + col])
-			if tile != GrimSim.T_PATH and tile != GrimSim.T_BRIDGE:
+			if tile != GrimSim.T_PATH:
 				continue
 			max_y = maxf(max_y, builder.road_height_at(map, (col + 0.5) * ts, (row + 0.5) * ts))
 	print("NORTH_ROAD_GROUND_MAX_Y ", max_y)

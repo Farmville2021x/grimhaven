@@ -11,6 +11,10 @@ var _lights := 0
 var _mesh_cache: Dictionary = {}
 var _art := ""
 var _road_map: Dictionary = {}
+var _road_heights := PackedFloat32Array()
+var _road_grid_w := 0
+var _road_grid_h := 0
+var _road_step := 8.0
 
 
 func build(map: Dictionary) -> Node3D:
@@ -20,6 +24,8 @@ func build(map: Dictionary) -> Node3D:
 	root.name = "Zone"
 	_art = str(map.get("art", ""))
 	_road_map = map if _art == "road" else {}
+	if _art == "road":
+		_build_road_heights(map)
 	root.add_child(_terrain(map, _art))
 	if _art == "road":
 		root.add_child(_road_water(map))
@@ -232,35 +238,100 @@ func _road_hash(x: float, z: float) -> float:
 	return fposmod(sin(x * 12.9898 + z * 78.233) * 43758.5453, 1.0)
 
 
-func road_height_at(map: Dictionary, x: float, z: float) -> float:
-	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
-	var col := int(floor(x / ts))
-	var row := int(floor(z / ts))
+func _road_channel(map: Dictionary, col: int, row: int) -> bool:
 	var tile := _road_tile(map, col, row)
-	# Walkable road, banks, and the bridge deck stay on the play plane.
-	if _road_walk_tile(tile) or tile == GrimSim.T_BRIDGE:
-		return 0.0
 	if tile == GrimSim.T_WATER:
-		var best := 8.0
-		for dz in range(-3, 4):
-			for dx in range(-3, 4):
-				if _road_tile(map, col + dx, row + dz) == GrimSim.T_WATER:
-					continue
-				var cx := (col + dx + 0.5) * ts
-				var cz := (row + dz + 0.5) * ts
-				best = minf(best, Vector2(x - cx, z - cz).length() / ts)
-		var t := clampf(best / 1.35, 0.0, 1.0)
-		t = t * t * (3.0 - 2.0 * t)
-		var bed := -3.15 * METRE
-		var wobble := (_road_hash(x * 0.07, z * 0.07) - 0.5) * 4.0
-		return lerpf(-0.15 * METRE, bed + wobble, t)
-	# Forest walls rise into berms, but the road corridor stays flat.
-	if _road_near_walk(map, col, row, 1):
-		return 0.0
-	var n := _road_hash(floor(x / 18.0), floor(z / 18.0))
-	var n2 := _road_hash(floor(x / 47.0) + 3.0, floor(z / 41.0))
-	var rise := (0.55 + n * 1.7 + n2 * 1.1) * METRE
-	return minf(rise, 3.4 * METRE)
+		return true
+	# Bridge deck tiles sit over the river. The walkable surface is the stone model.
+	if tile != GrimSim.T_BRIDGE:
+		return false
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			if _road_tile(map, col + dx, row + dz) == GrimSim.T_WATER:
+				return true
+	return false
+
+
+func _build_road_heights(map: Dictionary) -> void:
+	var cols := int(map.get("cols", 0))
+	var rows := int(map.get("rows", 0))
+	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
+	var subdiv := 4
+	_road_step = ts / float(subdiv)
+	_road_grid_w = cols * subdiv + 1
+	_road_grid_h = rows * subdiv + 1
+	var raw := PackedFloat32Array()
+	raw.resize(_road_grid_w * _road_grid_h)
+	var bed := -3.05 * METRE
+	var slope := 2.4 * ts
+	for gz in _road_grid_h:
+		for gx in _road_grid_w:
+			var x := float(gx) * _road_step
+			var z := float(gz) * _road_step
+			var col := clampi(int(floor(x / ts)), 0, cols - 1)
+			var row := clampi(int(floor(z / ts)), 0, rows - 1)
+			var h := 0.0
+			if _road_channel(map, col, row):
+				var best := slope
+				for dz in range(-4, 5):
+					for dx in range(-4, 5):
+						if _road_channel(map, col + dx, row + dz):
+							continue
+						var cx := (col + dx + 0.5) * ts
+						var cz := (row + dz + 0.5) * ts
+						best = minf(best, Vector2(x - cx, z - cz).length())
+				var t := clampf(best / slope, 0.0, 1.0)
+				var curve := 0.5 - 0.5 * cos(t * PI)
+				h = bed * curve
+			elif not _road_walk_tile(_road_tile(map, col, row)):
+				var near := 99.0
+				for dz in range(-5, 6):
+					for dx in range(-5, 6):
+						if _road_walk_tile(_road_tile(map, col + dx, row + dz)):
+							near = minf(near, Vector2(float(dx), float(dz)).length())
+				var rise_t := clampf((near - 1.2) / 3.6, 0.0, 1.0)
+				rise_t = rise_t * rise_t * (3.0 - 2.0 * rise_t)
+				h = rise_t * 0.85 * METRE
+			raw[gz * _road_grid_w + gx] = h
+	for _pass in 3:
+		var next := raw.duplicate()
+		for gz in range(1, _road_grid_h - 1):
+			for gx in range(1, _road_grid_w - 1):
+				var sum := 0.0
+				for oz in range(-1, 2):
+					for ox in range(-1, 2):
+						sum += raw[(gz + oz) * _road_grid_w + gx + ox]
+				next[gz * _road_grid_w + gx] = sum / 9.0
+		raw = next
+	# Keep the playable road and banks on the ground plane after smoothing.
+	for gz in _road_grid_h:
+		for gx in _road_grid_w:
+			var x := float(gx) * _road_step
+			var z := float(gz) * _road_step
+			var col := clampi(int(floor(x / ts)), 0, cols - 1)
+			var row := clampi(int(floor(z / ts)), 0, rows - 1)
+			var tile := _road_tile(map, col, row)
+			if _road_walk_tile(tile) and not _road_channel(map, col, row):
+				raw[gz * _road_grid_w + gx] = 0.0
+	_road_heights = raw
+
+
+func road_height_at(map: Dictionary, x: float, z: float) -> float:
+	if _road_heights.is_empty():
+		_build_road_heights(map)
+	var gx := clampf(x / _road_step, 0.0, float(_road_grid_w - 1))
+	var gz := clampf(z / _road_step, 0.0, float(_road_grid_h - 1))
+	var x0 := int(floor(gx))
+	var z0 := int(floor(gz))
+	var x1 := mini(x0 + 1, _road_grid_w - 1)
+	var z1 := mini(z0 + 1, _road_grid_h - 1)
+	var tx := gx - float(x0)
+	var tz := gz - float(z0)
+	var h00 := _road_heights[z0 * _road_grid_w + x0]
+	var h10 := _road_heights[z0 * _road_grid_w + x1]
+	var h01 := _road_heights[z1 * _road_grid_w + x0]
+	var h11 := _road_heights[z1 * _road_grid_w + x1]
+	return lerpf(lerpf(h00, h10, tx), lerpf(h01, h11, tx), tz)
 
 
 func _road_terrain(map: Dictionary) -> MeshInstance3D:
@@ -268,7 +339,7 @@ func _road_terrain(map: Dictionary) -> MeshInstance3D:
 	var rows := int(map.get("rows", 0))
 	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
 	var tiles: Array = map.get("tiles", [])
-	var subdiv := 3
+	var subdiv := 4
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for row in rows:
@@ -379,11 +450,13 @@ func _road_water(map: Dictionary) -> MeshInstance3D:
 	for row in rows:
 		for col in cols:
 			var i := row * cols + col
-			if i >= tiles.size() or int(tiles[i]) != GrimSim.T_WATER:
+			if i >= tiles.size():
+				continue
+			if not _road_channel(map, col, row):
 				continue
 			var x0 := col * ts
 			var z0 := row * ts
-			_quad(st, x0, z0, x0 + ts, z0 + ts, -1.6 * METRE, Color(0.05, 0.08, 0.09))
+			_quad(st, x0 - 2.0, z0 - 2.0, x0 + ts + 2.0, z0 + ts + 2.0, -1.55 * METRE, Color(0.05, 0.08, 0.09))
 	var inst := MeshInstance3D.new()
 	inst.name = "River"
 	inst.mesh = st.commit()
@@ -741,8 +814,47 @@ func _mesh_parts(path: String) -> Array:
 	if _art == "road" and (path.contains("road_dead") or path.contains("road_snag") or path.contains("road_alder") or path.contains("road_beech")):
 		for part in parts:
 			_tint_bark_mesh(part["mesh"])
+	if _art == "road" and (path.contains("road_rock_") or path.contains("road_lantern")):
+		for part in parts:
+			_matte_road_mesh(part["mesh"], path.contains("road_lantern"))
 	_mesh_cache[path] = parts
 	return parts
+
+
+func _darken_lantern(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh:
+			for i in mesh_node.mesh.get_surface_count():
+				var mat := mesh_node.get_active_material(i)
+				if mat is BaseMaterial3D:
+					var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+					var mat_name := str(copy.resource_name).to_lower()
+					if mat_name.contains("glass") or mat_name.contains("ember"):
+						continue
+					copy.albedo_color = Color("#26282b")
+					copy.metallic = 0.55
+					copy.roughness = 0.5
+					mesh_node.set_surface_override_material(i, copy)
+	for child in node.get_children():
+		_darken_lantern(child)
+
+
+func _matte_road_mesh(mesh: Mesh, lantern: bool) -> void:
+	if mesh == null:
+		return
+	for i in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(i)
+		if mat is BaseMaterial3D:
+			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+			if lantern:
+				copy.albedo_color = Color("#26282b")
+				copy.metallic = 0.7
+				copy.roughness = 0.45
+			else:
+				copy.metallic = 0.0
+				copy.roughness = 0.88
+			mesh.surface_set_material(i, copy)
 
 
 func _tint_bark_mesh(mesh: Mesh) -> void:
@@ -799,6 +911,8 @@ func _prop_node(prop: Dictionary) -> Node3D:
 		if node:
 			node.scale = Vector3.ONE * (METRE * float(prop.get("scale", 1.0)))
 			_opaque_tree(node)
+			if _art == "road" and model_name == "road_lantern":
+				_darken_lantern(node)
 			_apply_prop_draw(node, model_name)
 	var kind := str(prop.get("kind", ""))
 	if node == null and kind == "exit":
@@ -843,6 +957,10 @@ func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 				copy.albedo_color = Color("#ff8a28")
 			elif _art == "road" and (mat_name.contains("bark") or mat_name.contains("trunk") or mat_name.contains("dead_bark")):
 				copy.albedo_color = Color(0.40, 0.34, 0.28)
+			elif _art == "road" and (mat_name.contains("lantern") or mat_name.contains("iron")):
+				copy.albedo_color = Color("#26282b")
+				copy.metallic = 0.7
+				copy.roughness = 0.45
 			mesh_node.mesh.surface_set_material(i, copy)
 			mesh_node.set_surface_override_material(i, copy)
 
