@@ -306,7 +306,7 @@ func zone_mood(zone_id: String, art: String) -> Dictionary:
 	var key := art if art != "" else zone_id
 	match key:
 		"kit", "grimhaven":
-			return _mood(Color("#243140"), 0.00118, Color("#4b6078"), Color("#3a3228"), Color("#8aa4be"), 0.72, 0.48, true)
+			return _mood(Color("#243140"), 0.00105, Color("#6a7e96"), Color("#3a3228"), Color("#c5d4e6"), 1.08, 0.78, true)
 		"graveyard":
 			return _mood(Color("#243444"), 0.00105, Color("#8aa0b4"), Color("#3a3228"), Color("#c5d4e6"), 1.12, 0.82, false)
 		"road", "north_road":
