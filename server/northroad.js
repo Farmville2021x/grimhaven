@@ -53,9 +53,9 @@ export const ROAD_MODELS = [
 ];
 
 const BOUNDS = {
-  road_rock_a: { minX: -0.90, maxX: 0.90, minZ: -0.62, maxZ: 0.62 },
-  road_rock_b: { minX: -0.72, maxX: 0.72, minZ: -0.52, maxZ: 0.52 },
-  road_rock_c: { minX: -0.56, maxX: 0.56, minZ: -0.42, maxZ: 0.42 },
+  road_rock_a: { minX: -0.58, maxX: 0.58, minZ: -0.86, maxZ: 0.86 },
+  road_rock_b: { minX: -0.50, maxX: 0.50, minZ: -0.72, maxZ: 0.72 },
+  road_rock_c: { minX: -0.76, maxX: 0.76, minZ: -0.38, maxZ: 0.38 },
   road_outcrop: { minX: -2.81, maxX: 2.80, minZ: -0.70, maxZ: 0.69 },
   road_outcrop_b: { minX: -2.45, maxX: 2.45, minZ: -1.60, maxZ: 1.60 },
   road_cliff_a: { minX: -3.70, maxX: 3.70, minZ: -1.20, maxZ: 1.20 },
@@ -1090,7 +1090,7 @@ function dressBanks(tiles, keep, cols, rows, props, pockets) {
         bushes += 1;
       } else if (tufts < 70 && h % 3 === 1) {
         props.push({
-          model: h % 2 ? "road_fern_b" : "road_grass",
+          model: "road_fern",
           x: (col + 0.45) * TILE_SIZE,
           y: (row + 0.55) * TILE_SIZE,
           yaw,
@@ -1150,7 +1150,7 @@ function scatterLife(tiles, keep, cols, rows, props, pockets) {
         bushes += 1;
       } else if (tufts < 200 && h % 7 === 0) {
         props.push({
-          model: "road_grass",
+          model: "road_fern_b",
           x: (col + 0.5) * TILE_SIZE,
           y: (row + 0.5) * TILE_SIZE,
           yaw: ((h % 16) - 8) * 0.15,

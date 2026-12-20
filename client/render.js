@@ -796,13 +796,24 @@ function roadHash(x, z) {
 function roadChannel(map, col, row) {
   const tile = roadTileAt(map, col, row);
   if (tile === T.WATER) return true;
-  if (tile !== T.BRIDGE) return false;
+  if (tile === T.BRIDGE) {
+    for (let dz = -2; dz <= 2; dz++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        if (roadTileAt(map, col + dx, row + dz) === T.WATER) return true;
+      }
+    }
+    return false;
+  }
+  let besideBridge = false;
+  let besideWater = false;
   for (let dz = -1; dz <= 1; dz++) {
     for (let dx = -1; dx <= 1; dx++) {
-      if (roadTileAt(map, col + dx, row + dz) === T.WATER) return true;
+      const near = roadTileAt(map, col + dx, row + dz);
+      if (near === T.BRIDGE) besideBridge = true;
+      if (near === T.WATER) besideWater = true;
     }
   }
-  return false;
+  return besideBridge && besideWater;
 }
 
 let roadHeightCache = null;
@@ -870,6 +881,13 @@ function buildRoadHeights(map) {
     }
   }
   roadHeightCache = { raw, gw, gh, step };
+}
+
+function roadPropGround(map, prop) {
+  const ts = map.tileSize;
+  const tile = roadTileAt(map, Math.floor(prop.x / ts), Math.floor(prop.y / ts));
+  if (prop.model === "bridge_stone" || tile === T.PATH || tile === T.BRIDGE) return 0;
+  return roadHeightAt(map, prop.x, prop.y);
 }
 
 function roadHeightAt(map, x, z) {
@@ -972,7 +990,7 @@ function buildRoadTerrain(map) {
     water.frustumCulled = false;
     terrainGroup.add(water);
   }
-  scatterRoadGrass(map);
+  // Scatter blades read as pale spikes from the gameplay camera. Ferns carry the bank cover.
 }
 
 function scatterRoadGrass(map) {
@@ -1427,7 +1445,7 @@ col = mix(col, wood, smoothstep(0.15, 0.85, vBlend.w));
 if (uRoad > 0.5) {
   vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 64.0) - 0.5) * 160.0;
   float fbm = yardNoise(warp / 28.0) * 0.52 + yardNoise(warp / 13.0) * 0.30 + yardNoise(warp / 7.0) * 0.18;
-  float roadMask = clamp(vBlend.x + (fbm - 0.5) * 1.35, 0.0, 1.0);
+  float roadMask = clamp(vBlend.x + (fbm - 0.5) * 1.7, 0.0, 1.0);
   float gh = texture2D(uRoadGrassH, vWorld / 78.0).r;
   float mh = texture2D(uRoadMudH, vWorld / 70.0).r;
   float sh = texture2D(uRoadStoneH, vWorld / 64.0).r;
@@ -1855,7 +1873,7 @@ function instanceKit(src, list, town, yard) {
     inst.frustumCulled = false;
     const local = mesh.matrixWorld.clone();
     list.forEach((prop, i) => {
-      const groundY = mapRef && mapRef.art === "road" ? roadHeightAt(mapRef, prop.x, prop.y) : 0;
+      const groundY = mapRef && mapRef.art === "road" ? roadPropGround(mapRef, prop) : 0;
       dummy.position.set(prop.x, (prop.lift || 0) + groundY, prop.y);
       dummy.rotation.set(0, prop.yaw || 0, 0);
       dummy.scale.setScalar(21 * (prop.scale || 1));
@@ -1919,7 +1937,7 @@ function placeKit(prop) {
   wrap.add(obj);
   wrap.scale.setScalar(21 * (prop.scale || 1));
   wrap.rotation.y = prop.yaw || 0;
-  wrap.position.set(prop.x, mapRef && mapRef.art === "road" ? roadHeightAt(mapRef, prop.x, prop.y) : 0, prop.y);
+  wrap.position.set(prop.x, mapRef && mapRef.art === "road" ? roadPropGround(mapRef, prop) : 0, prop.y);
   wrap.traverse((child) => {
     child.frustumCulled = false;
     if (child.isMesh) {

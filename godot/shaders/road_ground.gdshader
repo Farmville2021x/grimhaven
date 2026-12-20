@@ -88,7 +88,7 @@ void fragment() {
 
 	vec2 warp = w + vec2(fbm(w / 70.0) - 0.5, fbm(w.yx / 64.0) - 0.5) * 160.0;
 	float pathMask = smoothstep(0.0, 0.22, tint.r - tint.g);
-	pathMask = clamp(pathMask + (fbm(warp / 28.0) - 0.5) * 1.35 + (fbm(warp / 13.0) - 0.5) * 0.45, 0.0, 1.0);
+	pathMask = clamp(pathMask + (fbm(warp / 22.0) - 0.5) * 1.7 + (fbm(warp / 9.0) - 0.5) * 0.7, 0.0, 1.0);
 	float stoneMask = smoothstep(0.34, 0.48, tint.g) * (1.0 - smoothstep(0.05, 0.14, abs(tint.r - tint.b)));
 	float waterMask = smoothstep(0.02, 0.28, tint.b - tint.r + (fbm(w / 52.0) - 0.5) * 0.22);
 

@@ -373,6 +373,7 @@ def add_arch_ring(name, span, rise, depth, loc, mat, thick=0.28):
         z = math.sin(ang) * rise
         outer.append((x, z))
         inner.append((math.cos(ang) * max(0.08, hw - thick), math.sin(ang) * max(0.08, rise - thick)))
+    # Caller places the springing. Keep the crown below the deck.
     hd = depth * 0.5
 
     def ring(y):
@@ -409,8 +410,8 @@ def stone_mats():
         os.path.join(PH, "mossy_cobblestone_diff_2k.jpg"),
         os.path.join(PH, "mossy_cobblestone_nor_gl_2k.jpg"),
         os.path.join(PH, "mossy_cobblestone_rough_2k.jpg"),
-        color=(0.22, 0.22, 0.20, 1),
-        roughness=0.88,
+        color=(0.13, 0.135, 0.12, 1),
+        roughness=0.9,
     )
     moss = image_mat(
         "road_moss_stone",
@@ -473,7 +474,15 @@ def build_bridge():
             paint_uv(post, 0.6)
     # Two clean arches and piers drop into the open river.
     for x in (-BRIDGE_LEN * 0.22, BRIDGE_LEN * 0.22):
-        add_arch_ring("bridge_arch", 4.7, 2.7, DECK_WID + 0.55, (x, 0, -2.55), ashlar, thick=0.38)
+        # Crown stays below the deck so no arch hump breaks the road plane.
+        add_arch_ring("bridge_arch", 4.4, 2.15, DECK_WID + 0.7, (x, 0, -2.42), ashlar, thick=0.36)
+        for k in range(11):
+            t = k / 10
+            ang = math.pi * (1.0 - t)
+            vx = x + math.cos(ang) * 2.05
+            vz = -2.42 + math.sin(ang) * 2.05
+            add_block("bridge_voussoir", (vx, DECK_WID * 0.52, vz), (0.38, 0.16, 0.26), ashlar, yaw=ang - math.pi * 0.5, bevel=0.02)
+            add_block("bridge_voussoir_b", (vx, -DECK_WID * 0.52, vz), (0.38, 0.16, 0.26), ashlar, yaw=ang - math.pi * 0.5, bevel=0.02)
     pier = add_cube("bridge_pier", (0, 0, -1.45), (0.7, DECK_WID + 0.4, 2.7), ashlar)
     bevel_mesh(pier, 0.04, 2)
     paint_uv(pier, 0.55)
@@ -493,6 +502,97 @@ def build_bridge():
         obj.location.y -= (mins.y + maxs.y) * 0.5
     apply_all()
     export_glb("bridge_stone")
+
+
+def build_gnarled_tree(name, height, seed):
+    reset()
+    bark = image_mat(
+        name + "_bark",
+        os.path.join(PH, "bark_willow_02_diff_2k.jpg"),
+        os.path.join(PH, "bark_willow_02_nor_gl_2k.jpg"),
+        os.path.join(PH, "bark_willow_02_rough_2k.jpg"),
+        color=(0.16, 0.13, 0.10, 1),
+        roughness=0.9,
+    )
+    leaf = image_mat(name + "_leaf", None, None, None, color=(0.08, 0.11, 0.06, 1), roughness=0.86)
+    # Bent trunk from stacked tapered sections.
+    z = 0.0
+    x = 0.0
+    y = 0.0
+    for i in range(7):
+        h = height / 7.0
+        rad = 0.28 * (1.0 - i * 0.09)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=14, radius=rad, depth=h * 1.08, location=(x, y, z + h * 0.5))
+        seg = bpy.context.active_object
+        seg.name = name + "_trunk"
+        seg.rotation_euler.x = math.sin(seed + i) * 0.08
+        seg.rotation_euler.y = math.cos(seed * 0.7 + i) * 0.07
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        seg.data.materials.append(bark)
+        x += math.sin(seed + i * 1.3) * 0.12
+        y += math.cos(seed + i) * 0.08
+        z += h
+    for i in range(6):
+        ang = seed + i * 1.05
+        bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.16, radius2=0.03, depth=1.3, location=(math.cos(ang) * 0.45, math.sin(ang) * 0.45, 0.18))
+        root = bpy.context.active_object
+        root.name = name + "_root"
+        root.rotation_euler.x = math.radians(72)
+        root.rotation_euler.z = ang
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        root.data.materials.append(bark)
+    for i in range(8):
+        ang = seed + i * 0.8
+        bz = height * (0.45 + (i % 4) * 0.1)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.06, depth=1.6, location=(math.cos(ang) * 0.7, math.sin(ang) * 0.7, bz))
+        branch = bpy.context.active_object
+        branch.name = name + "_branch"
+        branch.rotation_euler.x = math.radians(58)
+        branch.rotation_euler.z = ang
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        branch.data.materials.append(bark)
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=0.55, location=(math.cos(ang) * 1.3, math.sin(ang) * 1.3, bz + 0.35))
+        crown = bpy.context.active_object
+        crown.name = name + "_leaf"
+        crown.scale = (1.1, 0.8, 0.55)
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        crown.data.materials.append(leaf)
+    join_named(name)
+    ground_and_center()
+    export_glb(name)
+
+
+def build_fern_clump(name, seed):
+    reset()
+    leaf = image_mat(name + "_leaf", None, None, None, color=(0.09, 0.13, 0.07, 1), roughness=0.9)
+    for i in range(9):
+        ang = seed + i * 0.7
+        bpy.ops.mesh.primitive_plane_add(size=1.0, location=(math.cos(ang) * 0.18, math.sin(ang) * 0.18, 0.28))
+        frond = bpy.context.active_object
+        frond.scale = (0.12, 0.55, 1.0)
+        frond.rotation_euler.x = math.radians(62)
+        frond.rotation_euler.z = ang
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        frond.data.materials.append(leaf)
+    join_named(name)
+    ground_and_center()
+    export_glb(name)
+
+
+def build_grass_tuft(name, pale=False):
+    reset()
+    blade = image_mat(name + "_blade", None, None, None, color=(0.10, 0.13, 0.07, 1) if not pale else (0.16, 0.15, 0.08, 1), roughness=0.88)
+    for i in range(14):
+        ang = i * 0.45
+        bpy.ops.mesh.primitive_cone_add(vertices=5, radius1=0.025, radius2=0.004, depth=0.55 + (i % 4) * 0.08, location=(math.cos(ang) * 0.12, math.sin(ang) * 0.12, 0.28))
+        tuft = bpy.context.active_object
+        tuft.rotation_euler.x = math.sin(ang) * 0.35
+        tuft.rotation_euler.y = math.cos(ang) * 0.28
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        tuft.data.materials.append(blade)
+    join_named(name)
+    ground_and_center()
+    export_glb(name)
 
 
 def build_rock(name, sx, sy, sz, yaw):
@@ -686,22 +786,29 @@ def build_tent():
 
 
 def add_spoked_wheel(name, loc, oak, iron, fallen=False):
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.58, minor_radius=0.045, location=loc, major_segments=28, minor_segments=10)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.58, minor_radius=0.055, location=loc, major_segments=32, minor_segments=12)
     rim = bpy.context.active_object
     rim.name = name + "_rim"
     rim.rotation_euler.x = math.radians(78 if fallen else 90)
     rim.rotation_euler.z = math.radians(22 if fallen else 0)
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    rim.data.materials.append(iron)
+    rim.data.materials.append(oak)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.60, minor_radius=0.028, location=loc, major_segments=32, minor_segments=8)
+    tire = bpy.context.active_object
+    tire.name = name + "_tire"
+    tire.rotation_euler.x = math.radians(78 if fallen else 90)
+    tire.rotation_euler.z = math.radians(22 if fallen else 0)
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    tire.data.materials.append(iron)
     bpy.ops.mesh.primitive_cylinder_add(radius=0.09, depth=0.16, location=loc)
     hub = bpy.context.active_object
     hub.name = name + "_hub"
     hub.rotation_euler.x = math.radians(78 if fallen else 90)
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
     hub.data.materials.append(iron)
-    for i in range(10):
-        ang = i * math.pi / 5
-        bpy.ops.mesh.primitive_cylinder_add(radius=0.025, depth=1.05, location=loc)
+    for i in range(12):
+        ang = i * math.pi / 6
+        bpy.ops.mesh.primitive_cone_add(radius1=0.028, radius2=0.016, depth=1.02, location=loc)
         spoke = bpy.context.active_object
         spoke.name = name + "_spoke"
         spoke.rotation_euler.x = math.radians(78 if fallen else 90)
@@ -847,38 +954,27 @@ def prep_watchtower():
 
 
 def main():
-    load_unpacked("spooky-tree")
-    darken_bark()
-    finish_prop("road_dead", max_z=8.6, tris=9000, keep_clip=True)
-    load_unpacked("spooky-tree")
-    darken_bark()
-    finish_prop("road_dead_b", max_z=7.6, tris=9000, keep_clip=True, yaw=38)
-    load_unpacked("dead-spruce")
-    darken_bark()
-    finish_prop("road_snag", max_z=9.4, tris=5200, keep_clip=True)
-    load_unpacked("grey-alder")
-    darken_bark()
-    finish_prop("road_alder", max_z=9.2, tris=7800, keep_clip=True)
-    load_unpacked("european-beech")
-    darken_bark()
-    finish_prop("road_beech", max_z=10.4, tris=8200, keep_clip=True)
-    build_rock("road_rock_a", 1.7, 1.15, 0.85, 0.2)
-    build_rock("road_rock_b", 1.35, 0.95, 0.72, 1.1)
-    build_rock("road_rock_c", 1.05, 0.78, 0.58, 2.2)
+    build_gnarled_tree("road_dead", 8.2, 0.4)
+    build_gnarled_tree("road_dead_b", 7.4, 1.7)
+    build_gnarled_tree("road_snag", 9.0, 2.4)
+    build_gnarled_tree("road_alder", 8.8, 0.9)
+    build_gnarled_tree("road_beech", 9.6, 3.1)
+    load_ph("rock_moss_set_01")
+    keep_largest()
+    finish_prop("road_rock_a", max_x=2.2, max_y=1.7, tris=14000)
+    load_ph("boulder_01")
+    finish_prop("road_rock_b", max_x=1.8, max_y=1.4, tris=12000, yaw=34)
+    load_ph("namaqualand_boulder_02")
+    finish_prop("road_rock_c", max_x=1.5, max_y=1.2, tris=12000, yaw=18)
     load_ph("dead_tree_trunk_02")
     finish_prop("road_log", max_x=3.8, max_y=0.85, max_z=0.7, tris=5000)
-    load_unpacked("dead-thornbush")
-    finish_prop("road_bush_a", max_x=1.8, max_y=1.6, tris=1600, keep_clip=True)
-    load_unpacked("dead-thornbush")
-    finish_prop("road_bush_b", max_x=1.6, max_y=1.5, tris=1600, keep_clip=True, yaw=50)
-    load_ph("fern_02")
-    finish_prop("road_fern", max_x=1.2, max_y=1.2, tris=4000, keep_clip=True)
-    load_unpacked("bracken-fern")
-    finish_prop("road_fern_b", max_x=1.35, max_y=1.25, tris=1400, keep_clip=True)
+    build_fern_clump("road_bush_a", 2.1)
+    build_fern_clump("road_bush_b", 2.8)
+    build_fern_clump("road_fern", 0.3)
+    build_fern_clump("road_fern_b", 1.4)
     load_unpacked("common-reed")
     finish_prop("road_reed", max_x=1.6, max_y=1.4, max_z=2.1, tris=1800, keep_clip=True)
-    load_unpacked("grass-clump")
-    finish_prop("road_grass", max_x=1.3, max_y=1.3, tris=1200, keep_clip=True)
+    build_grass_tuft("road_grass")
     load_unpacked("moss-tufts")
     finish_prop("road_moss", max_x=0.9, max_y=0.9, tris=600, keep_clip=True)
     load_unpacked("roundpole-fence")
@@ -900,8 +996,14 @@ def main():
     finish_prop("road_barrel", max_x=0.8, max_y=0.8, max_z=0.98, tris=3500)
     load_unpacked("laden-wooden-handcart")
     finish_prop("road_handcart", max_x=2.4, max_y=1.4, tris=1800)
-    load_unpacked("frontier-wagon-wheel")
-    finish_prop("road_wheel", max_z=1.35, tris=1200)
+    reset()
+    oak = image_mat("road_wheel_oak", os.path.join(PH, "wood_planks_dirt_diff_2k.jpg"), os.path.join(PH, "wood_planks_dirt_nor_gl_2k.jpg"), os.path.join(PH, "wood_planks_dirt_rough_2k.jpg"), color=(0.22, 0.15, 0.09, 1), roughness=0.84)
+    iron = image_mat("road_wheel_iron", None, None, None, color=(0.08, 0.07, 0.06, 1), roughness=0.42)
+    add_spoked_wheel("road_wheel", (0, 0, 0.62), oak, iron, False)
+    apply_all()
+    join_named("road_wheel")
+    ground_and_center()
+    export_glb("road_wheel")
     build_brazier()
     build_lantern()
     build_bridge()

@@ -29,7 +29,7 @@ func build(map: Dictionary) -> Node3D:
 	root.add_child(_terrain(map, _art))
 	if _art == "road":
 		root.add_child(_road_water(map))
-		root.add_child(_road_scatter(map))
+		pass
 	root.add_child(_props(map))
 	return root
 
@@ -243,13 +243,23 @@ func _road_channel(map: Dictionary, col: int, row: int) -> bool:
 	if tile == GrimSim.T_WATER:
 		return true
 	# Bridge deck tiles sit over the river. The walkable surface is the stone model.
-	if tile != GrimSim.T_BRIDGE:
+	if tile == GrimSim.T_BRIDGE:
+		for dz in range(-2, 3):
+			for dx in range(-2, 3):
+				if _road_tile(map, col + dx, row + dz) == GrimSim.T_WATER:
+					return true
 		return false
+	# Pull the grassy bank back beside the span so water shows on both sides.
+	var beside_bridge := false
+	var beside_water := false
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
-			if _road_tile(map, col + dx, row + dz) == GrimSim.T_WATER:
-				return true
-	return false
+			var near := _road_tile(map, col + dx, row + dz)
+			if near == GrimSim.T_BRIDGE:
+				beside_bridge = true
+			if near == GrimSim.T_WATER:
+				beside_water = true
+	return beside_bridge and beside_water
 
 
 func _build_road_heights(map: Dictionary) -> void:
@@ -314,6 +324,18 @@ func _build_road_heights(map: Dictionary) -> void:
 			if _road_walk_tile(tile) and not _road_channel(map, col, row):
 				raw[gz * _road_grid_w + gx] = 0.0
 	_road_heights = raw
+
+
+func _road_prop_ground(prop: Dictionary) -> float:
+	var model := str(prop.get("model", ""))
+	var x := float(prop.get("x", 0.0))
+	var z := float(prop.get("y", 0.0))
+	var ts := float(_road_map.get("tileSize", GrimSim.TILE_SIZE))
+	var tile := _road_tile(_road_map, int(floor(x / ts)), int(floor(z / ts)))
+	# The bridge deck and anything standing on the road stay on the play plane.
+	if model == "bridge_stone" or tile == GrimSim.T_PATH or tile == GrimSim.T_BRIDGE:
+		return 0.0
+	return road_height_at(_road_map, x, z)
 
 
 func road_height_at(map: Dictionary, x: float, z: float) -> float:
@@ -421,7 +443,8 @@ func _grass_blade_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.10, 0.14, 0.07)
+	mat.albedo_color = Color(0.07, 0.09, 0.05)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	mat.roughness = 0.86
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	st.set_material(mat)
@@ -767,7 +790,7 @@ func _spawn_single(root: Node3D, prop: Dictionary) -> void:
 		return
 	var py := float(prop.get("lift", 0.0))
 	if _art == "road" and not _road_map.is_empty():
-		py += road_height_at(_road_map, float(prop.get("x", 0.0)), float(prop.get("y", 0.0)))
+		py += _road_prop_ground(prop)
 	node.position = Vector3(float(prop.get("x", 0.0)), py, float(prop.get("y", 0.0)))
 	node.rotation.y = float(prop.get("yaw", 0.0))
 	root.add_child(node)
@@ -795,7 +818,7 @@ func _prop_xform(prop: Dictionary) -> Transform3D:
 	var basis := Basis.from_euler(Vector3(0.0, float(prop.get("yaw", 0.0)), 0.0)).scaled(Vector3.ONE * scale)
 	var y := float(prop.get("lift", 0.0))
 	if _art == "road" and not _road_map.is_empty():
-		y += road_height_at(_road_map, float(prop.get("x", 0.0)), float(prop.get("y", 0.0)))
+		y += _road_prop_ground(prop)
 	return Transform3D(basis, Vector3(float(prop.get("x", 0.0)), y, float(prop.get("y", 0.0))))
 
 
@@ -817,6 +840,9 @@ func _mesh_parts(path: String) -> Array:
 	if _art == "road" and (path.contains("road_rock_") or path.contains("road_lantern")):
 		for part in parts:
 			_matte_road_mesh(part["mesh"], path.contains("road_lantern"))
+	if _art == "road" and path.contains("bridge_stone"):
+		for part in parts:
+			_darken_bridge_mesh(part["mesh"])
 	_mesh_cache[path] = parts
 	return parts
 
@@ -838,6 +864,19 @@ func _darken_lantern(node: Node) -> void:
 					mesh_node.set_surface_override_material(i, copy)
 	for child in node.get_children():
 		_darken_lantern(child)
+
+
+func _darken_bridge_mesh(mesh: Mesh) -> void:
+	if mesh == null:
+		return
+	for i in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(i)
+		if mat is BaseMaterial3D:
+			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+			copy.albedo_color = Color(0.42, 0.40, 0.36)
+			copy.roughness = 0.86
+			copy.metallic = 0.0
+			mesh.surface_set_material(i, copy)
 
 
 func _matte_road_mesh(mesh: Mesh, lantern: bool) -> void:
