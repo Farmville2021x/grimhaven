@@ -1,7 +1,8 @@
 // Painted swings for the blade skills.
 // A few pooled meshes share geometries. Nothing new is allocated per cast,
 // and hidden slots keep their materials for the next swing.
-// Dread Shout, Pyre Brand, and Judgment Leap reuse the same slots.
+// Dread Shout, Pyre Brand, Judgment Leap, Shadow Step, Fan of Knives,
+// and Serrated Dance reuse the same slots.
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -21,6 +22,8 @@ const TEX_URLS = {
   shout: "/textures/fx_shout_wave.png",
   flame: "/textures/fx_fire_flame.png",
   shock: "/textures/fx_leap_shockwave.png",
+  mist: "/textures/fx_shadow_mist.png",
+  dagger: "/textures/fx_thrown_dagger.png",
 };
 
 const STEEL = new THREE.Color(0xf0e2c8);
@@ -36,6 +39,9 @@ const BRASS = new THREE.Color(0xc8a060);
 const EMBER = new THREE.Color(0xff6a28);
 const EMBER_HOT = new THREE.Color(0xffaa33);
 const PALE = new THREE.Color(0xf0d080);
+const SHADOW = new THREE.Color(0x8a9a88);
+const KNIFE = new THREE.Color(0xc0c8b0);
+const DANCE = new THREE.Color(0xb04040);
 
 const AUTHORED = {
   ram_charge: 0xe0a050,
@@ -44,12 +50,20 @@ const AUTHORED = {
   dread_shout: 0xc8a060,
   pyre_brand: 0xff6a28,
   judgment_leap: 0xf0d080,
+  shadow_step: 0x8a9a88,
+  fan_of_knives: 0xc0c8b0,
+  serrated_dance: 0xb04040,
 };
+
+const KNIFE_SHOTS = 16;
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
 let parent = null;
 let geos = null;
 let textures = null;
 let pool = [];
+let knifeShots = [];
+let liveKnives = new Map();
 let built = false;
 const dummy = new THREE.Object3D();
 const colorScratch = new THREE.Color();
@@ -58,7 +72,10 @@ export function initBladeFx(group, opts = {}) {
   if (built && !opts.force) return;
   if (built && opts.force) {
     for (const slot of pool) slot.group.removeFromParent();
+    for (const shot of knifeShots) shot.group.removeFromParent();
     pool = [];
+    knifeShots = [];
+    liveKnives = new Map();
     built = false;
   }
   parent = group || new THREE.Group();
@@ -66,11 +83,15 @@ export function initBladeFx(group, opts = {}) {
   geos = buildGeometries();
   pool = [];
   for (let i = 0; i < POOL; i++) pool.push(buildSlot());
+  knifeShots = [];
+  liveKnives = new Map();
+  for (let i = 0; i < KNIFE_SHOTS; i++) knifeShots.push(buildKnifeShot());
   built = true;
 }
 
 export function clearBladeFx() {
   for (const slot of pool) hideSlot(slot);
+  clearKnifeShots();
 }
 
 export function bladeFxActive() {
@@ -101,9 +122,9 @@ export function updateBladeFx(dt, actorOf) {
     if (!slot.on) continue;
     slot.age += step;
     const actor = slot.spec.id && actorOf ? actorOf(slot.spec.id) : null;
-    if (slot.spec.gemId === "ram_charge") {
-      // The landing nova is authored at the server impact, even if the body
-      // is still catching up to a short charge.
+    if (slot.spec.gemId === "ram_charge" || slot.spec.gemId === "shadow_step") {
+      // Ram Charge stays on the server impact. Shadow Step stays on the
+      // arrival so the departure smoke does not slide with the body.
       slot.group.position.x = slot.spec.x || 0;
       slot.group.position.z = slot.spec.y || 0;
       if (actor) slot.group.rotation.y = actor.rotation.y;
@@ -142,8 +163,13 @@ function hideSlot(slot) {
   if (slot.wave) slot.wave.visible = false;
   if (slot.waveB) slot.waveB.visible = false;
   if (slot.shock) slot.shock.visible = false;
+  if (slot.ringB) slot.ringB.visible = false;
+  if (slot.groundB) slot.groundB.visible = false;
   for (const puff of slot.dust) puff.visible = false;
   for (const flame of slot.flames || []) flame.visible = false;
+  for (const puff of slot.mist || []) puff.visible = false;
+  for (const knife of slot.knives || []) knife.visible = false;
+  for (const streak of slot.streaks || []) streak.visible = false;
 }
 
 function prepare(slot) {
@@ -155,6 +181,9 @@ function prepare(slot) {
   if (gem === "dread_shout") return prepareShout(slot);
   if (gem === "pyre_brand") return preparePyre(slot);
   if (gem === "judgment_leap") return prepareLeap(slot);
+  if (gem === "shadow_step") return prepareStep(slot);
+  if (gem === "fan_of_knives") return prepareKnives(slot);
+  if (gem === "serrated_dance") return prepareDance(slot);
   const cleave = gem === "heavy_cleave";
   const whirl = gem === "whirling_reap";
   slot.arc.geometry = cleave ? geos.cleave : geos.basic;
@@ -194,12 +223,31 @@ function resetExtras(slot) {
   slot.ground.position.set(0, 0.16, 0);
   slot.crack.material.color.copy(STONE);
   slot.crack.position.set(0, 0.2, 16);
+  slot.ring.scale.set(1, 1, 1);
+  slot.ring.rotation.set(0, 0, 0);
+  slot.ground.rotation.z = 0;
+  slot.ground.scale.set(1, 1, 1);
   slot.dustScale = 1;
   slot.flameCount = 0;
+  slot.knifeCount = 0;
+  slot.depart = null;
   if (slot.wave) slot.wave.visible = false;
   if (slot.waveB) slot.waveB.visible = false;
   if (slot.shock) slot.shock.visible = false;
+  if (slot.ringB) {
+    slot.ringB.visible = false;
+    slot.ringB.rotation.y = 0;
+    slot.ringB.scale.set(1, 1, 1);
+  }
+  if (slot.groundB) {
+    slot.groundB.visible = false;
+    slot.groundB.position.set(0, 0.16, 0);
+    slot.groundB.scale.set(1, 1, 1);
+  }
   for (const flame of slot.flames || []) flame.visible = false;
+  for (const puff of slot.mist || []) puff.visible = false;
+  for (const knife of slot.knives || []) knife.visible = false;
+  for (const streak of slot.streaks || []) streak.visible = false;
 }
 
 function prepareRam(slot) {
@@ -321,6 +369,101 @@ function prepareLeap(slot) {
   slot.sparksUser = sparkSeeds(slot);
 }
 
+function localFromWorld(slot, x, y) {
+  const dx = (x || 0) - (slot.spec.x || 0);
+  const dz = (y || 0) - (slot.spec.y || 0);
+  const yaw = slot.group.rotation.y || 0;
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  return { x: dx * c - dz * s, z: dx * s + dz * c };
+}
+
+function prepareStep(slot) {
+  const tint = castTint(slot, 0x8a9a88);
+  slot.dualArcs = true;
+  slot.arc.geometry = geos.basic;
+  slot.arcB.geometry = geos.basic;
+  slot.arc.position.set(-6, 16, 4);
+  slot.arcB.position.set(6, 16, 4);
+  slot.arc.rotation.set(-0.4, 0.5, 0.12);
+  slot.arcB.rotation.set(-0.4, -0.5, -0.12);
+  slot.arc.scale.set(1, 1, 1);
+  slot.arcB.scale.set(1, 1, 1);
+  slot.ring.visible = false;
+  slot.crack.visible = false;
+  slot.sparks.visible = false;
+  tintSlash(slot.arc.material, tint);
+  tintSlash(slot.arcB.material, tint);
+  slot.ground.material.color.setHex(tint);
+  slot.ground.position.set(0, 0.16, 0);
+  slot.groundB.material.color.setHex(tint);
+  const origin = slot.spec.x2 != null && slot.spec.y2 != null
+    ? localFromWorld(slot, slot.spec.x2, slot.spec.y2)
+    : { x: 0, z: -10 };
+  slot.depart = origin;
+  slot.groundB.position.set(origin.x, 0.16, origin.z);
+  (slot.mist || []).forEach((puff) => {
+    puff.material.color.setHex(tint);
+    puff.material.map = textures.mist || textures.dust;
+  });
+  slot.groundB.material.map = textures.ring;
+  slot.dustCount = 0;
+  slot.sparksUser = sparkSeeds(slot);
+}
+
+function prepareKnives(slot) {
+  const tint = castTint(slot, 0xc0c8b0);
+  slot.arc.visible = false;
+  slot.ring.visible = false;
+  slot.crack.visible = false;
+  slot.ground.visible = false;
+  slot.sparks.visible = false;
+  slot.parry.material.color.setHex(tint);
+  slot.parry.material.map = textures.spark;
+  slot.parry.position.set(0, 16, 10);
+  slot.arc.visible = false;
+  slot.arcB.visible = false;
+  const count = Math.max(1, Math.min(5, slot.spec.count || 5));
+  slot.knifeCount = count;
+  slot.knives.forEach((knife, index) => {
+    knife.material.color.setHex(tint);
+    knife.material.map = textures.dagger || textures.spark;
+    knife.visible = false;
+    const fan = count === 1 ? 0 : (index / (count - 1) - 0.5) * 0.55;
+    knife.userData.fan = fan;
+  });
+  slot.streaks.forEach((streak) => {
+    tintSlash(streak.material, tint === 0xc0c8b0 ? 0xe8eedc : tint);
+  });
+  slot.dustCount = 0;
+  slot.sparksUser = sparkSeeds(slot);
+}
+
+function prepareDance(slot) {
+  const dual = slot.spec.style === "dual";
+  const tint = castTint(slot, 0xb04040);
+  slot.dualArcs = dual;
+  slot.arc.visible = false;
+  slot.ring.geometry = geos.ring;
+  slot.ring.position.set(0, 14, 0);
+  slot.ring.rotation.set(0, 0, 0);
+  slot.ring.scale.set(1.05, 1.05, 1.05);
+  slot.ringB.geometry = geos.ring;
+  slot.ringB.position.set(0, 17, 0);
+  slot.ringB.rotation.set(0, 0.4, 0);
+  slot.ringB.scale.set(0.82, 0.82, 0.82);
+  slot.crack.visible = false;
+  slot.sparks.visible = false;
+  tintSlash(slot.ring.material, tint);
+  tintSlash(slot.ringB.material, tint === 0xb04040 ? 0xd06060 : tint);
+  slot.bleed.material.color.setHex(tint);
+  slot.bleed.material.map = textures.bleed || textures.spark;
+  slot.ground.material.color.setHex(tint);
+  slot.ground.position.set(0, 0.16, 0);
+  slot.dustCount = 0;
+  slot.sparksUser = sparkSeeds(slot);
+}
+
 function prepareRiposte(slot) {
   const tint = castTint(slot, 0xd8c48a);
   slot.arc.geometry = geos.thrust;
@@ -362,6 +505,9 @@ function pose(slot) {
   if (gem === "dread_shout") return poseShout(slot, age, info);
   if (gem === "pyre_brand") return posePyre(slot, age, info);
   if (gem === "judgment_leap") return poseLeap(slot, age, info);
+  if (gem === "shadow_step") return poseStep(slot, age, info);
+  if (gem === "fan_of_knives") return poseKnives(slot, age, info);
+  if (gem === "serrated_dance") return poseDance(slot, age, info);
   const [hit0, hit1] = info.hitWindow;
   if (gem === "whirling_reap") {
     const spin = pulse(age, hit0 - 0.02, hit1 + 0.14, 0.06, 0.12);
@@ -460,6 +606,107 @@ function posePyre(slot, age, info) {
   const ringSize = 12 + 16 * grow;
   slot.ground.scale.set(ringSize, ringSize, 1);
   poseSparks(slot, age);
+}
+
+function poseStep(slot, age, info) {
+  const impact = info.impactTime;
+  const depart = slot.spec.x2 != null && slot.spec.y2 != null
+    ? localFromWorld(slot, slot.spec.x2, slot.spec.y2)
+    : (slot.depart || { x: 0, z: -10 });
+  slot.depart = depart;
+  slot.groundB.position.set(depart.x, 0.16, depart.z);
+  poseMist(slot, age, 0.02, 0.42, depart, 0, 2);
+  poseMist(slot, age, impact - 0.04, impact + 0.55, { x: 0, z: 0 }, 2, 4);
+  const leave = pulse(age, 0.02, 0.38, 0.04, 0.12);
+  showMesh(slot.groundB, leave * 0.62);
+  const leaveGrow = Math.max(0, Math.min(1, age / 0.18));
+  slot.groundB.scale.set(10 + 14 * leaveGrow, 10 + 14 * leaveGrow, 1);
+  const arrive = pulse(age, impact - 0.04, impact + 0.55, 0.04, 0.16);
+  showMesh(slot.ground, arrive * 0.7);
+  const arriveGrow = Math.max(0, Math.min(1, (age - (impact - 0.04)) / 0.2));
+  slot.ground.scale.set(12 + 16 * arriveGrow, 12 + 16 * arriveGrow, 1);
+  const [hit0, hit1] = info.hitWindow;
+  const slash = pulse(age, hit0 - 0.03, hit1 + 0.12, 0.03, 0.08);
+  showMesh(slot.arc, slash * 0.9);
+  showMesh(slot.arcB, slash * 0.88);
+  poseSparks(slot, age);
+}
+
+function poseKnives(slot, age, info) {
+  const impact = info.impactTime;
+  const glint = pulse(age, impact - 0.04, impact + 0.16, 0.02, 0.08);
+  showSprite(slot.parry, glint * 0.95);
+  const glintSize = 10 + 8 * Math.min(1, Math.max(0, (age - (impact - 0.04)) / 0.08));
+  slot.parry.scale.set(glintSize, glintSize, 1);
+  const count = slot.knifeCount || 5;
+  const flight = Math.max(0, age - impact);
+  const flying = age >= impact - 0.02 && age <= impact + 0.42;
+  slot.knives.forEach((knife, index) => {
+    if (index >= count || !flying) {
+      knife.visible = false;
+      if (slot.streaks[index]) slot.streaks[index].visible = false;
+      return;
+    }
+    const fan = knife.userData.fan || 0;
+    const reach = 8 + flight * 78;
+    knife.position.set(Math.sin(fan) * reach, 14, Math.cos(fan) * reach);
+    knife.material.rotation = -fan;
+    const fade = pulse(age, impact - 0.02, impact + 0.42, 0.03, 0.12);
+    knife.material.opacity = 0.92 * fade;
+    knife.scale.set(11, 5.5, 1);
+    knife.visible = knife.material.opacity > 0.03;
+    const streak = slot.streaks[index];
+    if (!streak) return;
+    streak.position.set(Math.sin(fan) * (reach - 7), 13.4, Math.cos(fan) * (reach - 7));
+    streak.rotation.set(-Math.PI / 2, 0, -fan);
+    streak.scale.set(3.2, 12 + flight * 10, 1);
+    showMesh(streak, fade * 0.55);
+  });
+  poseSparks(slot, age);
+}
+
+function poseDance(slot, age, info) {
+  const [hit0, hit1] = info.hitWindow;
+  const spin = pulse(age, hit0 - 0.02, hit1 + 0.16, 0.05, 0.12);
+  showMesh(slot.ring, spin * 0.82);
+  showMesh(slot.ringB, spin * 0.58);
+  const span = Math.max(0.05, hit1 - hit0);
+  slot.ring.rotation.y = ((age - hit0) / span) * Math.PI * 2;
+  slot.ringB.rotation.y = -((age - hit0) / span) * Math.PI * 2.2;
+  const burst = pulse(age, info.impactTime - 0.02, info.impactTime + 0.38, 0.02, 0.16);
+  showSprite(slot.bleed, burst * 0.92);
+  const grow = Math.max(0, Math.min(1, (age - (info.impactTime - 0.02)) / 0.18));
+  const size = 14 + 18 * grow;
+  slot.bleed.scale.set(size, size, 1);
+  slot.bleed.position.set(0, 12, 0);
+  const swirl = pulse(age, hit0, hit1 + 0.34, 0.06, 0.18);
+  showMesh(slot.ground, swirl * 0.62);
+  const ringU = Math.max(0, Math.min(1, (age - hit0) / (hit1 - hit0 + 0.22)));
+  const ringSize = 16 + 10 * ringU;
+  slot.ground.scale.set(ringSize, ringSize, 1);
+  slot.ground.rotation.z = ((age - hit0) / span) * Math.PI * 2;
+  poseSparks(slot, age);
+}
+
+function poseMist(slot, age, start, end, origin, from, to) {
+  const life = Math.max(0.05, end - start);
+  const u = (age - start) / life;
+  const inside = age >= start && age <= end;
+  (slot.mist || []).forEach((puff, index) => {
+    if (index < from || index >= to || !inside) {
+      if (index >= from && index < to) puff.visible = false;
+      return;
+    }
+    const fade = Math.max(0, 1 - u) * (u < 0.1 ? u / 0.1 : 1);
+    const local = index - from;
+    const ang = local * 1.7 + 0.4;
+    const reach = 3 + u * 8;
+    puff.position.set(origin.x + Math.sin(ang) * reach, 6 + u * 8, origin.z + Math.cos(ang) * reach);
+    const size = 12 * (0.7 + u * 0.8);
+    puff.scale.set(size, size, 1);
+    puff.material.opacity = 0.55 * fade;
+    puff.visible = puff.material.opacity > 0.03;
+  });
 }
 
 function poseLeap(slot, age, info) {
@@ -615,6 +862,7 @@ function sparkSeeds(slot) {
   }
   if (gem === "ram_charge" || gem === "rending_strike" || gem === "riposte") return batch2Sparks(slot);
   if (gem === "dread_shout" || gem === "pyre_brand" || gem === "judgment_leap") return batch3Sparks(slot);
+  if (gem === "shadow_step" || gem === "fan_of_knives" || gem === "serrated_dance") return batch4Sparks(slot);
   for (let i = 0; i < 6; i++) {
     const a = -0.85 + (1.7 * i) / 5;
     const dir = DIR.clone().set(Math.sin(a), 0.25, Math.cos(a)).normalize();
@@ -687,6 +935,37 @@ function batch3Sparks(slot) {
       life: gem === "dread_shout" ? 0.22 : 0.32,
       len: gem === "dread_shout" ? 3.2 : gem === "judgment_leap" ? 5.6 : 4.6,
       wid: gem === "dread_shout" ? 0.7 : 1.05,
+      color: tint || painted,
+      dir,
+    });
+  }
+  return seeds;
+}
+
+function batch4Sparks(slot) {
+  const gem = slot.spec.gemId;
+  const info = slot.info;
+  const tint = tintColor(slot);
+  const seeds = [];
+  const n = gem === "fan_of_knives" ? 6 : 8;
+  for (let i = 0; i < n; i++) {
+    const fan = gem === "fan_of_knives" ? -0.28 + (0.56 * i) / Math.max(1, n - 1) : (i / n) * Math.PI * 2;
+    const dual = gem === "shadow_step" ? (i < n / 2 ? -0.35 : 0.35) : 0;
+    const a = gem === "shadow_step" ? dual + ((i % 4) * 0.12 - 0.18) : fan;
+    const out = gem === "serrated_dance" ? 18 : gem === "fan_of_knives" ? 14 : 10;
+    const dir = DIR.clone().set(Math.sin(a) * 0.4, gem === "fan_of_knives" ? 0.2 : 0.28, Math.cos(a)).normalize();
+    const painted = gem === "serrated_dance" ? (i % 2 ? DANCE : CRIMSON) : gem === "fan_of_knives" ? (i % 2 ? KNIFE : STEEL_COOL) : (i % 2 ? SHADOW : STEEL_COOL);
+    seeds.push({
+      x: Math.sin(a) * (gem === "serrated_dance" ? 8 : 6),
+      y: gem === "fan_of_knives" ? 15 : 14,
+      z: gem === "serrated_dance" ? Math.cos(a) * 8 : 8 + Math.cos(a) * 4,
+      vx: Math.sin(a) * out,
+      vy: gem === "serrated_dance" ? 5 + (i % 3) : 4 + (i % 2) * 2,
+      vz: Math.cos(a) * out,
+      born: info.impactTime + (gem === "serrated_dance" ? (i % 4) * 0.02 : 0),
+      life: gem === "fan_of_knives" ? 0.18 : 0.26,
+      len: gem === "fan_of_knives" ? 3.6 : 5.0,
+      wid: 1.0,
       color: tint || painted,
       dir,
     });
@@ -772,7 +1051,35 @@ function buildSlot() {
     flames.push(flame);
     group.add(flame);
   }
-  for (const mesh of [arc, arcB, ring, gust, crack, ground, sparks, bleed, parry, wave, waveB, shock]) {
+  const ringB = new THREE.Mesh(geos.ring, slashMaterial(textures.slash));
+  const groundB = new THREE.Mesh(geos.plane, decalMaterial(textures.ring, RING_TINT));
+  groundB.rotation.x = -Math.PI / 2;
+  groundB.position.y = 0.16;
+  const mist = [];
+  for (let i = 0; i < 4; i++) {
+    const puff = new THREE.Sprite(spriteMaterial(textures.mist || textures.dust, SHADOW));
+    puff.material.blending = THREE.NormalBlending;
+    puff.visible = false;
+    puff.frustumCulled = false;
+    mist.push(puff);
+    group.add(puff);
+  }
+  const knives = [];
+  const streaks = [];
+  for (let i = 0; i < 5; i++) {
+    const knife = new THREE.Sprite(spriteMaterial(textures.dagger || textures.spark, KNIFE));
+    knife.material.blending = THREE.NormalBlending;
+    knife.visible = false;
+    knife.frustumCulled = false;
+    knives.push(knife);
+    group.add(knife);
+    const streak = new THREE.Mesh(geos.plane, slashMaterial(textures.slash));
+    streak.visible = false;
+    streak.frustumCulled = false;
+    streaks.push(streak);
+    group.add(streak);
+  }
+  for (const mesh of [arc, arcB, ring, ringB, gust, crack, ground, groundB, sparks, bleed, parry, wave, waveB, shock]) {
     mesh.frustumCulled = false;
     mesh.castShadow = false;
     mesh.receiveShadow = false;
@@ -799,12 +1106,19 @@ function buildSlot() {
     shock,
     dust,
     flames,
+    ringB,
+    groundB,
+    mist,
+    knives,
+    streaks,
     sparksUser: [],
     info: null,
     spec: null,
     dualArcs: false,
     dustScale: 1,
     flameCount: 0,
+    knifeCount: 0,
+    depart: null,
   };
 }
 
@@ -951,6 +1265,100 @@ function spriteMaterial(map, color) {
     opacity: 0,
     toneMapped: false,
   });
+}
+
+function isKnifeShot(pr) {
+  return !!(pr && (pr.gemId === "fan_of_knives" || pr.fx === "knives"));
+}
+
+function buildKnifeShot() {
+  const group = new THREE.Group();
+  group.visible = false;
+  group.frustumCulled = false;
+  const blade = new THREE.Mesh(geos.plane, new THREE.MeshBasicMaterial({
+    map: textures.dagger || textures.spark,
+    color: 0xf4f0e4,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  }));
+  blade.scale.set(12, 5.2, 1);
+  const streak = new THREE.Mesh(geos.plane, slashMaterial(textures.slash));
+  streak.scale.set(3.4, 14, 1);
+  streak.position.z = -8;
+  streak.material.opacity = 0.55;
+  for (const mesh of [blade, streak]) {
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.renderOrder = 3;
+    group.add(mesh);
+  }
+  parent.add(group);
+  return { on: false, group, blade, streak, id: null };
+}
+
+function takeKnifeShot() {
+  const free = knifeShots.find((shot) => !shot.on);
+  if (free) return free;
+  const oldest = knifeShots[0];
+  hideKnifeShot(oldest);
+  return oldest;
+}
+
+function hideKnifeShot(shot) {
+  if (!shot) return;
+  if (shot.id != null) liveKnives.delete(shot.id);
+  shot.on = false;
+  shot.id = null;
+  shot.group.visible = false;
+}
+
+function clearKnifeShots() {
+  for (const shot of knifeShots) hideKnifeShot(shot);
+  liveKnives.clear();
+}
+
+export function knifeShotCount() {
+  return knifeShots.filter((shot) => shot.on).length;
+}
+
+export function syncKnifeShots(projectiles, now) {
+  const handled = new Set();
+  if (!built) return handled;
+  const seen = new Set();
+  const stamp = Number.isFinite(now) ? now : 0;
+  for (const pr of projectiles || []) {
+    if (!isKnifeShot(pr) || pr.id == null || seen.has(pr.id)) continue;
+    let shot = liveKnives.get(pr.id);
+    if (!shot) {
+      shot = takeKnifeShot();
+      shot.on = true;
+      shot.id = pr.id;
+      shot.group.visible = true;
+      liveKnives.set(pr.id, shot);
+    }
+    seen.add(pr.id);
+    handled.add(pr.id);
+    const lead = Math.min(0.05, Math.max(0, (stamp - (pr.at || stamp)) / 1000));
+    const x = (pr.x || 0) + (pr.vx || 0) * lead;
+    const z = (pr.y || 0) + (pr.vy || 0) * lead;
+    shot.group.position.set(x, 12, z);
+    const dir = DIR.set(pr.vx || 0, 0, pr.vy || 0);
+    if (dir.lengthSq() > 1) {
+      dir.normalize();
+      shot.group.quaternion.setFromUnitVectors(Z_AXIS, dir);
+    }
+    const tint = pr.color ? new THREE.Color(pr.color) : KNIFE;
+    shot.blade.material.color.copy(tint);
+    shot.streak.material.color.copy(tint);
+  }
+  for (const shot of knifeShots) {
+    if (!shot.on || seen.has(shot.id)) continue;
+    hideKnifeShot(shot);
+  }
+  return handled;
 }
 
 function loadFxTextures() {

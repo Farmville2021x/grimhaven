@@ -1,11 +1,11 @@
 // Basic Swing, Heavy Cleave, Whirling Reap, Ram Charge, Rending Strike, Riposte,
-// Dread Shout, Pyre Brand, and Judgment Leap.
+// Dread Shout, Pyre Brand, Judgment Leap, Shadow Step, Fan of Knives, and Serrated Dance.
 // The clip names and times match client/models/blade_skills.anim.json.
 // Play the whole clip. The swing is not cut down to the impact window.
 
-export const BLADE_GEMS = ["basic_swing", "heavy_cleave", "whirling_reap", "ram_charge", "rending_strike", "riposte", "dread_shout", "pyre_brand", "judgment_leap"];
+export const BLADE_GEMS = ["basic_swing", "heavy_cleave", "whirling_reap", "ram_charge", "rending_strike", "riposte", "dread_shout", "pyre_brand", "judgment_leap", "shadow_step", "fan_of_knives", "serrated_dance"];
 
-const CAST_FX = new Set(["swing", "cleave", "spin", "fire", "dash", "cut", "guard", "shout", "brand", "leap"]);
+const CAST_FX = new Set(["swing", "cleave", "spin", "fire", "dash", "cut", "guard", "shout", "brand", "leap", "step", "knives"]);
 
 const CLIPS = {
   Skill_sword_basic_swing: {
@@ -99,6 +99,34 @@ const CLIPS = {
     impactTime: 0.7,
     hitWindow: [0.476, 0.595],
   },
+  Skill_dual_shadow_step: {
+    gem: "shadow_step",
+    style: "dual",
+    duration: 1.067,
+    impactTime: 0.433,
+    hitWindow: [0.375, 0.531],
+  },
+  Skill_dual_fan_of_knives: {
+    gem: "fan_of_knives",
+    style: "dual",
+    duration: 1.0,
+    impactTime: 0.367,
+    hitWindow: [0.333, 0.433],
+  },
+  Skill_dual_serrated_dance: {
+    gem: "serrated_dance",
+    style: "dual",
+    duration: 1.333,
+    impactTime: 0.4,
+    hitWindow: [0.2, 0.55],
+  },
+  Skill_sword_serrated_dance: {
+    gem: "serrated_dance",
+    style: "sword",
+    duration: 1.333,
+    impactTime: 0.4,
+    hitWindow: [0.2, 0.55],
+  },
 };
 
 const ORC_MARKERS = ["root", "pelvis", "spine1", "hand_R", "hand_L"];
@@ -116,6 +144,8 @@ export function isBladeCast(event) {
 export function bladeClipName(gemId, style) {
   if (!isBladeGem(gemId)) return null;
   if (gemId === "heavy_cleave") return "Skill_sword_heavy_cleave";
+  if (gemId === "shadow_step") return "Skill_dual_shadow_step";
+  if (gemId === "fan_of_knives") return "Skill_dual_fan_of_knives";
   const hand = style === "dual" ? "dual" : "sword";
   const named = `Skill_${hand}_${gemId}`;
   if (CLIPS[named]) return named;
@@ -144,9 +174,11 @@ function findAction(actions, name) {
 }
 
 // Sword clip when the style clip was not bound. Heavy Cleave is sword only.
+// Shadow Step and Fan of Knives are dual only.
 export function resolveBladeClip(actions, gemId, style) {
   const primary = bladeClipName(gemId, style);
   if (primary && findAction(actions, primary)) return primary;
+  if (gemId === "shadow_step" || gemId === "fan_of_knives") return null;
   const sword = gemId === "heavy_cleave" ? primary : `Skill_sword_${gemId}`;
   if (sword && sword !== primary && findAction(actions, sword)) return sword;
   return null;

@@ -12,7 +12,7 @@ import { RARITY_COLORS } from "/shared/codex.js";
 import { enemyIsTrivial, enemyNameplate } from "/shared/balance.js";
 import { stepActor } from "./animate.js";
 import { attachBladeClips, bladeClipFor, isBladeGem } from "./blade-skills.js";
-import { clearBladeFx, initBladeFx, spawnBladeFx, updateBladeFx } from "./bladefx.js";
+import { clearBladeFx, initBladeFx, spawnBladeFx, syncKnifeShots, updateBladeFx } from "./bladefx.js";
 import { fitIdleBody } from "./fit-body.js";
 import { setupGear } from "./gear.js";
 import { CAMERA_DIST, FOV, SCALE, cameraEye, screenToWorld, setCameraFrame, worldToScreen } from "./iso.js";
@@ -3697,12 +3697,13 @@ function syncShots(view) {
   necroEffects().syncBones(view.projectiles, templates.get(BONE_VOLLEY_URL) || null, now);
   necroEffects().syncArrows(view.projectiles, templates.get(SKELETON_ARROW_URL) || null, now);
   const handled = syncSpellShots(view.projectiles, fxGroup, (id) => actors.get("p:" + id), now);
+  const knives = syncKnifeShots(view.projectiles, now);
   const seen = new Set();
   (view.projectiles || []).forEach((pr, index) => {
     if (pr.fx === "bone" && templates.get(BONE_VOLLEY_URL)) return;
     if (pr.fx === "arrow" && templates.get(SKELETON_ARROW_URL)) return;
     const id = pr.id || "s" + index;
-    if (handled.has(id) || handled.has(pr.id)) {
+    if (handled.has(id) || handled.has(pr.id) || knives.has(id) || knives.has(pr.id)) {
       const old = shots.get(id);
       if (old) {
         fxGroup.remove(old);

@@ -20,6 +20,7 @@ function projectileStyle(fx) {
 
 const BATCH2 = new Set(["ram_charge", "rending_strike", "riposte"]);
 const BATCH3 = new Set(["dread_shout", "pyre_brand", "judgment_leap"]);
+const BATCH4 = new Set(["shadow_step", "fan_of_knives", "serrated_dance"]);
 const PAINTED_BOOM = new Set(["ram_charge", "dread_shout", "judgment_leap"]);
 
 // A linked fire, cold, or lightning support repaints the swing.
@@ -27,7 +28,7 @@ const PAINTED_BOOM = new Set(["ram_charge", "dread_shout", "judgment_leap"]);
 // Pyre Brand is already on fire, so only a support element changes its color.
 function effectColor(plan, fallback) {
   const id = plan?.def?.id;
-  if (!BATCH2.has(id) && !BATCH3.has(id)) return fallback;
+  if (!BATCH2.has(id) && !BATCH3.has(id) && !BATCH4.has(id)) return fallback;
   const fire = (plan.mods?.fireMore || 0) > 0;
   const cold = (plan.mods?.coldMore || 0) > 0;
   const lightning = (plan.mods?.lightningMore || 0) > 0;
@@ -197,7 +198,7 @@ function shoot(plan, api, angle, origin) {
       pierce: shape.pierce || 0,
       chains: shape.chains || 0,
       fork: shape.fork || 0,
-      color: plan.color,
+      color: effectColor(plan, plan.color),
       style: projectileStyle(plan.fx),
       gemId: plan.def?.id || undefined,
       burn: statuses(plan, damageOf(plan, null, api)).burn || null,
@@ -209,7 +210,7 @@ function shoot(plan, api, angle, origin) {
       fx: plan.fx || "",
     });
   }
-  skillEvent(api, plan, { fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: plan.color, count });
+  skillEvent(api, plan, { fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: effectColor(plan, plan.color), count });
 }
 
 function nova(plan, api, x, y, radius, extra) {
@@ -316,6 +317,8 @@ function dash(plan, api, angle) {
 }
 
 function blink(plan, api, angle) {
+  const fromX = api.player.x;
+  const fromY = api.player.y;
   let target = null;
   let best = plan.shape.range || 160;
   for (const enemy of api.enemies()) {
@@ -336,7 +339,15 @@ function blink(plan, api, angle) {
     api.move(api.player.x + Math.cos(angle) * Math.min(80, plan.shape.range || 80), api.player.y + Math.sin(angle) * Math.min(80, plan.shape.range || 80));
   }
   if (plan.shape.smoke) nova({ ...plan, shape: { ...plan.shape, damage: 0.2 } }, api, api.player.x, api.player.y, plan.shape.smoke);
-  else skillEvent(api, plan, { fx: plan.fx, x: api.player.x, y: api.player.y, color: plan.color });
+  else skillEvent(api, plan, {
+    fx: plan.fx,
+    x: api.player.x,
+    y: api.player.y,
+    x2: fromX,
+    y2: fromY,
+    angle,
+    color: effectColor(plan, plan.color),
+  });
 }
 
 function leap(plan, api) {

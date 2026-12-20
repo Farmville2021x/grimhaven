@@ -32,6 +32,20 @@
       "gem": "dread_shout",
       "idle": "Idle_dual"
     },
+    "Skill_dual_fan_of_knives": {
+      "frames": 30,
+      "duration": 1.0,
+      "loop": false,
+      "impact": 0.367,
+      "impactTime": 0.367,
+      "hitWindow": [
+        0.333,
+        0.433
+      ],
+      "style": "dual",
+      "gem": "fan_of_knives",
+      "idle": "Idle_dual"
+    },
     "Skill_dual_rending_strike": {
       "frames": 30,
       "duration": 1.0,
@@ -44,6 +58,34 @@
       ],
       "style": "dual",
       "gem": "rending_strike",
+      "idle": "Idle_dual"
+    },
+    "Skill_dual_serrated_dance": {
+      "frames": 40,
+      "duration": 1.333,
+      "loop": false,
+      "impact": 0.3,
+      "impactTime": 0.4,
+      "hitWindow": [
+        0.2,
+        0.55
+      ],
+      "style": "dual",
+      "gem": "serrated_dance",
+      "idle": "Idle_dual"
+    },
+    "Skill_dual_shadow_step": {
+      "frames": 32,
+      "duration": 1.067,
+      "loop": false,
+      "impact": 0.406,
+      "impactTime": 0.433,
+      "hitWindow": [
+        0.375,
+        0.531
+      ],
+      "style": "dual",
+      "gem": "shadow_step",
       "idle": "Idle_dual"
     },
     "Skill_dual_whirling_reap": {
@@ -170,6 +212,20 @@
       ],
       "style": "sword",
       "gem": "riposte",
+      "idle": "Idle_sword"
+    },
+    "Skill_sword_serrated_dance": {
+      "frames": 40,
+      "duration": 1.333,
+      "loop": false,
+      "impact": 0.3,
+      "impactTime": 0.4,
+      "hitWindow": [
+        0.2,
+        0.55
+      ],
+      "style": "sword",
+      "gem": "serrated_dance",
       "idle": "Idle_sword"
     },
     "Skill_sword_whirling_reap": {
