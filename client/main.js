@@ -871,6 +871,10 @@ function applyEvent(event) {
     } else if (event.kind === "dmg") audio.hit();
   }
   if (event.kind === "skill") armSkillCast(state, event);
+  if (event.kind === "skill" && event.gemId === "ram_charge" && event.id === state.selfId && state.ghost.ready) {
+    state.ghost.x = event.x;
+    state.ghost.y = event.y;
+  }
   const spellFx = spellGem(event.gemId) && queueSpellFx(event);
   if (!spellFx && playSkill(state, event)) {
     /* skill flashes are drawn with the other particles */
