@@ -655,6 +655,8 @@ func _yard_scatter(map: Dictionary) -> Node3D:
 	var chips: Array[Transform3D] = []
 	var moss: Array[Transform3D] = []
 	var ferns: Array[Transform3D] = []
+	var anchor_cell := 48.0
+	var anchor_bins := _road_anchor_bins(anchors, anchor_cell)
 	var step := 13.0
 	var x := step
 	while x < float(cols - 1) * ts:
@@ -669,7 +671,7 @@ func _yard_scatter(map: Dictionary) -> Node3D:
 			var patch := _road_fbm(x / 86.0, z / 86.0)
 			var drift := _road_fbm(x / 31.0 + 8.0, z / 31.0 - 3.0)
 			var near_path := tile == GrimSim.T_PATH
-			var near_anchor := _road_near_anchor(anchors, x, z, 42.0)
+			var near_anchor := _road_near_anchor_bin(anchor_bins, anchor_cell, x, z, 42.0)
 			var cover := patch * 0.62 + drift * 0.38
 			if near_anchor:
 				cover += 0.18
