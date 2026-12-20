@@ -1059,6 +1059,7 @@ export function createWorld(defs) {
           team: "player",
           style: spec.style || "magic",
           splash: spec.splash || 0,
+          burnGround: spec.burnGround || 0,
           ownerId: p.id,
           dead: false,
           originX: p.x,
@@ -2326,7 +2327,49 @@ export function createWorld(defs) {
         healFlaskHit(pr.ownerId, pr.style);
       }
     }
-    projectileNotice("explosion", pr, { radius: pr.splash || 36 });
+    const extra = { radius: pr.splash || 36 };
+    if (pr.burnGround) extra.burnGround = pr.burnGround;
+    projectileNotice("explosion", pr, extra);
+    lightBurnGround(pr);
+  }
+
+  function lightBurnGround(pr) {
+    if (!(pr.burnGround > 0) || pr.team !== "player") return;
+    const owner = players.get(pr.ownerId);
+    if (!owner) return;
+    if (!owner.gemPending) owner.gemPending = [];
+    const radius = pr.splash || 30;
+    owner.gemPending.push({
+      t: 0.05,
+      kind: "ground",
+      x: pr.x,
+      y: pr.y,
+      radius,
+      hits: Math.max(2, Math.round(pr.burnGround / 0.8)),
+      every: 0.8,
+      burnGround: pr.burnGround,
+      plan: {
+        def: { id: pr.gemId || "pitch_arrow" },
+        fx: pr.fx || "fire",
+        color: pr.color || "#ff6820",
+        damageMul: 1,
+        attackRate: 1,
+        attackAnim: 0,
+        mods: {},
+        shape: { damage: 0.25, burn: 0.4, burnGround: pr.burnGround },
+      },
+    });
+    pushEvent({
+      kind: "burn",
+      x: pr.x,
+      y: pr.y,
+      radius,
+      duration: pr.burnGround,
+      burnGround: pr.burnGround,
+      gemId: pr.gemId,
+      casterId: pr.ownerId,
+      id: pr.ownerId,
+    });
   }
 
   function projectileNotice(kind, pr, extra = {}) {

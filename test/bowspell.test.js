@@ -211,6 +211,97 @@ test("emberburst names the gem on the shot and on the splash", () => {
   assert.equal(boom.radius, 40);
 });
 
+test("pitch arrow names the splash and the burning ground", () => {
+  const { world, player } = worldOf();
+  world.debug.setLevel(player.id, 18);
+  const gem = giveGem(player, "pitch_arrow", "pitch");
+  hold(world, player, "hunters_bow", [gem]);
+  const rat = quietRat(world);
+  world.debug.place(player.id, rat.x - 80, rat.y);
+  world.consumeEvents();
+  assert.equal(world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y }).ok, true);
+
+  const cast = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "pitch_arrow");
+  assert.ok(cast);
+  assert.equal(cast.casterId, player.id);
+  assert.equal(cast.id, player.id);
+  assert.equal(cast.splash, 30);
+  assert.equal(cast.burnGround, 4);
+
+  const shot = world.snapshotFor(player.id).projectiles.find((pr) => pr.gemId === "pitch_arrow");
+  assert.ok(shot);
+  assert.equal(shot.style, "bow");
+  assert.equal(shot.ownerId, player.id);
+
+  for (let i = 0; i < 24; i++) world.step(0.05);
+  const events = world.consumeEvents();
+  const boom = events.find((event) => event.kind === "explosion" && event.gemId === "pitch_arrow");
+  assert.ok(boom, "the pitch splash should carry gemId");
+  assert.equal(boom.casterId, player.id);
+  assert.equal(boom.id, player.id);
+  assert.equal(boom.radius, 30);
+  assert.equal(boom.burnGround, 4);
+  const burn = events.find((event) => event.kind === "burn" && event.gemId === "pitch_arrow");
+  assert.ok(burn, "the burning ground should name the gem");
+  assert.equal(burn.casterId, player.id);
+  assert.equal(burn.radius, 30);
+  assert.equal(burn.duration, 4);
+  assert.equal(burn.burnGround, 4);
+  assert.ok(Math.abs(burn.x - boom.x) < 1);
+  assert.ok(Math.abs(burn.y - boom.y) < 1);
+});
+
+test("hoarfrost shot names the caster, the gem, and the hit", () => {
+  const { world, player } = worldOf();
+  world.debug.setLevel(player.id, 24);
+  const gem = giveGem(player, "hoarfrost_shot", "frost");
+  hold(world, player, "hunters_bow", [gem]);
+  const rat = quietRat(world);
+  world.debug.place(player.id, rat.x - 80, rat.y);
+  world.consumeEvents();
+  assert.equal(world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y }).ok, true);
+
+  const cast = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "hoarfrost_shot");
+  assert.ok(cast);
+  assert.equal(cast.casterId, player.id);
+  assert.equal(cast.id, player.id);
+
+  const shot = world.snapshotFor(player.id).projectiles.find((pr) => pr.gemId === "hoarfrost_shot");
+  assert.ok(shot);
+  assert.equal(shot.style, "bow");
+  assert.equal(shot.ownerId, player.id);
+
+  for (let i = 0; i < 20; i++) world.step(0.05);
+  const hit = world.consumeEvents().find((event) => event.kind === "hit" && event.gemId === "hoarfrost_shot");
+  assert.ok(hit, "the frost hit should carry gemId");
+  assert.equal(hit.casterId, player.id);
+  assert.equal(hit.id, player.id);
+  assert.equal(typeof hit.angle, "number");
+});
+
+test("rime ring names the caster, the gem, and the nova", () => {
+  const { world, player } = worldOf();
+  world.debug.setLevel(player.id, 4);
+  const gem = giveGem(player, "rime_ring", "rime");
+  hold(world, player, "ash_staff", [gem]);
+  world.consumeEvents();
+  assert.equal(world.castSkill(player.id, { slot: 0, x: player.x + 40, y: player.y }).ok, true);
+
+  const events = world.consumeEvents();
+  const cast = events.find((event) => event.kind === "skill" && event.gemId === "rime_ring");
+  assert.ok(cast);
+  assert.equal(cast.casterId, player.id);
+  assert.equal(cast.id, player.id);
+  assert.equal(cast.radius, 74);
+  assert.ok(Math.abs(cast.x - player.x) < 1);
+  assert.ok(Math.abs(cast.y - player.y) < 1);
+  const boom = events.find((event) => event.kind === "explosion" && event.gemId === "rime_ring");
+  assert.ok(boom, "the rime nova should carry gemId");
+  assert.equal(boom.casterId, player.id);
+  assert.equal(boom.id, player.id);
+  assert.equal(boom.radius, 74);
+});
+
 test("a plain bow shot still omits gemId", () => {
   const { world, player } = worldOf();
   world.debug.equipItem(player.id, "hunters_bow");
@@ -251,6 +342,9 @@ test("the bow and bolt files are served", async () => {
       "/models/fx/fx_skewer_shot.glb",
       "/models/fx/fx_arrow_rain.glb",
       "/models/fx/fx_emberburst.glb",
+      "/models/fx/fx_pitch_arrow.glb",
+      "/models/fx/fx_hoarfrost_shot.glb",
+      "/models/fx/fx_rime_ring.glb",
     ]) {
       const redirect = await get(server.port, urlPath);
       assert.equal(redirect.status, 302, urlPath);

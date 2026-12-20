@@ -12,7 +12,9 @@ function gemIdOf(plan) {
   return plan?.def?.id || null;
 }
 
-function projectileStyle(fx) {
+function projectileStyle(fx, plan) {
+  // Bow gems stay arrows even when the shot is fire or cold.
+  if (plan?.def?.allowedWeapons?.[0] === "bow") return "bow";
   if (fx === "bone" || fx === "poison") return "necro";
   if (fx === "fire" || fx === "cold" || fx === "bolt") return "magic";
   return "bow";
@@ -199,9 +201,10 @@ function shoot(plan, api, angle, origin) {
       chains: shape.chains || 0,
       fork: shape.fork || 0,
       color: effectColor(plan, plan.color),
-      style: projectileStyle(plan.fx),
+      style: projectileStyle(plan.fx, plan),
       gemId: plan.def?.id || undefined,
       burn: statuses(plan, damageOf(plan, null, api)).burn || null,
+      burnGround: shape.burnGround || 0,
       slow: shape.slow ? { amount: shape.slow, duration: 2 } : null,
       poison: (shape.poison || 0) + (plan.mods.poisonPct || 0),
       bleed: (shape.bleed || 0) + (plan.mods.bleedPct || 0),
@@ -210,7 +213,10 @@ function shoot(plan, api, angle, origin) {
       fx: plan.fx || "",
     });
   }
-  skillEvent(api, plan, { fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: effectColor(plan, plan.color), count });
+  const shot = { fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: effectColor(plan, plan.color), count };
+  if (shape.splash) shot.splash = shape.splash;
+  if (shape.burnGround) shot.burnGround = shape.burnGround;
+  skillEvent(api, plan, shot);
 }
 
 function nova(plan, api, x, y, radius, extra) {
@@ -219,8 +225,9 @@ function nova(plan, api, x, y, radius, extra) {
   }
   skillEvent(api, plan, { fx: plan.fx, x, y, radius, color: plan.color, ...(extra || {}) });
   const boom = { kind: "explosion", x, y, radius, style: "magic" };
-  if (PAINTED_BOOM.has(plan?.def?.id)) {
+  if (PAINTED_BOOM.has(plan?.def?.id) || plan?.def?.id === "rime_ring") {
     boom.id = casterId(api);
+    boom.casterId = casterId(api);
     boom.gemId = gemIdOf(plan);
   }
   api.event(boom);
@@ -467,7 +474,8 @@ export function performSkill(plan, angle, api) {
     });
     skillEvent(api, plan, { fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: plan.color });
   } else if (kind === "curse") curse(plan, api, angle);
-  if (plan.shape.burnGround) {
+  // Pitch Arrow lights the ground where the arrow lands, not where it was aimed.
+  if (plan.shape.burnGround && plan.shape.kind !== "projectile") {
     queue(api, {
       t: 0.2,
       kind: "ground",
@@ -621,14 +629,16 @@ export function tickGemEffects(player, dt, api) {
       for (const enemy of enemiesIn(api, effect.x, effect.y, effect.radius || 40)) {
         strike(effect.plan, enemy, api, damageOf(effect.plan, enemy, api), "spell");
       }
-      skillEvent(api, effect.plan, {
+      const ground = {
         fx: effect.plan.fx || "rain",
         x: effect.x,
         y: effect.y,
         radius: effect.radius,
         color: effect.plan.color,
         delay: 0,
-      });
+      };
+      if (effect.burnGround) ground.burnGround = effect.burnGround;
+      skillEvent(api, effect.plan, ground);
       effect.hits -= 1;
       if (effect.hits > 0) {
         effect.t = effect.every || 0.8;

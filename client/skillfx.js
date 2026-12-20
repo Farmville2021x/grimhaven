@@ -9,7 +9,13 @@ export const FX_BOLT_URL = "/models/fx/fx_basic_bolt.glb";
 export const FX_SKEWER_URL = "/models/fx/fx_skewer_shot.glb";
 export const FX_RAIN_URL = "/models/fx/fx_arrow_rain.glb";
 export const FX_EMBER_URL = "/models/fx/fx_emberburst.glb";
-export const FX_URLS = [FX_ARROW_URL, FX_BOLT_URL, FX_SKEWER_URL, FX_RAIN_URL, FX_EMBER_URL];
+export const FX_PITCH_URL = "/models/fx/fx_pitch_arrow.glb";
+export const FX_FROST_URL = "/models/fx/fx_hoarfrost_shot.glb";
+export const FX_RIME_URL = "/models/fx/fx_rime_ring.glb";
+export const FX_URLS = [
+  FX_ARROW_URL, FX_BOLT_URL, FX_SKEWER_URL, FX_RAIN_URL, FX_EMBER_URL,
+  FX_PITCH_URL, FX_FROST_URL, FX_RIME_URL,
+];
 
 // Skull tip of Weapon_Wand, in that node's glTF space (metres).
 export const WAND_TIP = new THREE.Vector3(0, 0, -0.5537);
@@ -20,21 +26,31 @@ const SHOT_PARTS = {
   basic_bolt: ["BoltCore", "BoltHalo", "BoltSwirl", "BoltTrail"],
   skewer_shot: ["SkewerArrow", "SkewerCore", "SkewerWindCone", "SkewerTrail"],
   emberburst: ["EmberCore", "EmberFlameHalo", "EmberSwirl", "EmberTrail"],
+  pitch_arrow: ["PitchArrow", "PitchTipFlame", "PitchSmokeTrail"],
+  hoarfrost_shot: ["FrostArrow", "FrostTipGlimmer", "FrostMistTrail"],
 };
 
-const SPELL_GEMS = new Set([...Object.keys(SHOT_PARTS), "arrow_rain"]);
-const WAND_GEMS = new Set(["basic_bolt", "emberburst"]);
-const BOW_GEMS = new Set(["basic_shot", "split_shot", "skewer_shot", "arrow_rain"]);
+const SPELL_GEMS = new Set([...Object.keys(SHOT_PARTS), "arrow_rain", "rime_ring"]);
+const WAND_GEMS = new Set(["basic_bolt", "emberburst", "rime_ring"]);
+const BOW_GEMS = new Set(["basic_shot", "split_shot", "skewer_shot", "arrow_rain", "pitch_arrow", "hoarfrost_shot"]);
 
-const FLY_Y = { basic_shot: 18, split_shot: 18, basic_bolt: 20, skewer_shot: 18, emberburst: 20 };
+const FLY_Y = {
+  basic_shot: 18, split_shot: 18, basic_bolt: 20, skewer_shot: 18, emberburst: 20,
+  pitch_arrow: 18, hoarfrost_shot: 18,
+};
 const LAUNCH = 0.1;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const NEG_Z = new THREE.Vector3(0, 0, -1);
-// Batch 2 arrows and trails are authored pointing down -Z. Batch 1 points +Z.
-const NEG_Z_GEMS = new Set(["skewer_shot", "emberburst"]);
+// Batch 2 and Batch 3 arrows and trails are authored pointing down -Z. Batch 1 points +Z.
+const NEG_Z_GEMS = new Set(["skewer_shot", "emberburst", "pitch_arrow", "hoarfrost_shot"]);
 
 const RAIN_RING_RADIUS = 58;
 const EMBER_RING_RADIUS = 40;
+const PITCH_POOL_RADIUS = 30;
+const FROST_PATCH_RADIUS = 24;
+const RIME_RING_RADIUS = 74;
+const PITCH_BURN = 4;
+const RIME_CHARGE = 0.36;
 const RAIN_COUNT = 8;
 const RAIN_FALL = 0.3;
 const RAIN_STAGGER = 0.055;
@@ -46,21 +62,30 @@ let boltReady = false;
 let skewerReady = false;
 let rainReady = false;
 let emberReady = false;
+let pitchReady = false;
+let frostReady = false;
+let rimeReady = false;
 
 const shotPool = new Map();
 const liveShots = new Map();
 const burstPool = new Map();
 const liveBursts = [];
 const liveRains = [];
+const livePools = [];
+const liveRimes = [];
 const madeShots = new Map();
 const madeBursts = new Map();
 const SHOT_CAP = 16;
 const BURST_CAP = 16;
 const RAIN_CAP = 4;
+const POOL_CAP = 4;
+const RIME_CAP = 4;
 
 const castQueue = [];
 const impactQueue = [];
 const rainQueue = [];
+const poolQueue = [];
+const rimeQueue = [];
 
 export function spellGem(gemId) {
   return SPELL_GEMS.has(gemId);
@@ -72,6 +97,9 @@ export function fxReady(gemId) {
   if (gemId === "skewer_shot") return skewerReady;
   if (gemId === "arrow_rain") return rainReady;
   if (gemId === "emberburst") return emberReady;
+  if (gemId === "pitch_arrow") return pitchReady;
+  if (gemId === "hoarfrost_shot") return frostReady;
+  if (gemId === "rime_ring") return rimeReady;
   return false;
 }
 
@@ -102,7 +130,7 @@ function tunePart(obj) {
     const mats = Array.isArray(child.material) ? child.material : [child.material];
     for (const mat of mats) {
       tuneFxMaterial(mat, child.geometry);
-      if (child.name === "EmberFlamePetals" && mat) {
+      if ((child.name === "EmberFlamePetals" || child.name === "PitchPoolFlames" || child.name === "RimeFrostMist" || child.name === "FrostImpactBurst") && mat) {
         mat.blending = THREE.AdditiveBlending;
         mat.transparent = true;
         mat.depthWrite = false;
@@ -132,6 +160,11 @@ export function adoptFxScene(scene) {
   rainReady = ["RainArrow", "RainStreak", "RainTargetRing", "RainImpactPuff", "RainLaunchFlash"].every((name) => parts.has(name));
   emberReady = SHOT_PARTS.emberburst.every((name) => parts.has(name))
     && ["EmberScorchRing", "EmberBurstFlare", "EmberFlamePetals", "EmberSparks"].every((name) => parts.has(name));
+  pitchReady = SHOT_PARTS.pitch_arrow.every((name) => parts.has(name))
+    && ["PitchReleaseFlash", "PitchPoolDecal", "PitchPoolFlames", "PitchPoolEmbers"].every((name) => parts.has(name));
+  frostReady = SHOT_PARTS.hoarfrost_shot.every((name) => parts.has(name))
+    && ["FrostReleaseFlash", "FrostImpactBurst", "FrostShatterShards", "FrostGroundPatch"].every((name) => parts.has(name));
+  rimeReady = ["RimeChargeCore", "RimeChargeSwirl", "RimeRuneRing", "RimeShockwave", "RimeIceSpikes", "RimeFrostMist"].every((name) => parts.has(name));
   return n;
 }
 
@@ -181,8 +214,14 @@ export function queueSpellFx(event) {
       if (rainQueue.length > 12) rainQueue.shift();
       return true;
     }
+    // Burn ticks keep the pool lit. They are not another draw of the bow.
+    if (event.gemId === "pitch_arrow" && Number(event.radius) > 0) return true;
     castQueue.push(event);
     if (castQueue.length > 24) castQueue.shift();
+    if (event.gemId === "rime_ring") {
+      rimeQueue.push(event);
+      if (rimeQueue.length > 8) rimeQueue.shift();
+    }
     return true;
   }
   if (event.kind === "mark" && event.gemId === "arrow_rain") {
@@ -190,14 +229,28 @@ export function queueSpellFx(event) {
     if (rainQueue.length > 12) rainQueue.shift();
     return true;
   }
-  if (event.kind === "hit" && (event.gemId === "basic_shot" || event.gemId === "split_shot" || event.gemId === "skewer_shot")) {
+  if (event.kind === "hit" && (event.gemId === "basic_shot" || event.gemId === "split_shot" || event.gemId === "skewer_shot" || event.gemId === "hoarfrost_shot")) {
     impactQueue.push(event);
     if (impactQueue.length > 24) impactQueue.shift();
     return true;
   }
-  if (event.kind === "explosion" && (event.gemId === "basic_bolt" || event.gemId === "emberburst")) {
+  if (event.kind === "explosion" && (event.gemId === "basic_bolt" || event.gemId === "emberburst" || event.gemId === "pitch_arrow")) {
     impactQueue.push(event);
     if (impactQueue.length > 24) impactQueue.shift();
+    if (event.gemId === "pitch_arrow") {
+      poolQueue.push(event);
+      if (poolQueue.length > 8) poolQueue.shift();
+    }
+    return true;
+  }
+  if (event.kind === "explosion" && event.gemId === "rime_ring") {
+    rimeQueue.push(event);
+    if (rimeQueue.length > 8) rimeQueue.shift();
+    return true;
+  }
+  if (event.kind === "burn" && event.gemId === "pitch_arrow") {
+    poolQueue.push(event);
+    if (poolQueue.length > 8) poolQueue.shift();
     return true;
   }
   return false;
@@ -394,6 +447,11 @@ export function syncSpellShots(projectiles, group, actorById, now) {
     orient(obj, _dir.set(pr.vx || 0, 0, pr.vy || 0), pr.gemId);
     const swirl = obj.getObjectByName("BoltSwirl") || obj.getObjectByName("EmberSwirl");
     if (swirl) swirl.rotation.z += 0.15;
+    const flame = obj.getObjectByName("PitchTipFlame") || obj.getObjectByName("FrostTipGlimmer");
+    if (flame) {
+      const pulse = 0.85 + Math.sin((now || 0) * 0.02) * 0.18;
+      flame.scale.setScalar(pulse);
+    }
   }
   for (const [id, obj] of liveShots) {
     if (seen.has(id)) continue;
@@ -408,14 +466,30 @@ const _dir = new THREE.Vector3();
 function spawnCast(event, parent, actor) {
   if (event.gemId === "arrow_rain") return spawnRainLaunch(event, parent, actor);
   const wand = WAND_GEMS.has(event.gemId);
-  const names = event.gemId === "emberburst"
-    ? ["EmberFlameHalo", "EmberSwirl"]
-    : event.gemId === "basic_bolt"
-      ? ["BoltHalo", "BoltSwirl"]
+  const names = event.gemId === "rime_ring"
+    ? ["RimeChargeCore", "RimeChargeSwirl"]
+    : event.gemId === "emberburst"
+      ? ["EmberFlameHalo", "EmberSwirl"]
+      : event.gemId === "basic_bolt"
+        ? ["BoltHalo", "BoltSwirl"]
+        : event.gemId === "skewer_shot"
+          ? ["SkewerMuzzleFlash"]
+          : event.gemId === "pitch_arrow"
+            ? ["PitchReleaseFlash"]
+            : event.gemId === "hoarfrost_shot"
+              ? ["FrostReleaseFlash"]
+              : ["ArrowHitFlash"];
+  const key = event.gemId === "rime_ring"
+    ? "rime-charge"
+    : wand
+      ? (event.gemId === "emberburst" ? "ember-charge" : "charge")
       : event.gemId === "skewer_shot"
-        ? ["SkewerMuzzleFlash"]
-        : ["ArrowHitFlash"];
-  const key = wand ? (event.gemId === "emberburst" ? "ember-charge" : "charge") : (event.gemId === "skewer_shot" ? "skewer-flash" : "flash");
+        ? "skewer-flash"
+        : event.gemId === "pitch_arrow"
+          ? "pitch-flash"
+          : event.gemId === "hoarfrost_shot"
+            ? "frost-flash"
+            : "flash";
   const group = takeBurst(key, names);
   if (!group) return null;
   placeCast(group, event, actor);
@@ -423,7 +497,7 @@ function spawnCast(event, parent, actor) {
   return {
     group,
     kind: wand ? "charge" : "flash",
-    life: wand ? 0.36 : 0.18,
+    life: wand ? (event.gemId === "rime_ring" ? RIME_CHARGE : 0.36) : 0.18,
     age: 0,
     event,
   };
@@ -458,6 +532,16 @@ const _up = new THREE.Vector3(0, 1, 0);
 const _down = new THREE.Vector3(0, -1, 0);
 
 function spawnImpact(event, parent) {
+  if (event.gemId === "hoarfrost_shot") {
+    const group = takeBurst("frost-shatter", ["FrostImpactBurst", "FrostShatterShards", "FrostGroundPatch"]);
+    if (!group) return null;
+    group.position.set(Number(event.x) || 0, 0, Number(event.y) || 0);
+    parent.add(group);
+    return { group, kind: "frost-shatter", life: 0.58, age: 0, event };
+  }
+  if (event.kind === "explosion" && event.gemId === "pitch_arrow") {
+    return null;
+  }
   if (event.kind === "explosion" && event.gemId === "emberburst") {
     const group = takeBurst("ember-splash", ["EmberScorchRing", "EmberBurstFlare", "EmberFlamePetals", "EmberSparks"]);
     if (!group) return null;
@@ -618,7 +702,7 @@ function stepBurst(burst, dt, actorById) {
     placeCast(burst.group, burst.event, actor);
     burst.group.scale.setScalar(burst.kind === "charge" ? 0.55 + t * 0.9 : 0.4 + t * 1.1);
     fadeMeshes(burst.group, fade);
-    const swirl = burst.group.getObjectByName("BoltSwirl") || burst.group.getObjectByName("EmberSwirl");
+    const swirl = burst.group.getObjectByName("BoltSwirl") || burst.group.getObjectByName("EmberSwirl") || burst.group.getObjectByName("RimeChargeSwirl");
     if (swirl) swirl.rotation.z += dt * 9;
     if (burst.extras) {
       for (const extra of burst.extras) {
@@ -633,6 +717,27 @@ function stepBurst(burst, dt, actorById) {
   if (burst.kind === "spark" || burst.kind === "rain-puff") {
     burst.group.scale.setScalar(0.45 + t * 1.15);
     fadeMeshes(burst.group, fade);
+    return true;
+  }
+  if (burst.kind === "frost-shatter") {
+    const patch = burst.group.getObjectByName("FrostGroundPatch");
+    const shards = burst.group.getObjectByName("FrostShatterShards");
+    const boom = burst.group.getObjectByName("FrostImpactBurst");
+    if (patch) {
+      const s = (FROST_PATCH_RADIUS / FROST_PATCH_RADIUS) * (0.35 + Math.min(1, t * 1.4) * 0.65);
+      patch.scale.setScalar(s);
+      if (patch.material) patch.material.opacity = fade * 0.95;
+      else fadeMeshes(patch, fade * 0.95);
+    }
+    if (shards) {
+      shards.scale.setScalar(0.35 + t * 1.15);
+      shards.rotation.y += dt * 2.4;
+      fadeMeshes(shards, fade);
+    }
+    if (boom) {
+      boom.scale.setScalar(0.4 + t * 1.2);
+      fadeMeshes(boom, Math.max(0, 1 - t * 1.2));
+    }
     return true;
   }
   if (burst.kind === "ember-splash") {
@@ -697,6 +802,145 @@ function retireLaunch(burst) {
   }
 }
 
+function poolKey(event) {
+  const x = Math.round(Number(event.x) || 0);
+  const y = Math.round(Number(event.y) || 0);
+  return `${casterOf(event) || "?"}:${x}:${y}`;
+}
+
+function retirePool(pool) {
+  if (!pool || !pool.group) return;
+  pool.group.visible = false;
+  if (pool.group.parent) pool.group.parent.remove(pool.group);
+  const bag = burstPool.get("pitch-pool") || [];
+  burstPool.set("pitch-pool", bag);
+  bag.push(pool.group);
+}
+
+function startPool(event, parent) {
+  const key = poolKey(event);
+  const existing = livePools.find((row) => row.key === key);
+  const duration = Number(event.burnGround) > 0 ? Number(event.burnGround) : Number(event.duration) > 0 ? Number(event.duration) : PITCH_BURN;
+  if (existing) {
+    existing.life = Math.max(existing.life, duration);
+    return existing;
+  }
+  if (livePools.length >= POOL_CAP) retirePool(livePools.shift());
+  const group = takeBurst("pitch-pool", ["PitchPoolDecal", "PitchPoolFlames", "PitchPoolEmbers"]);
+  if (!group) return null;
+  const radius = Number(event.radius) > 0 ? Number(event.radius) : PITCH_POOL_RADIUS;
+  group.position.set(Number(event.x) || 0, 0, Number(event.y) || 0);
+  group.scale.setScalar(radius / PITCH_POOL_RADIUS);
+  parent.add(group);
+  const pool = { key, group, age: 0, life: duration, event };
+  livePools.push(pool);
+  return pool;
+}
+
+function stepPool(pool, dt) {
+  pool.age += dt;
+  if (pool.age >= pool.life) return false;
+  const fade = pool.age > pool.life - 0.45 ? Math.max(0, (pool.life - pool.age) / 0.45) : 1;
+  const flicker = 0.82 + Math.sin(pool.age * 14) * 0.18;
+  const decal = pool.group.getObjectByName("PitchPoolDecal");
+  const flames = pool.group.getObjectByName("PitchPoolFlames");
+  const embers = pool.group.getObjectByName("PitchPoolEmbers");
+  if (decal) {
+    if (decal.material) decal.material.opacity = fade * 0.95;
+    else fadeMeshes(decal, fade * 0.95);
+  }
+  if (flames) {
+    flames.scale.setScalar(0.9 + flicker * 0.18);
+    fadeMeshes(flames, fade * flicker);
+  }
+  if (embers) {
+    const rest = embers.userData.rest || _zero;
+    embers.position.set(rest.x, rest.y + ((pool.age * 10) % 12), rest.z);
+    embers.rotation.y += dt * 1.4;
+    fadeMeshes(embers, fade);
+  }
+  return true;
+}
+
+function rimeKey(event) {
+  return `${casterOf(event) || "?"}:${Math.round(Number(event.x) || 0)}:${Math.round(Number(event.y) || 0)}`;
+}
+
+function retireRime(rime) {
+  if (!rime || !rime.group) return;
+  rime.group.visible = false;
+  if (rime.group.parent) rime.group.parent.remove(rime.group);
+  const bag = burstPool.get("rime-nova") || [];
+  burstPool.set("rime-nova", bag);
+  bag.push(rime.group);
+}
+
+function startRime(event, parent, actorById) {
+  const key = rimeKey(event);
+  if (liveRimes.some((row) => row.key === key || (casterOf(event) != null && row.casterId === casterOf(event) && row.age < 0.2))) {
+    return liveRimes.find((row) => row.casterId === casterOf(event)) || null;
+  }
+  if (liveRimes.length >= RIME_CAP) retireRime(liveRimes.shift());
+  const group = takeBurst("rime-nova", ["RimeRuneRing", "RimeShockwave", "RimeIceSpikes", "RimeFrostMist"]);
+  if (!group) return null;
+  const actor = actorById && casterOf(event) != null ? actorById(casterOf(event)) : null;
+  const x = actor ? actor.position.x : Number(event.x) || 0;
+  const z = actor ? actor.position.z : Number(event.y) || 0;
+  const radius = Number(event.radius) > 0 ? Number(event.radius) : RIME_RING_RADIUS;
+  group.position.set(x, 0, z);
+  parent.add(group);
+  const rime = {
+    key,
+    casterId: casterOf(event),
+    group,
+    age: 0,
+    wait: event.kind === "skill" ? RIME_CHARGE : 0,
+    life: 0.85,
+    radius,
+    event,
+  };
+  liveRimes.push(rime);
+  return rime;
+}
+
+function stepRime(rime, dt, actorById) {
+  rime.age += dt;
+  if (rime.age < rime.wait) {
+    rime.group.visible = false;
+    return true;
+  }
+  rime.group.visible = true;
+  const t = Math.min(1, (rime.age - rime.wait) / rime.life);
+  if (t >= 1) return false;
+  const actor = actorById && rime.casterId != null ? actorById(rime.casterId) : null;
+  if (actor) rime.group.position.set(actor.position.x, 0, actor.position.z);
+  const fade = 1 - t;
+  const scale = rime.radius / RIME_RING_RADIUS;
+  const ring = rime.group.getObjectByName("RimeRuneRing");
+  const wave = rime.group.getObjectByName("RimeShockwave");
+  const spikes = rime.group.getObjectByName("RimeIceSpikes");
+  const mist = rime.group.getObjectByName("RimeFrostMist");
+  if (ring) {
+    ring.scale.setScalar(scale * (0.35 + Math.min(1, t * 1.5) * 0.65));
+    ring.rotation.y += dt * 0.8;
+    fadeMeshes(ring, fade * 0.95);
+  }
+  if (wave) {
+    wave.scale.setScalar(scale * (0.2 + t * 1.05));
+    fadeMeshes(wave, Math.max(0, 1 - t * 1.15));
+  }
+  if (spikes) {
+    spikes.scale.set(scale, scale * (0.25 + Math.min(1, t * 2.2) * 0.75), scale);
+    fadeMeshes(spikes, fade);
+  }
+  if (mist) {
+    mist.rotation.y += dt * 1.6;
+    mist.scale.setScalar(scale * (0.55 + t * 0.55));
+    fadeMeshes(mist, fade);
+  }
+  return true;
+}
+
 export function tickSpellFx(dt, parent, actorById) {
   if (!parent) return;
   while (castQueue.length) {
@@ -708,6 +952,12 @@ export function tickSpellFx(dt, parent, actorById) {
   while (rainQueue.length) {
     startRain(rainQueue.shift(), parent);
   }
+  while (poolQueue.length) {
+    startPool(poolQueue.shift(), parent);
+  }
+  while (rimeQueue.length) {
+    startRime(rimeQueue.shift(), parent, actorById);
+  }
   while (impactQueue.length) {
     const event = impactQueue.shift();
     const burst = spawnImpact(event, parent);
@@ -718,6 +968,18 @@ export function tickSpellFx(dt, parent, actorById) {
     if (stepRain(rain, dt)) continue;
     liveRains.splice(i, 1);
     retireRain(rain);
+  }
+  for (let i = livePools.length - 1; i >= 0; i--) {
+    const pool = livePools[i];
+    if (stepPool(pool, dt)) continue;
+    livePools.splice(i, 1);
+    retirePool(pool);
+  }
+  for (let i = liveRimes.length - 1; i >= 0; i--) {
+    const rime = liveRimes[i];
+    if (stepRime(rime, dt, actorById)) continue;
+    liveRimes.splice(i, 1);
+    retireRime(rime);
   }
   for (let i = liveBursts.length - 1; i >= 0; i--) {
     const burst = liveBursts[i];
@@ -739,7 +1001,13 @@ export function resetSpellFx() {
   liveBursts.length = 0;
   for (const rain of liveRains) retireRain(rain);
   liveRains.length = 0;
+  for (const pool of livePools) retirePool(pool);
+  livePools.length = 0;
+  for (const rime of liveRimes) retireRime(rime);
+  liveRimes.length = 0;
   castQueue.length = 0;
   impactQueue.length = 0;
   rainQueue.length = 0;
+  poolQueue.length = 0;
+  rimeQueue.length = 0;
 }

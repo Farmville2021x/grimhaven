@@ -52,6 +52,27 @@ export const SKILL_CLIPS = {
     duration: 0.866667,
     impact: 0.4615,
   },
+  pitch_arrow: {
+    clip: "Skill_bow_pitch_arrow",
+    gem: "pitch_arrow",
+    style: "bow",
+    duration: 0.933333,
+    impact: 0.5357,
+  },
+  hoarfrost_shot: {
+    clip: "Skill_bow_hoarfrost_shot",
+    gem: "hoarfrost_shot",
+    style: "bow",
+    duration: 0.833333,
+    impact: 0.52,
+  },
+  rime_ring: {
+    clip: "Skill_magic_rime_ring",
+    gem: "rime_ring",
+    style: "magic",
+    duration: 0.933333,
+    impact: 0.4643,
+  },
   call_skeleton: {
     clip: "Skill_necro_call_skeleton",
     gem: "call_skeleton",
@@ -258,8 +279,9 @@ export function armSkillCast(state, event) {
   const casterId = event && event.casterId != null ? event.casterId : event && event.id;
   if (!skillClipInfo(gemId) || casterId == null || !state) return false;
   // Arrow Rain lands later as a second skill event. That one is the volley,
-  // not another draw of the bow.
+  // not another draw of the bow. Pitch Arrow's burning ground ticks the same way.
   if (gemId === "arrow_rain" && Number(event.radius) > 0) return false;
+  if (gemId === "pitch_arrow" && Number(event.radius) > 0) return false;
   const ent = state.players && state.players.get(casterId);
   if (!ent) {
     if (!state.pendingSkills) state.pendingSkills = [];
