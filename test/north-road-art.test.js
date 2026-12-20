@@ -148,16 +148,16 @@ test("the north road is open country beside a river, with one stone bridge", () 
     if (map.tiles[i] !== T.WALL) continue;
     assert.equal(covered[i], 1, `solid tile ${i % map.cols},${(i / map.cols) | 0} has no piece`);
   }
-  for (const model of ["bridge_stone", "cart_broken", "tent", "palisade", "campfire", "tree_oak", "tree_pine", "shrine"]) {
+  for (const model of ["bridge_stone", "road_cart", "road_tent", "road_palisade", "road_brazier", "road_alder", "road_beech", "road_dead", "road_lantern", "shrine"]) {
     assert.equal(used.has(model), true, model);
   }
   assert.equal(used.has("bridge_wood"), false);
-  assert.ok(map.props.filter((prop) => prop.model === "tent").length >= 3);
-  assert.ok(map.props.filter((prop) => prop.model === "cart_broken").length >= 3);
-  assert.ok(map.props.filter((prop) => prop.model === "palisade").length >= 3);
-  assert.ok(map.props.filter((prop) => prop.model === "campfire").length >= 2);
+  assert.ok(map.props.filter((prop) => prop.model === "road_tent").length >= 3);
+  assert.ok(map.props.filter((prop) => prop.model === "road_cart").length >= 3);
+  assert.ok(map.props.filter((prop) => prop.model === "road_palisade").length >= 3);
+  assert.ok(map.props.filter((prop) => prop.model === "road_brazier").length >= 2);
 
-  const camp = map.props.find((prop) => prop.model === "tent");
+  const camp = map.props.find((prop) => prop.model === "road_tent");
   const campTile = { col: Math.floor(camp.x / map.tileSize), row: Math.floor(camp.y / map.tileSize) };
   assert.equal(reaches(map, entrance, { col: campTile.col + 5, row: campTile.row }), true);
 

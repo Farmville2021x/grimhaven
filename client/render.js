@@ -87,6 +87,23 @@ const TEX_URLS = {
   townMud: "/textures/town_mud_albedo.jpg",
   townMudN: "/textures/town_mud_normal.png",
   townMudR: "/textures/town_mud_rough.png",
+  roadGrass: "/textures/road_grass_albedo.jpg",
+  roadGrassN: "/textures/road_grass_normal.jpg",
+  roadGrassR: "/textures/road_grass_rough.png",
+  roadGrassH: "/textures/road_grass_height.png",
+  roadMud: "/textures/road_mud_albedo.jpg",
+  roadMudN: "/textures/road_mud_normal.jpg",
+  roadMudR: "/textures/road_mud_rough.png",
+  roadMudH: "/textures/road_mud_height.png",
+  roadBank: "/textures/road_bank_albedo.jpg",
+  roadBankN: "/textures/road_bank_normal.jpg",
+  roadBankR: "/textures/road_bank_rough.png",
+  roadBankH: "/textures/road_bank_height.png",
+  roadStone: "/textures/road_stone_albedo.jpg",
+  roadStoneN: "/textures/road_stone_normal.jpg",
+  roadStoneR: "/textures/road_stone_rough.png",
+  roadStoneH: "/textures/road_stone_height.png",
+  roadWaterN: "/textures/road_water_normal.jpg",
   townAtlas: "/models/env/kit_atlas_town.jpg",
   townAtlasN: "/models/env/kit_atlas_town_n.png",
   townAtlasR: "/models/env/kit_atlas_town_r.png",
@@ -369,7 +386,8 @@ function aimCamera(x, z, shake, time) {
   camera.fov = FOV;
   camera.updateProjectionMatrix();
   const townSun = view.map && view.map.art === "kit";
-  keyLight.position.set(tx + (townSun ? -90 : sunX), townSun ? 58 : 120, tz + (townSun ? 48 : sunZ));
+  const roadSun = view.map && view.map.art === "road";
+  keyLight.position.set(tx + (townSun ? -90 : sunX), townSun ? 58 : roadSun ? 52 : 120, tz + (townSun ? 48 : sunZ));
   keyLight.target.position.set(tx, 0, tz);
   keyLight.target.updateMatrixWorld();
   fitKeyShadow(tx, portrait.lift, tz);
@@ -455,23 +473,23 @@ function tuneMood(view) {
   // The mill hall is damp earth and timber. A dried riverbed runs under the fallen wheel.
   // Gallows Road is dusk-wood: cool fog, a dark lane, warm lanterns.
   // Town is an overcast sanctuary: cool sky, grounded shadows, warm firelight, still readable.
-  const fog = gallows ? 0x1c2630 : mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x2a4150 : yard ? 0x243444 : crypt ? 0x1a1824 : town ? 0x243140 : 0x243848;
-  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.15 : road ? 0.9 : yard ? 0.82 : crypt ? 0.45 : town ? 0.48 : 0.85;
-  hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xa8c2d6 : yard ? 0x8aa0b4 : crypt ? 0x8a84b0 : town ? 0x4b6078 : 0xa4c4ec);
-  hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x3a2c20 : barrow ? 0x2c2822 : cryptZone ? 0x3a3024 : road ? 0x2a261e : yard ? 0x3a3228 : town ? 0x3a3228 : crypt ? 0x2c261e : 0x3a3026);
-  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.35 : road ? 1.02 : yard ? 1.12 : crypt ? 0.5 : town ? 0.72 : 1.05;
+  const fog = gallows ? 0x1c2630 : mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x243848 : yard ? 0x243444 : crypt ? 0x1a1824 : town ? 0x243140 : 0x243848;
+  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.15 : road ? 0.96 : yard ? 0.82 : crypt ? 0.45 : town ? 0.48 : 0.85;
+  hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xb4c8dc : yard ? 0x8aa0b4 : crypt ? 0x8a84b0 : town ? 0x4b6078 : 0xa4c4ec);
+  hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x3a2c20 : barrow ? 0x2c2822 : cryptZone ? 0x3a3024 : road ? 0x2c2822 : yard ? 0x3a3228 : town ? 0x3a3228 : crypt ? 0x2c261e : 0x3a3026);
+  keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.35 : road ? 1.22 : yard ? 1.12 : crypt ? 0.5 : town ? 0.72 : 1.05;
   if (rimLight) {
     rimLight.intensity = cryptZone ? 0.85 : town ? 0.22 : 0.15;
     rimLight.position.set(view.camera.x + 80, 110, view.camera.y + 70);
     rimLight.target.position.set(view.camera.x, 0, view.camera.y);
     rimLight.target.updateMatrixWorld();
   }
-  keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xffe2c4 : barrow ? 0xd5e0ee : cryptZone ? 0xe4eaf6 : road ? 0xc5d4e8 : yard ? 0xc5d4e6 : crypt ? 0xd0c4e8 : town ? 0x8aa4be : 0xb7d4f4);
+  keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xffe2c4 : barrow ? 0xd5e0ee : cryptZone ? 0xe4eaf6 : road ? 0xd0deee : yard ? 0xc5d4e6 : crypt ? 0xd0c4e8 : town ? 0x8aa4be : 0xb7d4f4);
   if (renderer) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  scene.fog.density = gallows ? 0.00132 : mill ? 0.00048 : barrow ? 0.00215 : cryptZone ? 0.00042 : road ? 0.00108 : yard ? 0.00105 : crypt ? 0.0024 : town ? 0.00118 : 0.00105;
+  scene.fog.density = gallows ? 0.00132 : mill ? 0.00048 : barrow ? 0.00215 : cryptZone ? 0.00042 : road ? 0.00098 : yard ? 0.00105 : crypt ? 0.0024 : town ? 0.00118 : 0.00105;
   if (renderer) {
-    renderer.toneMapping = town || cryptZone || yard ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
-    renderer.toneMappingExposure = town ? 1.18 : cryptZone ? 1.62 : yard ? 1.08 : 1;
+    renderer.toneMapping = town || cryptZone || yard || road ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    renderer.toneMappingExposure = town ? 1.18 : cryptZone ? 1.62 : yard ? 1.08 : road ? 1.12 : 1;
   }
   scene.fog.color.set(fog);
   scene.background.set(fog);
@@ -524,9 +542,9 @@ function tuneMood(view) {
       if (cozy) {
         const flick = 0.9 + Math.sin(view.time * 2.2 + entry.spot.x * 0.013) * 0.1;
         const lantern = entry.spot.lantern && !fire;
-        const intensity = (lantern ? (gallows ? 3400 : mill ? 3600 : town || yard ? 5200 : 2800) : town || yard ? 6400 : 3200) * flick;
+        const intensity = (lantern ? (gallows ? 3400 : mill ? 3600 : town || yard || road ? 5200 : 2800) : town || yard || road ? 6400 : 3200) * flick;
         const color = lantern ? 0xff7820 : 0xff7820;
-        add(entry.spot.x, entry.spot.z, color, intensity, town || yard ? 260 : 220, town || yard ? 1.35 : 1.35, yard && lantern ? 40 : town || yard ? 36 : lantern ? 50 : 64);
+        add(entry.spot.x, entry.spot.z, color, intensity, town || yard || road ? 260 : 220, town || yard || road ? 1.35 : 1.35, (yard || road) && lantern ? 40 : town || yard || road ? 36 : lantern ? 50 : 64);
         if (town && n <= 3) {
           const fireLight = extraLights[n - 1];
           fireLight.castShadow = true;
@@ -761,6 +779,490 @@ function onDeckCorner(map, col, row) {
   return false;
 }
 
+function roadTileAt(map, col, row) {
+  if (col < 0 || row < 0 || col >= map.cols || row >= map.rows) return T.WALL;
+  return map.tiles[row * map.cols + col];
+}
+
+function roadWalkTile(tile) {
+  return tile !== T.WALL && tile !== T.WELL && tile !== T.WATER;
+}
+
+function roadHash(x, z) {
+  const n = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+function roadChannel(map, col, row) {
+  const tile = roadTileAt(map, col, row);
+  if (tile === T.WATER) return true;
+  if (tile === T.BRIDGE) {
+    for (let dz = -2; dz <= 2; dz++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        if (roadTileAt(map, col + dx, row + dz) === T.WATER) return true;
+      }
+    }
+    return false;
+  }
+  let besideBridge = false;
+  let besideWater = false;
+  for (let dz = -1; dz <= 1; dz++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const near = roadTileAt(map, col + dx, row + dz);
+      if (near === T.BRIDGE) besideBridge = true;
+      if (near === T.WATER) besideWater = true;
+    }
+  }
+  return besideBridge && besideWater;
+}
+
+let roadHeightCache = null;
+
+function buildRoadHeights(map) {
+  const ts = map.tileSize;
+  const subdiv = 4;
+  const step = ts / subdiv;
+  const gw = map.cols * subdiv + 1;
+  const gh = map.rows * subdiv + 1;
+  let raw = new Float32Array(gw * gh);
+  const bed = -3.05 * 21;
+  const slope = 2.4 * ts;
+  for (let gz = 0; gz < gh; gz++) {
+    for (let gx = 0; gx < gw; gx++) {
+      const x = gx * step;
+      const z = gz * step;
+      const col = Math.max(0, Math.min(map.cols - 1, Math.floor(x / ts)));
+      const row = Math.max(0, Math.min(map.rows - 1, Math.floor(z / ts)));
+      let h = 0;
+      if (roadChannel(map, col, row)) {
+        let best = slope;
+        for (let dz = -4; dz <= 4; dz++) {
+          for (let dx = -4; dx <= 4; dx++) {
+            if (roadChannel(map, col + dx, row + dz)) continue;
+            best = Math.min(best, Math.hypot(x - (col + dx + 0.5) * ts, z - (row + dz + 0.5) * ts));
+          }
+        }
+        const t = Math.max(0, Math.min(1, best / slope));
+        h = bed * (0.5 - 0.5 * Math.cos(t * Math.PI));
+      } else if (!roadWalkTile(roadTileAt(map, col, row))) {
+        let near = 99;
+        for (let dz = -5; dz <= 5; dz++) {
+          for (let dx = -5; dx <= 5; dx++) {
+            if (roadWalkTile(roadTileAt(map, col + dx, row + dz))) near = Math.min(near, Math.hypot(dx, dz));
+          }
+        }
+        let rise = Math.max(0, Math.min(1, (near - 1.2) / 3.6));
+        rise = rise * rise * (3 - 2 * rise);
+        h = rise * 0.85 * 21;
+      }
+      raw[gz * gw + gx] = h;
+    }
+  }
+  for (let pass = 0; pass < 3; pass++) {
+    const next = raw.slice();
+    for (let gz = 1; gz < gh - 1; gz++) {
+      for (let gx = 1; gx < gw - 1; gx++) {
+        let sum = 0;
+        for (let oz = -1; oz <= 1; oz++) {
+          for (let ox = -1; ox <= 1; ox++) sum += raw[(gz + oz) * gw + gx + ox];
+        }
+        next[gz * gw + gx] = sum / 9;
+      }
+    }
+    raw = next;
+  }
+  for (let gz = 0; gz < gh; gz++) {
+    for (let gx = 0; gx < gw; gx++) {
+      const x = gx * step;
+      const z = gz * step;
+      const col = Math.max(0, Math.min(map.cols - 1, Math.floor(x / ts)));
+      const row = Math.max(0, Math.min(map.rows - 1, Math.floor(z / ts)));
+      if (roadWalkTile(roadTileAt(map, col, row)) && !roadChannel(map, col, row)) raw[gz * gw + gx] = 0;
+    }
+  }
+  roadHeightCache = { raw, gw, gh, step };
+}
+
+function roadPropGround(map, prop) {
+  const ts = map.tileSize;
+  const tile = roadTileAt(map, Math.floor(prop.x / ts), Math.floor(prop.y / ts));
+  if (prop.model === "bridge_stone" || tile === T.PATH || tile === T.BRIDGE) return 0;
+  return roadHeightAt(map, prop.x, prop.y);
+}
+
+function roadHeightAt(map, x, z) {
+  if (!roadHeightCache) buildRoadHeights(map);
+  const { raw, gw, gh, step } = roadHeightCache;
+  const gx = Math.max(0, Math.min(gw - 1, x / step));
+  const gz = Math.max(0, Math.min(gh - 1, z / step));
+  const x0 = Math.floor(gx);
+  const z0 = Math.floor(gz);
+  const x1 = Math.min(x0 + 1, gw - 1);
+  const z1 = Math.min(z0 + 1, gh - 1);
+  const tx = gx - x0;
+  const tz = gz - z0;
+  const h00 = raw[z0 * gw + x0];
+  const h10 = raw[z0 * gw + x1];
+  const h01 = raw[z1 * gw + x0];
+  const h11 = raw[z1 * gw + x1];
+  return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
+}
+
+function buildRoadTerrain(map) {
+  buildRoadHeights(map);
+  const ts = map.tileSize;
+  const subdiv = 4;
+  const positions = [];
+  const blends = [];
+  const rivers = [];
+  const indices = [];
+  const lookup = new Map();
+  const vert = (x, z, col, row) => {
+    const key = `${x.toFixed(2)},${z.toFixed(2)}`;
+    const found = lookup.get(key);
+    if (found != null) return found;
+    const id = positions.length / 3;
+    lookup.set(key, id);
+    const y = roadHeightAt(map, x, z);
+    positions.push(x, y, z);
+    blends.push(...blendAt(map, col, row));
+    rivers.push(y < -1 ? 1 : 0);
+    return id;
+  };
+  for (let row = 0; row < map.rows; row++) {
+    for (let col = 0; col < map.cols; col++) {
+      for (let sy = 0; sy < subdiv; sy++) {
+        for (let sx = 0; sx < subdiv; sx++) {
+          const x0 = (col + sx / subdiv) * ts;
+          const z0 = (row + sy / subdiv) * ts;
+          const x1 = (col + (sx + 1) / subdiv) * ts;
+          const z1 = (row + (sy + 1) / subdiv) * ts;
+          const a = vert(x0, z0, col, row);
+          const b = vert(x1, z0, col, row);
+          const c = vert(x1, z1, col, row);
+          const d = vert(x0, z1, col, row);
+          indices.push(a, d, c, a, c, b);
+        }
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("aBlend", new THREE.Float32BufferAttribute(blends, 4));
+  geo.setAttribute("aRiver", new THREE.Float32BufferAttribute(rivers, 1));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, makeGroundMaterial(42, "road", null));
+  mesh.receiveShadow = true;
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+  terrainGroup.add(mesh);
+
+  const waterPos = [];
+  const waterIdx = [];
+  let wi = 0;
+  for (let row = 0; row < map.rows; row++) {
+    for (let col = 0; col < map.cols; col++) {
+      if (!roadChannel(map, col, row)) continue;
+      const x0 = col * ts;
+      const z0 = row * ts;
+      const y = -1.55 * 21;
+      waterPos.push(x0 - 2, y, z0 - 2, x0 + ts + 2, y, z0 - 2, x0 + ts + 2, y, z0 + ts + 2, x0 - 2, y, z0 + ts + 2);
+      waterIdx.push(wi, wi + 3, wi + 2, wi, wi + 2, wi + 1);
+      wi += 4;
+    }
+  }
+  if (waterIdx.length) {
+    const waterGeo = new THREE.BufferGeometry();
+    waterGeo.setAttribute("position", new THREE.Float32BufferAttribute(waterPos, 3));
+    waterGeo.setIndex(waterIdx);
+    waterGeo.computeVertexNormals();
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x0c181c,
+      roughness: 0.06,
+      metalness: 0.04,
+      transparent: true,
+      opacity: 0.9,
+      normalMap: maps.roadWaterN || null,
+    });
+    const water = new THREE.Mesh(waterGeo, waterMat);
+    water.receiveShadow = true;
+    water.frustumCulled = false;
+    terrainGroup.add(water);
+  }
+  scatterRoadGrass(map);
+}
+
+function roadValueNoise(x, z) {
+  const x0 = Math.floor(x);
+  const z0 = Math.floor(z);
+  let tx = x - x0;
+  let tz = z - z0;
+  tx = tx * tx * (3 - 2 * tx);
+  tz = tz * tz * (3 - 2 * tz);
+  const a = roadHash(x0, z0);
+  const b = roadHash(x0 + 1, z0);
+  const c = roadHash(x0, z0 + 1);
+  const d = roadHash(x0 + 1, z0 + 1);
+  return (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz;
+}
+
+function roadFbm(x, z) {
+  let sum = 0;
+  let amp = 0.52;
+  let freq = 1;
+  let norm = 0;
+  for (let i = 0; i < 4; i++) {
+    sum += roadValueNoise(x * freq, z * freq) * amp;
+    norm += amp;
+    freq *= 2.07;
+    amp *= 0.5;
+  }
+  return sum / norm;
+}
+
+function roadBladeColor(t, straw) {
+  const root = [0.07, 0.08, 0.04];
+  const mid = straw ? [0.26, 0.2, 0.1] : [0.2, 0.24, 0.11];
+  const tip = straw ? [0.42, 0.33, 0.16] : [0.32, 0.34, 0.16];
+  const a = t < 0.45 ? root : mid;
+  const b = t < 0.45 ? mid : tip;
+  const u = t < 0.45 ? t / 0.45 : (t - 0.45) / 0.55;
+  return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+}
+
+function roadGrassClumpGeometry(kind) {
+  const positions = [];
+  const colors = [];
+  const normals = [];
+  const blades = kind === 0 ? 9 : kind === 1 ? 11 : 14;
+  const push = (p, c, n) => {
+    positions.push(p[0], p[1], p[2]);
+    colors.push(c[0], c[1], c[2]);
+    normals.push(n[0], n[1], n[2]);
+  };
+  for (let i = 0; i < blades; i++) {
+    const hx = roadHash(kind * 3.1 + i, 1.7);
+    const hz = roadHash(i * 2.4, kind + 4.2);
+    const outer = i >= Math.floor(blades * 0.45);
+    const straw = hz > 0.82;
+    const yaw = (i / blades) * Math.PI * 2 + hx * 0.35;
+    let length = outer ? 11.5 + hz * 4.2 : 7.4 + hx * 2.2;
+    if (kind === 2) length *= 1.16;
+    const width = (outer ? 1.2 + hz * 0.35 : 0.95 + hx * 0.28) * 0.35
+      const droop = outer ? 7.4 + hz * 2.8 : 4.2 + hx * 1.8;
+    const twist = (hx - 0.5) * 0.7;
+    const rings = [];
+    for (let step = 0; step < 5; step++) {
+      const t = step / 4;
+      const bendYaw = yaw + twist * t;
+      const c = Math.cos(bendYaw);
+      const s = Math.sin(bendYaw);
+      const outward = droop * t * t;
+      const rise = length * (t - 0.32 * t * t * t);
+      const half = width * (1 - t * 0.92);
+      const mid = [c * outward, rise, s * outward];
+      const n = [s * 0.35, 0.9, -c * 0.35];
+      const len = Math.hypot(n[0], n[1], n[2]) || 1;
+      rings.push({
+        left: [mid[0] + s * half, mid[1], mid[2] - c * half],
+        right: [mid[0] - s * half, mid[1], mid[2] + c * half],
+        color: roadBladeColor(t, straw),
+        normal: [n[0] / len, n[1] / len, n[2] / len],
+      });
+    }
+    for (let step = 0; step < 4; step++) {
+      const a = rings[step];
+      const b = rings[step + 1];
+      push(a.left, a.color, a.normal);
+      push(a.right, a.color, a.normal);
+      push(b.right, b.color, b.normal);
+      push(a.left, a.color, a.normal);
+      push(b.right, b.color, b.normal);
+      push(b.left, b.color, b.normal);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  return geo;
+}
+
+function roadNearTile(map, x, z, tile, radius) {
+  const ts = map.tileSize;
+  const col = Math.floor(x / ts);
+  const row = Math.floor(z / ts);
+  for (let dz = -radius; dz <= radius; dz++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (roadTileAt(map, col + dx, row + dz) === tile) return true;
+    }
+  }
+  return false;
+}
+
+function roadAnchorModel(name) {
+  return name.startsWith("road_rock") || name.startsWith("road_dead") || name === "road_snag" || name === "road_alder" || name === "road_beech" || name === "road_cart" || name === "road_wheel";
+}
+
+function scatterRoadGrass(map) {
+  const clumps = [[], [], []];
+  const pebbles = [];
+  const stones = [];
+  const twigs = [];
+  const chips = [];
+  const leaves = [];
+  const moss = [];
+  const ferns = [];
+  const reeds = [];
+  const sedges = [];
+  const anchors = (map.props || []).filter((prop) => roadAnchorModel(String(prop.model || "")));
+  const nearAnchor = (x, z, radius) => anchors.some((prop) => {
+    const dx = x - prop.x;
+    const dz = z - prop.y;
+    return dx * dx + dz * dz <= radius * radius;
+  });
+  const ts = map.tileSize;
+  const step = 13;
+  for (let x = step; x < (map.cols - 1) * ts; x += step) {
+    for (let z = step; z < (map.rows - 1) * ts; z += step) {
+      const col = Math.floor(x / ts);
+      const row = Math.floor(z / ts);
+      const tile = roadTileAt(map, col, row);
+      if (tile === T.WATER || tile === T.BRIDGE) continue;
+      const y = roadHeightAt(map, x, z);
+      if (y < -0.4) continue;
+      const patch = roadFbm(x / 86, z / 86);
+      const drift = roadFbm(x / 31 + 8, z / 31 - 3);
+      const nearWater = roadNearTile(map, x, z, T.WATER, 2);
+      const nearPath = roadNearTile(map, x, z, T.PATH, 1);
+      const anchored = nearAnchor(x, z, 46);
+      const verge = tile === T.PATH;
+      let cover = patch * 0.62 + drift * 0.38;
+      if (anchored) cover += 0.16;
+      if (nearPath && !verge) cover += 0.1;
+      if (nearWater) cover += 0.08;
+      const hx = roadHash(x * 0.17, z * 0.13);
+      const hz = roadHash(z * 0.19, x * 0.11);
+      const px = x + (hx - 0.5) * step * 0.85;
+      const pz = z + (hz - 0.5) * step * 0.85;
+      const py = roadHeightAt(map, px, pz);
+      if (py < -0.4) continue;
+      if (verge) {
+        const lx = (px % ts) / ts;
+        const lz = (pz % ts) / ts;
+        const edge = lx < 0.22 || lx > 0.78 || lz < 0.22 || lz > 0.78;
+        if (edge && hx > 0.62) pebbles.push([px, py, pz, hx * Math.PI * 2, 1.05 + hz * 0.7]);
+        if (edge && hz > 0.92) clumps[0].push([px, py, pz, hz * Math.PI * 2, 0.42, 0.28, 1]);
+        continue;
+      }
+      const accent = anchored || nearWater || (nearPath && cover > 0.58);
+      const sparse = cover > 0.76 && hx > 0.7;
+      if ((accent && cover > 0.5 && hx > 0.28) || sparse) {
+        const kind = drift < 0.42 ? 0 : drift > 0.68 ? 2 : 1;
+        const sc = 0.95 + hx * 0.75;
+        clumps[kind].push([px, py, pz, hx * Math.PI * 2, sc, sc * (0.95 + hz * 0.3) * 0.72, 0.9 + hx * 0.12]);
+      }
+      if (cover > 0.46 && anchored && hz > 0.55) ferns.push([px + 8, py, pz - 6, hz * Math.PI * 2, 0.42 + hx * 0.18]);
+      if (cover <= 0.46 && hx > 0.78) {
+        moss.push([px, py + 0.15, pz, hz * Math.PI * 2, 1.1 + hx]);
+      }
+      if ((nearPath || anchored || hz > 0.55) && hx > 0.48) pebbles.push([px + 4, py, pz - 3, hz * Math.PI * 2, 1.7 + hz * 1.1]);
+      if (nearPath && drift > 0.62 && hz > 0.45) stones.push([px - 5, py, pz + 4, hx * Math.PI * 2, 1.3 + hz]);
+      if (hx > 0.62 && !nearWater) twigs.push([px, py + 0.35, pz, hz * Math.PI * 2, 1.15 + hx * 0.6]);
+      if (anchored && hz > 0.72) chips.push([px + 3, py + 0.2, pz + 2, hx * Math.PI * 2, 0.9 + hz]);
+      if (hz > 0.42) leaves.push([px - 2, py + 0.12, pz + 3, hx * Math.PI * 2, 1.5 + hx * 0.7]);
+      if (nearWater && cover > 0.52 && hx > 0.42) {
+        reeds.push([px, py, pz, hx * Math.PI * 2, 0.55 + hz * 0.25]);
+        sedges.push([px + 5, py, pz + 4, hz * Math.PI * 2, 0.8 + hx * 0.4, (1 + hz * 0.45) * 0.72, 1]);
+      }
+    }
+  }
+  const add = (geo, mat, spots, mode) => {
+    if (!spots.length) return;
+    const inst = new THREE.InstancedMesh(geo, mat, spots.length);
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    spots.forEach((spot, i) => {
+      dummy.position.set(spot[0], spot[1], spot[2]);
+      const flat = mode === "chip" || mode === "leaf" || mode === "moss";
+      dummy.rotation.set(mode === "twig" ? 1.25 : flat ? -Math.PI / 2 : 0, spot[3], 0);
+      if (mode === "clump") dummy.scale.set(spot[4], spot[5], spot[4]);
+      else if (mode === "pebble" || mode === "stone") dummy.scale.set(spot[4], spot[4] * 0.42, spot[4] * 0.8);
+      else dummy.scale.setScalar(spot[4] || 1);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+      if (mode === "clump") {
+        color.setRGB(spot[6], spot[6], spot[6] * 0.9);
+        inst.setColorAt(i, color);
+      }
+    });
+    inst.castShadow = false;
+    inst.receiveShadow = true;
+    inst.frustumCulled = false;
+    terrainGroup.add(inst);
+  };
+  const grassMat = () => new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.94, side: THREE.DoubleSide });
+  add(roadGrassClumpGeometry(0), grassMat(), clumps[0], "clump");
+  add(roadGrassClumpGeometry(1), grassMat(), clumps[1], "clump");
+  add(roadGrassClumpGeometry(2), grassMat(), clumps[2], "clump");
+  add(roadGrassClumpGeometry(2), grassMat(), sedges, "clump");
+  add(new THREE.SphereGeometry(1.15, 6, 4), new THREE.MeshStandardMaterial({ color: 0x574f45, roughness: 0.94 }), pebbles, "pebble");
+  add(new THREE.SphereGeometry(1.7, 6, 4), new THREE.MeshStandardMaterial({ color: 0x4c463e, roughness: 0.94 }), stones, "stone");
+  add(new THREE.CylinderGeometry(0.06, 0.16, 5.2, 5), new THREE.MeshStandardMaterial({ color: 0x3d2b1a, roughness: 0.9 }), twigs, "twig");
+  add(new THREE.CircleGeometry(1.1, 5), new THREE.MeshStandardMaterial({ color: 0x332418, roughness: 0.92, side: THREE.DoubleSide }), chips, "chip");
+  add(new THREE.CircleGeometry(1.2, 5), new THREE.MeshStandardMaterial({ color: 0x66421e, roughness: 0.9, side: THREE.DoubleSide }), leaves, "leaf");
+  add(new THREE.CircleGeometry(1.5, 6), new THREE.MeshStandardMaterial({ color: 0x1f2914, roughness: 0.96, side: THREE.DoubleSide }), moss, "moss");
+  terrainGroup.userData.roadFerns = ferns;
+  terrainGroup.userData.roadReeds = reeds;
+  placeRoadPlantScatter(map);
+}
+
+function placeRoadPlantScatter(map) {
+  const ferns = terrainGroup.userData.roadFerns || [];
+  const reeds = terrainGroup.userData.roadReeds || [];
+  const jobs = [
+    ["road_fern", ferns],
+    ["road_reed", reeds],
+  ];
+  const waiting = [];
+  for (const [model, spots] of jobs) {
+    if (!spots.length) continue;
+    const url = envUrl(model);
+    const src = templates.get(url);
+    if (!src) {
+      if (!templates.has(url)) waiting.push(url);
+      continue;
+    }
+    src.updateMatrixWorld(true);
+    const meshes = [];
+    src.traverse((child) => {
+      if (child.isMesh) meshes.push(child);
+    });
+    const dummy = new THREE.Object3D();
+    const final = new THREE.Matrix4();
+    for (const mesh of meshes) {
+      const prev = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+      const mat = standardFrom(prev, mesh);
+      const inst = new THREE.InstancedMesh(mesh.geometry, mat, spots.length);
+      const local = mesh.matrixWorld.clone();
+      spots.forEach((spot, i) => {
+        dummy.position.set(spot[0], spot[1], spot[2]);
+        dummy.rotation.set(0, spot[3], 0);
+        dummy.scale.setScalar(21 * spot[4]);
+        dummy.updateMatrix();
+        final.multiplyMatrices(dummy.matrix, local);
+        inst.setMatrixAt(i, final);
+      });
+      inst.castShadow = false;
+      inst.receiveShadow = true;
+      inst.frustumCulled = false;
+      terrainGroup.add(inst);
+    }
+  }
+  if (waiting.length) loadUrls(waiting, () => { if (mapRef === map) placeRoadPlantScatter(map); });
+}
+
 function buildTerrain(map) {
   while (terrainGroup.children.length) terrainGroup.remove(terrainGroup.children[0]);
   const wallTown = [];
@@ -774,6 +1276,12 @@ function buildTerrain(map) {
   const lookup = new Map();
   const ts = map.tileSize;
   const road = map.art === "road";
+  if (road) {
+    roadHeightCache = null;
+    while (terrainGroup.children.length) terrainGroup.remove(terrainGroup.children[0]);
+    buildRoadTerrain(map);
+    return;
+  }
   const cryptZone = map.art === "crypt";
   const millZone = map.art === "mill";
   const gallowsZone = map.art === "gallows";
@@ -786,22 +1294,23 @@ function buildTerrain(map) {
     if (found != null) return found;
     const id = positions.length / 3;
     lookup.set(key, id);
-    let y = gallowsZone ? 0.04 : 0.08;
+    let y = road ? 0 : gallowsZone ? 0.04 : 0.08;
     let wet = 0;
     let flood = 0;
     if (millZone) {
       flood = millRace(c, r);
       y = 0.05 - flood * 0.08;
     }
-    if (river) {
+    if (road) {
+      y = roadHeightAt(map, c * ts, r * ts);
+      wet = y < -1 ? 1 : 0;
+    } else if (river) {
       const sample = river[Math.max(0, Math.min(river.length - 1, Math.round(c)))];
       if (sample && !onDeckCorner(map, c, r)) {
         const edge = Math.abs(r - sample.mid) - (sample.half - 0.45);
         if (edge < 1.7) {
           const t = Math.max(0, Math.min(1, (1.7 - edge) / 1.7));
-          const shaped = t * t * (3 - 2 * t);
-          y = 0.08 - 0.82 * shaped;
-          wet = shaped;
+          wet = t * t * (3 - 2 * t);
         }
       }
     }
@@ -913,14 +1422,14 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
   const kit = mode === "kit";
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: kit || yard ? 0.78 : 0.96,
+    roughness: kit || yard || road ? 0.78 : 0.96,
     metalness: 0,
-    normalMap: kit ? maps.townCobbleN || null : yard ? maps.yardEarthN || null : null,
-    roughnessMap: kit ? maps.townCobbleR || null : yard ? maps.yardEarthR || null : null,
+    normalMap: kit ? maps.townCobbleN || null : yard ? maps.yardEarthN || null : road ? maps.roadGrassN || null : null,
+    roughnessMap: kit ? maps.townCobbleR || null : yard ? maps.yardEarthR || null : road ? maps.roadGrassR || null : null,
   });
   if (mat.normalMap) {
     mat.normalMap.colorSpace = THREE.NoColorSpace;
-    mat.normalScale = new THREE.Vector2(kit || yard ? 2.15 : 0.85, kit || yard ? 2.15 : 0.85);
+    mat.normalScale = new THREE.Vector2(kit || yard || road ? 2.15 : 0.85, kit || yard || road ? 2.15 : 0.85);
   }
   if (mat.roughnessMap) mat.roughnessMap.colorSpace = THREE.NoColorSpace;
   mat.onBeforeCompile = (shader) => {
@@ -940,6 +1449,15 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
     shader.uniforms.uTownMud = { value: maps.townMud || maps.mud || null };
     shader.uniforms.uYardPath = { value: maps.yardPath || maps.graveyard || null };
     shader.uniforms.uYardStone = { value: maps.yardStone || maps.cobble || null };
+    shader.uniforms.uRoadGrass = { value: maps.roadGrass || maps.grass || null };
+    shader.uniforms.uRoadMud = { value: maps.roadMud || maps.mud || null };
+    shader.uniforms.uRoadBank = { value: maps.roadBank || maps.moss || null };
+    shader.uniforms.uRoadStone = { value: maps.roadStone || maps.cobble || null };
+    shader.uniforms.uRoadGrassH = { value: maps.roadGrassH || maps.roadGrass || null };
+    shader.uniforms.uRoadMudH = { value: maps.roadMudH || maps.roadMud || null };
+    shader.uniforms.uRoadBankH = { value: maps.roadBankH || maps.roadBank || null };
+    shader.uniforms.uRoadStoneH = { value: maps.roadStoneH || maps.roadStone || null };
+    shader.uniforms.uRoadWaterN = { value: maps.roadWaterN || maps.roadBankN || null };
     shader.uniforms.uYard = { value: yard ? 1 : 0 };
     shader.uniforms.uRoad = { value: road ? 1 : 0 };
     shader.uniforms.uCryptZone = { value: cryptZone ? 1 : 0 };
@@ -975,6 +1493,15 @@ uniform sampler2D uTownCobble;
 uniform sampler2D uTownMud;
 uniform sampler2D uYardPath;
 uniform sampler2D uYardStone;
+uniform sampler2D uRoadGrass;
+uniform sampler2D uRoadMud;
+uniform sampler2D uRoadBank;
+uniform sampler2D uRoadStone;
+uniform sampler2D uRoadGrassH;
+uniform sampler2D uRoadMudH;
+uniform sampler2D uRoadBankH;
+uniform sampler2D uRoadStoneH;
+uniform sampler2D uRoadWaterN;
 uniform float uYard;
 uniform float uRoad;
 uniform float uCryptZone;
@@ -1045,35 +1572,36 @@ if (uYard > 0.5) {
   path = mud;
 }
 if (uRoad > 0.5) {
-  vec2 gA = vWorld / 188.0;
-  vec2 gB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 430.0);
-  vec2 gC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 98.0);
-  vec3 meadow = texture2D(uGrass, gA).rgb * 0.46
-    + texture2D(uMoss, gB).rgb * 0.36
-    + texture2D(uGrass, gC).rgb * 0.18;
-  float rWide = yardNoise(vWorld / 510.0);
-  float rMid = yardNoise(mat2(0.62, -0.78, 0.78, 0.62) * (vWorld / 205.0));
-  float rFine = yardNoise(vWorld / 82.0);
-  meadow *= mix(vec3(0.86, 0.95, 1.04), vec3(1.02, 0.98, 0.90), smoothstep(0.28, 0.72, rWide));
-  meadow *= 0.86 + (rMid - 0.5) * 0.06 + (rFine - 0.5) * 0.028;
-  float gLum = dot(meadow, vec3(0.30, 0.52, 0.18));
-  meadow = mix(vec3(gLum), meadow, 0.58);
-  meadow *= 0.66;
+  vec2 gA = vWorld / 92.0;
+  vec2 gB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 210.0);
+  vec2 gC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
+  vec2 gD = mat2(0.28, -0.96, 0.96, 0.28) * (vWorld / 147.0);
+  vec3 meadow = texture2D(uRoadGrass, gA).rgb * 0.58
+    + texture2D(uRoadGrass, gB).rgb * 0.28
+    + texture2D(uRoadGrass, gC).rgb * 0.14;
+  meadow = mix(meadow, texture2D(uRoadGrass, gD).rgb, 0.22 + 0.16 * yardNoise(vWorld / 73.0));
+  float rWide = yardNoise(vWorld / 280.0);
+  float rMid = yardNoise(mat2(0.66, -0.75, 0.75, 0.66) * (vWorld / 110.0));
+  meadow *= mix(vec3(0.78, 0.92, 0.70), vec3(0.96, 1.02, 0.78), smoothstep(0.28, 0.72, rWide));
+  meadow *= 0.96 + (rMid - 0.5) * 0.10;
   vec2 mA = vWorld / 84.0;
-  vec2 mB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 230.0);
-  vec3 mud = texture2D(uMud, mA).rgb * 0.62 + texture2D(uMud, mB).rgb * 0.38;
-  float mLum = dot(mud, vec3(0.30, 0.52, 0.18));
-  mud = mix(vec3(mLum), mud, 0.9);
-  mud *= vec3(1.42, 0.94, 0.5);
-  mud *= 1.16;
+  vec2 mB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 196.0);
+  vec3 mud = texture2D(uRoadMud, mA).rgb * 0.64 + texture2D(uRoadMud, mB).rgb * 0.36;
+  float wetMud = yardNoise(vWorld / 64.0);
+  mud *= mix(vec3(1.18, 0.92, 0.62), vec3(0.78, 0.70, 0.58), smoothstep(0.40, 0.72, wetMud));
+  float along = vWorld.x * 0.35 + vWorld.y * 0.94;
+  float across = -vWorld.x * 0.94 + vWorld.y * 0.35;
+  float rut = yardNoise(vec2(across / 26.0, along / 140.0));
+  mud = mix(mud, mud * vec3(0.55, 0.50, 0.44), smoothstep(0.42, 0.64, rut) * 0.62);
   ground = meadow;
   path = mud;
-  vec2 sA = vWorld / 146.0;
-  vec2 sB = mat2(0.74, -0.67, 0.67, 0.74) * (vWorld / 340.0);
-  stone = texture2D(uCliff, sA).rgb * 0.62 + texture2D(uCliff, sB).rgb * 0.38;
-  float sLum = dot(stone, vec3(0.30, 0.52, 0.18));
-  stone = mix(vec3(sLum), stone, 0.40);
-  stone *= vec3(0.70, 0.76, 0.88);
+  vec2 sA = vWorld / 92.0;
+  vec2 sB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 210.0);
+  vec2 sC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
+  stone = texture2D(uRoadStone, sA).rgb * 0.58
+    + texture2D(uRoadStone, sB).rgb * 0.28
+    + texture2D(uRoadStone, sC).rgb * 0.14;
+  stone *= vec3(0.78, 0.80, 0.76);
 }
 if (uBarrow > 0.5) {
   vec2 hA = vWorld / 86.0;
@@ -1146,13 +1674,31 @@ col = mix(col, stone, smoothstep(0.15, 0.85, vBlend.y));
 col = mix(col, cryptC, smoothstep(0.15, 0.85, vBlend.z));
 col = mix(col, wood, smoothstep(0.15, 0.85, vBlend.w));
 if (uRoad > 0.5) {
-  float rip = yardNoise(vWorld / 42.0);
-  float rip2 = yardNoise(mat2(0.86, -0.5, 0.5, 0.86) * (vWorld / 96.0));
-  vec3 deep = vec3(0.11, 0.22, 0.30);
-  deep += vec3(0.045, 0.07, 0.08) * (rip - 0.5) + vec3(0.02, 0.035, 0.04) * (rip2 - 0.5);
-  vec3 wetMud = path * vec3(0.62, 0.7, 0.74);
-  vec3 shore = mix(wetMud, deep, smoothstep(0.28, 0.78, vRiver));
-  col = mix(col, shore, smoothstep(0.04, 0.42, vRiver));
+  vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 64.0) - 0.5) * 160.0;
+  float fbm = yardNoise(warp / 28.0) * 0.52 + yardNoise(warp / 13.0) * 0.30 + yardNoise(warp / 7.0) * 0.18;
+  float roadMask = clamp(vBlend.x + (fbm - 0.5) * 1.7, 0.0, 1.0);
+  float gh = texture2D(uRoadGrassH, vWorld / 78.0).r;
+  float mh = texture2D(uRoadMudH, vWorld / 70.0).r;
+  float sh = texture2D(uRoadStoneH, vWorld / 64.0).r;
+  float bh = texture2D(uRoadBankH, vWorld / 74.0).r;
+  float roadT = smoothstep(0.12, 0.78, roadMask);
+  float wa = gh + (1.0 - roadT);
+  float wb = mh + roadT;
+  float hm = max(wa, wb) - 0.18;
+  roadT = max(wb - hm, 0.0) / max(max(wa - hm, 0.0) + max(wb - hm, 0.0), 1e-4);
+  col = mix(ground * vec3(0.92, 0.98, 0.78), path * vec3(1.15, 0.92, 0.68), roadT);
+  float cobbleT = smoothstep(0.18, 0.82, vBlend.y);
+  col = mix(col, stone * vec3(0.70, 0.72, 0.68), cobbleT);
+  vec3 bank = texture2D(uRoadBank, vWorld / 74.0).rgb * vec3(0.58, 0.62, 0.54);
+  float shore = smoothstep(0.02, 0.55, vRiver + (yardNoise(vWorld / 46.0) - 0.5) * 0.35);
+  col = mix(col, bank, shore * (1.0 - cobbleT));
+  float puddle = smoothstep(0.58, 0.78, yardNoise(vWorld / 54.0)) * roadT * (1.0 - cobbleT) * (1.0 - smoothstep(0.2, 0.6, vRiver));
+  puddle *= smoothstep(0.35, 0.62, 1.0 - mh);
+  col = mix(col, col * vec3(0.42, 0.48, 0.52), puddle);
+  vec3 nA = texture2D(uRoadWaterN, vWorld / 86.0).rgb;
+  vec3 deep = vec3(0.035, 0.07, 0.08) + vec3(0.03, 0.05, 0.055) * (nA.r - 0.5);
+  col = mix(col, deep, smoothstep(0.18, 0.72, vRiver));
+  col *= mix(0.78, 1.0, mix(gh, mh, roadT));
 }
 if (uCryptZone > 0.5) {
   vec2 cA = vWorld / 220.0;
@@ -1249,9 +1795,11 @@ if (uMill > 0.5) {
 }
 diffuseColor.rgb = col;`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-if (uKit > 0.5 || uYard > 0.5) {
+if (uKit > 0.5 || uYard > 0.5 || uRoad > 0.5) {
   float wetPatch = smoothstep(0.32, 0.72, yardNoise(vWorld / 64.0));
-  roughnessFactor = mix(roughnessFactor, uYard > 0.5 ? 0.16 : 0.24, wetPatch * (uYard > 0.5 ? 0.82 : 0.72));
+  float wetAmt = uRoad > 0.5 ? max(wetPatch, vRiver) : wetPatch;
+  float roadPuddle = uRoad > 0.5 ? smoothstep(0.58, 0.78, yardNoise(vWorld / 54.0)) : 0.0;
+  roughnessFactor = mix(roughnessFactor, uRoad > 0.5 ? 0.08 : ((uYard > 0.5) ? 0.14 : 0.24), max(wetAmt, roadPuddle) * ((uYard > 0.5 || uRoad > 0.5) ? 0.9 : 0.72));
 }`);
   };
   return mat;
@@ -1474,7 +2022,7 @@ function buildKitProps(map) {
     const url = envUrl(model);
     const src = templates.get(url);
     if (src) {
-      instanceKit(src, list, map.art === "kit", map.art === "graveyard");
+      instanceKit(src, list, map.art === "kit", map.art === "graveyard" || map.art === "road");
       continue;
     }
     if (!templates.has(url) && !modelLoading.has(url) && !waiting.includes(url)) waiting.push(url);
@@ -1556,7 +2104,8 @@ function instanceKit(src, list, town, yard) {
     inst.frustumCulled = false;
     const local = mesh.matrixWorld.clone();
     list.forEach((prop, i) => {
-      dummy.position.set(prop.x, prop.lift || 0, prop.y);
+      const groundY = mapRef && mapRef.art === "road" ? roadPropGround(mapRef, prop) : 0;
+      dummy.position.set(prop.x, (prop.lift || 0) + groundY, prop.y);
       dummy.rotation.set(0, prop.yaw || 0, 0);
       dummy.scale.setScalar(21 * (prop.scale || 1));
       dummy.updateMatrix();
@@ -1599,7 +2148,8 @@ function placeKit(prop) {
   // Geometry is shared by every copy, so the roof paint runs once.
   // Town keeps the darker slate; the old lift made those roofs read as pale holes.
   const yard = mapRef && mapRef.art === "graveyard";
-  if (!town && !yard && !src.userData.roofsBright) {
+  const road = mapRef && mapRef.art === "road";
+  if (!town && !yard && !road && !src.userData.roofsBright) {
     brightenRoofs(src);
     src.userData.roofsBright = true;
   }
@@ -1618,20 +2168,20 @@ function placeKit(prop) {
   wrap.add(obj);
   wrap.scale.setScalar(21 * (prop.scale || 1));
   wrap.rotation.y = prop.yaw || 0;
-  wrap.position.set(prop.x, 0, prop.y);
+  wrap.position.set(prop.x, mapRef && mapRef.art === "road" ? roadPropGround(mapRef, prop) : 0, prop.y);
   wrap.traverse((child) => {
     child.frustumCulled = false;
     if (child.isMesh) {
       // The fire bowl sits around its own point light. Letting that rim cast
       // shadows stamps a hard dark ring on the flagstones.
-      const fireBowl = (town || (mapRef && mapRef.art === "graveyard")) && (prop.light === "lantern" || prop.light === "torch") && /bowl|ember|brazier|torch|lantern/.test(child.name || "");
+      const fireBowl = (town || yard || road) && (prop.light === "lantern" || prop.light === "torch" || prop.light === "fire") && /bowl|ember|brazier|torch|lantern/.test(child.name || "");
       child.castShadow = !fireBowl;
       child.receiveShadow = !fireBowl;
     }
   });
   if (prop.smoke) addChimneySmoke(wrap);
-  if (yard && prop.model === "yard_brazier") addYardFire(wrap);
-  if (yard && prop.model === "yard_lantern") addYardLanternGlow(wrap);
+  if ((yard && prop.model === "yard_brazier") || (road && prop.model === "road_brazier")) addYardFire(wrap);
+  if ((yard && prop.model === "yard_lantern") || (road && prop.model === "road_lantern")) addYardLanternGlow(wrap);
   propGroup.add(wrap);
   return true;
 }
@@ -3377,8 +3927,10 @@ function keepPbrMaps(mat, prev) {
 function standardFrom(prev, mesh) {
   const hasColor = !!(mesh && mesh.geometry && mesh.geometry.getAttribute("color"));
   const pbr = !!(prev && (prev.normalMap || (prev.metalness != null && prev.metalness > 0.12) || (prev.name && String(prev.name).startsWith("town_")) || (prev.name && String(prev.name).startsWith("warden_"))));
+  const cutout = !!(prev && (prev.alphaTest > 0.01 || prev.alphaMap));
+  const foliage = cutout && /fern|leaf|grass|frond/.test(String(prev && prev.name ? prev.name : ""));
   const mat = new THREE.MeshStandardMaterial({
-    color: prev && prev.color ? prev.color.clone() : new THREE.Color(0xffffff),
+    color: foliage ? new THREE.Color(0.40, 0.48, 0.32) : (prev && prev.color ? prev.color.clone() : new THREE.Color(0xffffff)),
     map: prev && prev.map ? prev.map : null,
     vertexColors: hasColor || !!(prev && prev.vertexColors),
     roughness: pbr
@@ -3390,7 +3942,7 @@ function standardFrom(prev, mesh) {
     side: THREE.DoubleSide,
     transparent: false,
     opacity: 1,
-    alphaTest: 0,
+    alphaTest: cutout ? Math.max(prev.alphaTest || 0, 0.45) : 0,
     depthWrite: true,
     emissive: prev && prev.emissive ? prev.emissive.clone() : new THREE.Color(0x000000),
     emissiveMap: prev && prev.emissiveMap ? prev.emissiveMap : null,

@@ -10,6 +10,11 @@ var _materials: Dictionary = {}
 var _lights := 0
 var _mesh_cache: Dictionary = {}
 var _art := ""
+var _road_map: Dictionary = {}
+var _road_heights := PackedFloat32Array()
+var _road_grid_w := 0
+var _road_grid_h := 0
+var _road_step := 8.0
 
 
 func build(map: Dictionary) -> Node3D:
@@ -18,7 +23,13 @@ func build(map: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Zone"
 	_art = str(map.get("art", ""))
+	_road_map = map if _art == "road" else {}
+	if _art == "road":
+		_build_road_heights(map)
 	root.add_child(_terrain(map, _art))
+	if _art == "road":
+		root.add_child(_road_water(map))
+		root.add_child(_road_scatter(map))
 	root.add_child(_props(map))
 	GrimModels.ensure_tree_materials(root)
 	return root
@@ -37,6 +48,8 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
 	var tiles: Array = map.get("tiles", [])
 	var modeled := _modeled_walls(art)
+	if art == "road":
+		return _road_terrain(map)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for row in rows:
@@ -70,6 +83,8 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 		inst.material_override = _town_ground_material()
 	elif art == "graveyard":
 		inst.material_override = _graveyard_ground_material()
+	elif art == "road":
+		inst.material_override = _road_ground_material()
 	else:
 		var mat := StandardMaterial3D.new()
 		mat.roughness = 0.92
@@ -149,6 +164,670 @@ func _graveyard_ground_material() -> Material:
 	return fallback
 
 
+func _road_ground_material() -> Material:
+	var shader := load("res://shaders/road_ground.gdshader")
+	var grass := _load_tex("res://assets/textures/road_grass_albedo.jpg")
+	var mud := _load_tex("res://assets/textures/road_mud_albedo.jpg")
+	var bank := _load_tex("res://assets/textures/road_bank_albedo.jpg")
+	var stone := _load_tex("res://assets/textures/road_stone_albedo.jpg")
+	if shader is Shader and grass and mud and bank and stone:
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("grass_tex", grass)
+		mat.set_shader_parameter("mud_tex", mud)
+		mat.set_shader_parameter("bank_tex", bank)
+		mat.set_shader_parameter("stone_tex", stone)
+		var pairs := {
+			"grass_n": "road_grass_normal.jpg",
+			"mud_n": "road_mud_normal.jpg",
+			"bank_n": "road_bank_normal.jpg",
+			"stone_n": "road_stone_normal.jpg",
+			"water_n": "road_water_normal.jpg",
+			"grass_h": "road_grass_height.png",
+			"mud_h": "road_mud_height.png",
+			"bank_h": "road_bank_height.png",
+			"stone_h": "road_stone_height.png",
+			"grass_r": "road_grass_rough.png",
+			"mud_r": "road_mud_rough.png",
+			"bank_r": "road_bank_rough.png",
+			"stone_r": "road_stone_rough.png",
+			"grass_ao": "road_grass_ao.png",
+			"mud_ao": "road_mud_ao.png",
+		}
+		for key in pairs.keys():
+			var tex := _load_tex("res://assets/textures/" + str(pairs[key]))
+			if tex:
+				mat.set_shader_parameter(key, tex)
+		mat.set_shader_parameter("normal_depth", 1.35)
+		return mat
+	var fallback := StandardMaterial3D.new()
+	fallback.roughness = 0.72
+	fallback.metallic = 0.0
+	fallback.vertex_color_use_as_albedo = false
+	if grass:
+		fallback.albedo_texture = grass
+		fallback.uv1_scale = Vector3(1.0 / 92.0, 1.0 / 92.0, 1.0)
+		fallback.texture_repeat = true
+	return fallback
+
+
+func _road_walk_tile(tile: int) -> bool:
+	return tile != GrimSim.T_WALL and tile != GrimSim.T_WELL and tile != GrimSim.T_WATER
+
+
+func _road_tile(map: Dictionary, col: int, row: int) -> int:
+	var cols := int(map.get("cols", 0))
+	var rows := int(map.get("rows", 0))
+	if col < 0 or row < 0 or col >= cols or row >= rows:
+		return GrimSim.T_WALL
+	var tiles: Array = map.get("tiles", [])
+	var i := row * cols + col
+	if i < 0 or i >= tiles.size():
+		return GrimSim.T_WALL
+	return int(tiles[i])
+
+
+func _road_near_walk(map: Dictionary, col: int, row: int, radius: int) -> bool:
+	for dz in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			if _road_walk_tile(_road_tile(map, col + dx, row + dz)):
+				return true
+	return false
+
+
+func _road_hash(x: float, z: float) -> float:
+	return fposmod(sin(x * 12.9898 + z * 78.233) * 43758.5453, 1.0)
+
+
+func _road_channel(map: Dictionary, col: int, row: int) -> bool:
+	var tile := _road_tile(map, col, row)
+	if tile == GrimSim.T_WATER:
+		return true
+	# Bridge deck tiles sit over the river. The walkable surface is the stone model.
+	if tile == GrimSim.T_BRIDGE:
+		for dz in range(-2, 3):
+			for dx in range(-2, 3):
+				if _road_tile(map, col + dx, row + dz) == GrimSim.T_WATER:
+					return true
+		return false
+	# Pull the grassy bank back beside the span so water shows on both sides.
+	var beside_bridge := false
+	var beside_water := false
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var near := _road_tile(map, col + dx, row + dz)
+			if near == GrimSim.T_BRIDGE:
+				beside_bridge = true
+			if near == GrimSim.T_WATER:
+				beside_water = true
+	return beside_bridge and beside_water
+
+
+func _build_road_heights(map: Dictionary) -> void:
+	var cols := int(map.get("cols", 0))
+	var rows := int(map.get("rows", 0))
+	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
+	var subdiv := 4
+	_road_step = ts / float(subdiv)
+	_road_grid_w = cols * subdiv + 1
+	_road_grid_h = rows * subdiv + 1
+	var raw := PackedFloat32Array()
+	raw.resize(_road_grid_w * _road_grid_h)
+	var bed := -3.05 * METRE
+	var slope := 2.4 * ts
+	for gz in _road_grid_h:
+		for gx in _road_grid_w:
+			var x := float(gx) * _road_step
+			var z := float(gz) * _road_step
+			var col := clampi(int(floor(x / ts)), 0, cols - 1)
+			var row := clampi(int(floor(z / ts)), 0, rows - 1)
+			var h := 0.0
+			if _road_channel(map, col, row):
+				var best := slope
+				for dz in range(-4, 5):
+					for dx in range(-4, 5):
+						if _road_channel(map, col + dx, row + dz):
+							continue
+						var cx := (col + dx + 0.5) * ts
+						var cz := (row + dz + 0.5) * ts
+						best = minf(best, Vector2(x - cx, z - cz).length())
+				var t := clampf(best / slope, 0.0, 1.0)
+				var curve := 0.5 - 0.5 * cos(t * PI)
+				h = bed * curve
+			elif not _road_walk_tile(_road_tile(map, col, row)):
+				var near := 99.0
+				for dz in range(-5, 6):
+					for dx in range(-5, 6):
+						if _road_walk_tile(_road_tile(map, col + dx, row + dz)):
+							near = minf(near, Vector2(float(dx), float(dz)).length())
+				var rise_t := clampf((near - 1.2) / 3.6, 0.0, 1.0)
+				rise_t = rise_t * rise_t * (3.0 - 2.0 * rise_t)
+				h = rise_t * 0.85 * METRE
+			raw[gz * _road_grid_w + gx] = h
+	for _pass in 3:
+		var next := raw.duplicate()
+		for gz in range(1, _road_grid_h - 1):
+			for gx in range(1, _road_grid_w - 1):
+				var sum := 0.0
+				for oz in range(-1, 2):
+					for ox in range(-1, 2):
+						sum += raw[(gz + oz) * _road_grid_w + gx + ox]
+				next[gz * _road_grid_w + gx] = sum / 9.0
+		raw = next
+	# Keep the playable road and banks on the ground plane after smoothing.
+	for gz in _road_grid_h:
+		for gx in _road_grid_w:
+			var x := float(gx) * _road_step
+			var z := float(gz) * _road_step
+			var col := clampi(int(floor(x / ts)), 0, cols - 1)
+			var row := clampi(int(floor(z / ts)), 0, rows - 1)
+			var tile := _road_tile(map, col, row)
+			if _road_walk_tile(tile) and not _road_channel(map, col, row):
+				raw[gz * _road_grid_w + gx] = 0.0
+	_road_heights = raw
+
+
+func _road_prop_ground(prop: Dictionary) -> float:
+	var model := str(prop.get("model", ""))
+	var x := float(prop.get("x", 0.0))
+	var z := float(prop.get("y", 0.0))
+	var ts := float(_road_map.get("tileSize", GrimSim.TILE_SIZE))
+	var tile := _road_tile(_road_map, int(floor(x / ts)), int(floor(z / ts)))
+	# The bridge deck and anything standing on the road stay on the play plane.
+	if model == "bridge_stone" or tile == GrimSim.T_PATH or tile == GrimSim.T_BRIDGE:
+		return 0.0
+	return road_height_at(_road_map, x, z)
+
+
+func road_height_at(map: Dictionary, x: float, z: float) -> float:
+	if _road_heights.is_empty():
+		_build_road_heights(map)
+	var gx := clampf(x / _road_step, 0.0, float(_road_grid_w - 1))
+	var gz := clampf(z / _road_step, 0.0, float(_road_grid_h - 1))
+	var x0 := int(floor(gx))
+	var z0 := int(floor(gz))
+	var x1 := mini(x0 + 1, _road_grid_w - 1)
+	var z1 := mini(z0 + 1, _road_grid_h - 1)
+	var tx := gx - float(x0)
+	var tz := gz - float(z0)
+	var h00 := _road_heights[z0 * _road_grid_w + x0]
+	var h10 := _road_heights[z0 * _road_grid_w + x1]
+	var h01 := _road_heights[z1 * _road_grid_w + x0]
+	var h11 := _road_heights[z1 * _road_grid_w + x1]
+	return lerpf(lerpf(h00, h10, tx), lerpf(h01, h11, tx), tz)
+
+
+func _road_terrain(map: Dictionary) -> MeshInstance3D:
+	var cols := int(map.get("cols", 0))
+	var rows := int(map.get("rows", 0))
+	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
+	var tiles: Array = map.get("tiles", [])
+	var subdiv := 4
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in rows:
+		for col in cols:
+			var i := row * cols + col
+			if i >= tiles.size():
+				continue
+			for sy in subdiv:
+				for sx in subdiv:
+					var x0 := (col + float(sx) / subdiv) * ts
+					var z0 := (row + float(sy) / subdiv) * ts
+					var x1 := (col + float(sx + 1) / subdiv) * ts
+					var z1 := (row + float(sy + 1) / subdiv) * ts
+					_road_sculpt_quad(st, map, tiles, cols, rows, col, row, x0, z0, x1, z1)
+	st.generate_normals()
+	var inst := MeshInstance3D.new()
+	inst.mesh = st.commit()
+	inst.name = "Ground"
+	inst.material_override = _road_ground_material()
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return inst
+
+
+func _road_sculpt_quad(st: SurfaceTool, map: Dictionary, tiles: Array, cols: int, rows: int, col: int, row: int, x0: float, z0: float, x1: float, z1: float) -> void:
+	var pts := [Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1)]
+	var order := [0, 1, 2, 0, 2, 3]
+	for idx in order:
+		var p: Vector2 = pts[idx]
+		var y := road_height_at(map, p.x, p.y)
+		var tint := _road_corner_tint(tiles, cols, rows, col + (1 if p.x > (col + 0.5) * float(map.get("tileSize", 32)) else 0), row + (1 if p.y > (row + 0.5) * float(map.get("tileSize", 32)) else 0))
+		st.set_color(tint)
+		st.set_uv(p)
+		st.add_vertex(Vector3(p.x, y, p.y))
+
+
+func _road_value_noise(x: float, z: float) -> float:
+	var x0 := floorf(x)
+	var z0 := floorf(z)
+	var tx := x - x0
+	var tz := z - z0
+	tx = tx * tx * (3.0 - 2.0 * tx)
+	tz = tz * tz * (3.0 - 2.0 * tz)
+	var a := _road_hash(x0, z0)
+	var b := _road_hash(x0 + 1.0, z0)
+	var c := _road_hash(x0, z0 + 1.0)
+	var d := _road_hash(x0 + 1.0, z0 + 1.0)
+	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), tz)
+
+
+func _road_fbm(x: float, z: float) -> float:
+	var sum := 0.0
+	var amp := 0.52
+	var freq := 1.0
+	var norm := 0.0
+	for _i in 4:
+		sum += _road_value_noise(x * freq, z * freq) * amp
+		norm += amp
+		freq *= 2.07
+		amp *= 0.5
+	return sum / norm
+
+
+func _road_anchor(model_name: String) -> bool:
+	return model_name.begins_with("road_rock") or model_name.begins_with("road_dead") or model_name == "road_snag" or model_name == "road_alder" or model_name == "road_beech" or model_name == "road_cart" or model_name == "road_wheel"
+
+
+func _road_near_anchor(anchors: Array, x: float, z: float, radius: float) -> bool:
+	var r2 := radius * radius
+	for point in anchors:
+		var dx: float = x - float(point.x)
+		var dz: float = z - float(point.y)
+		if dx * dx + dz * dz <= r2:
+			return true
+	return false
+
+
+func _road_near_tile(map: Dictionary, x: float, z: float, tile: int, radius: int) -> bool:
+	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
+	var col := int(floor(x / ts))
+	var row := int(floor(z / ts))
+	for dz in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			if _road_tile(map, col + dx, row + dz) == tile:
+				return true
+	return false
+
+
+func _road_scatter(map: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = "RoadScatter"
+	var cols := int(map.get("cols", 0))
+	var rows := int(map.get("rows", 0))
+	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
+	var anchors: Array = []
+	for prop in map.get("props", []):
+		if typeof(prop) != TYPE_DICTIONARY:
+			continue
+		if _road_anchor(str(prop.get("model", ""))):
+			anchors.append(Vector2(float(prop.get("x", 0.0)), float(prop.get("y", 0.0))))
+	var clumps: Array = [[], [], []]
+	var clump_colors: Array = [[], [], []]
+	var pebbles: Array[Transform3D] = []
+	var stones: Array[Transform3D] = []
+	var twigs: Array[Transform3D] = []
+	var chips: Array[Transform3D] = []
+	var leaves: Array[Transform3D] = []
+	var moss: Array[Transform3D] = []
+	var ferns: Array[Transform3D] = []
+	var reeds: Array[Transform3D] = []
+	var sedges: Array[Transform3D] = []
+	var step := 13.0
+	var x := step
+	while x < float(cols - 1) * ts:
+		var z := step
+		while z < float(rows - 1) * ts:
+			var col := int(floor(x / ts))
+			var row := int(floor(z / ts))
+			var tile := _road_tile(map, col, row)
+			if tile == GrimSim.T_WATER or tile == GrimSim.T_BRIDGE:
+				z += step
+				continue
+			var y := road_height_at(map, x, z)
+			if y < -0.4:
+				z += step
+				continue
+			var patch := _road_fbm(x / 86.0, z / 86.0)
+			var drift := _road_fbm(x / 31.0 + 8.0, z / 31.0 - 3.0)
+			var near_water := _road_near_tile(map, x, z, GrimSim.T_WATER, 2)
+			var near_path := _road_near_tile(map, x, z, GrimSim.T_PATH, 1)
+			var near_anchor := _road_near_anchor(anchors, x, z, 46.0)
+			var verge := tile == GrimSim.T_PATH
+			var cover := patch * 0.62 + drift * 0.38
+			if near_anchor:
+				cover += 0.16
+			if near_path and not verge:
+				cover += 0.1
+			if near_water:
+				cover += 0.08
+			var hx := _road_hash(x * 0.17, z * 0.13)
+			var hz := _road_hash(z * 0.19, x * 0.11)
+			var px := x + (hx - 0.5) * step * 0.85
+			var pz := z + (hz - 0.5) * step * 0.85
+			y = road_height_at(map, px, pz)
+			if y < -0.4:
+				z += step
+				continue
+			if verge:
+				var lx := fposmod(px, ts) / ts
+				var lz := fposmod(pz, ts) / ts
+				var edge := lx < 0.22 or lx > 0.78 or lz < 0.22 or lz > 0.78
+				if edge and hx > 0.62:
+					var ps := 1.05 + hz * 0.7
+					pebbles.append(_scatter_xform(px, y, pz, hx * TAU, ps, ps * 0.42, ps * 0.75, 0.0))
+				if edge and hz > 0.92:
+					clumps[0].append(_scatter_xform(px, y, pz, hz * TAU, 0.42, 0.28, 0.42, (hx - 0.5) * 0.12))
+				z += step
+				continue
+			var accent := near_anchor or near_water or (near_path and cover > 0.58)
+			var sparse := cover > 0.76 and hx > 0.7
+			if (accent and cover > 0.5 and hx > 0.28) or sparse:
+				var kind := 0 if drift < 0.42 else (2 if drift > 0.68 else 1)
+				var sc := 0.95 + hx * 0.75
+				var tall := sc * (0.95 + hz * 0.3) * 0.72
+				var tilt := (hz - 0.5) * 0.16
+				clumps[kind].append(_scatter_xform(px, y, pz, hx * TAU, sc, tall, sc, tilt))
+				clump_colors[kind].append(Color(0.9 + hx * 0.12, 0.92 + hz * 0.1, 0.78 + hx * 0.12))
+			if cover > 0.46 and near_anchor and hz > 0.55:
+				ferns.append(_scatter_xform(px + 8.0, y, pz - 6.0, hz * TAU, 0.42 + hx * 0.18, 0.42 + hx * 0.18, 0.42 + hx * 0.18, 0.0))
+			if cover <= 0.46 and hx > 0.78:
+				moss.append(_scatter_xform(px, y + 0.15, pz, hz * TAU, 1.1 + hx, 1.0, 0.9 + hz, 0.0))
+			if (near_path or near_anchor or hz > 0.55) and hx > 0.48:
+				var ps2 := 1.7 + hz * 1.1
+				pebbles.append(_scatter_xform(px + 4.0, y, pz - 3.0, hz * TAU, ps2, ps2 * 0.4, ps2 * 0.8, 0.0))
+			if near_path and drift > 0.62 and hz > 0.45:
+				stones.append(_scatter_xform(px - 5.0, y, pz + 4.0, hx * TAU, 1.3 + hz, 0.45, 1.0 + hx * 0.4, 0.0))
+			if hx > 0.62 and not near_water:
+				twigs.append(_scatter_xform(px, y + 0.35, pz, hz * TAU, 1.15 + hx * 0.6, 1.1, 1.3 + hz * 0.7, 1.25))
+			if near_anchor and hz > 0.72:
+				chips.append(_scatter_xform(px + 3.0, y + 0.2, pz + 2.0, hx * TAU, 0.9 + hz, 0.7, 1.1, 0.15))
+			if hz > 0.42:
+				leaves.append(_scatter_xform(px - 2.0, y + 0.12, pz + 3.0, hx * TAU, 1.5 + hx * 0.7, 1.0, 1.4 + hz * 0.5, 0.05))
+			if near_water and cover > 0.52 and hx > 0.42:
+				reeds.append(_scatter_xform(px, y, pz, hx * TAU, 0.55 + hz * 0.25, 0.7 + hx * 0.3, 0.55 + hz * 0.25, 0.0))
+				sedges.append(_scatter_xform(px + 5.0, y, pz + 4.0, hz * TAU, 0.8 + hx * 0.4, (1.0 + hz * 0.45) * 0.72, 0.8, (hx - 0.5) * 0.1))
+			z += step
+		x += step
+	for kind in 3:
+		_add_scatter_mesh(root, _grass_clump_mesh(kind), clumps[kind], clump_colors[kind])
+	_add_scatter_mesh(root, _pebble_mesh(), pebbles, [])
+	_add_scatter_mesh(root, _fieldstone_mesh(), stones, [])
+	_add_scatter_mesh(root, _twig_mesh(), twigs, [])
+	_add_scatter_mesh(root, _bark_chip_mesh(), chips, [])
+	_add_scatter_mesh(root, _leaf_cluster_mesh(), leaves, [])
+	_add_scatter_mesh(root, _moss_patch_mesh(), moss, [])
+	_add_scatter_mesh(root, _grass_clump_mesh(2), sedges, [])
+	_add_model_scatter(root, "road_fern", ferns)
+	_add_model_scatter(root, "road_reed", reeds)
+	return root
+
+
+func _scatter_xform(x: float, y: float, z: float, yaw: float, sx: float, sy: float, sz: float, tilt: float) -> Transform3D:
+	var basis := Basis.from_euler(Vector3(tilt, yaw, tilt * 0.45)).scaled(Vector3(sx, sy, sz))
+	return Transform3D(basis, Vector3(x, y, z))
+
+
+func _add_scatter_mesh(root: Node3D, mesh: Mesh, spots: Array, colors: Array) -> void:
+	if spots.is_empty() or mesh == null:
+		return
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = colors.size() == spots.size()
+	multi.mesh = mesh
+	multi.instance_count = spots.size()
+	for i in spots.size():
+		multi.set_instance_transform(i, spots[i])
+		if multi.use_colors:
+			multi.set_instance_color(i, colors[i])
+	var inst := MultiMeshInstance3D.new()
+	inst.multimesh = multi
+	_bind_multimesh_material(inst, mesh)
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(inst)
+
+
+func _add_model_scatter(root: Node3D, model_name: String, spots: Array) -> void:
+	if spots.is_empty():
+		return
+	var path := _model_path(model_name)
+	if path == "":
+		return
+	var parts := _mesh_parts(path)
+	for part in parts:
+		var mesh: Mesh = part["mesh"]
+		if mesh == null:
+			continue
+		var local: Transform3D = part["xform"]
+		var placed: Array[Transform3D] = []
+		for spot in spots:
+			var scaled := Transform3D(Basis.from_scale(Vector3.ONE * METRE), Vector3.ZERO)
+			placed.append(spot * scaled * local)
+		_add_scatter_mesh(root, mesh, placed, [])
+
+
+func _grass_clump_mesh(kind: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color.WHITE
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.94
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	var blades := 9 if kind == 0 else (11 if kind == 1 else 14)
+	for i in blades:
+		var hx := _road_hash(float(kind) * 3.1 + float(i), 1.7)
+		var hz := _road_hash(float(i) * 2.4, float(kind) + 4.2)
+		var outer := i >= int(blades * 0.45)
+		var straw := hz > 0.82
+		var yaw := float(i) / float(blades) * TAU + hx * 0.35
+		var length := (7.4 + hx * 2.2) if not outer else (11.5 + hz * 4.2)
+		if kind == 2:
+			length *= 1.16
+		var width := ((0.95 + hx * 0.28) if not outer else (1.2 + hz * 0.35)) * 0.35
+		var droop := (4.2 + hx * 1.8) if not outer else (7.4 + hz * 2.8)
+		var twist := (hx - 0.5) * 0.7
+		_add_grass_blade(st, yaw, length, width, droop, twist, straw)
+	return st.commit()
+
+
+func _add_grass_blade(st: SurfaceTool, yaw: float, length: float, width: float, droop: float, twist: float, straw: bool) -> void:
+	var rings: Array = []
+	for step in 5:
+		var t := float(step) / 4.0
+		var bend_yaw := yaw + twist * t
+		var c := cos(bend_yaw)
+		var s := sin(bend_yaw)
+		var outward := droop * t * t
+		var rise := length * (t - 0.32 * t * t * t)
+		var half := width * (1.0 - t * 0.92)
+		var mid := Vector3(c * outward, rise, s * outward)
+		var side := Vector3(-s * half, 0.0, c * half)
+		var shade := _grass_blade_color(t, straw)
+		var normal := Vector3(s * 0.35, 0.9, -c * 0.35).normalized()
+		rings.append([mid - side, mid + side, shade, normal])
+	for step in 4:
+		var a: Array = rings[step]
+		var b: Array = rings[step + 1]
+		_grass_tri(st, a[0], a[2], a[3], a[1], a[2], a[3], b[1], b[2], b[3])
+		_grass_tri(st, a[0], a[2], a[3], b[1], b[2], b[3], b[0], b[2], b[3])
+
+
+func _grass_blade_color(t: float, straw: bool) -> Color:
+	var root := Color(0.07, 0.08, 0.04)
+	var mid := Color(0.2, 0.24, 0.11) if not straw else Color(0.26, 0.2, 0.1)
+	var tip := Color(0.32, 0.34, 0.16) if not straw else Color(0.42, 0.33, 0.16)
+	if t < 0.45:
+		return root.lerp(mid, t / 0.45)
+	return mid.lerp(tip, (t - 0.45) / 0.55)
+
+
+func _grass_tri(st: SurfaceTool, a: Vector3, ca: Color, na: Vector3, b: Vector3, cb: Color, nb: Vector3, c: Vector3, cc: Color, nc: Vector3) -> void:
+	st.set_color(ca)
+	st.set_normal(na)
+	st.add_vertex(a)
+	st.set_color(cb)
+	st.set_normal(nb)
+	st.add_vertex(b)
+	st.set_color(cc)
+	st.set_normal(nc)
+	st.add_vertex(c)
+
+
+func _pebble_mesh() -> ArrayMesh:
+	return _rock_mesh(Color(0.34, 0.31, 0.27), 1.15, 0.55, 0.9)
+
+
+func _fieldstone_mesh() -> ArrayMesh:
+	return _rock_mesh(Color(0.3, 0.28, 0.24), 1.8, 0.38, 1.35)
+
+
+func _rock_mesh(color: Color, rx: float, ry: float, rz: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.94
+	st.set_material(mat)
+	var rings := 4
+	var segs := 6
+	for i in rings:
+		var v0 := float(i) / float(rings)
+		var v1 := float(i + 1) / float(rings)
+		for s in segs:
+			var a0 := TAU * float(s) / float(segs)
+			var a1 := TAU * float(s + 1) / float(segs)
+			var p00 := Vector3(cos(a0) * sin(v0 * PI) * rx, cos(v0 * PI) * ry, sin(a0) * sin(v0 * PI) * rz)
+			var p10 := Vector3(cos(a1) * sin(v0 * PI) * rx, cos(v0 * PI) * ry, sin(a1) * sin(v0 * PI) * rz)
+			var p01 := Vector3(cos(a0) * sin(v1 * PI) * rx, cos(v1 * PI) * ry, sin(a0) * sin(v1 * PI) * rz)
+			var p11 := Vector3(cos(a1) * sin(v1 * PI) * rx, cos(v1 * PI) * ry, sin(a1) * sin(v1 * PI) * rz)
+			st.add_vertex(p00)
+			st.add_vertex(p10)
+			st.add_vertex(p11)
+			st.add_vertex(p00)
+			st.add_vertex(p11)
+			st.add_vertex(p01)
+	st.generate_normals()
+	return st.commit()
+
+
+func _twig_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.24, 0.17, 0.1)
+	mat.roughness = 0.9
+	st.set_material(mat)
+	for s in 5:
+		var a0 := TAU * float(s) / 5.0
+		var a1 := TAU * float(s + 1) / 5.0
+		var r := 0.16
+		st.add_vertex(Vector3(cos(a0) * r, sin(a0) * r, -2.6))
+		st.add_vertex(Vector3(cos(a1) * r, sin(a1) * r, -2.6))
+		st.add_vertex(Vector3(cos(a1) * r * 0.35, sin(a1) * r * 0.35, 2.8))
+		st.add_vertex(Vector3(cos(a0) * r, sin(a0) * r, -2.6))
+		st.add_vertex(Vector3(cos(a1) * r * 0.35, sin(a1) * r * 0.35, 2.8))
+		st.add_vertex(Vector3(cos(a0) * r * 0.35, sin(a0) * r * 0.35, 2.8))
+	st.generate_normals()
+	return st.commit()
+
+
+func _bark_chip_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.2, 0.14, 0.09)
+	mat.roughness = 0.92
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	st.add_vertex(Vector3(-1.1, 0.0, -0.4))
+	st.add_vertex(Vector3(0.8, 0.05, -0.7))
+	st.add_vertex(Vector3(1.2, 0.0, 0.5))
+	st.add_vertex(Vector3(-1.1, 0.0, -0.4))
+	st.add_vertex(Vector3(1.2, 0.0, 0.5))
+	st.add_vertex(Vector3(-0.6, 0.04, 0.8))
+	st.generate_normals()
+	return st.commit()
+
+
+func _leaf_cluster_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.4, 0.26, 0.12)
+	mat.roughness = 0.9
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	for i in 4:
+		var yaw := float(i) * 1.4
+		var c := cos(yaw)
+		var s := sin(yaw)
+		var ox := c * 0.8
+		var oz := s * 0.8
+		st.add_vertex(Vector3(ox, 0.02, oz))
+		st.add_vertex(Vector3(ox + c * 1.3 - s * 0.35, 0.06, oz + s * 1.3 + c * 0.35))
+		st.add_vertex(Vector3(ox + c * 1.3 + s * 0.35, 0.04, oz + s * 1.3 - c * 0.35))
+	st.generate_normals()
+	return st.commit()
+
+
+func _moss_patch_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.12, 0.16, 0.08)
+	mat.roughness = 0.96
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	for i in 6:
+		var a0 := TAU * float(i) / 6.0
+		var a1 := TAU * float(i + 1) / 6.0
+		st.add_vertex(Vector3.ZERO)
+		st.add_vertex(Vector3(cos(a0) * 1.6, 0.08, sin(a0) * 1.3))
+		st.add_vertex(Vector3(cos(a1) * 1.6, 0.08, sin(a1) * 1.3))
+	st.generate_normals()
+	return st.commit()
+
+
+func _road_water(map: Dictionary) -> MeshInstance3D:
+	var cols := int(map.get("cols", 0))
+	var rows := int(map.get("rows", 0))
+	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
+	var tiles: Array = map.get("tiles", [])
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in rows:
+		for col in cols:
+			var i := row * cols + col
+			if i >= tiles.size():
+				continue
+			if not _road_channel(map, col, row):
+				continue
+			var x0 := col * ts
+			var z0 := row * ts
+			_quad(st, x0 - 2.0, z0 - 2.0, x0 + ts + 2.0, z0 + ts + 2.0, -1.55 * METRE, Color(0.05, 0.08, 0.09))
+	var inst := MeshInstance3D.new()
+	inst.name = "River"
+	inst.mesh = st.commit()
+	var shader := load("res://shaders/road_water.gdshader")
+	if shader is Shader:
+		var water_mat := ShaderMaterial.new()
+		water_mat.shader = shader
+		var nrm := _load_tex("res://assets/textures/road_water_normal.jpg")
+		if nrm:
+			water_mat.set_shader_parameter("water_n", nrm)
+		inst.material_override = water_mat
+	else:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.04, 0.07, 0.08, 0.88)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.roughness = 0.06
+		inst.material_override = mat
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return inst
+
+
 func _load_tex(path: String) -> Texture2D:
 	if path == "":
 		return null
@@ -178,6 +857,67 @@ func _yard_corner_tint(tiles: Array, cols: int, rows: int, col: int, row: int) -
 	if n == 0:
 		return GameData.tile_tint(GrimSim.T_GRASS)
 	return acc / float(n)
+
+
+func _road_tile_tint(tile: int) -> Color:
+	match tile:
+		GrimSim.T_PATH:
+			return Color("#d16b33")
+		GrimSim.T_BRIDGE:
+			return Color("#73766f")
+		GrimSim.T_WATER:
+			return Color("#143044")
+		GrimSim.T_WALL, GrimSim.T_WELL:
+			return Color("#2f4a28")
+		_:
+			return Color("#2f4a28")
+
+
+func _road_corner_tint(tiles: Array, cols: int, rows: int, col: int, row: int) -> Color:
+	var acc := Color(0, 0, 0, 1)
+	var n := 0
+	for dz in [-1, 0]:
+		for dx in [-1, 0]:
+			var c: int = col + dx
+			var r: int = row + dz
+			if c < 0 or r < 0 or c >= cols or r >= rows:
+				continue
+			acc += _road_tile_tint(int(tiles[r * cols + c]))
+			n += 1
+	if n == 0:
+		return _road_tile_tint(GrimSim.T_GRASS)
+	return acc / float(n)
+
+
+func _quad_road(st: SurfaceTool, tiles: Array, cols: int, rows: int, col: int, row: int, x0: float, z0: float, x1: float, z1: float, y: float) -> void:
+	var c00 := _road_corner_tint(tiles, cols, rows, col, row)
+	var c10 := _road_corner_tint(tiles, cols, rows, col + 1, row)
+	var c11 := _road_corner_tint(tiles, cols, rows, col + 1, row + 1)
+	var c01 := _road_corner_tint(tiles, cols, rows, col, row + 1)
+	st.set_color(c00)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0, z0))
+	st.add_vertex(Vector3(x0, y, z0))
+	st.set_color(c10)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x1, z0))
+	st.add_vertex(Vector3(x1, y, z0))
+	st.set_color(c11)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x1, z1))
+	st.add_vertex(Vector3(x1, y, z1))
+	st.set_color(c00)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0, z0))
+	st.add_vertex(Vector3(x0, y, z0))
+	st.set_color(c11)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x1, z1))
+	st.add_vertex(Vector3(x1, y, z1))
+	st.set_color(c01)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0, z1))
+	st.add_vertex(Vector3(x0, y, z1))
 
 
 func _quad_yard(st: SurfaceTool, tiles: Array, cols: int, rows: int, col: int, row: int, x0: float, z0: float, x1: float, z1: float, y: float) -> void:
@@ -376,7 +1116,10 @@ func _spawn_single(root: Node3D, prop: Dictionary) -> void:
 	var node := _prop_node(prop)
 	if node == null:
 		return
-	node.position = Vector3(float(prop.get("x", 0.0)), float(prop.get("lift", 0.0)), float(prop.get("y", 0.0)))
+	var py := float(prop.get("lift", 0.0))
+	if _art == "road" and not _road_map.is_empty():
+		py += _road_prop_ground(prop)
+	node.position = Vector3(float(prop.get("x", 0.0)), py, float(prop.get("y", 0.0)))
 	node.rotation.y = float(prop.get("yaw", 0.0))
 	root.add_child(node)
 
@@ -401,7 +1144,10 @@ func _attach_prop_fx(root: Node3D, prop: Dictionary) -> void:
 func _prop_xform(prop: Dictionary) -> Transform3D:
 	var scale := METRE * float(prop.get("scale", 1.0))
 	var basis := Basis.from_euler(Vector3(0.0, float(prop.get("yaw", 0.0)), 0.0)).scaled(Vector3.ONE * scale)
-	return Transform3D(basis, Vector3(float(prop.get("x", 0.0)), float(prop.get("lift", 0.0)), float(prop.get("y", 0.0))))
+	var y := float(prop.get("lift", 0.0))
+	if _art == "road" and not _road_map.is_empty():
+		y += _road_prop_ground(prop)
+	return Transform3D(basis, Vector3(float(prop.get("x", 0.0)), y, float(prop.get("y", 0.0))))
 
 
 func _chunk_key(x: float, z: float) -> String:
@@ -416,6 +1162,15 @@ func _mesh_parts(path: String) -> Array:
 	if node:
 		_collect_mesh_parts(node, Transform3D.IDENTITY, parts)
 		GrimModels.release_visual(node)
+	if _art == "road" and (path.contains("road_dead") or path.contains("road_snag") or path.contains("road_alder") or path.contains("road_beech")):
+		for part in parts:
+			_tint_bark_mesh(part["mesh"])
+	if _art == "road" and (path.contains("road_rock_") or path.contains("road_lantern")):
+		for part in parts:
+			_matte_road_mesh(part["mesh"], path.contains("road_lantern"))
+	if _art == "road" and path.contains("bridge_stone"):
+		for part in parts:
+			_darken_bridge_mesh(part["mesh"])
 	_mesh_cache[path] = parts
 	return parts
 
@@ -448,6 +1203,71 @@ func _bind_multimesh_material(inst: MultiMeshInstance3D, mesh: Mesh) -> void:
 		inst.material_override = only
 
 
+func _darken_lantern(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh:
+			for i in mesh_node.mesh.get_surface_count():
+				var mat := mesh_node.get_active_material(i)
+				if mat is BaseMaterial3D:
+					var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+					var mat_name := str(copy.resource_name).to_lower()
+					if mat_name.contains("glass") or mat_name.contains("ember"):
+						continue
+					copy.albedo_color = Color("#26282b")
+					copy.metallic = 0.55
+					copy.roughness = 0.5
+					mesh_node.set_surface_override_material(i, copy)
+	for child in node.get_children():
+		_darken_lantern(child)
+
+
+func _darken_bridge_mesh(mesh: Mesh) -> void:
+	if mesh == null:
+		return
+	for i in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(i)
+		if mat is BaseMaterial3D:
+			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+			copy.albedo_color = Color(0.42, 0.40, 0.36)
+			copy.roughness = 0.86
+			copy.metallic = 0.0
+			mesh.surface_set_material(i, copy)
+
+
+func _matte_road_mesh(mesh: Mesh, lantern: bool) -> void:
+	if mesh == null:
+		return
+	for i in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(i)
+		if mat is BaseMaterial3D:
+			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+			if lantern:
+				copy.albedo_color = Color("#26282b")
+				copy.metallic = 0.7
+				copy.roughness = 0.45
+			else:
+				copy.metallic = 0.0
+				copy.roughness = 0.88
+			mesh.surface_set_material(i, copy)
+
+
+func _tint_bark_mesh(mesh: Mesh) -> void:
+	if mesh == null:
+		return
+	for i in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(i)
+		if mat is BaseMaterial3D:
+			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+			var mat_name := str(copy.resource_name).to_lower()
+			if mat_name.contains("leaf") or mat_name.contains("card"):
+				continue
+			if copy.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				continue
+			copy.albedo_color = Color(0.36, 0.30, 0.24)
+			mesh.surface_set_material(i, copy)
+
+
 func _collect_mesh_parts(node: Node, xform: Transform3D, parts: Array) -> void:
 	var here := xform
 	if node is Node3D:
@@ -462,7 +1282,7 @@ func _collect_mesh_parts(node: Node, xform: Transform3D, parts: Array) -> void:
 
 
 func _is_small(model_name: String) -> bool:
-	return model_name.begins_with("rock_") or model_name.begins_with("yard_rock_") or model_name.begins_with("bush_") or model_name.begins_with("yard_bush_") or model_name == "grass_tufts" or model_name == "yard_grass" or model_name == "yard_fern" or model_name == "yard_moss" or model_name == "yard_rubble" or model_name == "crow" or model_name == "barrel" or model_name == "crate" or model_name == "mill_sack"
+	return model_name.begins_with("rock_") or model_name.begins_with("yard_rock_") or model_name.begins_with("bush_") or model_name.begins_with("yard_bush_") or model_name.begins_with("road_bush_") or model_name == "grass_tufts" or model_name == "yard_grass" or model_name == "yard_fern" or model_name == "yard_moss" or model_name == "yard_rubble" or model_name == "road_grass" or model_name == "road_fern" or model_name == "road_fern_b" or model_name == "road_reed" or model_name == "crow" or model_name == "barrel" or model_name == "crate" or model_name == "road_barrel" or model_name == "road_crate" or model_name == "mill_sack"
 
 
 func _casts_shadow(model_name: String) -> bool:
@@ -471,7 +1291,7 @@ func _casts_shadow(model_name: String) -> bool:
 	if model_name.begins_with("grass") or model_name.begins_with("candle"):
 		return false
 	# Fire bowls sit inside their own point light. A cast shadow stamps a dark ring on the flagstones.
-	if model_name == "town_brazier" or model_name == "town_torch" or model_name == "crypt_brazier" or model_name == "campfire" or model_name == "lantern_post" or model_name == "torch_post" or model_name == "yard_brazier" or model_name == "yard_lantern":
+	if model_name == "town_brazier" or model_name == "town_torch" or model_name == "crypt_brazier" or model_name == "campfire" or model_name == "lantern_post" or model_name == "torch_post" or model_name == "yard_brazier" or model_name == "yard_lantern" or model_name == "road_brazier" or model_name == "road_lantern":
 		return false
 	return true
 
@@ -486,6 +1306,8 @@ func _prop_node(prop: Dictionary) -> Node3D:
 		if node:
 			node.scale = Vector3.ONE * (METRE * float(prop.get("scale", 1.0)))
 			_opaque_tree(node)
+			if _art == "road" and model_name == "road_lantern":
+				_darken_lantern(node)
 			_apply_prop_draw(node, model_name)
 	var kind := str(prop.get("kind", ""))
 	if node == null and kind == "exit":
@@ -521,16 +1343,29 @@ func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 			mat = GrimModels.fallback_material()
 		if mat is BaseMaterial3D:
 			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
-			copy.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-			copy.albedo_color.a = 1.0
+			var mat_name := str(copy.resource_name).to_lower()
+			var cutout := _art == "road" and (mat_name.contains("fern") or mat_name.contains("leaf") or mat_name.contains("grass"))
+			if cutout:
+				copy.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				copy.alpha_scissor_threshold = 0.45
+				copy.cull_mode = BaseMaterial3D.CULL_DISABLED
+				copy.albedo_color = Color(0.40, 0.48, 0.32)
+			else:
+				copy.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+				copy.albedo_color.a = 1.0
 			if _art == "kit":
 				copy.cull_mode = BaseMaterial3D.CULL_DISABLED
-			var mat_name := str(copy.resource_name).to_lower()
 			if mat_name.contains("ember") or (copy.emission_enabled and copy.emission.r > 0.6):
 				copy.emission_enabled = true
 				copy.emission = Color("#ff6a18")
 				copy.emission_energy_multiplier = 5.5
 				copy.albedo_color = Color("#ff8a28")
+			elif _art == "road" and (mat_name.contains("bark") or mat_name.contains("trunk") or mat_name.contains("dead_bark")):
+				copy.albedo_color = Color(0.40, 0.34, 0.28)
+			elif _art == "road" and (mat_name.contains("lantern") or mat_name.contains("iron")):
+				copy.albedo_color = Color("#26282b")
+				copy.metallic = 0.7
+				copy.roughness = 0.45
 			mesh_node.mesh.surface_set_material(i, copy)
 		elif mat is Material:
 			mesh_node.mesh.surface_set_material(i, mat)
@@ -541,6 +1376,25 @@ func _apply_prop_draw(root: Node, model_name: String) -> void:
 	var shadows := _casts_shadow(model_name)
 	var small := _is_small(model_name)
 	_paint_draw(root, shadows, small)
+	if _art == "road" and (model_name.begins_with("road_dead") or model_name == "road_snag" or model_name == "road_alder" or model_name == "road_beech"):
+		_darken_bark(root)
+
+
+func _darken_bark(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh:
+			for i in mesh_node.mesh.get_surface_count():
+				var mat := mesh_node.get_active_material(i)
+				if mat is BaseMaterial3D:
+					var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+					var mat_name := str(copy.resource_name).to_lower()
+					if mat_name.contains("leaf") or mat_name.contains("card") or copy.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+						continue
+					copy.albedo_color = Color(0.38, 0.32, 0.26)
+					mesh_node.set_surface_override_material(i, copy)
+	for child in node.get_children():
+		_darken_bark(child)
 
 
 func _paint_draw(node: Node, shadows: bool, small: bool) -> void:
@@ -556,32 +1410,33 @@ func _paint_draw(node: Node, shadows: bool, small: bool) -> void:
 
 
 func _maybe_light(node: Node3D, prop: Dictionary) -> bool:
-	if _lights >= 16:
+	if _lights >= (28 if _art == "road" else 16):
 		return false
 	var light := str(prop.get("light", ""))
 	var kind := str(prop.get("kind", ""))
 	var model_name := str(prop.get("model", ""))
 	var warm := light == "torch" or light == "lantern" or kind == "fire" or kind == "torch" or kind == "brazier"
-	if not warm and model_name != "crypt_brazier" and model_name != "campfire" and model_name != "town_brazier" and model_name != "town_torch" and model_name != "yard_brazier" and model_name != "yard_lantern":
+	if not warm and model_name != "crypt_brazier" and model_name != "campfire" and model_name != "town_brazier" and model_name != "town_torch" and model_name != "yard_brazier" and model_name != "yard_lantern" and model_name != "road_brazier" and model_name != "road_lantern":
 		return false
 	var town := _art == "kit"
 	var yard := _art == "graveyard"
+	var road := _art == "road"
 	var omni := OmniLight3D.new()
-	omni.light_color = Color("#ff7820") if town or yard else (Color("#ffc090") if light != "lantern" else Color("#ffd8a8"))
-	# Grimhaven tiles are 32 world units. Town and graveyard fires need a wide, hot pool
+	omni.light_color = Color("#ff7820") if town or yard or road else (Color("#ffc090") if light != "lantern" else Color("#ffd8a8"))
+	# Grimhaven tiles are 32 world units. Town, graveyard, and North Road fires need a wide, hot pool
 	# so the orange fire reads across several tiles against the cool rain ambient.
-	omni.light_energy = 18.0 if town or yard else 1.6
-	omni.omni_range = 280.0 if town or yard else 96.0
-	omni.omni_attenuation = 1.15 if town or yard else 1.0
-	omni.light_specular = 0.85 if town or yard else 0.5
-	omni.shadow_enabled = false
-	var lantern := yard and (light == "lantern" or model_name == "yard_lantern")
+	omni.light_energy = 18.0 if town or yard or road else 1.6
+	omni.omni_range = 280.0 if town or yard or road else 96.0
+	omni.omni_attenuation = 1.15 if town or yard or road else 1.0
+	omni.light_specular = 0.85 if town or yard or road else 0.5
+	omni.shadow_enabled = road
+	var lantern := (yard or road) and (light == "lantern" or model_name == "yard_lantern" or model_name == "road_lantern")
 	# Lantern cage hangs off the curved arm. Braziers keep the coal bed.
-	omni.position = Vector3(9.0 if lantern else 0.0, 40.0 if lantern else (28.0 if town or yard else 16.0), 0)
+	omni.position = Vector3(9.0 if lantern else 0.0, 40.0 if lantern else (28.0 if town or yard or road else 16.0), 0)
 	node.add_child(omni)
 	if lantern:
 		node.add_child(_lantern_glow())
-	elif town or yard:
+	elif town or yard or road:
 		node.add_child(_flame_glow())
 	_lights += 1
 	return true
