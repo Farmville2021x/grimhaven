@@ -1049,7 +1049,7 @@ function roadGrassClumpGeometry(kind) {
     const yaw = (i / blades) * Math.PI * 2 + hx * 0.35;
     let length = outer ? 11.5 + hz * 4.2 : 7.4 + hx * 2.2;
     if (kind === 2) length *= 1.16;
-    const width = outer ? 1.2 + hz * 0.35 : 0.95 + hx * 0.28;
+    const width = (outer ? 1.2 + hz * 0.35 : 0.95 + hx * 0.28) * 0.35
       const droop = outer ? 7.4 + hz * 2.8 : 4.2 + hx * 1.8;
     const twist = (hx - 0.5) * 0.7;
     const rings = [];

@@ -625,7 +625,7 @@ func _grass_clump_mesh(kind: int) -> ArrayMesh:
 		var length := (7.4 + hx * 2.2) if not outer else (11.5 + hz * 4.2)
 		if kind == 2:
 			length *= 1.16
-		var width := (0.95 + hx * 0.28) if not outer else (1.2 + hz * 0.35)
+		var width := ((0.95 + hx * 0.28) if not outer else (1.2 + hz * 0.35)) * 0.35
 		var droop := (4.2 + hx * 1.8) if not outer else (7.4 + hz * 2.8)
 		var twist := (hx - 0.5) * 0.7
 		_add_grass_blade(st, yaw, length, width, droop, twist, straw)
