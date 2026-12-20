@@ -31,6 +31,7 @@ func build(map: Dictionary) -> Node3D:
 		root.add_child(_road_water(map))
 		root.add_child(_road_scatter(map))
 	root.add_child(_props(map))
+	GrimModels.ensure_tree_materials(root)
 	return root
 
 
@@ -586,6 +587,7 @@ func _add_scatter_mesh(root: Node3D, mesh: Mesh, spots: Array, colors: Array) ->
 			multi.set_instance_color(i, colors[i])
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = multi
+	_bind_multimesh_material(inst, mesh)
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(inst)
 
@@ -1103,6 +1105,7 @@ func _spawn_batches(root: Node3D, path: String, list: Array) -> void:
 				multi.set_instance_transform(i, _prop_xform(bucket[i]) * local)
 			var inst := MultiMeshInstance3D.new()
 			inst.multimesh = multi
+			_bind_multimesh_material(inst, mesh)
 			inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			inst.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			if small:
@@ -1163,7 +1166,7 @@ func _mesh_parts(path: String) -> Array:
 	var node := _models.instantiate(path)
 	if node:
 		_collect_mesh_parts(node, Transform3D.IDENTITY, parts)
-		node.free()
+		GrimModels.release_visual(node)
 	if _art == "road" and (path.contains("road_dead") or path.contains("road_snag") or path.contains("road_alder") or path.contains("road_beech")):
 		for part in parts:
 			_tint_bark_mesh(part["mesh"])
@@ -1175,6 +1178,34 @@ func _mesh_parts(path: String) -> Array:
 			_darken_bridge_mesh(part["mesh"])
 	_mesh_cache[path] = parts
 	return parts
+
+
+func _bake_mesh(mesh_node: MeshInstance3D) -> Mesh:
+	if mesh_node == null or mesh_node.mesh == null:
+		return null
+	var baked := mesh_node.mesh.duplicate() as Mesh
+	if baked == null:
+		baked = mesh_node.mesh
+	for i in baked.get_surface_count():
+		var mat := mesh_node.get_active_material(i)
+		if mat == null:
+			mat = GrimModels.fallback_material()
+		baked.surface_set_material(i, mat)
+	return baked
+
+
+func _bind_multimesh_material(inst: MultiMeshInstance3D, mesh: Mesh) -> void:
+	if inst == null or mesh == null:
+		return
+	for i in mesh.get_surface_count():
+		if mesh.surface_get_material(i) == null:
+			mesh.surface_set_material(i, GrimModels.fallback_material())
+	if mesh.get_surface_count() == 1:
+		var only := mesh.surface_get_material(0)
+		if only == null:
+			only = GrimModels.fallback_material()
+			mesh.surface_set_material(0, only)
+		inst.material_override = only
 
 
 func _darken_lantern(node: Node) -> void:
@@ -1250,7 +1281,7 @@ func _collect_mesh_parts(node: Node, xform: Transform3D, parts: Array) -> void:
 		var mesh_node := node as MeshInstance3D
 		if mesh_node.mesh != null and mesh_node.visible:
 			_opaque_mesh(mesh_node)
-			parts.append({"mesh": mesh_node.mesh, "xform": here})
+			parts.append({"mesh": _bake_mesh(mesh_node), "xform": here})
 	for child in node.get_children():
 		_collect_mesh_parts(child, here, parts)
 
@@ -1310,8 +1341,11 @@ func _opaque_tree(node: Node) -> void:
 func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 	if mesh_node.mesh == null:
 		return
+	_models.ensure_mesh_materials(mesh_node)
 	for i in mesh_node.mesh.get_surface_count():
 		var mat := mesh_node.get_active_material(i)
+		if mat == null:
+			mat = GrimModels.fallback_material()
 		if mat is BaseMaterial3D:
 			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
 			var mat_name := str(copy.resource_name).to_lower()
@@ -1338,7 +1372,9 @@ func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 				copy.metallic = 0.7
 				copy.roughness = 0.45
 			mesh_node.mesh.surface_set_material(i, copy)
-			mesh_node.set_surface_override_material(i, copy)
+		elif mat is Material:
+			mesh_node.mesh.surface_set_material(i, mat)
+		mesh_node.set_surface_override_material(i, null)
 
 
 func _apply_prop_draw(root: Node, model_name: String) -> void:

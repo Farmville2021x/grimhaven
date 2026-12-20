@@ -32,10 +32,10 @@
       "description": "One in each hand. Fast, and you have to stand close.",
       "equip": "weapon",
       "style": "dual",
-      "damage": 7,
+      "damage": 10,
       "cooldown": 0.2,
-      "range": 38,
-      "arc": 0.62
+      "range": 42,
+      "arc": 0.72
     },
     {
       "id": "paired_sabers",
@@ -44,10 +44,10 @@
       "description": "Matched blades. Quicker than the daggers, and they bite harder.",
       "equip": "weapon",
       "style": "dual",
-      "damage": 11,
+      "damage": 14,
       "cooldown": 0.17,
-      "range": 42,
-      "arc": 0.72
+      "range": 44,
+      "arc": 0.76
     },
     {
       "id": "hunters_bow",

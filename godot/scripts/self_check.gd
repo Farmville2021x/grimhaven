@@ -61,6 +61,7 @@ func _run() -> int:
 	failed += _vendor_gem_checks()
 	failed += _skill_checks()
 	failed += _model_checks()
+	failed += _skill_track_checks()
 	failed += _weapon_checks()
 	failed += _combat_checks()
 	failed += _facing_checks()
@@ -328,14 +329,14 @@ func _model_checks() -> int:
 			if death_name != "":
 				var death := anim.get_animation(death_name)
 				failed += _expect(death != null and death.loop_mode == Animation.LOOP_NONE, "%s death does not loop" % class_id)
-		node.free()
+		GrimModels.release_visual(node)
 	var orc := models.instantiate("res://assets/models/orc_warrior.glb")
 	failed += _expect(orc != null, "orc_warrior instantiates")
 	if orc:
 		var body := _mesh_stats(orc)
 		failed += _expect(int(body["visible"]) >= 4, "orc body pieces are present")
 		failed += _expect(float(body["height"]) > 1.0 and float(body["height"]) < 3.5, "orc bind pose is about two metres")
-		orc.free()
+		GrimModels.release_visual(orc)
 	var warrior := models.spawn_look({"path": "res://assets/models/skeleton_warrior.glb", "fallback": "", "height": 40.0, "yaw": 0.0, "hide": []})
 	failed += _expect(warrior != null, "skeleton warrior spawned")
 	if warrior:
@@ -346,7 +347,7 @@ func _model_checks() -> int:
 			var skel_clips := GrimActor.collect_anims(skel_anim)
 			for want in ["Spawn", "Idle", "Walk", "Attack", "Death"]:
 				failed += _expect(GrimActor.find_clip(skel_clips, want) != "", "skeleton warrior has %s" % want)
-		warrior.free()
+		GrimModels.release_visual(warrior)
 	var necro_actor := GrimActor.new()
 	root.add_child(necro_actor)
 	necro_actor.setup(_class_look("necromancer"), "Nyx", models)
@@ -355,6 +356,7 @@ func _model_checks() -> int:
 	failed += _expect(str(necro_actor.get("_clip")).contains("Cast_necro") or str(necro_actor.get("_clip")).contains("Summon_necro"), "necromancer basic attack plays a necro cast clip")
 	necro_actor.play_skill("call_skeleton", "necro", 1.0)
 	failed += _expect(str(necro_actor.get("_clip")).contains("call_skeleton") or str(necro_actor.get("_clip")).contains("Summon_necro") or str(necro_actor.get("_clip")).contains("Cast_necro"), "Call Skeleton plays a cast clip")
+	GrimModels.clear_overrides(necro_actor)
 	necro_actor.queue_free()
 	var risen := GrimActor.new()
 	root.add_child(risen)
@@ -364,8 +366,84 @@ func _model_checks() -> int:
 	failed += _expect(str(risen.get("_clip")).contains("Spawn"), "a newly raised skeleton plays Spawn")
 	risen.play_minion(false, false, true)
 	failed += _expect(str(risen.get("_clip")).contains("Death"), "a fallen skeleton plays Death")
+	GrimModels.clear_overrides(risen)
 	risen.queue_free()
 	return failed
+
+
+func _skill_track_checks() -> int:
+	var failed := 0
+	var models := GrimModels.new()
+	var skills := {
+		"knight": ["basic_swing", "sword"],
+		"reaver": ["basic_swing", "dual"],
+		"ranger": ["basic_shot", "bow"],
+		"mage": ["basic_bolt", "magic"],
+		"necromancer": ["call_skeleton", "necro"],
+	}
+	var wanted := PackedStringArray([
+		"Skill_sword_basic_swing",
+		"Skill_dual_basic_swing",
+		"Skill_bow_basic_shot",
+		"Skill_bow_split_shot",
+		"Skill_magic_basic_bolt",
+		"Skill_necro_call_skeleton",
+		"Skill_necro_bone_volley",
+	])
+	for class_id in skills.keys():
+		var actor := GrimActor.new()
+		root.add_child(actor)
+		actor.setup(_class_look(str(class_id)), str(class_id), models)
+		var anim: AnimationPlayer = actor.get("_anim")
+		failed += _expect(anim != null, "%s skill actor has an AnimationPlayer" % class_id)
+		if anim:
+			var anim_root := GrimActor.anim_root_node(anim)
+			failed += _expect(anim_root != null, "%s animation root exists" % class_id)
+			var clips := GrimActor.collect_anims(anim)
+			for skill_name in wanted:
+				var found := GrimActor.find_clip(clips, skill_name)
+				failed += _expect(found != "", "%s copied %s" % [class_id, skill_name])
+				if found == "" or anim_root == null:
+					continue
+				var clip := anim.get_animation(found)
+				failed += _expect(clip != null, "%s has clip %s" % [class_id, skill_name])
+				if clip == null:
+					continue
+				failed += _expect(_clip_tracks_resolve(anim_root, clip), "%s %s tracks resolve on the live rig" % [class_id, skill_name])
+			if str(class_id) == "ranger":
+				var shot := GrimActor.find_clip(clips, "Skill_bow_basic_shot")
+				var bow_clip := anim.get_animation(shot) if shot != "" else null
+				var remapped := false
+				if bow_clip:
+					for i in bow_clip.get_track_count():
+						var path := str(bow_clip.track_get_path(i))
+						if path.contains("Weapon_Bow") and path.ends_with(":Draw"):
+							remapped = true
+						failed += _expect(not path.contains("BowString"), "ranger bow skill does not keep a BowString track")
+				failed += _expect(remapped, "ranger bow skill remaps Draw onto Weapon_Bow")
+			var row: Array = skills[class_id]
+			actor.play_skill(str(row[0]), str(row[1]), 1.0)
+			failed += _expect(str(actor.get("_clip")).to_lower().contains("skill_") or str(actor.get("_clip")) != "", "%s plays a skill clip" % class_id)
+		GrimModels.clear_overrides(actor)
+		actor.queue_free()
+	return failed
+
+
+func _clip_tracks_resolve(anim_root: Node, clip: Animation) -> bool:
+	if anim_root == null or clip == null:
+		return false
+	for i in clip.get_track_count():
+		var raw := str(clip.track_get_path(i))
+		var colon := raw.rfind(":")
+		var node_path := raw.substr(0, colon) if colon >= 0 else raw
+		var node := anim_root.get_node_or_null(NodePath(node_path))
+		if node == null:
+			return false
+		if node is Skeleton3D and colon >= 0:
+			var bone := raw.substr(colon + 1)
+			if (node as Skeleton3D).find_bone(bone) < 0:
+				return false
+	return true
 
 
 func _weapon_checks() -> int:
@@ -394,7 +472,7 @@ func _weapon_checks() -> int:
 			failed += _assert_weapon_visibility(node, style, "%s %s" % [label, style])
 		GrimWeapons.hide_all(node)
 		failed += _assert_all_weapons_hidden(node, "%s unique hides built-ins" % label)
-		node.free()
+		GrimModels.release_visual(node)
 	return failed
 
 
@@ -411,7 +489,8 @@ func _combat_checks() -> int:
 	failed += _expect(GrimActor.play_rate(88.0, 67.0) > 1.1 and GrimActor.play_rate(88.0, 67.0) < 1.6, "run playback stays near the stride at 88")
 	failed += _expect(GrimActor.pick_gait(10.0, "idle", 30.0, 70.0) == "idle", "slow gait stays idle")
 	failed += _expect(GrimActor.pick_gait(88.0, "idle", 30.0, 67.0) == "run", "full pace runs")
-	failed += _expect(net_src.contains("PING_EVERY := 20.0") and net_src.contains("/healthz"), "health ping is every 20 seconds")
+	failed += _expect(net_src.contains("PING_EVERY := 150.0") and net_src.contains("/healthz"), "health ping is every 150 seconds")
+	failed += _expect(net_src.contains("_stop_healthz") and net_src.contains("cancel_request"), "health ping stops when the link closes")
 	failed += _expect(net_src.contains("https://") and net_src.contains("/healthz"), "healthz url from https")
 	var models := GrimModels.new()
 	var actor := GrimActor.new()
@@ -426,6 +505,7 @@ func _combat_checks() -> int:
 	failed += _expect(actor.life_bar().visible, "damaged enemy keeps the life bar")
 	actor.play_pose(false, false, true)
 	failed += _expect(not actor.life_bar().visible, "dead enemy hides the life bar")
+	GrimModels.clear_overrides(actor)
 	actor.free()
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/vendor_panel.gd").contains("fit_to_view"), "shop can fit the view")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/gem_panel.gd").contains("fit_to_view"), "gem bench can fit the view")
@@ -469,6 +549,7 @@ func _facing_checks() -> int:
 	actor.setup({"path": "res://assets/models/orc_warrior.glb", "fallback": "", "height": 37.8, "yaw": 0.0, "hide": [], "weapon_style": "sword", "class_id": "knight"}, "You", models)
 	var local_nose := _local_toe_forward(actor)
 	failed += _expect(local_nose.dot(Vector2(0, 1)) > 0.9, "orc bind pose toes point along local +Z")
+	GrimModels.clear_overrides(actor)
 	actor.queue_free()
 	return failed
 

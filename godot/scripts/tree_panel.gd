@@ -601,8 +601,15 @@ func _draw_node(node: Dictionary, owned: bool, allocatable: bool) -> void:
 	if str(node.get("id")) == _selected:
 		draw_arc(pos, radius + 6.0, 0, TAU, 24, Color("#fff6df"), 2.0, true)
 	if kind == "start" and _zoom >= 0.45:
+		var font := GameData.font if GameData.font else ThemeDB.fallback_font
 		var label := str(node.get("name", "")).replace(" start", "").to_upper()
-		draw_string(GameData.font if GameData.font else ThemeDB.fallback_font, pos + Vector2(-48, -radius - 10), label, HORIZONTAL_ALIGNMENT_CENTER, 96, 13, Color("#e6d7c3"))
+		var font_size := 13
+		var label_w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		while font_size > 10 and label_w > 168.0:
+			font_size -= 1
+			label_w = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var draw_w := maxf(label_w + 8.0, 72.0)
+		draw_string(font, pos + Vector2(-draw_w * 0.5, -radius - 10), label, HORIZONTAL_ALIGNMENT_CENTER, draw_w, font_size, Color("#e6d7c3"))
 
 
 func _draw_diamond(pos: Vector2, radius: float, fill: Color, stroke: Color, width: float) -> void:

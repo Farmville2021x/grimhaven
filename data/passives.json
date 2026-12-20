@@ -41,10 +41,12 @@
       "weapon": "Dual blades",
       "bonusStyle": "dual",
       "blurb": "Fast blades and little armor. You heal by hitting, and you die if the fight drags.",
-      "gift": "+10% blade attack speed, +3% move speed",
+      "gift": "+16 max life, +10% blade attack speed, +3% move speed, 5% life leech",
       "startBonus": {
+        "maxLife": 16,
         "attackSpeed": 0.1,
-        "moveSpeed": 0.03
+        "moveSpeed": 0.03,
+        "lifeLeech": 0.05
       },
       "neighbors": [
         "knight",

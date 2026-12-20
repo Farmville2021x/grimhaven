@@ -17,16 +17,21 @@ const EARLY_CAP = 40;
 
 export function xpToNext(level) {
   const lv = Math.max(1, level | 0);
-  if (lv <= EARLY_CAP) return 28 + (lv - 1) * 22;
-  return 886 + (lv - EARLY_CAP) * 8;
+  // Early bars are thirty same-level common kills: 90, 120, 150, ...
+  if (lv <= EARLY_CAP) return 90 + (lv - 1) * 30;
+  return 1260 + (lv - EARLY_CAP) * 12;
 }
 
 // Monsters this many levels or more below the player grant no experience.
 export const XP_UNDERLEVEL_CUTOFF = 15;
 
-// A same-level common kill is worth about half a bar, so rewards stay paced
-// with xpToNext as the cost of a level rises.
-export const XP_COMMON_SHARE = 0.5;
+// Same-level common kills needed for one early level. Magic, rare, and boss
+// multipliers still sit on top of this share.
+export const XP_KILLS_PER_LEVEL = 30;
+
+// A same-level common kill is worth about one thirtieth of a bar, so Act 1
+// stays in the low teens instead of jumping several levels in one pack.
+export const XP_COMMON_SHARE = 1 / XP_KILLS_PER_LEVEL;
 
 export const XP_TIER_MULT = {
   common: 1,

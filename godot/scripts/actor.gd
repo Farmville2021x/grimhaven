@@ -371,7 +371,7 @@ func _attach_unique(skel: Skeleton3D, visual: Dictionary, hand: String, tag: Str
 	var names := GrimUniques.LEFT_SOCKETS if hand == "left" else GrimUniques.RIGHT_SOCKETS
 	var bone := GrimUniques.find_bone(skel, names)
 	if bone < 0:
-		model.queue_free()
+		GrimModels.release_visual(model)
 		return false
 	GrimUniques.attach_to_bone(skel, bone, model, tag)
 	_glow.append_array(GrimUniques.collect_glow(model, str(visual.get("glow", "")), GrimUniques.glow_phase(tag)))
@@ -388,7 +388,7 @@ func _attach_flask(skel: Skeleton3D, visual: Dictionary) -> void:
 	model.set_meta("unique_model", true)
 	var bone := GrimUniques.find_bone(skel, GrimUniques.HIP_SOCKETS)
 	if bone < 0:
-		model.queue_free()
+		GrimModels.release_visual(model)
 		return
 	GrimUniques.attach_to_bone(skel, bone, model, "unique_flask")
 	_glow.append_array(GrimUniques.collect_glow(model, str(visual.get("glow", "")), GrimUniques.glow_phase("flask")))
@@ -403,6 +403,7 @@ func _clear_unique() -> void:
 			stale.append(child)
 	for child in stale:
 		_skel.remove_child(child)
+		GrimModels.clear_overrides(child)
 		child.queue_free()
 
 
@@ -527,8 +528,8 @@ func _adopt_skill_clips() -> void:
 			continue
 		var extra := find_anim(node)
 		if extra:
-			copy_library(_anim, extra, true)
-		node.queue_free()
+			copy_library(_anim, extra, true, _visual)
+		GrimModels.release_visual(node)
 	prepare_player(_anim)
 	_anims = collect_anims(_anim)
 
@@ -837,7 +838,7 @@ static func plant_pelvis(clip: Animation) -> void:
 			clip.track_set_key_value(i, k, value)
 
 
-static func copy_library(dest: AnimationPlayer, source: AnimationPlayer, shared: bool) -> void:
+static func copy_library(dest: AnimationPlayer, source: AnimationPlayer, shared: bool, dest_visual: Node = null) -> void:
 	var dest_lib := dest.get_animation_library("")
 	if dest_lib == null:
 		dest_lib = AnimationLibrary.new()
@@ -854,8 +855,95 @@ static func copy_library(dest: AnimationPlayer, source: AnimationPlayer, shared:
 				continue
 			var copy := clip.duplicate(true) as Animation
 			if shared:
+				remap_shared_clip(copy, dest, dest_visual)
 				strip_foreign_positions(copy)
 			dest_lib.add_animation(anim_name, copy)
+
+
+static func anim_root_node(player: AnimationPlayer) -> Node:
+	if player == null:
+		return null
+	if str(player.root_node) != "":
+		var rooted := player.get_node_or_null(player.root_node)
+		if rooted:
+			return rooted
+	return player.get_parent()
+
+
+static func remap_shared_clip(clip: Animation, dest: AnimationPlayer, dest_visual: Node = null) -> void:
+	if clip == null or dest == null:
+		return
+	var visual := dest_visual if dest_visual else anim_root_node(dest)
+	var anim_root := anim_root_node(dest)
+	if visual == null or anim_root == null:
+		return
+	var skel := GrimUniques.find_skeleton(visual)
+	var skel_path := ""
+	if skel:
+		skel_path = str(anim_root.get_path_to(skel))
+	var draw_path := _draw_mesh_path(visual, anim_root)
+	for i in clip.get_track_count():
+		var raw := str(clip.track_get_path(i))
+		var mapped := remap_track_path(raw, clip.track_get_type(i), skel, skel_path, draw_path)
+		if mapped != "" and mapped != raw:
+			clip.track_set_path(i, NodePath(mapped))
+
+
+static func remap_track_path(raw: String, track_type: int, skel: Skeleton3D, skel_path: String, draw_path: String) -> String:
+	if raw == "":
+		return raw
+	if _is_bow_draw_track(raw, track_type) and draw_path != "":
+		return draw_path
+	var bone := track_bone_name(raw)
+	if bone != "" and skel != null and skel_path != "" and skel.find_bone(bone) >= 0:
+		return "%s:%s" % [skel_path, bone]
+	return raw
+
+
+static func track_bone_name(raw: String) -> String:
+	var text := raw.strip_edges()
+	if text == "":
+		return ""
+	var colon := text.rfind(":")
+	if colon >= 0:
+		var head := text.substr(0, colon)
+		var tail := text.substr(colon + 1)
+		if head.ends_with("Skeleton3D") or head.ends_with("/Skeleton3D"):
+			return tail
+		return ""
+	var slash := text.rfind("/")
+	if slash >= 0:
+		return text.substr(slash + 1)
+	return text
+
+
+static func _is_bow_draw_track(raw: String, track_type: int) -> bool:
+	if track_type != Animation.TYPE_BLEND_SHAPE:
+		return false
+	var text := raw.to_lower()
+	return text.contains("bowstring") or text.ends_with(":draw")
+
+
+static func _draw_mesh_path(visual: Node, anim_root: Node) -> String:
+	var mesh := _find_draw_mesh(visual, "BowString")
+	if mesh == null:
+		mesh = _find_draw_mesh(visual, "Weapon_Bow")
+	if mesh == null or anim_root == null:
+		return ""
+	return "%s:Draw" % str(anim_root.get_path_to(mesh))
+
+
+static func _find_draw_mesh(node: Node, want: String) -> MeshInstance3D:
+	if node is MeshInstance3D:
+		var mesh := node as MeshInstance3D
+		var named := str(node.name) == want or GrimWeapons.canonical_weapon_name(str(node.name)) == want
+		if named and GrimUniques.blend_shape_index(mesh, "Draw") >= 0:
+			return mesh
+	for child in node.get_children():
+		var found := _find_draw_mesh(child, want)
+		if found:
+			return found
+	return null
 
 
 static func strip_foreign_positions(clip: Animation) -> void:
