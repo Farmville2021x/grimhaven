@@ -18,7 +18,7 @@ Gallows Road's leaning noose trees, perched crow, dead bramble, cracked mileston
 
 The town style test rebuilds the square's own buildings with compact PBR maps. `python3 tools/art/gritty_pbr.py` writes the maps. `blender --background --python tools/art/gritty_town.py` writes the town-only `.glb` files. Shared props keep the old kit and pick up `kit_atlas_town.jpg` only while the town is drawn.
 
-The town style test now uses photo-scanned CC0 maps. `python3 tools/art/photo_town.py` rebuilds the 512 town textures and atlas from the source maps in `/tmp/ph`.
+The town style test now uses photo-scanned CC0 maps. `python3 tools/art/photo_town.py` rebuilds the 512 town textures and atlas from the source maps in `/tmp/ph`. `python3 tools/art/photo_town_ground.py` writes the 2K Town cobble, dirt, and earth ground maps from `/tmp/cc0-town/ph2k`.
 
 Town buildings and props now come from CC0 models, not the box kit. Unpack the tevy files with `node tools/art/unpack_cc0_town.mjs`, normalize them with `blender --background --python tools/art/cc0_town.py`, then pack with `node tools/art/pack_cc0_town.mjs`. Other zones still use the older kit pieces.
 

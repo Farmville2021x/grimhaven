@@ -1,9 +1,10 @@
-// Spawn cracks, spinning bone shards, and impact puffs.
+// Spawn cracks, spinning bone shards, skeleton arrows, corpse bursts, and impact puffs.
 // A few clones are reused. Nothing here changes damage or timing on the server.
 
 import * as THREE from "three";
+import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { assetUrl } from "./asset-url.js";
-import { BONE_VOLLEY_URL, SPAWN_FX_URL } from "./looks.js";
+import { BONE_VOLLEY_URL, CHARNEL_FX_URL, SKELETON_ARROW_URL, SPAWN_FX_URL } from "./looks.js";
 import {
   IMPACT_SHEET,
   SPAWN_BURST,
@@ -16,8 +17,13 @@ import {
 
 const NECRO = 0x7dffb5;
 const BONE_LENGTH = 20;
+const ARROW_LENGTH = 22;
+// Bind-pose ring is about 2 units across. The Detonate clip opens to this radius.
+const CHARNEL_AUTHORED_RADIUS = 2.35;
 const POOL_SPAWN = 8;
 const POOL_BONE = 24;
+const POOL_ARROW = 16;
+const POOL_CHARNEL = 6;
 const POOL_IMPACT = 16;
 
 const TEX = {
@@ -27,6 +33,8 @@ const TEX = {
   trail: "/textures/fx_bone_trail.webp",
   glow: "/textures/fx_necro_glow.webp",
   impact: "/textures/fx_bone_impact_4x4.webp",
+  ring: "/textures/fx_detonation_ring.png",
+  smoke: "/textures/fx_detonation_smoke.png",
 };
 
 export function createNecroFx(parent) {
@@ -45,10 +53,15 @@ export function createNecroFx(parent) {
 
   const spawns = [];
   const bones = [];
+  const arrows = [];
+  const charnels = [];
   const impacts = [];
   const boneById = new Map();
+  const arrowById = new Map();
   let spawnReady = null;
   let boneReady = null;
+  let arrowReady = null;
+  let charnelReady = null;
 
   function fxLabel(obj) {
     let current = obj;
@@ -56,6 +69,9 @@ export function createNecroFx(parent) {
       const name = current.name || "";
       if (name.startsWith("Burst") || name.startsWith("Crack") || name.startsWith("Wisp")) return name;
       if (name === "Glow" || name === "Trail" || name.startsWith("BoneShard")) return name;
+      if (name === "ArrowGlow" || name === "ArrowTrail" || name.startsWith("BoneArrow")) return name;
+      if (name === "ShockwaveRing" || name === "CoreBurst" || name === "CenterGlow") return name;
+      if (name.startsWith("Mist_") || name.startsWith("Splinter_")) return name;
       current = current.parent;
     }
     return "";
@@ -74,8 +90,8 @@ export function createNecroFx(parent) {
     return mat;
   }
 
-  function cloneGraphic(src) {
-    const root = src.clone(true);
+  function cloneGraphic(src, skinned) {
+    const root = skinned ? cloneSkinned(src) : src.clone(true);
     root.traverse((obj) => {
       if (!obj.isMesh) return;
       if (obj.geometry) obj.geometry = obj.geometry.clone();
@@ -105,14 +121,28 @@ export function createNecroFx(parent) {
     spawnReady = src;
   }
 
-  function prepareBone(src) {
-    if (boneReady || !src) return;
+  function fitLength(src, length) {
     src.updateWorldMatrix(true, true);
     const box = new THREE.Box3().setFromObject(src);
     const size = new THREE.Vector3();
     box.getSize(size);
-    const length = Math.max(size.x, size.y, size.z, 0.001);
-    boneReady = { src, scale: BONE_LENGTH / length };
+    const span = Math.max(size.x, size.y, size.z, 0.001);
+    return length / span;
+  }
+
+  function prepareBone(src) {
+    if (boneReady || !src) return;
+    boneReady = { src, scale: fitLength(src, BONE_LENGTH) };
+  }
+
+  function prepareArrow(src) {
+    if (arrowReady || !src) return;
+    arrowReady = { src, scale: fitLength(src, ARROW_LENGTH) };
+  }
+
+  function prepareCharnel(src) {
+    if (charnelReady || !src) return;
+    charnelReady = src;
   }
 
   function makeSpawn(src) {
@@ -143,24 +173,61 @@ export function createNecroFx(parent) {
     return { group, root, rig, age: 0 };
   }
 
+  function paintShot(root, glowName, trailName, corePrefix) {
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const label = fxLabel(obj);
+      if (label === trailName && textures.trail) obj.material.map = textures.trail;
+      if (label === glowName && textures.glow) obj.material.map = textures.glow;
+      if (label.startsWith(corePrefix) && !obj.material.map) obj.material.color.setHex(0xe4d8c4);
+      obj.material.needsUpdate = true;
+    });
+  }
+
   function makeBone(src) {
     prepareBone(src);
     const root = cloneGraphic(src);
     root.scale.setScalar(boneReady.scale);
-    root.traverse((obj) => {
-      if (!obj.isMesh || !obj.material) return;
-      const label = fxLabel(obj);
-      if (label === "Trail" && textures.trail) obj.material.map = textures.trail;
-      if (label === "Glow" && textures.glow) obj.material.map = textures.glow;
-      if (label.startsWith("BoneShard") && !obj.material.map) obj.material.color.setHex(0xe4d8c4);
-      obj.material.needsUpdate = true;
-    });
+    paintShot(root, "Glow", "Trail", "BoneShard");
     const rig = playClip(root, src.animations, "Spin", false);
     const group = new THREE.Group();
     group.add(root);
     group.visible = false;
     parent.add(group);
     return { group, root, rig, yaw: 0, x: 0, z: 0 };
+  }
+
+  function makeArrow(src) {
+    prepareArrow(src);
+    const root = cloneGraphic(src);
+    root.scale.setScalar(arrowReady.scale);
+    paintShot(root, "ArrowGlow", "ArrowTrail", "BoneArrow");
+    const rig = playClip(root, src.animations, "Spin", false);
+    const group = new THREE.Group();
+    group.add(root);
+    group.visible = false;
+    parent.add(group);
+    return { group, root, rig, yaw: 0, x: 0, z: 0 };
+  }
+
+  function makeCharnel(src) {
+    prepareCharnel(src);
+    const root = cloneGraphic(src, true);
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const label = fxLabel(obj);
+      if (label === "ShockwaveRing" && textures.ring) obj.material.map = textures.ring;
+      if (label.startsWith("Mist_") && textures.smoke) obj.material.map = textures.smoke;
+      if (label === "CenterGlow" && textures.glow) obj.material.map = textures.glow;
+      obj.material.needsUpdate = true;
+    });
+    const rig = playClip(root, src.animations, "Detonate", true);
+    const group = new THREE.Group();
+    group.add(root);
+    group.visible = false;
+    group.userData.fx = "charnel";
+    parent.add(group);
+    return { group, root, rig, age: 0 };
   }
 
   function makeImpact() {
@@ -231,6 +298,41 @@ export function createNecroFx(parent) {
     spawns.push(item);
   }
 
+  function detonate(x, z, radius, template) {
+    if (!template || !Number.isFinite(x) || !Number.isFinite(z)) return;
+    prepareCharnel(template);
+    let item = take(charnels, null);
+    if (!item) {
+      if (charnels.length >= POOL_CHARNEL) item = charnels[0];
+      else item = take(charnels, () => makeCharnel(template));
+    }
+    if (!item) return;
+    if (textures.ring || textures.smoke || textures.glow) {
+      item.root.traverse((obj) => {
+        if (!obj.isMesh || !obj.material) return;
+        const label = fxLabel(obj);
+        if (label === "ShockwaveRing" && textures.ring) obj.material.map = textures.ring;
+        if (label.startsWith("Mist_") && textures.smoke) obj.material.map = textures.smoke;
+        if (label === "CenterGlow" && textures.glow) obj.material.map = textures.glow;
+        obj.material.needsUpdate = true;
+      });
+    }
+    const reach = Number.isFinite(radius) && radius > 0 ? radius : 56;
+    item.root.scale.setScalar(reach / CHARNEL_AUTHORED_RADIUS);
+    item.root.position.set(0, 0, 0);
+    item.group.position.set(x, 0.2, z);
+    item.group.visible = true;
+    item.age = 0;
+    if (item.rig) {
+      item.rig.action.reset();
+      item.rig.action.setLoop(THREE.LoopOnce, 1);
+      item.rig.action.clampWhenFinished = true;
+      item.rig.action.play();
+    }
+    charnels.splice(charnels.indexOf(item), 1);
+    charnels.push(item);
+  }
+
   function stepSpawn(item, dt) {
     item.age += dt;
     if (item.rig) item.rig.mixer.update(dt);
@@ -254,7 +356,27 @@ export function createNecroFx(parent) {
     if (time >= dur - 0.001 || item.age > dur + 0.05) item.group.visible = false;
   }
 
-  function placeBone(item, pr, now) {
+  function stepCharnel(item, dt, camera) {
+    item.age += dt;
+    if (item.rig) item.rig.mixer.update(dt);
+    const time = item.rig ? item.rig.action.time : item.age;
+    const clip = item.rig && item.rig.action.getClip();
+    const extras = (clip && clip.userData) || {};
+    const fade = windowFade(time, extras.hitWindow ? [extras.hitWindow[1], clip.duration] : [0.55, 0.93]);
+    item.root.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const label = fxLabel(obj);
+      if (label === "ShockwaveRing" || label.startsWith("Mist_") || label === "CenterGlow") {
+        obj.material.transparent = true;
+        obj.material.opacity = Math.max(0.15, fade);
+      }
+      if (camera && (label === "CenterGlow" || label.startsWith("Mist_"))) obj.lookAt(camera.position);
+    });
+    const dur = clip && clip.duration ? clip.duration : 0.933;
+    if (time >= dur - 0.001 || item.age > dur + 0.05) item.group.visible = false;
+  }
+
+  function placeShot(item, pr, now) {
     const age = Math.min(0.05, Math.max(0, (now - (pr.at || now)) / 1000));
     const x = pr.x + (pr.vx || 0) * age;
     const z = pr.y + (pr.vy || 0) * age;
@@ -267,26 +389,26 @@ export function createNecroFx(parent) {
     item.group.rotation.set(0, item.yaw, 0);
   }
 
-  function syncBones(list, template, now) {
+  function syncShots(list, template, now, fxName, pool, byId, prepare, make, poolMax) {
     const seen = new Set();
     for (const pr of list || []) {
-      if (!pr || pr.fx !== "bone" || pr.id == null) continue;
+      if (!pr || pr.fx !== fxName || pr.id == null) continue;
       seen.add(pr.id);
-      let item = boneById.get(pr.id);
+      let item = byId.get(pr.id);
       if (!item) {
         if (!template) continue;
-        prepareBone(template);
-        const used = new Set(boneById.values());
-        item = bones.find((row) => !used.has(row)) || null;
+        prepare(template);
+        const used = new Set(byId.values());
+        item = pool.find((row) => !used.has(row)) || null;
         if (!item) {
-          if (bones.length >= POOL_BONE) {
-            const oldId = boneById.keys().next().value;
-            item = boneById.get(oldId);
-            boneById.delete(oldId);
+          if (pool.length >= poolMax) {
+            const oldId = byId.keys().next().value;
+            item = byId.get(oldId);
+            byId.delete(oldId);
             puff(item.x, item.z);
           } else {
-            item = makeBone(template);
-            bones.push(item);
+            item = make(template);
+            pool.push(item);
           }
         }
         if (!item) continue;
@@ -295,17 +417,25 @@ export function createNecroFx(parent) {
           item.rig.action.setLoop(THREE.LoopRepeat, Infinity);
           item.rig.action.play();
         }
-        boneById.set(pr.id, item);
+        byId.set(pr.id, item);
       }
-      placeBone(item, pr, now);
+      placeShot(item, pr, now);
     }
     const gone = [];
-    for (const [id, item] of boneById) if (!seen.has(id)) gone.push([id, item]);
+    for (const [id, item] of byId) if (!seen.has(id)) gone.push([id, item]);
     for (const [id, item] of gone) {
       puff(item.x, item.z);
       item.group.visible = false;
-      boneById.delete(id);
+      byId.delete(id);
     }
+  }
+
+  function syncBones(list, template, now) {
+    syncShots(list, template, now, "bone", bones, boneById, prepareBone, makeBone, POOL_BONE);
+  }
+
+  function syncArrows(list, template, now) {
+    syncShots(list, template, now, "arrow", arrows, arrowById, prepareArrow, makeArrow, POOL_ARROW);
   }
 
   function puff(x, z) {
@@ -354,21 +484,31 @@ export function createNecroFx(parent) {
     if (item.age >= IMPACT_SHEET.duration) item.sprite.visible = false;
   }
 
-  function update(dt, camera, templates) {
-    const spawnSrc = templates(SPAWN_FX_URL);
-    const boneSrc = templates(BONE_VOLLEY_URL);
-    if (spawnSrc) prepareSpawn(spawnSrc);
-    if (boneSrc) prepareBone(boneSrc);
-    for (const item of spawns) if (item.group.visible) stepSpawn(item, dt);
-    for (const item of bones) {
+  function stepFlight(list, dt, camera, glowName) {
+    for (const item of list) {
       if (!item.group.visible || !item.rig) continue;
       item.rig.mixer.update(dt);
       if (!camera) continue;
-      const glow = item.root.getObjectByName("Glow");
+      const glow = item.root.getObjectByName(glowName);
       if (glow) glow.lookAt(camera.position);
     }
+  }
+
+  function update(dt, camera, templates) {
+    const spawnSrc = templates(SPAWN_FX_URL);
+    const boneSrc = templates(BONE_VOLLEY_URL);
+    const arrowSrc = templates(SKELETON_ARROW_URL);
+    const charnelSrc = templates(CHARNEL_FX_URL);
+    if (spawnSrc) prepareSpawn(spawnSrc);
+    if (boneSrc) prepareBone(boneSrc);
+    if (arrowSrc) prepareArrow(arrowSrc);
+    if (charnelSrc) prepareCharnel(charnelSrc);
+    for (const item of spawns) if (item.group.visible) stepSpawn(item, dt);
+    for (const item of charnels) if (item.group.visible) stepCharnel(item, dt, camera);
+    stepFlight(bones, dt, camera, "Glow");
+    stepFlight(arrows, dt, camera, "ArrowGlow");
     for (const item of impacts) if (item.sprite.visible) stepImpact(item, dt);
   }
 
-  return { burst, syncBones, update, puff };
+  return { burst, detonate, syncBones, syncArrows, update, puff };
 }

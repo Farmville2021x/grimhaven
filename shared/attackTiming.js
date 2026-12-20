@@ -37,11 +37,16 @@ export const ATTACK_CLIPS = {
     dread_shout: { sword: 1.1333, dual: 1.1333 },
     pyre_brand: { sword: 1.2, dual: 1.2 },
     judgment_leap: { sword: 1.4, dual: 1.4 },
+    shadow_step: { sword: 1.067, dual: 1.067 },
+    fan_of_knives: { sword: 1.0, dual: 1.0 },
+    serrated_dance: { sword: 1.333, dual: 1.333 },
     basic_shot: { bow: 0.8 },
     split_shot: { bow: 0.8333 },
     basic_bolt: { magic: 0.7333 },
     call_skeleton: { necro: 1.0 },
     bone_volley: { necro: 0.7333 },
+    raise_archer: { necro: 0.9333 },
+    charnel_detonation: { necro: 0.8667 },
   },
 };
 

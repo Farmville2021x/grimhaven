@@ -1,7 +1,7 @@
 // Plays the clips that already live on a figure, and gives the rat and the
 // fallback skeleton a gait when they have no bones in a file. Turning is
 // smoothed here so nothing snaps to a new heading. Necromancy casts and the
-// skeleton warrior's spawn, attack, and death play once, then blend back.
+// skeleton warrior and archer spawn, attack, and death play once, then blend back.
 
 import * as THREE from "three";
 import {
@@ -82,7 +82,7 @@ export function stepActor(obj, spec, dt) {
   }
 
   const style = obj.userData.weaponStyle;
-  const warrior = obj.userData.rig === "skeletonWarrior";
+  const warrior = obj.userData.rig === "skeletonWarrior" || obj.userData.rig === "skeletonArcher";
   if (spec.skillClips) bindOrcSkillClips(obj, spec.skillClips);
 
   if (spec.dead) {

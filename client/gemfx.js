@@ -16,9 +16,12 @@ export function playSkill(state, event) {
       style: caster?.style || "sword",
       x: event.x,
       y: event.y,
+      x2: event.x2,
+      y2: event.y2,
       angle: event.angle || 0,
       fx: event.fx || "swing",
       color: event.color || "#e6d7b8",
+      count: event.count,
     });
     return true;
   }
@@ -51,7 +54,7 @@ export function playSkill(state, event) {
       color,
     });
   }
-  const count = fx === "fan" || fx === "knives" || fx === "bone" ? 9 : fx === "cleave" || fx === "spin" ? 12 : 6;
+  const count = fx === "fan" || fx === "knives" || fx === "bone" || fx === "arrow" ? 9 : fx === "cleave" || fx === "spin" ? 12 : 6;
   const arc = event.arc || (fx === "spin" ? Math.PI * 2 : 1.4);
   const angle = event.angle || 0;
   for (let i = 0; i < count; i++) {

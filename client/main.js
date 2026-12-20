@@ -118,6 +118,7 @@ const state = {
   drops: [],
   particles: [],
   bladeFx: [],
+  charnelFx: [],
   hazards: [],
   keys: {},
   aim: Math.PI / 2,
@@ -647,6 +648,7 @@ function leaveWorldView() {
   state.drops = [];
   state.particles = [];
   state.bladeFx = [];
+  state.charnelFx = [];
   clearWorldFx();
   state.hazards = [];
   state.focusId = null;
@@ -688,6 +690,7 @@ function onMessage(msg) {
     state.drops = [];
     state.particles = [];
     state.bladeFx = [];
+    state.charnelFx = [];
     clearWorldFx();
     state.hazards = [];
     state.you = null;
@@ -738,6 +741,7 @@ function applyState(msg) {
     state.projectiles = [];
     state.hazards = [];
     state.bladeFx = [];
+    state.charnelFx = [];
     clearWorldFx();
     state.minions.clear();
     state.focusId = null;
@@ -876,7 +880,12 @@ function applyEvent(event) {
     state.ghost.y = event.y;
   }
   const spellFx = spellGem(event.gemId) && queueSpellFx(event);
-  if (!spellFx && playSkill(state, event)) {
+  const charnel = event.kind === "skill" && (event.gemId === "charnel_detonation" || event.fx === "charnel");
+  if (charnel && Number(event.radius) > 24) {
+    if (!state.charnelFx) state.charnelFx = [];
+    state.charnelFx.push({ x: event.x, z: event.y, radius: event.radius || 56 });
+  }
+  if (!spellFx && !charnel && playSkill(state, event)) {
     /* skill flashes are drawn with the other particles */
   }
   if (event.kind === "vendor" && event.open) skillHud.openShop();
@@ -1354,6 +1363,7 @@ function frame(now) {
       hazards: state.hazards,
       particles: state.particles,
       bladeFx: state.bladeFx,
+      charnelFx: state.charnelFx,
       itemsById: state.itemsById,
       enemyDefs: state.enemyDefs,
       focusId: state.focusId,

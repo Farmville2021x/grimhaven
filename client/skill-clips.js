@@ -66,6 +66,20 @@ export const SKILL_CLIPS = {
     duration: 0.733333,
     impact: 0.341,
   },
+  raise_archer: {
+    clip: "Skill_necro_raise_archer",
+    gem: "raise_archer",
+    style: "necro",
+    duration: 0.933333,
+    impact: 0.5,
+  },
+  charnel_detonation: {
+    clip: "Skill_necro_charnel_detonation",
+    gem: "charnel_detonation",
+    style: "necro",
+    duration: 0.866667,
+    impact: 0.385,
+  },
 };
 
 // The 25 bones the skill clips animate, in the orc rig's names.

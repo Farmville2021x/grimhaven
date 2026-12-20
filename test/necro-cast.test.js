@@ -117,11 +117,57 @@ test("Bone Volley marks its bolts, and an archer is not a skeleton warrior", () 
   player.skillReady = {};
   const raised = world.castSkill(player.id, { slot: 1, x: player.x + 30, y: player.y });
   assert.equal(raised.ok, true);
+  const raiseTold = world.consumeEvents().find((event) => event.kind === "skillCast");
+  assert.equal(raiseTold.gemId, "raise_archer");
   const archer = world.debug.minions().find((minion) => minion.ownerId === player.id && !minion.dead);
   assert.equal(archer.kind, "archer");
   archer.dead = true;
   world.step(0.05);
+  const corpse = world.snapshotFor(player.id).minions.find((minion) => minion.id === archer.id);
+  assert.equal(corpse.dead, 1);
+  assert.equal(corpse.kind, "archer");
+  world.step(1.3);
   assert.equal(world.snapshotFor(player.id).minions.some((minion) => minion.id === archer.id), false);
+});
+
+test("Raise Archer shots are arrows, and Charnel Detonation names the corpse burst", () => {
+  const { world, player } = necro();
+  socket(world, player, "raise_archer", "archer", 0);
+  socket(world, player, "charnel_detonation", "charnel", 1);
+  world.consumeEvents();
+  const raised = world.castSkill(player.id, { slot: 0, x: player.x + 30, y: player.y });
+  assert.equal(raised.ok, true, raised.error);
+  const archer = world.debug.minions().find((minion) => minion.ownerId === player.id && !minion.dead);
+  assert.equal(archer.kind, "archer");
+
+  const rat = world.debug.enemies().find((enemy) => enemy.kind === "grave_rat") || world.debug.enemies()[0];
+  assert.ok(rat, "the graveyard needs a target for the archer");
+  rat.dead = false;
+  rat.hp = rat.maxHp = 100000;
+  rat.speed = 0;
+  rat.attackCd = 999;
+  rat.respawnIn = 0;
+  rat.x = archer.x + 48;
+  rat.y = archer.y;
+  for (let i = 0; i < 50 && !world.debug.projectiles().some((shot) => shot.fx === "arrow"); i++) world.step(0.05);
+  const arrows = world.debug.projectiles().filter((shot) => shot.ownerId === player.id && shot.fx === "arrow" && !shot.dead);
+  assert.ok(arrows.length >= 1, "the skeleton archer should loose an arrow");
+  const snap = world.snapshotFor(player.id);
+  assert.ok(snap.projectiles.some((shot) => shot.fx === "arrow"));
+  assert.equal(snap.projectiles.some((shot) => shot.fx === "bone"), false);
+
+  player.skillReady = {};
+  world.consumeEvents();
+  const boom = world.castSkill(player.id, { slot: 1, x: archer.x, y: archer.y });
+  assert.equal(boom.ok, true, boom.error);
+  const events = world.consumeEvents();
+  const told = events.find((event) => event.kind === "skillCast");
+  assert.equal(told.gemId, "charnel_detonation");
+  const burst = events.find((event) => event.kind === "skill" && event.gemId === "charnel_detonation");
+  assert.ok(burst, "the corpse burst needs a skill event");
+  assert.equal(burst.fx, "charnel");
+  assert.equal(burst.radius, 56);
+  assert.ok(Math.hypot(burst.x - archer.x, burst.y - archer.y) < 1);
 });
 
 test("a charm's own summon is a skeleton, and a golem is marked as a golem", () => {

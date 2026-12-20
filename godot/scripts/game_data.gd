@@ -273,7 +273,9 @@ func enemy_look(kind: String) -> Dictionary:
 
 
 func minion_look(kind: String) -> Dictionary:
-	if kind == "archer" or kind == "golem":
+	if kind == "archer":
+		return {"path": model_file("skeleton_archer.glb"), "fallback": model_file("skeleton.glb"), "height": 40.0, "yaw": 0.0, "hide": []}
+	if kind == "golem":
 		return {"path": model_file("skeleton.glb"), "fallback": "", "height": 40.0, "yaw": 0.0, "hide": []}
 	return {"path": model_file("skeleton_warrior.glb"), "fallback": model_file("skeleton.glb"), "height": 40.0, "yaw": 0.0, "hide": []}
 
@@ -306,7 +308,7 @@ func zone_mood(zone_id: String, art: String) -> Dictionary:
 	var key := art if art != "" else zone_id
 	match key:
 		"kit", "grimhaven":
-			return _mood(Color("#243140"), 0.00118, Color("#4b6078"), Color("#3a3228"), Color("#8aa4be"), 0.72, 0.48, true)
+			return _mood(Color("#243140"), 0.00105, Color("#6a7e96"), Color("#3a3228"), Color("#c5d4e6"), 1.08, 0.78, true)
 		"graveyard":
 			return _mood(Color("#243444"), 0.00105, Color("#8aa0b4"), Color("#3a3228"), Color("#c5d4e6"), 1.12, 0.82, false)
 		"road", "north_road":
