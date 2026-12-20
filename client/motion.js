@@ -75,6 +75,15 @@ export const RIGS = {
     runClip: "Walk",
     attack: { clip: "Attack", from: 0, to: 0.533 },
   },
+  // Same Spawn, Idle, Walk, Attack, and Death names as the warrior. Attack is 0.8 s.
+  skeletonArcher: {
+    walk: 3,
+    run: 3,
+    idle: "Idle",
+    walkClip: "Walk",
+    runClip: "Walk",
+    attack: { clip: "Attack", from: 0, to: 0.8 },
+  },
   rat: {
     walk: 1.6,
     run: 3.2,

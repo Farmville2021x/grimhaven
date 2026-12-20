@@ -492,7 +492,9 @@ function detonate(plan, api) {
   const x = best.x;
   const y = best.y;
   api.killMinion(best);
-  nova(plan, api, x, y, plan.shape.radius || 52);
+  // fx "charnel" plus gemId tell the client to play the corpse burst.
+  // Other novas keep their own fx, including a failed detonate's small boom.
+  nova({ ...plan, fx: "charnel" }, api, x, y, plan.shape.radius || 52);
 }
 
 function guard(plan, api) {

@@ -122,6 +122,8 @@ function advance(obj, spec, seconds) {
 test("sheet frames, cast names, and minion looks stay specific", () => {
   assert.equal(skillClipName("call_skeleton"), "Skill_necro_call_skeleton");
   assert.equal(skillClipName("bone_volley"), "Skill_necro_bone_volley");
+  assert.equal(skillClipName("raise_archer"), "Skill_necro_raise_archer");
+  assert.equal(skillClipName("charnel_detonation"), "Skill_necro_charnel_detonation");
   assert.equal(skillClipName("heavy_cleave"), "");
   assert.equal(sheetFrame(0.07, 0.07, 0.73, 16), 0);
   assert.equal(sheetFrame(0.73, 0.07, 0.73, 16), 15);
@@ -138,9 +140,10 @@ test("sheet frames, cast names, and minion looks stay specific", () => {
 
   assert.equal(lookForEnemy("shambling_dead").url, "/models/skeleton.glb");
   assert.equal(lookForMinion("skeleton").url, "/models/skeleton_warrior.glb");
-  assert.equal(lookForMinion("archer").url, "/models/skeleton.glb");
+  assert.equal(lookForMinion("archer").url, "/models/skeleton_archer.glb");
   assert.equal(lookForMinion("golem").url, "/models/skeleton.glb");
   assert.equal(lookForMinion("skeleton").rig, "skeletonWarrior");
+  assert.equal(lookForMinion("archer").rig, "skeletonArcher");
 
   const players = new Map([["ada", { id: "ada" }]]);
   assert.equal(noteSkillCast(players, { kind: "skillCast", casterId: "ada", gemId: "bone_volley" }), true);
@@ -165,22 +168,32 @@ test("an orc plays each necromancy cast once, then blends into Idle_necro", asyn
   stubImages();
   const orc = await loadGlb(path.join(root, "client/models/orc_warrior.glb"));
   const pack = await loadGlb(path.join(root, "client/models/necro_skill_clips.glb"));
-  assert.equal(pack.animations.length, 2);
+  assert.equal(pack.animations.length, 4);
   const byName = Object.fromEntries(pack.animations.map((clip) => [clip.name, clip]));
   assert.equal(byName.Skill_necro_call_skeleton.userData.impact, 0.567);
   assert.equal(byName.Skill_necro_call_skeleton.userData.returnsTo, "Idle_necro");
   assert.equal(byName.Skill_necro_bone_volley.userData.impactTime, 0.25);
   assert.deepEqual(byName.Skill_necro_bone_volley.userData.hitWindow, [0.217, 0.3]);
+  assert.equal(byName.Skill_necro_raise_archer.userData.impact, 0.5);
+  assert.equal(byName.Skill_necro_raise_archer.userData.impactTime, 0.467);
+  assert.deepEqual(byName.Skill_necro_raise_archer.userData.hitWindow, [0.433, 0.567]);
+  assert.equal(byName.Skill_necro_raise_archer.userData.returnsTo, "Idle_necro");
+  assert.equal(byName.Skill_necro_charnel_detonation.userData.impact, 0.385);
+  assert.equal(byName.Skill_necro_charnel_detonation.userData.impactTime, 0.333);
+  assert.deepEqual(byName.Skill_necro_charnel_detonation.userData.hitWindow, [0.3, 0.433]);
+  assert.equal(byName.Skill_necro_charnel_detonation.userData.returnsTo, "Idle_necro");
 
   const model = orc.scene;
   const actions = bindClips(model, orc.animations);
   const wrap = wrapModel(model, "orc", "necro");
   assert.equal(sharesOrcRig(wrap), true);
-  assert.equal(bindOrcSkillClips(wrap, pack.animations), 2);
+  assert.equal(bindOrcSkillClips(wrap, pack.animations), 4);
   assert.equal(bindOrcSkillClips(wrap, pack.animations), 0);
   assert.equal(actions.Skill_necro_call_skeleton.getClip().userData.gemId, "call_skeleton");
   assert.ok(actions.Cast_necro, "the basic necro attack stays on the orc");
   assert.ok(actions.Summon_necro);
+  assert.ok(actions.Skill_necro_raise_archer);
+  assert.ok(actions.Skill_necro_charnel_detonation);
 
   const stranger = new THREE.Group();
   const stray = new THREE.Bone();
@@ -233,6 +246,31 @@ test("an orc plays each necromancy cast once, then blends into Idle_necro", asyn
   moving.skillLeft = 0;
   advance(wrap, moving, 0.2);
   assert.ok(wrap.userData.clip === "Run_necro" || wrap.userData.clip === "Walk_necro", wrap.userData.clip);
+
+  const raise = {
+    ...cast,
+    skillGem: "raise_archer",
+    skillLeft: 0.933,
+    skillRestart: true,
+  };
+  stepActor(wrap, raise, 1 / 60);
+  raise.skillRestart = false;
+  advance(wrap, raise, 0.2);
+  assert.equal(wrap.userData.clip, "Skill_necro_raise_archer");
+  raise.skillLeft = 0;
+  stepActor(wrap, raise, 1 / 60);
+  assert.equal(wrap.userData.clip, "Idle_necro");
+
+  const blast = {
+    ...cast,
+    skillGem: "charnel_detonation",
+    skillLeft: 0.867,
+    skillRestart: true,
+  };
+  stepActor(wrap, blast, 1 / 60);
+  blast.skillRestart = false;
+  advance(wrap, blast, 0.2);
+  assert.equal(wrap.userData.clip, "Skill_necro_charnel_detonation");
 });
 
 test("a KayKit figure ignores the orc casts", async () => {
@@ -306,6 +344,71 @@ test("a skeleton warrior spawns, walks, attacks once, and holds death", async ()
   assert.equal(wrap.userData.clip, "Attack");
   assert.equal(model.userData.actions.Attack.loop, THREE.LoopOnce);
   advance(wrap, { ...swinging, attackRestart: false }, 0.7);
+  assert.equal(wrap.userData.clip, "Idle");
+
+  advance(wrap, { ...spec, dead: true, attacking: false }, 1.4);
+  assert.equal(wrap.userData.clip, "Death");
+  assert.equal(wrap.userData.gait, "death");
+  const held = model.userData.actions.Death.time;
+  assert.equal(model.userData.actions.Death.paused, true);
+  advance(wrap, { ...spec, dead: true }, 0.5);
+  assert.equal(wrap.userData.clip, "Death");
+  assert.ok(Math.abs(model.userData.actions.Death.time - held) < 0.02);
+});
+
+test("a skeleton archer spawns, walks, attacks once, and holds death", async () => {
+  stubImages();
+  const gltf = await loadGlb(path.join(root, "client/models/skeleton_archer.glb"));
+  const names = gltf.animations.map((clip) => clip.name).sort();
+  assert.deepEqual(names, ["Attack", "Death", "Idle", "Spawn", "Walk"]);
+  const attack = gltf.animations.find((clip) => clip.name === "Attack");
+  assert.equal(attack.userData.impactTime, 0.5);
+  assert.deepEqual(attack.userData.hitWindow, [0.467, 0.567]);
+  assert.equal(attack.userData.loop, false);
+  assert.equal(gltf.animations.find((clip) => clip.name === "Walk").userData.loop, true);
+
+  const arrow = await loadGlb(path.join(root, "client/models/fx_skeleton_arrow.glb"));
+  assert.equal(arrow.animations.some((clip) => clip.name === "Spin"), true);
+  const blast = await loadGlb(path.join(root, "client/models/fx_charnel_detonation.glb"));
+  const detonate = blast.animations.find((clip) => clip.name === "Detonate");
+  assert.ok(detonate);
+  assert.equal(detonate.userData.impactTime, 0.167);
+  assert.deepEqual(detonate.userData.hitWindow, [0.133, 0.267]);
+
+  const model = gltf.scene;
+  bindClips(model, gltf.animations);
+  fitIdleBody(model, 40, "Idle");
+  const box = new THREE.Box3().setFromObject(model);
+  const height = box.max.y - box.min.y;
+  assert.ok(Math.abs(height - 40) < 1.5, `archer height ${height}`);
+
+  const wrap = wrapModel(model, "skeletonArcher", null);
+  const spec = {
+    time: 1,
+    speed: 0,
+    aim: 0.5,
+    attacking: false,
+    attackRestart: false,
+    attackGen: 0,
+    dead: false,
+  };
+  advance(wrap, spec, 0.2);
+  assert.equal(wrap.userData.clip, "Spawn");
+  assert.equal(wrap.userData.gait, "spawn");
+  advance(wrap, spec, 1.25);
+  assert.equal(wrap.userData.clip, "Idle");
+
+  const walking = { ...spec, speed: 80, moveAngle: 0.4 };
+  advance(wrap, walking, 0.4);
+  assert.equal(wrap.userData.clip, "Walk");
+  const walk = model.userData.actions.Walk;
+  assert.equal(walk.loop, THREE.LoopRepeat);
+
+  const swinging = { ...walking, speed: 0, attacking: true, attackRestart: true, attackGen: 1 };
+  stepActor(wrap, swinging, 1 / 60);
+  assert.equal(wrap.userData.clip, "Attack");
+  assert.equal(model.userData.actions.Attack.loop, THREE.LoopOnce);
+  advance(wrap, { ...swinging, attackRestart: false }, 0.9);
   assert.equal(wrap.userData.clip, "Idle");
 
   advance(wrap, { ...spec, dead: true, attacking: false }, 1.4);

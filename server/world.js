@@ -1300,10 +1300,11 @@ export function createWorld(defs) {
       for (let i = minions.length - 1; i >= 0; i--) {
         const minion = minions[i];
         if (!minion.dead) continue;
-        // The skeleton warrior's Death clip is 1.2 s and holds the bone pile.
+        // The skeleton warrior and archer Death clips are 1.2 s and hold the bone pile.
         // A corpse does not fight, block, or count toward the summon cap.
         if (minion.corpseUntil == null) {
-          const hold = (minion.kind || "skeleton") === "skeleton" ? 1.25 : 0;
+          const kind = minion.kind || "skeleton";
+          const hold = kind === "skeleton" || kind === "archer" ? 1.25 : 0;
           minion.corpseUntil = clock + hold;
         }
         if (minion.corpseUntil <= clock) minions.splice(i, 1);
@@ -2126,11 +2127,11 @@ export function createWorld(defs) {
             ownerId: owner.id,
             dead: false,
             color: m.color || "#c8e8a0",
-            fx: "bone",
+            fx: "arrow",
           });
           m.attackCd = cool;
           m.swing = 0.45;
-          pushEvent({ kind: "skill", fx: "bone", x: m.x, y: m.y, angle: m.facing, color: m.color || "#c8e8a0" });
+          pushEvent({ kind: "skill", fx: "arrow", x: m.x, y: m.y, angle: m.facing, color: m.color || "#c8e8a0" });
         }
       } else if (dist > m.attackRange) moveToward(m, foe.x, foe.y, m.speed, dt, map);
       else if (m.attackCd <= 0) {

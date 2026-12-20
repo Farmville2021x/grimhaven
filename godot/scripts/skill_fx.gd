@@ -36,10 +36,18 @@ static func clip_for(gem_id: String, style: String) -> PackedStringArray:
 		"basic_bolt", "emberburst", "rime_ring", "storm_chain", "falling_star", "scorching_beam", "icicle_lance", "blight_cloud":
 			wants.append("Skill_magic_basic_bolt")
 			wants.append("Cast_magic")
-		"call_skeleton", "raise_archer", "bone_golem", "grave_command":
+		"call_skeleton", "bone_golem", "grave_command":
 			wants.append("Skill_necro_call_skeleton")
 			wants.append("Summon_necro")
-		"bone_volley", "charnel_detonation", "bone_cage", "soul_drain", "curse_of_rot":
+		"raise_archer":
+			wants.append("Skill_necro_raise_archer")
+			wants.append("Skill_necro_call_skeleton")
+			wants.append("Summon_necro")
+		"charnel_detonation":
+			wants.append("Skill_necro_charnel_detonation")
+			wants.append("Skill_necro_bone_volley")
+			wants.append("Cast_necro")
+		"bone_volley", "bone_cage", "soul_drain", "curse_of_rot":
 			wants.append("Skill_necro_bone_volley")
 			wants.append("Cast_necro")
 		"judgment_leap":
@@ -159,7 +167,10 @@ static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vecto
 		"call_skeleton", "raise_archer", "bone_golem", "grave_command":
 			_ring(parent, origin + dir * 20.0, 18.0, color, 0.55)
 			_puff(parent, origin + dir * 20.0 + Vector3(0, 10, 0), color, 16.0)
-		"bone_volley", "charnel_detonation", "soul_drain", "curse_of_rot":
+		"charnel_detonation":
+			_ring(parent, aim, 56.0, color, 0.55)
+			_puff(parent, aim + Vector3(0, 10, 0), color, 18.0)
+		"bone_volley", "soul_drain", "curse_of_rot":
 			_bolt(parent, origin + Vector3(0, 18, 0), aim + Vector3(0, 12, 0), color, 0.3)
 			_puff(parent, aim + Vector3(0, 10, 0), color, 14.0)
 		_:

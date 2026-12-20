@@ -42,6 +42,8 @@ export const ATTACK_CLIPS = {
     basic_bolt: { magic: 0.7333 },
     call_skeleton: { necro: 1.0 },
     bone_volley: { necro: 0.7333 },
+    raise_archer: { necro: 0.9333 },
+    charnel_detonation: { necro: 0.8667 },
   },
 };
 

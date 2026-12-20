@@ -548,6 +548,8 @@ func _on_events(events) -> void:
 				_hud.push_log("Mira's stall is open.")
 			"skill", "skillCast":
 				_play_skill_event(event)
+				if str(event.get("gemId", "")) == "charnel_detonation" or str(event.get("fx", "")) == "charnel":
+					_charnel_fx(Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))), float(event.get("radius", 56.0)))
 			"slash", "hit", "explosion", "cast":
 				_play_skill_event(event)
 				if str(event.get("minionId", "")) != "":
@@ -795,7 +797,11 @@ func _sync_shots(projectiles) -> void:
 			var vx := float(pr.get("vx", 0))
 			var vy := float(pr.get("vy", 0))
 			if absf(vx) + absf(vy) > 0.01:
-				node.look_at(node.global_position + Vector3(vx, 0.0, vy), Vector3.UP)
+				var along := node.global_position + Vector3(vx, 0.0, vy)
+				if bool(node.get_meta("plus_z", false)):
+					node.look_at(along, Vector3.UP, true)
+				else:
+					node.look_at(along, Vector3.UP)
 	var gone: Array = []
 	for id in _shots.keys():
 		if not seen.has(id):
@@ -808,6 +814,18 @@ func _sync_shots(projectiles) -> void:
 
 
 func _make_shot(pr: Dictionary) -> Node3D:
+	if str(pr.get("fx", "")) == "arrow":
+		var arrow := _models.instantiate("res://assets/models/fx_skeleton_arrow.glb")
+		if arrow:
+			arrow.scale = Vector3.ONE * 0.5
+			arrow.set_meta("plus_z", true)
+			var spin := GrimActor.find_anim(arrow)
+			if spin:
+				GrimActor.prepare_player(spin)
+				var clip := GrimActor.find_clip(GrimActor.collect_anims(spin), "Spin")
+				if clip != "":
+					spin.play(clip)
+			return arrow
 	var style := str(pr.get("style", "bow"))
 	var family := GrimSim.attack_family(style)
 	var color := Color("#f0e2c0")
@@ -860,6 +878,28 @@ func _make_shot(pr: Dictionary) -> Node3D:
 	var bolt := Node3D.new()
 	bolt.add_child(inst)
 	return bolt
+
+
+func _charnel_fx(at: Vector3, radius: float) -> void:
+	if radius <= 24.0:
+		return
+	var node := _models.instantiate("res://assets/models/fx_charnel_detonation.glb")
+	if node == null:
+		GrimSkillFx.spawn(_fx_root, {"kind": "skill", "gemId": "charnel_detonation", "x": at.x, "y": at.z, "radius": radius}, at, at)
+		return
+	_fx_root.add_child(node)
+	node.position = at
+	node.scale = Vector3.ONE * (radius / 2.35)
+	var anim := GrimActor.find_anim(node)
+	if anim:
+		GrimActor.prepare_player(anim)
+		var clip := GrimActor.find_clip(GrimActor.collect_anims(anim), "Detonate")
+		if clip != "":
+			anim.play(clip)
+	get_tree().create_timer(1.05).timeout.connect(func():
+		if is_instance_valid(node):
+			node.queue_free()
+	)
 
 
 func _rise_fx(at: Vector3, key: String) -> void:

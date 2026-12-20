@@ -51,7 +51,7 @@ export function playSkill(state, event) {
       color,
     });
   }
-  const count = fx === "fan" || fx === "knives" || fx === "bone" ? 9 : fx === "cleave" || fx === "spin" ? 12 : 6;
+  const count = fx === "fan" || fx === "knives" || fx === "bone" || fx === "arrow" ? 9 : fx === "cleave" || fx === "spin" ? 12 : 6;
   const arc = event.arc || (fx === "spin" ? Math.PI * 2 : 1.4);
   const angle = event.angle || 0;
   for (let i = 0; i < count; i++) {
