@@ -70,14 +70,19 @@ const TEX_URLS = {
   wood: "/textures/wood.png",
   moss: "/textures/moss.png",
   graveyard: "/textures/yard_earth_albedo.jpg",
-  yardEarthN: "/textures/yard_earth_normal.png",
+  yardEarthN: "/textures/yard_earth_normal.jpg",
   yardEarthR: "/textures/yard_earth_rough.png",
+  yardEarthH: "/textures/yard_earth_height.png",
   yardPath: "/textures/yard_path_albedo.jpg",
-  yardPathN: "/textures/yard_path_normal.png",
+  yardPathN: "/textures/yard_path_normal.jpg",
   yardPathR: "/textures/yard_path_rough.png",
+  yardPathH: "/textures/yard_path_height.png",
+  yardMoss: "/textures/yard_moss_albedo.jpg",
+  yardMossH: "/textures/yard_moss_height.png",
   yardStone: "/textures/yard_stone_albedo.jpg",
-  yardStoneN: "/textures/yard_stone_normal.png",
+  yardStoneN: "/textures/yard_stone_normal.jpg",
   yardStoneR: "/textures/yard_stone_rough.png",
+  yardStoneH: "/textures/yard_stone_height.png",
   cliff: "/textures/cliff.png",
   moor: "/textures/moor.png",
   millFlood: "/textures/mill_flood.png",
@@ -487,7 +492,7 @@ function tuneMood(view) {
   // Gallows Road is dusk-wood: cool fog, a dark lane, warm lanterns.
   // Town is an overcast sanctuary: cool sky, grounded shadows, warm firelight, still readable.
   const fog = gallows ? 0x1c2630 : mill ? 0x2a3330 : barrow ? 0x2a3e4e : cryptZone ? 0x243244 : road ? 0x243848 : yard ? 0x243444 : crypt ? 0x1a1824 : town ? 0x243140 : 0x243848;
-  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.15 : road ? 0.96 : yard ? 0.82 : crypt ? 0.45 : town ? 0.78 : 0.85;
+  hemi.intensity = gallows ? 0.92 : mill ? 1.0 : barrow ? 0.96 : cryptZone ? 1.15 : road ? 0.96 : yard ? 0.94 : crypt ? 0.45 : town ? 0.78 : 0.85;
   hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xd2c4ae : barrow ? 0xa8bdd2 : cryptZone ? 0xb7c4dc : road ? 0xb4c8dc : yard ? 0x8aa0b4 : crypt ? 0x8a84b0 : town ? 0x6a7e96 : 0xa4c4ec);
   hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x3a2c20 : barrow ? 0x2c2822 : cryptZone ? 0x3a3024 : road ? 0x2c2822 : yard ? 0x3a3228 : town ? 0x3a3228 : crypt ? 0x2c261e : 0x3a3026);
   keyLight.intensity = gallows ? 1.05 : mill ? 1.08 : barrow ? 1.08 : cryptZone ? 1.35 : road ? 1.22 : yard ? 1.12 : crypt ? 0.5 : town ? 1.08 : 1.05;
@@ -502,7 +507,7 @@ function tuneMood(view) {
   scene.fog.density = gallows ? 0.00132 : mill ? 0.00048 : barrow ? 0.00215 : cryptZone ? 0.00042 : road ? 0.00098 : yard ? 0.00105 : crypt ? 0.0024 : town ? 0.00118 : 0.00105;
   if (renderer) {
     renderer.toneMapping = town || cryptZone || yard || road ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
-    renderer.toneMappingExposure = town ? 1.18 : cryptZone ? 1.62 : yard ? 1.08 : road ? 1.12 : 1;
+    renderer.toneMappingExposure = town ? 1.18 : cryptZone ? 1.62 : yard ? 1.16 : road ? 1.12 : 1;
   }
   scene.fog.color.set(fog);
   scene.background.set(fog);
@@ -1034,17 +1039,17 @@ function roadFbm(x, z) {
   return sum / norm;
 }
 
-function roadBladeColor(t, straw) {
-  const root = [0.07, 0.08, 0.04];
-  const mid = straw ? [0.26, 0.2, 0.1] : [0.2, 0.24, 0.11];
-  const tip = straw ? [0.42, 0.33, 0.16] : [0.32, 0.34, 0.16];
+function roadBladeColor(t, straw, yard = false) {
+  const root = yard ? [0.10, 0.12, 0.06] : [0.07, 0.08, 0.04];
+  const mid = yard ? (straw ? [0.34, 0.28, 0.14] : [0.28, 0.34, 0.16]) : (straw ? [0.26, 0.2, 0.1] : [0.2, 0.24, 0.11]);
+  const tip = yard ? (straw ? [0.50, 0.40, 0.20] : [0.42, 0.46, 0.22]) : (straw ? [0.42, 0.33, 0.16] : [0.32, 0.34, 0.16]);
   const a = t < 0.45 ? root : mid;
   const b = t < 0.45 ? mid : tip;
   const u = t < 0.45 ? t / 0.45 : (t - 0.45) / 0.55;
   return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
 }
 
-function roadGrassClumpGeometry(kind) {
+function roadGrassClumpGeometry(kind, yard = false) {
   const positions = [];
   const colors = [];
   const normals = [];
@@ -1080,7 +1085,7 @@ function roadGrassClumpGeometry(kind) {
       rings.push({
         left: [mid[0] + s * half, mid[1], mid[2] - c * half],
         right: [mid[0] - s * half, mid[1], mid[2] + c * half],
-        color: roadBladeColor(t, straw),
+        color: roadBladeColor(t, straw, yard),
         normal: [n[0] / len, n[1] / len, n[2] / len],
       });
     }
@@ -1311,6 +1316,170 @@ function placeRoadPlantScatter(map) {
   if (waiting.length) loadUrls(waiting, () => { if (mapRef === map) placeRoadPlantScatter(map); });
 }
 
+function yardAnchorModel(name) {
+  return name.startsWith("headstone") || name.startsWith("yard_rock") || name.startsWith("yard_dead") || name === "yard_yew" || name === "mausoleum" || name === "iron_fence" || name === "yard_rail" || name === "yard_gate" || name === "yard_sarcophagus" || name === "yard_column" || name === "grave_open" || name.startsWith("yard_cliff");
+}
+
+function yardPathRim(map, col, row) {
+  if (yardTileAt(map, col, row) !== T.PATH) return false;
+  for (let dz = -1; dz <= 1; dz++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dz === 0) continue;
+      if (yardTileAt(map, col + dx, row + dz) !== T.PATH) return true;
+    }
+  }
+  return false;
+}
+
+function yardTileAt(map, col, row) {
+  if (col < 0 || row < 0 || col >= map.cols || row >= map.rows) return T.WALL;
+  return map.tiles[row * map.cols + col];
+}
+
+function scatterYardGrass(map) {
+  const clumps = [[], [], []];
+  const pebbles = [];
+  const stones = [];
+  const twigs = [];
+  const branches = [];
+  const chips = [];
+  const stoneChips = [];
+  const moss = [];
+  const ferns = [];
+  const anchors = (map.props || []).filter((prop) => yardAnchorModel(prop.model || ""));
+  const nearAnchor = (x, z, radius) => anchors.some((prop) => {
+    const dx = x - prop.x;
+    const dz = z - prop.y;
+    return dx * dx + dz * dz <= radius * radius;
+  });
+  const ts = map.tileSize;
+  const step = 11;
+  for (let x = step; x < (map.cols - 1) * ts; x += step) {
+    for (let z = step; z < (map.rows - 1) * ts; z += step) {
+      const col = Math.floor(x / ts);
+      const row = Math.floor(z / ts);
+      const tile = yardTileAt(map, col, row);
+      if (tile === T.WALL || tile === T.WELL || tile === T.WATER || tile === T.TREE) continue;
+      const patch = roadFbm(x / 86, z / 86);
+      const drift = roadFbm(x / 31 + 8, z / 31 - 3);
+      const onPath = tile === T.PATH;
+      const pathBorder = !onPath && roadNearTile(map, x, z, T.PATH, 1);
+      const nearWall = roadNearTile(map, x, z, T.WALL, 1) || roadNearTile(map, x, z, T.TREE, 1);
+      const anchored = nearAnchor(x, z, 78);
+      let cover = patch * 0.62 + drift * 0.38;
+      if (anchored || nearWall) cover += 0.16;
+      if (pathBorder) cover += 0.10;
+      const hx = roadHash(x * 0.17, z * 0.13);
+      const hz = roadHash(z * 0.19, x * 0.11);
+      const px = x + (hx - 0.5) * step * 0.85;
+      const pz = z + (hz - 0.5) * step * 0.85;
+      const placed = yardTileAt(map, Math.floor(px / ts), Math.floor(pz / ts));
+      if (placed === T.WALL || placed === T.WELL || placed === T.WATER || placed === T.TREE) continue;
+      const placedCol = Math.floor(px / ts);
+      const placedRow = Math.floor(pz / ts);
+      const pathRim = placed === T.PATH && yardPathRim(map, placedCol, placedRow);
+      if (placed === T.PATH && !pathRim) continue;
+      if (pathRim) {
+        if (hx > 0.24) pebbles.push([px, 0, pz, hx * Math.PI * 2, 2.3 + hz * 0.9]);
+        if (hz > 0.40) stoneChips.push([px + 3, 0.02, pz - 2, hz * Math.PI * 2, 1.45 + hx * 0.5]);
+        if (drift > 0.58 && hx > 0.58) stones.push([px - 4, 0, pz + 3, hx * Math.PI * 2, 1.7 + hz * 0.5]);
+        if (hz > 0.80) clumps[0].push([px, 0, pz, hz * Math.PI * 2, 0.46, 0.28, 0.76]);
+        if (hx > 0.56) twigs.push([px, 0.26, pz, hz * Math.PI * 2, 1.45 + hx * 0.4]);
+        continue;
+      }
+      const verge = pathBorder || nearWall || anchored;
+      const driftBand = drift > 0.40 && drift < 0.74;
+      const grassGate = verge ? 0.42 : 0.70;
+      if ((verge || (driftBand && cover > 0.50)) && hx > grassGate) {
+        const kind = drift < 0.42 ? 0 : drift > 0.68 ? 2 : 1;
+        const sc = 0.86 + hx * 0.55;
+        clumps[kind].push([px, 0, pz, hx * Math.PI * 2, sc, sc * (0.90 + hz * 0.24) * 0.68, 0.76 + hx * 0.08]);
+      }
+      if ((verge || driftBand) && hz > (verge ? 0.56 : 0.82)) ferns.push([px + 7, 0, pz - 5, hz * Math.PI * 2, 0.40 + hx * 0.16]);
+      if (cover <= 0.48 && hx > 0.74) moss.push([px, 0.10, pz, hz * Math.PI * 2, 1.15 + hx]);
+      if (hx > (verge ? 0.32 : 0.74)) pebbles.push([px + 4, 0, pz - 3, hz * Math.PI * 2, 2.15 + hz * 1.0]);
+      if ((verge || drift > 0.60) && hz > (verge ? 0.46 : 0.78)) stones.push([px - 5, 0, pz + 4, hz * Math.PI * 2, 1.7 + hz * 0.55]);
+      if ((verge || hx > 0.80) && hz > 0.50) stoneChips.push([px + 2, 0.02, pz + 2, hz * Math.PI * 2, 1.35 + hz * 0.45]);
+      if (hx > (verge ? 0.46 : 0.84)) twigs.push([px, 0.28, pz, hz * Math.PI * 2, 1.45 + hx * 0.45]);
+      if (verge && hz > 0.70) branches.push([px - 3, 0.30, pz + 2, hz * Math.PI * 2, 1.55 + hz * 0.35]);
+      if (anchored && hz > 0.74) chips.push([px + 3, 0.14, pz + 2, hx * Math.PI * 2, 0.95 + hz]);
+    }
+  }
+  const add = (geo, mat, spots, mode) => {
+    if (!spots.length) return;
+    const inst = new THREE.InstancedMesh(geo, mat, spots.length);
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    spots.forEach((spot, i) => {
+      dummy.position.set(spot[0], spot[1], spot[2]);
+      const flat = mode === "chip" || mode === "moss" || mode === "stonechip";
+      dummy.rotation.set(mode === "twig" || mode === "branch" ? 1.25 : flat ? -Math.PI / 2 : 0, spot[3], 0);
+      if (mode === "clump") dummy.scale.set(spot[4], spot[5], spot[4]);
+      else if (mode === "pebble" || mode === "stone") dummy.scale.set(spot[4], spot[4] * 0.36, spot[4] * 0.78);
+      else dummy.scale.setScalar(spot[4] || 1);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+      if (mode === "clump") {
+        color.setRGB(spot[6] * 0.72, spot[6] * 0.78, spot[6] * 0.52);
+        inst.setColorAt(i, color);
+      }
+    });
+    inst.castShadow = false;
+    inst.receiveShadow = true;
+    inst.frustumCulled = false;
+    terrainGroup.add(inst);
+  };
+  const grassMat = () => new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.94, side: THREE.DoubleSide });
+  add(roadGrassClumpGeometry(0, true), grassMat(), clumps[0], "clump");
+  add(roadGrassClumpGeometry(1, true), grassMat(), clumps[1], "clump");
+  add(roadGrassClumpGeometry(2, true), grassMat(), clumps[2], "clump");
+  add(new THREE.SphereGeometry(1.35, 6, 4), new THREE.MeshStandardMaterial({ color: 0x666056, roughness: 0.94 }), pebbles, "pebble");
+  add(new THREE.SphereGeometry(1.9, 6, 4), new THREE.MeshStandardMaterial({ color: 0x55584c, roughness: 0.94 }), stones, "stone");
+  add(new THREE.CylinderGeometry(0.07, 0.18, 5.6, 5), new THREE.MeshStandardMaterial({ color: 0x5c4630, roughness: 0.9 }), twigs, "twig");
+  add(new THREE.CylinderGeometry(0.08, 0.2, 7.2, 5), new THREE.MeshStandardMaterial({ color: 0x57402a, roughness: 0.9 }), branches, "branch");
+  add(new THREE.CircleGeometry(1.1, 5), new THREE.MeshStandardMaterial({ color: 0x332418, roughness: 0.92, side: THREE.DoubleSide }), chips, "chip");
+  add(new THREE.CircleGeometry(1.2, 5), new THREE.MeshStandardMaterial({ color: 0x5c574e, roughness: 0.96, side: THREE.DoubleSide }), stoneChips, "stonechip");
+  add(new THREE.CircleGeometry(1.5, 6), new THREE.MeshStandardMaterial({ color: 0x1a2412, roughness: 0.96, side: THREE.DoubleSide }), moss, "moss");
+  terrainGroup.userData.yardFerns = ferns;
+  placeYardPlantScatter(map);
+}
+
+function placeYardPlantScatter(map) {
+  const ferns = terrainGroup.userData.yardFerns || [];
+  if (!ferns.length) return;
+  const url = envUrl("yard_fern");
+  const src = templates.get(url);
+  if (!src) {
+    if (!templates.has(url)) loadUrls([url], () => { if (mapRef === map) placeYardPlantScatter(map); });
+    return;
+  }
+  src.updateMatrixWorld(true);
+  const meshes = [];
+  src.traverse((child) => {
+    if (child.isMesh) meshes.push(child);
+  });
+  const dummy = new THREE.Object3D();
+  const final = new THREE.Matrix4();
+  for (const mesh of meshes) {
+    const prev = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    const mat = standardFrom(prev, mesh);
+    const inst = new THREE.InstancedMesh(mesh.geometry, mat, ferns.length);
+    const local = mesh.matrixWorld.clone();
+    ferns.forEach((spot, i) => {
+      dummy.position.set(spot[0], spot[1], spot[2]);
+      dummy.rotation.set(0, spot[3], 0);
+      dummy.scale.setScalar(21 * spot[4]);
+      dummy.updateMatrix();
+      final.multiplyMatrices(dummy.matrix, local);
+      inst.setMatrixAt(i, final);
+    });
+    inst.castShadow = false;
+    inst.receiveShadow = true;
+    inst.frustumCulled = false;
+    terrainGroup.add(inst);
+  }
+}
+
 function townAnchorModel(name) {
   return name.startsWith("tree_") || name.startsWith("rock_") || name.startsWith("bush_") || name.startsWith("house_") || name === "inn" || name === "chapel" || name === "town_wall" || name === "town_gate" || name === "well" || name === "market_stall" || name === "road_beech" || name === "road_alder" || name.startsWith("road_rock");
 }
@@ -1470,7 +1639,7 @@ function buildTerrain(map) {
     if (found != null) return found;
     const id = positions.length / 3;
     lookup.set(key, id);
-    let y = road || map.art === "kit" ? 0 : gallowsZone ? 0.04 : 0.08;
+    let y = road || map.art === "graveyard" || map.art === "kit" ? 0 : gallowsZone ? 0.04 : 0.08;
     let wet = 0;
     let flood = 0;
     if (millZone) {
@@ -1534,6 +1703,7 @@ function buildTerrain(map) {
     mesh.frustumCulled = false;
     terrainGroup.add(mesh);
   }
+  if (map.art === "graveyard") scatterYardGrass(map);
   if (map.art === "kit") scatterTownGrass(map);
   if (water.length) addTileLayer(water, 0x163040, null, 1.2, -1.1, false, 1);
   if (map.art !== "kit" && map.art !== "graveyard" && map.art !== "road" && map.art !== "crypt" && map.art !== "barrow" && map.art !== "mill" && map.art !== "gallows") {
@@ -1662,7 +1832,7 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
   });
   if (mat.normalMap) {
     mat.normalMap.colorSpace = THREE.NoColorSpace;
-    mat.normalScale = new THREE.Vector2(kit || yard || road ? 2.15 : 0.85, kit || yard || road ? 2.15 : 0.85);
+    mat.normalScale = new THREE.Vector2(kit ? 2.15 : yard || road ? 1.35 : 0.85, kit ? 2.15 : yard || road ? 1.35 : 0.85);
   }
   if (mat.roughnessMap) mat.roughnessMap.colorSpace = THREE.NoColorSpace;
   mat.onBeforeCompile = (shader) => {
@@ -1693,6 +1863,7 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
     shader.uniforms.uTownEarthAO = { value: maps.townEarthAO || maps.townEarth || null };
     shader.uniforms.uYardPath = { value: maps.yardPath || maps.graveyard || null };
     shader.uniforms.uYardStone = { value: maps.yardStone || maps.cobble || null };
+    shader.uniforms.uYardMoss = { value: maps.yardMoss || maps.graveyard || null };
     shader.uniforms.uRoadGrass = { value: maps.roadGrass || maps.grass || null };
     shader.uniforms.uRoadMud = { value: maps.roadMud || maps.mud || null };
     shader.uniforms.uRoadBank = { value: maps.roadBank || maps.moss || null };
@@ -1719,9 +1890,12 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\nattribute vec4 aBlend;\n${riverAttr}${floodAttr}varying vec4 vBlend;\nvarying vec2 vWorld;\nvarying float vRiver;\nvarying float vFlood;`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\nvBlend = aBlend;\n${riverVary}${floodVary}vWorld = (modelMatrix * vec4(position, 1.0)).xz;`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>
-uniform sampler2D uGrass;
+    const groundSamplers = yard
+      ? `uniform sampler2D uGrave;
+uniform sampler2D uYardPath;
+uniform sampler2D uYardStone;
+uniform sampler2D uYardMoss;`
+      : `uniform sampler2D uGrass;
 uniform sampler2D uDirt;
 uniform sampler2D uStone;
 uniform sampler2D uCrypt;
@@ -1748,6 +1922,7 @@ uniform sampler2D uTownDirtAO;
 uniform sampler2D uTownEarthAO;
 uniform sampler2D uYardPath;
 uniform sampler2D uYardStone;
+uniform sampler2D uYardMoss;
 uniform sampler2D uRoadGrass;
 uniform sampler2D uRoadMud;
 uniform sampler2D uRoadBank;
@@ -1756,7 +1931,10 @@ uniform sampler2D uRoadGrassH;
 uniform sampler2D uRoadMudH;
 uniform sampler2D uRoadBankH;
 uniform sampler2D uRoadStoneH;
-uniform sampler2D uRoadWaterN;
+uniform sampler2D uRoadWaterN;`;
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+${groundSamplers}
 uniform float uYard;
 uniform float uRoad;
 uniform float uCryptZone;
@@ -1786,8 +1964,43 @@ float yardNoise(vec2 p) {
   float d = yardHash(i + vec2(1.0, 1.0));
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }`)
-      .replace("#include <color_fragment>", `#include <color_fragment>
-vec3 grass = texture2D(uGrass, vWorld / 70.0).rgb;
+      .replace("#include <color_fragment>", yard ? `#include <color_fragment>
+vec3 stone = vec3(0.28, 0.28, 0.26);
+vec2 yardA = vWorld / 96.0;
+vec2 yardB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 206.0);
+vec2 yardC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 58.0);
+vec3 earth = texture2D(uGrave, yardA).rgb * 0.58
+  + texture2D(uGrave, yardB).rgb * 0.28
+  + texture2D(uGrave, yardC).rgb * 0.14;
+earth *= vec3(1.05, 1.08, 0.96);
+vec2 pA = vWorld / 88.0;
+vec2 pB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 188.0);
+vec3 mud = texture2D(uYardPath, pA).rgb * 0.64 + texture2D(uYardPath, pB).rgb * 0.36;
+mud *= vec3(1.18, 1.02, 0.80);
+vec2 mA = vWorld / 92.0;
+vec3 mossYard = texture2D(uYardMoss, mA).rgb * vec3(0.92, 0.98, 0.82);
+vec2 sA = vWorld / 80.0;
+vec2 sB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 172.0);
+stone = texture2D(uYardStone, sA).rgb * 0.62 + texture2D(uYardStone, sB).rgb * 0.38;
+stone *= vec3(0.96, 0.98, 0.92);
+vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 64.0) - 0.5) * 150.0;
+float fbm = yardNoise(warp / 22.0) * 0.52 + yardNoise(warp / 11.0) * 0.30 + yardNoise(warp / 6.0) * 0.18;
+float pathMask = clamp(vBlend.x + (fbm - 0.5) * 1.55, 0.0, 1.0);
+float mossT = smoothstep(0.38, 0.62, yardNoise(vWorld / 48.0));
+vec3 col = mix(earth, mossYard, mossT * (1.0 - pathMask));
+col = mix(col, mud, smoothstep(0.18, 0.82, pathMask));
+col = mix(col, stone, smoothstep(0.18, 0.82, vBlend.y));
+float flags = smoothstep(0.40, 0.68, pathMask) * smoothstep(0.36, 0.62, yardNoise(vWorld / 36.0));
+col = mix(col, stone * vec3(0.78, 0.80, 0.74), flags * 0.55);
+col *= mix(vec3(1.0), vec3(0.72, 0.78, 0.84), smoothstep(0.38, 0.72, yardNoise(vWorld / 58.0)) * 0.40);
+float puddle = smoothstep(0.58, 0.78, yardNoise(vWorld / 54.0)) * pathMask;
+col = mix(col, col * vec3(0.55, 0.60, 0.64), puddle);
+diffuseColor.rgb = col;` : `#include <color_fragment>
+${road ? `vec3 grass = vec3(0.12, 0.14, 0.10);
+vec3 dirt = vec3(0.16, 0.12, 0.08);
+vec3 stone = vec3(0.28, 0.28, 0.26);
+vec3 cryptC = vec3(0.18, 0.19, 0.20);
+vec3 wood = vec3(0.16, 0.11, 0.07);` : `vec3 grass = texture2D(uGrass, vWorld / 70.0).rgb;
 vec2 macroUv = mat2(0.82, -0.57, 0.57, 0.82) * (vWorld / 600.0);
 float macro = texture2D(uGrass, macroUv).r;
 float shade = (macro - 0.5) * 0.24;
@@ -1795,35 +2008,33 @@ grass *= (1.0 + shade) * mix(vec3(0.94, 0.98, 1.03), vec3(1.04, 1.0, 0.94), macr
 vec3 dirt = texture2D(uDirt, vWorld / 52.0).rgb;
 vec3 stone = texture2D(uStone, vWorld / uStoneScale).rgb;
 vec3 cryptC = texture2D(uCrypt, vWorld / 46.0).rgb;
-vec3 wood = texture2D(uWood, vWorld / 36.0).rgb;
+vec3 wood = texture2D(uWood, vWorld / 36.0).rgb;`}
 vec3 ground = grass;
 vec3 path = dirt;
 if (uYard > 0.5) {
-  // Player-scale photo earth, same tap pattern as Town's 92 / 210 / 54.
-  vec2 yardA = vWorld / 92.0;
-  vec2 yardB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 210.0);
-  vec2 yardC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
-  vec2 yardD = mat2(0.28, -0.96, 0.96, 0.28) * (vWorld / 147.0);
+  vec2 yardA = vWorld / 78.0;
+  vec2 yardB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 168.0);
+  vec2 yardC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 48.0);
   vec3 earth = texture2D(uGrave, yardA).rgb * 0.58
     + texture2D(uGrave, yardB).rgb * 0.28
     + texture2D(uGrave, yardC).rgb * 0.14;
-  earth = mix(earth, texture2D(uGrave, yardD).rgb, 0.22 + 0.16 * yardNoise(vWorld / 73.0));
-  float nWide = yardNoise(vWorld / 280.0);
-  float nMid = yardNoise(mat2(0.66, -0.75, 0.75, 0.66) * (vWorld / 110.0));
-  earth *= mix(vec3(0.86, 0.90, 0.96), vec3(1.04, 0.98, 0.90), smoothstep(0.3, 0.72, nWide));
-  earth *= 0.92 + (nMid - 0.5) * 0.11;
-  vec2 pA = vWorld / 88.0;
-  vec2 pB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 196.0);
+  earth *= vec3(0.92, 0.96, 0.84);
+  vec2 pA = vWorld / 70.0;
+  vec2 pB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 150.0);
   vec3 mud = texture2D(uYardPath, pA).rgb * 0.64 + texture2D(uYardPath, pB).rgb * 0.36;
-  float wet = yardNoise(vWorld / 64.0);
-  mud *= mix(vec3(0.82, 0.76, 0.68), vec3(0.64, 0.68, 0.72), smoothstep(0.42, 0.7, wet));
-  vec2 sA = vWorld / 92.0;
-  vec2 sB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 210.0);
-  vec2 sC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
+  mud *= vec3(1.12, 0.96, 0.74);
+  vec2 mA = vWorld / 74.0;
+  vec2 mB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 160.0);
+  vec3 mossYard = texture2D(uYardMoss, mA).rgb * 0.62 + texture2D(uYardMoss, mB).rgb * 0.38;
+  mossYard *= vec3(0.84, 0.90, 0.74);
+  vec2 sA = vWorld / 64.0;
+  vec2 sB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 138.0);
+  vec2 sC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 40.0);
   stone = texture2D(uYardStone, sA).rgb * 0.58
     + texture2D(uYardStone, sB).rgb * 0.28
     + texture2D(uYardStone, sC).rgb * 0.14;
-  ground = earth;
+  stone *= vec3(0.90, 0.92, 0.86);
+  ground = mix(earth, mossYard, smoothstep(0.38, 0.62, yardNoise(vWorld / 48.0)));
   path = mud;
 }
 if (uRoad > 0.5) {
@@ -1909,19 +2120,39 @@ if (uGallows > 0.5) {
   ground = floorC;
   path = mud;
 }
-float mottle = texture2D(uGrass, vWorld / 150.0).r;
+float mottle = ${yard || road ? "0.5" : "texture2D(uGrass, vWorld / 150.0).r"};
 vec3 col = (uYard > 0.5 || uRoad > 0.5 || uBarrow > 0.5 || uGallows > 0.5) ? ground : mix(ground, path, smoothstep(0.34, 0.66, mottle) * 0.42);
 float roadMask = vBlend.x;
 if (uGallows > 0.5) roadMask = clamp(vBlend.x + (yardNoise(vWorld / 120.0) - 0.5) * 0.55, 0.0, 1.0);
 if (uYard > 0.5) {
-  vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 62.0) - 0.5) * 78.0;
-  float fbm = yardNoise(warp / 46.0) * 0.50 + yardNoise(warp / 21.0) * 0.32 + yardNoise(warp / 11.0) * 0.18;
-  roadMask = clamp(vBlend.x + (fbm - 0.5) * 0.85, 0.0, 1.0);
-  col = mix(col, path, smoothstep(0.22, 0.70, roadMask));
-  float flags = smoothstep(0.42, 0.68, roadMask) * smoothstep(0.38, 0.62, yardNoise(vWorld / 38.0));
-  col = mix(col, stone * vec3(0.72, 0.74, 0.70), flags * 0.55);
-  col *= mix(vec3(1.0), vec3(0.62, 0.68, 0.76), smoothstep(0.32, 0.70, yardNoise(vWorld / 64.0)) * 0.62);
-  col *= 0.86;
+  vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 64.0) - 0.5) * 150.0;
+  float fbm = yardNoise(warp / 22.0) * 0.52 + yardNoise(warp / 11.0) * 0.30 + yardNoise(warp / 6.0) * 0.18;
+  roadMask = clamp(vBlend.x + (fbm - 0.5) * 1.55, 0.0, 1.0);
+  float eh = dot(texture2D(uGrave, vWorld / 78.0).rgb, vec3(0.30, 0.52, 0.18));
+  float ph = dot(texture2D(uYardPath, vWorld / 70.0).rgb, vec3(0.30, 0.52, 0.18));
+  float mh = dot(texture2D(uYardMoss, vWorld / 74.0).rgb, vec3(0.30, 0.52, 0.18));
+  float sh = dot(stone, vec3(0.30, 0.52, 0.18));
+  float mossT = smoothstep(0.38, 0.62, yardNoise(vWorld / 48.0));
+  float waM = eh + (1.0 - mossT);
+  float wbM = mh + mossT;
+  float hmM = max(waM, wbM) - 0.18;
+  mossT = max(wbM - hmM, 0.0) / max(max(waM - hmM, 0.0) + max(wbM - hmM, 0.0), 1e-4);
+  col = mix(ground, texture2D(uYardMoss, vWorld / 74.0).rgb * vec3(0.70, 0.76, 0.62), mossT * (1.0 - roadMask));
+  float pathT = smoothstep(0.18, 0.82, roadMask);
+  float wa = mix(eh, mh, mossT) + (1.0 - pathT);
+  float wb = ph + pathT;
+  float hm = max(wa, wb) - 0.18;
+  pathT = max(wb - hm, 0.0) / max(max(wa - hm, 0.0) + max(wb - hm, 0.0), 1e-4);
+  col = mix(col, path, pathT);
+  float cobbleT = smoothstep(0.18, 0.82, vBlend.y);
+  col = mix(col, stone, cobbleT);
+  float flags = smoothstep(0.40, 0.68, pathT) * smoothstep(0.36, 0.62, yardNoise(vWorld / 36.0)) * (1.0 - cobbleT);
+  col = mix(col, stone * vec3(0.70, 0.72, 0.68), flags * 0.7);
+  col *= mix(vec3(1.0), vec3(0.62, 0.68, 0.74), smoothstep(0.38, 0.72, yardNoise(vWorld / 58.0)) * 0.55);
+  float puddle = smoothstep(0.58, 0.78, yardNoise(vWorld / 54.0)) * pathT * (1.0 - cobbleT);
+  puddle *= smoothstep(0.35, 0.62, 1.0 - ph);
+  col = mix(col, col * vec3(0.42, 0.48, 0.52), puddle);
+  col *= mix(0.84, 1.0, mix(eh, ph, pathT));
 } else {
   col = mix(col, path, smoothstep(0.15, 0.85, roadMask));
 }
@@ -2221,6 +2452,7 @@ function buildProps(map) {
   for (const spot of piles.candle.concat(piles.skull)) warmSpots.push({ x: spot[0], z: spot[1], candle: true });
   for (const prop of map.props) {
     if (map.art === "kit" && prop.model === "grass_tufts") continue;
+    if (skipYardWeed(map, prop.model)) continue;
     if (prop.model) {
       const drawn = placeKit(prop);
       if (prop.light === "lantern" || prop.light === "torch") {
@@ -2281,6 +2513,7 @@ function buildKitProps(map) {
     }
     if (!prop.model) continue;
     if (map.art === "kit" && prop.model === "grass_tufts") continue;
+    if (skipYardWeed(map, prop.model)) continue;
     if (prop.light === "lantern" || prop.light === "torch" || prop.light === "shrine" || prop.light === "fire") {
       warmSpots.push({
         x: prop.x,
@@ -4028,7 +4261,7 @@ function loadTextures() {
     loader.load(
       assetUrl(url),
       (tex) => {
-        const linear = /(?:N|R|normal|rough|metal)$/i.test(name) || name.endsWith("N") || name.endsWith("R");
+        const linear = /(?:N|R|H|normal|rough|height|metal)$/i.test(name) || name.endsWith("N") || name.endsWith("R") || name.endsWith("H");
         tex.colorSpace = linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
         tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
         tex.anisotropy = 4;
@@ -4220,6 +4453,10 @@ function keepPbrMaps(mat, prev) {
   return mat;
 }
 
+function skipYardWeed(map, model) {
+  return map && map.art === "graveyard" && (model === "yard_bush_a" || model === "yard_bush_b" || model === "yard_grass");
+}
+
 function standardFrom(prev, mesh) {
   const hasColor = !!(mesh && mesh.geometry && mesh.geometry.getAttribute("color"));
   const pbr = !!(prev && (prev.normalMap || (prev.metalness != null && prev.metalness > 0.12) || (prev.name && String(prev.name).startsWith("town_")) || (prev.name && String(prev.name).startsWith("warden_"))));
@@ -4245,6 +4482,12 @@ function standardFrom(prev, mesh) {
     emissiveIntensity: prev && prev.emissiveIntensity ? (pbr ? prev.emissiveIntensity : Math.min(prev.emissiveIntensity, 0.6)) : 0,
   });
   if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
+  const weed = String(prev && prev.name ? prev.name : "");
+  if (/thorn|dead_bush|grass_lod/.test(weed)) {
+    mat.color.setRGB(0.22, 0.28, 0.16);
+    mat.roughness = 0.94;
+    mat.metalness = 0;
+  }
   if (prev && prev.name && String(prev.name).startsWith("warden_")) {
     const cloth = /linen|leather|glow/.test(String(prev.name));
     mat.metalness = cloth ? 0.04 : Math.max(0.82, Math.min(prev.metalness != null ? prev.metalness : 0.86, 0.9));
