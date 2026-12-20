@@ -22,6 +22,12 @@ import { assetUrl } from "./asset-url.js";
 import { applySouthGateOpacity, isSouthYardGate, southGateOpacity } from "./gate-fade.js";
 import { createLoadGate } from "./model-load.js";
 import {
+  groundColorFragment,
+  groundRoughnessFragment,
+  groundSamplerDeclarations,
+} from "./ground-shader.js";
+import {
+  allowPointLightShadows,
   applyTextureBudget,
   capSceneMaps,
   classifyGpu,
@@ -620,14 +626,16 @@ function tuneMood(view) {
         const intensity = (lantern ? (gallows ? 3400 : mill ? 3600 : litPhoto ? 5200 : 2800) : litPhoto ? 6400 : 3200) * flick;
         const color = lantern ? 0xff7820 : 0xff7820;
         add(entry.spot.x, entry.spot.z, color, intensity, litPhoto ? 260 : 220, 1.35, (yard || road || barrow) && lantern ? 40 : litPhoto ? 36 : lantern ? 50 : 64);
-        if (town && n <= 3) {
-          const fireLight = extraLights[n - 1];
+        const fireLight = extraLights[n - 1];
+        if (town && n <= 3 && allowPointLightShadows(gpuBudget)) {
           fireLight.castShadow = true;
           fireLight.shadow.mapSize.set(1024, 1024);
           fireLight.shadow.bias = -0.002;
           fireLight.shadow.normalBias = 0.04;
           fireLight.shadow.camera.near = 8;
           fireLight.shadow.camera.far = 220;
+        } else if (fireLight) {
+          fireLight.castShadow = false;
         }
         continue;
       }
@@ -648,7 +656,10 @@ function tuneMood(view) {
     if (drop.rarity !== "unique" && drop.rarity !== "rare" && !drop.veryRare) continue;
     add(drop.x, drop.y, colorHex(drop), drop.veryRare || drop.rarity === "unique" ? 900 : 420, 100);
   }
-  for (let i = n; i < extraLights.length; i++) extraLights[i].visible = false;
+  for (let i = n; i < extraLights.length; i++) {
+    extraLights[i].visible = false;
+    extraLights[i].castShadow = false;
+  }
 }
 
 function flickerFlames(time) {
@@ -2179,6 +2190,7 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
     mat.normalScale = new THREE.Vector2(kit || cryptZone ? 2.15 : yard || road || barrow ? 1.35 : 0.85, kit || cryptZone ? 2.15 : yard || road || barrow ? 1.35 : 0.85);
   }
   if (mat.roughnessMap) mat.roughnessMap.colorSpace = THREE.NoColorSpace;
+  mat.customProgramCacheKey = () => `ground-${mode || "wild"}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uGrass = { value: maps.grass || null };
     shader.uniforms.uDirt = { value: maps.dirt || maps.path || null };
@@ -2245,66 +2257,7 @@ function makeGroundMaterial(stoneScale, mode, wheel) {
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\nattribute vec4 aBlend;\n${riverAttr}${floodAttr}varying vec4 vBlend;\nvarying vec2 vWorld;\nvarying float vRiver;\nvarying float vFlood;`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\nvBlend = aBlend;\n${riverVary}${floodVary}vWorld = (modelMatrix * vec4(position, 1.0)).xz;`);
-    const groundSamplers = yard
-      ? `uniform sampler2D uGrave;
-uniform sampler2D uYardPath;
-uniform sampler2D uYardStone;
-uniform sampler2D uYardMoss;`
-      : `uniform sampler2D uGrass;
-uniform sampler2D uDirt;
-uniform sampler2D uStone;
-uniform sampler2D uCrypt;
-uniform sampler2D uWood;
-uniform sampler2D uGrave;
-uniform sampler2D uMud;
-uniform sampler2D uMoss;
-uniform sampler2D uCliff;
-uniform sampler2D uCryptFloor;
-uniform sampler2D uCryptFlagN;
-uniform sampler2D uCryptMortar;
-uniform sampler2D uCryptMortarN;
-uniform sampler2D uCryptFlagAO;
-uniform sampler2D uCryptMortarAO;
-uniform sampler2D uCryptFlagH;
-uniform sampler2D uCryptMortarH;
-uniform sampler2D uCryptFlagN;
-uniform sampler2D uCryptMortar;
-uniform sampler2D uCryptMortarN;
-uniform sampler2D uCryptFlagAO;
-uniform sampler2D uCryptMortarAO;
-uniform sampler2D uCryptFlagH;
-uniform sampler2D uCryptMortarH;
-uniform sampler2D uMoor;
-uniform sampler2D uMillFlood;
-uniform sampler2D uTownCobble;
-uniform sampler2D uTownMud;
-uniform sampler2D uTownDirt;
-uniform sampler2D uTownEarth;
-uniform sampler2D uTownCobbleH;
-uniform sampler2D uTownDirtH;
-uniform sampler2D uTownEarthH;
-uniform sampler2D uTownCobbleN;
-uniform sampler2D uTownDirtN;
-uniform sampler2D uTownEarthN;
-uniform sampler2D uTownCobbleAO;
-uniform sampler2D uTownDirtAO;
-uniform sampler2D uTownEarthAO;
-uniform sampler2D uYardPath;
-uniform sampler2D uYardStone;
-uniform sampler2D uYardMoss;
-uniform sampler2D uBarrowEarth;
-uniform sampler2D uBarrowPath;
-uniform sampler2D uBarrowMoss;
-uniform sampler2D uBarrowStone;
-uniform sampler2D uRoadGrass;
-uniform sampler2D uRoadMud;
-uniform sampler2D uRoadBank;
-uniform sampler2D uRoadStone;
-uniform sampler2D uRoadGrassH;
-uniform sampler2D uRoadMudH;
-uniform sampler2D uRoadBankH;
-uniform sampler2D uRoadStoneH;
-uniform sampler2D uRoadWaterN;`;
+    const groundSamplers = groundSamplerDeclarations(mode);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
 ${groundSamplers}
@@ -2337,359 +2290,9 @@ float yardNoise(vec2 p) {
   float d = yardHash(i + vec2(1.0, 1.0));
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }`)
-      .replace("#include <color_fragment>", yard ? `#include <color_fragment>
-vec3 stone = vec3(0.28, 0.28, 0.26);
-vec2 yardA = vWorld / 96.0;
-vec2 yardB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 206.0);
-vec2 yardC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 58.0);
-vec3 earth = texture2D(uGrave, yardA).rgb * 0.58
-  + texture2D(uGrave, yardB).rgb * 0.28
-  + texture2D(uGrave, yardC).rgb * 0.14;
-earth *= vec3(1.05, 1.08, 0.96);
-vec2 pA = vWorld / 88.0;
-vec2 pB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 188.0);
-vec3 mud = texture2D(uYardPath, pA).rgb * 0.64 + texture2D(uYardPath, pB).rgb * 0.36;
-mud *= vec3(1.18, 1.02, 0.80);
-vec2 mA = vWorld / 92.0;
-vec3 mossYard = texture2D(uYardMoss, mA).rgb * vec3(0.92, 0.98, 0.82);
-vec2 sA = vWorld / 80.0;
-vec2 sB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 172.0);
-stone = texture2D(uYardStone, sA).rgb * 0.62 + texture2D(uYardStone, sB).rgb * 0.38;
-stone *= vec3(0.96, 0.98, 0.92);
-vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 64.0) - 0.5) * 150.0;
-float fbm = yardNoise(warp / 22.0) * 0.52 + yardNoise(warp / 11.0) * 0.30 + yardNoise(warp / 6.0) * 0.18;
-float pathMask = clamp(vBlend.x + (fbm - 0.5) * 1.55, 0.0, 1.0);
-float mossT = smoothstep(0.38, 0.62, yardNoise(vWorld / 48.0));
-vec3 col = mix(earth, mossYard, mossT * (1.0 - pathMask));
-col = mix(col, mud, smoothstep(0.18, 0.82, pathMask));
-col = mix(col, stone, smoothstep(0.18, 0.82, vBlend.y));
-float flags = smoothstep(0.40, 0.68, pathMask) * smoothstep(0.36, 0.62, yardNoise(vWorld / 36.0));
-col = mix(col, stone * vec3(0.78, 0.80, 0.74), flags * 0.55);
-col *= mix(vec3(1.0), vec3(0.72, 0.78, 0.84), smoothstep(0.38, 0.72, yardNoise(vWorld / 58.0)) * 0.40);
-float puddle = smoothstep(0.58, 0.78, yardNoise(vWorld / 54.0)) * pathMask;
-col = mix(col, col * vec3(0.55, 0.60, 0.64), puddle);
-diffuseColor.rgb = col;` : `#include <color_fragment>
-${road ? `vec3 grass = vec3(0.12, 0.14, 0.10);
-vec3 dirt = vec3(0.16, 0.12, 0.08);
-vec3 stone = vec3(0.28, 0.28, 0.26);
-vec3 cryptC = vec3(0.18, 0.19, 0.20);
-vec3 wood = vec3(0.16, 0.11, 0.07);` : `vec3 grass = texture2D(uGrass, vWorld / 70.0).rgb;
-vec2 macroUv = mat2(0.82, -0.57, 0.57, 0.82) * (vWorld / 600.0);
-float macro = texture2D(uGrass, macroUv).r;
-float shade = (macro - 0.5) * 0.24;
-grass *= (1.0 + shade) * mix(vec3(0.94, 0.98, 1.03), vec3(1.04, 1.0, 0.94), macro);
-vec3 dirt = texture2D(uDirt, vWorld / 52.0).rgb;
-vec3 stone = texture2D(uStone, vWorld / uStoneScale).rgb;
-vec3 cryptC = texture2D(uCrypt, vWorld / 46.0).rgb;
-vec3 wood = texture2D(uWood, vWorld / 36.0).rgb;`}
-vec3 ground = grass;
-vec3 path = dirt;
-if (uYard > 0.5) {
-  vec2 yardA = vWorld / 78.0;
-  vec2 yardB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 168.0);
-  vec2 yardC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 48.0);
-  vec3 earth = texture2D(uGrave, yardA).rgb * 0.58
-    + texture2D(uGrave, yardB).rgb * 0.28
-    + texture2D(uGrave, yardC).rgb * 0.14;
-  earth *= vec3(0.92, 0.96, 0.84);
-  vec2 pA = vWorld / 70.0;
-  vec2 pB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 150.0);
-  vec3 mud = texture2D(uYardPath, pA).rgb * 0.64 + texture2D(uYardPath, pB).rgb * 0.36;
-  mud *= vec3(1.12, 0.96, 0.74);
-  vec2 mA = vWorld / 74.0;
-  vec2 mB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 160.0);
-  vec3 mossYard = texture2D(uYardMoss, mA).rgb * 0.62 + texture2D(uYardMoss, mB).rgb * 0.38;
-  mossYard *= vec3(0.84, 0.90, 0.74);
-  vec2 sA = vWorld / 64.0;
-  vec2 sB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 138.0);
-  vec2 sC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 40.0);
-  stone = texture2D(uYardStone, sA).rgb * 0.58
-    + texture2D(uYardStone, sB).rgb * 0.28
-    + texture2D(uYardStone, sC).rgb * 0.14;
-  stone *= vec3(0.90, 0.92, 0.86);
-  ground = mix(earth, mossYard, smoothstep(0.38, 0.62, yardNoise(vWorld / 48.0)));
-  path = mud;
-}
-if (uRoad > 0.5) {
-  vec2 gA = vWorld / 92.0;
-  vec2 gB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 210.0);
-  vec2 gC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
-  vec2 gD = mat2(0.28, -0.96, 0.96, 0.28) * (vWorld / 147.0);
-  vec3 meadow = texture2D(uRoadGrass, gA).rgb * 0.58
-    + texture2D(uRoadGrass, gB).rgb * 0.28
-    + texture2D(uRoadGrass, gC).rgb * 0.14;
-  meadow = mix(meadow, texture2D(uRoadGrass, gD).rgb, 0.22 + 0.16 * yardNoise(vWorld / 73.0));
-  float rWide = yardNoise(vWorld / 280.0);
-  float rMid = yardNoise(mat2(0.66, -0.75, 0.75, 0.66) * (vWorld / 110.0));
-  meadow *= mix(vec3(0.78, 0.92, 0.70), vec3(0.96, 1.02, 0.78), smoothstep(0.28, 0.72, rWide));
-  meadow *= 0.96 + (rMid - 0.5) * 0.10;
-  vec2 mA = vWorld / 84.0;
-  vec2 mB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 196.0);
-  vec3 mud = texture2D(uRoadMud, mA).rgb * 0.64 + texture2D(uRoadMud, mB).rgb * 0.36;
-  float wetMud = yardNoise(vWorld / 64.0);
-  mud *= mix(vec3(1.18, 0.92, 0.62), vec3(0.78, 0.70, 0.58), smoothstep(0.40, 0.72, wetMud));
-  float along = vWorld.x * 0.35 + vWorld.y * 0.94;
-  float across = -vWorld.x * 0.94 + vWorld.y * 0.35;
-  float rut = yardNoise(vec2(across / 26.0, along / 140.0));
-  mud = mix(mud, mud * vec3(0.55, 0.50, 0.44), smoothstep(0.42, 0.64, rut) * 0.62);
-  ground = meadow;
-  path = mud;
-  vec2 sA = vWorld / 92.0;
-  vec2 sB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 210.0);
-  vec2 sC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
-  stone = texture2D(uRoadStone, sA).rgb * 0.58
-    + texture2D(uRoadStone, sB).rgb * 0.28
-    + texture2D(uRoadStone, sC).rgb * 0.14;
-  stone *= vec3(0.78, 0.80, 0.76);
-}
-if (uBarrow > 0.5) {
-  vec2 hA = vWorld / 94.0;
-  vec2 hB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 202.0);
-  vec2 hC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 58.0);
-  vec3 heath = texture2D(uBarrowEarth, hA).rgb * 0.58
-    + texture2D(uBarrowEarth, hB).rgb * 0.28
-    + texture2D(uBarrowEarth, hC).rgb * 0.14;
-  heath *= vec3(0.90, 0.94, 0.82);
-  vec2 pA = vWorld / 86.0;
-  vec2 pB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 184.0);
-  vec3 peat = texture2D(uBarrowPath, pA).rgb * 0.64 + texture2D(uBarrowPath, pB).rgb * 0.36;
-  peat *= vec3(1.22, 1.02, 0.76);
-  vec2 mA = vWorld / 90.0;
-  vec2 mB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 194.0);
-  vec3 mossMoor = texture2D(uBarrowMoss, mA).rgb * 0.62 + texture2D(uBarrowMoss, mB).rgb * 0.38;
-  mossMoor *= vec3(0.82, 0.88, 0.72);
-  vec2 sA = vWorld / 78.0;
-  vec2 sB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 168.0);
-  vec2 sC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 48.0);
-  stone = texture2D(uBarrowStone, sA).rgb * 0.58
-    + texture2D(uBarrowStone, sB).rgb * 0.28
-    + texture2D(uBarrowStone, sC).rgb * 0.14;
-  stone *= vec3(0.88, 0.90, 0.84);
-  ground = mix(heath, mossMoor, smoothstep(0.36, 0.64, yardNoise(vWorld / 46.0)));
-  path = peat;
-}
-if (uGallows > 0.5) {
-  vec2 fA = vWorld / 168.0;
-  vec2 fB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 390.0);
-  vec2 fC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 92.0);
-  vec3 floorC = texture2D(uMoss, fA).rgb * 0.46
-    + texture2D(uGrave, fB).rgb * 0.36
-    + texture2D(uMoss, fC).rgb * 0.18;
-  float gWide = yardNoise(vWorld / 460.0);
-  float gMid = yardNoise(mat2(0.66, -0.75, 0.75, 0.66) * (vWorld / 170.0));
-  floorC *= mix(vec3(0.72, 0.82, 0.76), vec3(0.96, 0.9, 0.82), smoothstep(0.28, 0.74, gWide));
-  floorC *= 0.62 + (gMid - 0.5) * 0.05;
-  float fLum = dot(floorC, vec3(0.30, 0.52, 0.18));
-  floorC = mix(vec3(fLum), floorC, 0.42);
-  vec2 dA = vWorld / 78.0;
-  vec2 dB = mat2(0.84, -0.54, 0.54, 0.84) * (vWorld / 190.0);
-  vec3 mud = texture2D(uMud, dA).rgb * 0.62 + texture2D(uDirt, dB).rgb * 0.38;
-  float mLum = dot(mud, vec3(0.30, 0.52, 0.18));
-  mud = mix(vec3(mLum), mud, 0.5);
-  mud *= vec3(1.25, 0.92, 0.62);
-  float along = vWorld.x * 0.35 + vWorld.y * 0.94;
-  float across = -vWorld.x * 0.94 + vWorld.y * 0.35;
-  float rut = yardNoise(vec2(across / 26.0, along / 140.0));
-  float rutB = yardNoise(vec2(across / 15.0 + 4.0, along / 80.0));
-  mud = mix(mud, mud * vec3(0.55, 0.5, 0.44), smoothstep(0.42, 0.62, rut) * 0.7);
-  mud = mix(mud, mud * vec3(0.7, 0.64, 0.55), smoothstep(0.55, 0.75, rutB) * 0.45);
-  ground = floorC;
-  path = mud;
-}
-float mottle = ${yard || road || barrow ? "0.5" : "texture2D(uGrass, vWorld / 150.0).r"};
-vec3 col = (uYard > 0.5 || uRoad > 0.5 || uBarrow > 0.5 || uGallows > 0.5) ? ground : mix(ground, path, smoothstep(0.34, 0.66, mottle) * 0.42);
-float roadMask = vBlend.x;
-if (uGallows > 0.5) roadMask = clamp(vBlend.x + (yardNoise(vWorld / 120.0) - 0.5) * 0.55, 0.0, 1.0);
-if (uYard > 0.5 || uBarrow > 0.5) {
-  vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 64.0) - 0.5) * 150.0;
-  float fbm = yardNoise(warp / 22.0) * 0.52 + yardNoise(warp / 11.0) * 0.30 + yardNoise(warp / 6.0) * 0.18;
-  roadMask = clamp(vBlend.x + (fbm - 0.5) * 1.55, 0.0, 1.0);
-  vec3 earthSample = mix(texture2D(uGrave, vWorld / 78.0).rgb, texture2D(uBarrowEarth, vWorld / 78.0).rgb, step(0.5, uBarrow));
-  vec3 pathSample = mix(texture2D(uYardPath, vWorld / 70.0).rgb, texture2D(uBarrowPath, vWorld / 70.0).rgb, step(0.5, uBarrow));
-  vec3 mossSample = mix(texture2D(uYardMoss, vWorld / 74.0).rgb, texture2D(uBarrowMoss, vWorld / 74.0).rgb, step(0.5, uBarrow));
-  float eh = dot(earthSample, vec3(0.30, 0.52, 0.18));
-  float ph = dot(pathSample, vec3(0.30, 0.52, 0.18));
-  float mh = dot(mossSample, vec3(0.30, 0.52, 0.18));
-  float sh = dot(stone, vec3(0.30, 0.52, 0.18));
-  float mossT = smoothstep(0.38, 0.62, yardNoise(vWorld / 48.0));
-  float waM = eh + (1.0 - mossT);
-  float wbM = mh + mossT;
-  float hmM = max(waM, wbM) - 0.18;
-  mossT = max(wbM - hmM, 0.0) / max(max(waM - hmM, 0.0) + max(wbM - hmM, 0.0), 1e-4);
-  vec3 mossTint = uBarrow > 0.5
-    ? texture2D(uBarrowMoss, vWorld / 74.0).rgb * vec3(0.70, 0.76, 0.62)
-    : texture2D(uYardMoss, vWorld / 74.0).rgb * vec3(0.70, 0.76, 0.62);
-  col = mix(ground, mossTint, mossT * (1.0 - roadMask));
-  float pathT = smoothstep(0.18, 0.82, roadMask);
-  float wa = mix(eh, mh, mossT) + (1.0 - pathT);
-  float wb = ph + pathT;
-  float hm = max(wa, wb) - 0.18;
-  pathT = max(wb - hm, 0.0) / max(max(wa - hm, 0.0) + max(wb - hm, 0.0), 1e-4);
-  col = mix(col, path, pathT);
-  float cobbleT = smoothstep(0.18, 0.82, vBlend.y);
-  col = mix(col, stone, cobbleT);
-  float flags = smoothstep(0.40, 0.68, pathT) * smoothstep(0.36, 0.62, yardNoise(vWorld / 36.0)) * (1.0 - cobbleT);
-  col = mix(col, stone * vec3(0.70, 0.72, 0.68), flags * 0.7);
-  col *= mix(vec3(1.0), vec3(0.62, 0.68, 0.74), smoothstep(0.38, 0.72, yardNoise(vWorld / 58.0)) * 0.55);
-  float puddle = smoothstep(0.58, 0.78, yardNoise(vWorld / 54.0)) * pathT * (1.0 - cobbleT);
-  puddle *= smoothstep(0.35, 0.62, 1.0 - ph);
-  col = mix(col, col * vec3(0.42, 0.48, 0.52), puddle);
-  col *= mix(0.84, 1.0, mix(eh, ph, pathT));
-} else {
-  col = mix(col, path, smoothstep(0.15, 0.85, roadMask));
-}
-col = mix(col, stone, smoothstep(0.15, 0.85, vBlend.y));
-col = mix(col, cryptC, smoothstep(0.15, 0.85, vBlend.z));
-col = mix(col, wood, smoothstep(0.15, 0.85, vBlend.w));
-if (uRoad > 0.5) {
-  vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 64.0) - 0.5) * 160.0;
-  float fbm = yardNoise(warp / 28.0) * 0.52 + yardNoise(warp / 13.0) * 0.30 + yardNoise(warp / 7.0) * 0.18;
-  float roadMask = clamp(vBlend.x + (fbm - 0.5) * 1.7, 0.0, 1.0);
-  float gh = texture2D(uRoadGrassH, vWorld / 78.0).r;
-  float mh = texture2D(uRoadMudH, vWorld / 70.0).r;
-  float sh = texture2D(uRoadStoneH, vWorld / 64.0).r;
-  float bh = texture2D(uRoadBankH, vWorld / 74.0).r;
-  float roadT = smoothstep(0.12, 0.78, roadMask);
-  float wa = gh + (1.0 - roadT);
-  float wb = mh + roadT;
-  float hm = max(wa, wb) - 0.18;
-  roadT = max(wb - hm, 0.0) / max(max(wa - hm, 0.0) + max(wb - hm, 0.0), 1e-4);
-  col = mix(ground * vec3(0.92, 0.98, 0.78), path * vec3(1.15, 0.92, 0.68), roadT);
-  float cobbleT = smoothstep(0.18, 0.82, vBlend.y);
-  col = mix(col, stone * vec3(0.70, 0.72, 0.68), cobbleT);
-  vec3 bank = texture2D(uRoadBank, vWorld / 74.0).rgb * vec3(0.58, 0.62, 0.54);
-  float shore = smoothstep(0.02, 0.55, vRiver + (yardNoise(vWorld / 46.0) - 0.5) * 0.35);
-  col = mix(col, bank, shore * (1.0 - cobbleT));
-  float puddle = smoothstep(0.58, 0.78, yardNoise(vWorld / 54.0)) * roadT * (1.0 - cobbleT) * (1.0 - smoothstep(0.2, 0.6, vRiver));
-  puddle *= smoothstep(0.35, 0.62, 1.0 - mh);
-  col = mix(col, col * vec3(0.42, 0.48, 0.52), puddle);
-  vec3 nA = texture2D(uRoadWaterN, vWorld / 86.0).rgb;
-  vec3 deep = vec3(0.035, 0.07, 0.08) + vec3(0.03, 0.05, 0.055) * (nA.r - 0.5);
-  col = mix(col, deep, smoothstep(0.18, 0.72, vRiver));
-  col *= mix(0.78, 1.0, mix(gh, mh, roadT));
-}
-if (uCryptZone > 0.5) {
-  vec2 cA = vWorld / 86.0;
-  vec2 cB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 168.0);
-  vec2 cC = mat2(-0.46, 0.89, -0.89, -0.46) * (vWorld / 48.0);
-  vec3 flag = texture2D(uCryptFloor, cA).rgb * 0.58
-    + texture2D(uCryptFloor, cB).rgb * 0.27
-    + texture2D(uCryptFloor, cC).rgb * 0.15;
-  vec3 mortar = texture2D(uCryptMortar, vWorld / 72.0).rgb * 0.62
-    + texture2D(uCryptMortar, mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 140.0)).rgb * 0.38;
-  float fh = texture2D(uCryptFlagH, vWorld / 86.0).r;
-  float mh = texture2D(uCryptMortarH, vWorld / 72.0).r;
-  float seam = smoothstep(0.28, 0.62, yardNoise(vWorld / 34.0) + (mh - fh) * 0.55);
-  col = mix(flag * vec3(0.96, 0.98, 0.94), mortar * vec3(0.82, 0.84, 0.74), seam * 0.55);
-  float ao = mix(texture2D(uCryptFlagAO, vWorld / 86.0).r, texture2D(uCryptMortarAO, vWorld / 72.0).r, seam);
-  col *= mix(0.82, 1.0, ao);
-  float damp = smoothstep(0.42, 0.74, yardNoise(vWorld / 58.0));
-  col *= mix(vec3(1.0), vec3(0.72, 0.78, 0.82), damp * 0.42);
-  vec3 ring = col * vec3(1.08, 1.02, 0.94);
-  col = mix(col, ring, smoothstep(0.2, 0.75, vBlend.x));
-}
-if (uKit > 0.5) {
-  vec2 cA = vWorld / 78.0;
-  vec2 cB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 168.0);
-  vec2 cC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 48.0);
-  vec3 cobble = texture2D(uTownCobble, cA).rgb * 0.58
-    + texture2D(uTownCobble, cB).rgb * 0.28
-    + texture2D(uTownCobble, cC).rgb * 0.14;
-  cobble *= vec3(0.92, 0.94, 0.90);
-  vec2 dA = vWorld / 70.0;
-  vec2 dB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 150.0);
-  vec3 dirt = texture2D(uTownDirt, dA).rgb * 0.64 + texture2D(uTownDirt, dB).rgb * 0.36;
-  dirt *= vec3(1.16, 0.98, 0.74);
-  vec2 eA = vWorld / 74.0;
-  vec2 eB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 158.0);
-  vec3 earth = texture2D(uTownEarth, eA).rgb * 0.62 + texture2D(uTownEarth, eB).rgb * 0.38;
-  earth *= vec3(0.84, 0.88, 0.72);
-  vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 64.0) - 0.5) * 140.0;
-  float fbm = yardNoise(warp / 24.0) * 0.52 + yardNoise(warp / 11.0) * 0.30 + yardNoise(warp / 6.0) * 0.18;
-  float dirtMask = clamp(vBlend.x + (fbm - 0.5) * 1.35, 0.0, 1.0);
-  float cobbleMask = clamp(vBlend.y + (yardNoise(warp / 28.0) - 0.5) * 0.85, 0.0, 1.0);
-  float earthMask = clamp(vBlend.z + (fbm - 0.5) * 1.25, 0.0, 1.0);
-  float ch = texture2D(uTownCobbleH, vWorld / 78.0).r;
-  float dh = texture2D(uTownDirtH, vWorld / 70.0).r;
-  float eh = texture2D(uTownEarthH, vWorld / 74.0).r;
-  float dirtT = smoothstep(0.16, 0.84, dirtMask);
-  float wa = ch + (1.0 - dirtT);
-  float wb = dh + dirtT;
-  float hm = max(wa, wb) - 0.18;
-  dirtT = max(wb - hm, 0.0) / max(max(wa - hm, 0.0) + max(wb - hm, 0.0), 1e-4);
-  col = mix(cobble, dirt, dirtT);
-  float earthT = smoothstep(0.14, 0.82, earthMask);
-  float ea = mix(ch, dh, dirtT) + (1.0 - earthT);
-  float eb = eh + earthT;
-  float em = max(ea, eb) - 0.18;
-  earthT = max(eb - em, 0.0) / max(max(ea - em, 0.0) + max(eb - em, 0.0), 1e-4);
-  col = mix(col, earth, earthT);
-  float wear = yardNoise(vec2((-vWorld.x * 0.92 + vWorld.y * 0.38) / 30.0, (vWorld.x * 0.38 + vWorld.y * 0.92) / 140.0));
-  col = mix(col, col * vec3(0.64, 0.58, 0.50), smoothstep(0.50, 0.72, wear) * dirtT * (1.0 - earthT) * 0.45);
-  float wet = smoothstep(0.42, 0.74, yardNoise(vWorld / 58.0));
-  float puddle = wet * dirtT * (1.0 - cobbleMask * 0.55) * (1.0 - earthT * 0.4);
-  puddle *= smoothstep(0.32, 0.62, 1.0 - dh);
-  col = mix(col, col * vec3(0.46, 0.52, 0.58), puddle);
-  col *= mix(vec3(1.0), vec3(0.78, 0.82, 0.88), wet * 0.38);
-  float ao = mix(texture2D(uTownCobbleAO, vWorld / 78.0).r, texture2D(uTownDirtAO, vWorld / 70.0).r, dirtT);
-  ao = mix(ao, texture2D(uTownEarthAO, vWorld / 74.0).r, earthT);
-  col *= mix(0.84, 1.0, ao);
-}
-if (uMill > 0.5) {
-  float nWide = yardNoise(vWorld / 260.0);
-  float nMid = yardNoise(mat2(0.7, -0.72, 0.72, 0.7) * (vWorld / 92.0));
-  vec2 mA = vWorld / 96.0;
-  vec2 mB = mat2(0.8, -0.6, 0.6, 0.8) * (vWorld / 230.0);
-  vec3 mud = texture2D(uMud, mA).rgb * 0.62 + texture2D(uMillFlood, mB).rgb * 0.38;
-  mud *= mix(vec3(1.2, 0.9, 0.62), vec3(0.95, 0.82, 0.66), smoothstep(0.3, 0.72, nWide));
-  mud *= 0.82 + (nMid - 0.5) * 0.08;
-  vec2 sA = vWorld / 170.0;
-  vec2 sB = mat2(0.82, -0.57, 0.57, 0.82) * (vWorld / 320.0);
-  vec3 flagM = texture2D(uCryptFloor, sA).rgb * 0.58 + texture2D(uMoss, sB).rgb * 0.42;
-  flagM *= vec3(0.78, 0.84, 0.72);
-  float stones = yardNoise(mat2(0.66, -0.75, 0.75, 0.66) * (vWorld / 54.0));
-  vec3 earth = mix(mud, flagM, smoothstep(0.42, 0.72, stones) * 0.72);
-  vec2 warp = vWorld + vec2(yardNoise(vWorld / 140.0) - 0.5, yardNoise(vWorld.yx / 120.0) - 0.5) * 48.0;
-  float along = warp.x * 0.55 + warp.y * 0.84;
-  float across = -warp.x * 0.84 + warp.y * 0.55;
-  vec3 plank = texture2D(uWood, vec2(along / 46.0, across / 20.0)).rgb;
-  plank *= vec3(1.05, 0.78, 0.5);
-  float board = yardNoise(vec2(along / 70.0, across / 18.0));
-  float plankMask = smoothstep(0.25, 0.75, vBlend.x) * smoothstep(0.34, 0.68, board);
-  earth = mix(earth, plank, plankMask * 0.85);
-  earth *= vec3(0.78, 0.7, 0.6);
-  float race = clamp(vFlood, 0.0, 1.0);
-  vec2 bedA = vWorld / 78.0;
-  vec2 bedB = mat2(0.84, -0.54, 0.54, 0.84) * (vWorld / 36.0);
-  vec3 silt = texture2D(uMud, bedA).rgb * 0.7 + texture2D(uMillFlood, bedB).rgb * 0.3;
-  silt *= vec3(1.45, 1.18, 0.78);
-  float crack = yardNoise(vWorld / 13.0);
-  float crackB = yardNoise(mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 8.5));
-  float fissure = smoothstep(0.47, 0.53, crack) * smoothstep(0.42, 0.58, crackB);
-  silt = mix(silt, silt * vec3(0.42, 0.36, 0.3), fissure * 0.7);
-  float peb = yardNoise(vWorld / 6.8 + vec2(2.0, 5.0));
-  float pebB = yardNoise(vWorld / 3.6);
-  float cobble = smoothstep(0.64, 0.8, peb) * smoothstep(0.35, 0.7, pebB);
-  vec3 cob = texture2D(uCryptFloor, vWorld / 34.0).rgb * vec3(0.9, 0.84, 0.72);
-  silt = mix(silt, cob, cobble * race * 0.6);
-  vec3 mossBed = texture2D(uMoss, vWorld / 52.0).rgb * vec3(0.62, 0.78, 0.52);
-  float bankMoss = smoothstep(0.12, 0.42, race) * (1.0 - smoothstep(0.58, 0.9, race));
-  vec3 bed = mix(silt, mossBed, bankMoss * 0.5);
-  bed *= 0.78 + (nMid - 0.5) * 0.06;
-  vec3 bankMud = earth * vec3(0.88, 0.92, 0.84);
-  float bank = smoothstep(0.04, 0.36, race);
-  float channel = smoothstep(0.28, 0.72, race);
-  col = mix(earth, mix(bankMud, bed, channel), bank);
-  col *= 0.96;
-}
-diffuseColor.rgb = col;`)
-      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-if (uKit > 0.5 || uYard > 0.5 || uRoad > 0.5 || uBarrow > 0.5) {
-  float wetPatch = smoothstep(0.32, 0.72, yardNoise(vWorld / 64.0));
-  float wetAmt = uRoad > 0.5 ? max(wetPatch, vRiver) : wetPatch;
-  float roadPuddle = uRoad > 0.5 || uBarrow > 0.5 ? smoothstep(0.58, 0.78, yardNoise(vWorld / 54.0)) : 0.0;
-  roughnessFactor = mix(roughnessFactor, uRoad > 0.5 || uBarrow > 0.5 ? 0.08 : ((uYard > 0.5) ? 0.14 : 0.24), max(wetAmt, roadPuddle) * ((uYard > 0.5 || uRoad > 0.5 || uBarrow > 0.5) ? 0.9 : 0.72));
-}`);
+      .replace("#include <color_fragment>", `#include <color_fragment>
+${groundColorFragment(mode)}`)
+      .replace("#include <roughnessmap_fragment>", groundRoughnessFragment(mode));
   };
   return mat;
 }

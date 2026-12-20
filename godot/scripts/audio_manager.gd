@@ -24,6 +24,38 @@ func _ready() -> void:
 	set_volume(float(saved))
 
 
+func _exit_tree() -> void:
+	_release_audio()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_release_audio()
+
+
+func _headless_audio() -> bool:
+	# The dummy mixer never retires Ogg playback, so a headless boot would
+	# otherwise quit with the login stream still held by AudioServer.
+	return DisplayServer.get_name() == "headless"
+
+
+func _release_audio() -> void:
+	var doomed: Array[Node] = []
+	for child in get_children():
+		if child is AudioStreamPlayer:
+			var player := child as AudioStreamPlayer
+			player.stop()
+			player.stream = null
+			doomed.append(player)
+	for node in doomed:
+		remove_child(node)
+		node.free()
+	_players.clear()
+	_streams.clear()
+	_fading = false
+	current = ""
+
+
 func set_volume(value: float) -> void:
 	volume = clampf(value, 0.0, 1.0)
 	GameData.set_setting("audio", "volume", volume)
@@ -36,6 +68,8 @@ func play_menu() -> void:
 
 
 func play_swing() -> void:
+	if _headless_audio():
+		return
 	var player := AudioStreamPlayer.new()
 	player.stream = _swing_stream()
 	player.volume_db = linear_to_db(maxf(0.04, volume * 0.55))
@@ -67,6 +101,11 @@ func sync_world(zone_id: String, zone_kind: String, bosses: Array, x: float, y: 
 
 
 func play_track(id: String) -> void:
+	if _headless_audio():
+		current = id
+		return
+	if _players.is_empty():
+		return
 	if id == current and _players[_which].playing and not _fading:
 		return
 	if id == current and _fading:
@@ -110,7 +149,7 @@ func _arm_loop(stream: AudioStream) -> void:
 
 
 func _process(dt: float) -> void:
-	if not _fading:
+	if not _fading or _players.is_empty():
 		return
 	_fade = minf(1.0, _fade + dt / 2.0)
 	if _fade >= 1.0:
@@ -120,6 +159,8 @@ func _process(dt: float) -> void:
 
 
 func _apply_all() -> void:
+	if _players.is_empty():
+		return
 	var incoming := 1.0
 	var outgoing := 0.0
 	if _fading:
