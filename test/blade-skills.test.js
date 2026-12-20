@@ -418,6 +418,9 @@ test("blade casts name the caster and still hit", () => {
       assert.equal(slash.id, player.id);
       assert.equal(slash.style, "sword");
       assert.ok(rat.hp < before, `${gemId} should still deal damage`);
+    } else {
+      assert.ok(rat.hp < before, "ram charge should hit a nearby rat");
+      assert.ok(player.x < rat.x, "ram charge should stop on the nearby rat");
     }
     rat.hp = rat.maxHp;
     assert.equal(world.unsocketGem(player.id, { item: host.uid, socketIndex: socket, x: packX, y: packY }).ok, true, gemId);
@@ -597,7 +600,8 @@ test("painted swings appear on the impact and reuse their meshes", () => {
   updateBladeFx(0.32, () => ({ position: { x: 6, z: 4 }, rotation: { y: 1.1 } }));
   assert.equal(ram.ground.visible, true);
   assert.equal(ram.sparks.visible, true);
-  assert.equal(ram.group.position.x, 6);
+  assert.equal(ram.group.position.x, 2);
+  assert.equal(ram.group.position.z, 2);
   assert.equal(ram.group.rotation.y, 1.1);
 
   clearBladeFx();
@@ -949,10 +953,13 @@ test("ram charge, rending strike, and riposte name the caster and keep their num
     if (gemId === "ram_charge") {
       const moved = Math.hypot(player.x - x0, player.y - y0);
       assert.ok(moved > 0 && moved <= 156.01, `ram moved ${moved}`);
-      assert.ok(Math.abs(moved / 12 - Math.round(moved / 12)) < 0.02, `ram moved ${moved}`);
+      assert.ok(player.x < rat.x, "ram charge stops on the rat instead of sailing past");
+      assert.ok(rat.hp < before, "ram charge hits the nearby rat");
       const boom = events.find((event) => event.kind === "explosion");
       assert.equal(boom.gemId, "ram_charge");
       assert.equal(boom.id, player.id);
+      assert.ok(Math.hypot(boom.x - player.x, boom.y - player.y) < 0.05, "ram nova lands at the impact");
+      assert.ok(Math.hypot(skill.x - player.x, skill.y - player.y) < 0.05, "ram skill event uses the impact");
     }
     if (gemId === "rending_strike") {
       const slash = events.find((event) => event.kind === "slash");

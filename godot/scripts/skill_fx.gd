@@ -95,7 +95,7 @@ static func spawn(parent: Node3D, event: Dictionary, origin: Vector3, aim: Vecto
 	var color := color_for(gem, event.get("tags", []))
 	var at := Vector3(float(event.get("x", origin.x)), 8.0, float(event.get("y", origin.z)))
 	if kind == "skill" or kind == "skillCast":
-		_cast_burst(parent, gem, origin, aim, color)
+		_cast_burst(parent, gem, origin, aim, color, at, kind)
 	elif kind == "slash" or kind == "hit":
 		_slash(parent, at, float(event.get("angle", 0.0)), color, gem)
 	elif kind == "cast":
@@ -119,7 +119,7 @@ static func spawn_rise(parent: Node3D, at: Vector3) -> void:
 	_puff(parent, at + Vector3(-2, 10, 2), Color("#4a3a58"), 14.0)
 
 
-static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vector3, color: Color) -> void:
+static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vector3, color: Color, at: Vector3 = Vector3.ZERO, kind: String = "") -> void:
 	var dir := aim - origin
 	dir.y = 0.0
 	if dir.length() < 0.1:
@@ -140,7 +140,11 @@ static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vecto
 			_slash(parent, origin + dir * 16.0, atan2(dir.z, dir.x), color, gem)
 		"heavy_cleave", "rending_strike", "basic_swing", "riposte", "throat_cut":
 			_slash(parent, origin + dir * 20.0 + Vector3(0, 14, 0), atan2(dir.z, dir.x), color, gem)
-		"ram_charge", "shadow_step", "tumble", "veil_step":
+		"ram_charge":
+			var impact := at if kind == "skill" else origin
+			_puff(parent, impact + Vector3(0, 8, 0), color, 14.0)
+			_slash(parent, impact, atan2(dir.z, dir.x), color, gem)
+		"shadow_step", "tumble", "veil_step":
 			_puff(parent, origin + Vector3(0, 8, 0), color, 14.0)
 			_slash(parent, origin + dir * 28.0, atan2(dir.z, dir.x), color, gem)
 		"basic_shot", "split_shot", "skewer_shot", "arrow_rain", "pitch_arrow", "hoarfrost_shot", "wyrmgall_arrow", "ricochet_shot":
