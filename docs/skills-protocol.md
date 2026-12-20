@@ -60,3 +60,7 @@ The four chosen gem item ids are saved with the character. The snapshot above is
 A cast sends a `skill` event. It carries `id` and `casterId` (both the player who cast) and `gemId` (the skill, such as `basic_shot` or `heavy_cleave`). Shots from that cast include `gemId` and `ownerId` on the projectile snapshot. A hit or explosion from one of those shots repeats `gemId`, and also carries `casterId`, `id`, and the shot `angle`. Older clients ignore the new fields. A plain weapon shot still has no `gemId`.
 
 Arrow Rain is a ground skill. The cast sends a `skill` event at the archer, with `x2`, `y2`, `radius`, and `delay` for the target patch, and a `mark` event at that patch with the same `gemId`, `casterId`, `radius`, and `delay`. After the delay the landing sends another `skill` event at the patch, with `radius` and `delay` 0.
+
+Pitch Arrow splashes where it lands. The explosion carries `gemId`, `casterId`, `radius` (splash 30), and `burnGround` (4). A `burn` event at that same point repeats the position, radius, duration, and `gemId` so the pitch pool can stay lit for the burn window. Later burn ticks send `skill` events with `radius` and `burnGround`; those ticks do not replay the draw.
+
+Rime Ring is a nova around the caster. The `skill` event carries the caster position, `radius` 74, `id`, `casterId`, and `gemId`. The matching `explosion` repeats those fields.
