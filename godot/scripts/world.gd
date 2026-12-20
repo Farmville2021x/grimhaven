@@ -53,12 +53,20 @@ var _hazard_sig := ""
 var _portals: Dictionary = {}
 var _hover_portal := ""
 var _portal_hold := ""
+var _veil: CanvasLayer
+var _veil_fill: ColorRect
+var _veil_label: Label
+var _veil_token := 0
+var _zone_ready := false
 
 
 func _ready() -> void:
+	_build_veil()
+	_show_veil("Entering Grimhaven...")
 	_env = WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color("#120e0c")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("#c4a888")
 	environment.ambient_light_energy = 0.45
@@ -130,6 +138,8 @@ func _ready() -> void:
 		_rebuild_map(Network.map_data)
 	if not Network.world_state.is_empty():
 		_on_state(Network.world_state)
+	if _zone_ready:
+		_reveal_zone()
 
 
 func _exit_tree() -> void:
@@ -168,7 +178,8 @@ func _on_message(msg: Dictionary) -> void:
 
 
 func _on_state(msg: Dictionary) -> void:
-	if typeof(msg.get("map")) == TYPE_DICTIONARY:
+	var rebuilt := typeof(msg.get("map")) == TYPE_DICTIONARY
+	if rebuilt:
 		_rebuild_map(msg.get("map"))
 	var zone := str(msg.get("zoneId", _zone_id))
 	if zone != _zone_id:
@@ -176,6 +187,10 @@ func _on_state(msg: Dictionary) -> void:
 		_snap_cam = true
 		_move_to = null
 		_focus_id = ""
+		if rebuilt and _zone_ready:
+			_reveal_zone()
+		else:
+			_show_veil(_enter_copy(str(msg.get("zoneName", zone))))
 	var you: Dictionary = msg.get("you", {})
 	if you.is_empty():
 		return
@@ -213,10 +228,14 @@ func _on_state(msg: Dictionary) -> void:
 
 func _rebuild_map(map: Dictionary) -> void:
 	Network.map_data = map
+	_show_veil(_enter_copy(str(map.get("name", map.get("zoneName", "Grimhaven")))))
 	for child in _map_root.get_children():
+		GrimModels.clear_overrides(child)
 		child.queue_free()
 	var built := GrimMapBuilder.new().build(map)
 	_map_root.add_child(built)
+	_zone_ready = true
+	_reveal_zone()
 	var stale: Array = []
 	for id in _actors.keys():
 		if str(id).begins_with("npc:"):
@@ -1418,6 +1437,81 @@ func _ring(color: Color, radius: float) -> MeshInstance3D:
 	inst.material_override = mat
 	inst.rotation.x = PI * 0.5
 	return inst
+
+
+func _enter_copy(zone_name: String) -> String:
+	var place := zone_name.strip_edges()
+	if place == "":
+		place = "Grimhaven"
+	return "Entering %s..." % place
+
+
+func _build_veil() -> void:
+	_veil = CanvasLayer.new()
+	_veil.name = "ZoneVeil"
+	_veil.layer = 8
+	add_child(_veil)
+	_veil_fill = ColorRect.new()
+	_veil_fill.name = "Fill"
+	_veil_fill.color = Color("#120e0c")
+	_veil_fill.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_veil_fill.mouse_filter = Control.MOUSE_FILTER_STOP
+	_veil.add_child(_veil_fill)
+	_veil_label = Label.new()
+	_veil_label.name = "Status"
+	_veil_label.text = "Entering Grimhaven..."
+	_veil_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_veil_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_veil_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_veil_label.modulate = Color("#e4c56a")
+	GameData.apply_font(_veil_label, 28)
+	_veil_fill.add_child(_veil_label)
+
+
+func _show_veil(text: String) -> void:
+	_veil_token += 1
+	if _veil == null:
+		_build_veil()
+	_veil.visible = true
+	if _veil_fill:
+		_veil_fill.modulate.a = 1.0
+		_veil_fill.mouse_filter = Control.MOUSE_FILTER_STOP
+	if _veil_label:
+		_veil_label.text = text
+		_veil_label.modulate.a = 1.0
+
+
+func _reveal_zone() -> void:
+	if not _zone_ready or _veil == null:
+		return
+	var token := _veil_token
+	get_tree().create_timer(0.12).timeout.connect(func():
+		if token != _veil_token or _veil == null:
+			return
+		_fade_veil()
+	, CONNECT_ONE_SHOT)
+
+
+func _fade_veil() -> void:
+	if _veil == null or _veil_fill == null:
+		return
+	_veil_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tween := create_tween()
+	tween.tween_property(_veil_fill, "modulate:a", 0.0, 0.38)
+	tween.tween_callback(func():
+		if _veil:
+			_veil.visible = false
+		if _veil_fill:
+			_veil_fill.modulate.a = 1.0
+	)
+
+
+func zone_veil_visible() -> bool:
+	return _veil != null and _veil.visible and _veil_fill != null and _veil_fill.modulate.a > 0.05
+
+
+func zone_veil_text() -> String:
+	return _veil_label.text if _veil_label else ""
 
 
 func _go(path: String) -> void:

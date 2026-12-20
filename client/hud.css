@@ -31,8 +31,8 @@
   position: relative;
   display: flex;
   align-items: flex-end;
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
+  min-width: auto;
   pointer-events: auto;
 }
 
@@ -128,6 +128,7 @@
   z-index: 1;
   display: flex;
   align-items: stretch;
+  flex: 0 0 auto;
   gap: 8px;
   box-sizing: border-box;
   height: calc(var(--dock-h) + 44px);
@@ -647,6 +648,35 @@
   .grim-tray-life { padding-left: calc(var(--orb) * 0.48); }
   .grim-tray-mana { padding-right: calc(var(--orb) * 0.48); }
   #chat { width: min(260px, 36vw); bottom: calc(var(--orb) * 2.55); }
+}
+
+/* 1024-wide play: keep both dragon frames inside the viewport.
+   Clusters must stay content-sized; a shrinking mana tray shoves the orb off the right edge. */
+@media (max-width: 1100px) {
+  :root {
+    --orb: clamp(72px, 10.6vh, 86px);
+    --orb-inset: calc(var(--orb) * 0.68 + 14px);
+  }
+  #grim-console {
+    gap: 10px;
+    padding-left: var(--orb-inset);
+    padding-right: var(--orb-inset);
+  }
+  .grim-key { width: clamp(26px, 2.7vw, 32px); }
+  .grim-key.skill { width: clamp(32px, 3.35vw, 38px); }
+  .grim-tool,
+  .grim-music { width: clamp(22px, 2.15vw, 26px); }
+  .grim-flask-row,
+  .grim-skill-row,
+  .grim-tools { gap: 3px; }
+  .grim-tray {
+    gap: 4px;
+    padding: 3px 6px;
+    border-width: 14px 16px;
+    border-image-width: 14px 16px;
+  }
+  .grim-tray-life { padding-left: calc(var(--orb) * 0.42); }
+  .grim-tray-mana { padding-right: calc(var(--orb) * 0.42); }
 }
 
 @media (max-width: 800px) {

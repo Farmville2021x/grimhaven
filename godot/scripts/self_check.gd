@@ -329,14 +329,14 @@ func _model_checks() -> int:
 			if death_name != "":
 				var death := anim.get_animation(death_name)
 				failed += _expect(death != null and death.loop_mode == Animation.LOOP_NONE, "%s death does not loop" % class_id)
-		node.free()
+		GrimModels.release_visual(node)
 	var orc := models.instantiate("res://assets/models/orc_warrior.glb")
 	failed += _expect(orc != null, "orc_warrior instantiates")
 	if orc:
 		var body := _mesh_stats(orc)
 		failed += _expect(int(body["visible"]) >= 4, "orc body pieces are present")
 		failed += _expect(float(body["height"]) > 1.0 and float(body["height"]) < 3.5, "orc bind pose is about two metres")
-		orc.free()
+		GrimModels.release_visual(orc)
 	var warrior := models.spawn_look({"path": "res://assets/models/skeleton_warrior.glb", "fallback": "", "height": 40.0, "yaw": 0.0, "hide": []})
 	failed += _expect(warrior != null, "skeleton warrior spawned")
 	if warrior:
@@ -347,7 +347,7 @@ func _model_checks() -> int:
 			var skel_clips := GrimActor.collect_anims(skel_anim)
 			for want in ["Spawn", "Idle", "Walk", "Attack", "Death"]:
 				failed += _expect(GrimActor.find_clip(skel_clips, want) != "", "skeleton warrior has %s" % want)
-		warrior.free()
+		GrimModels.release_visual(warrior)
 	var necro_actor := GrimActor.new()
 	root.add_child(necro_actor)
 	necro_actor.setup(_class_look("necromancer"), "Nyx", models)
@@ -356,6 +356,7 @@ func _model_checks() -> int:
 	failed += _expect(str(necro_actor.get("_clip")).contains("Cast_necro") or str(necro_actor.get("_clip")).contains("Summon_necro"), "necromancer basic attack plays a necro cast clip")
 	necro_actor.play_skill("call_skeleton", "necro", 1.0)
 	failed += _expect(str(necro_actor.get("_clip")).contains("call_skeleton") or str(necro_actor.get("_clip")).contains("Summon_necro") or str(necro_actor.get("_clip")).contains("Cast_necro"), "Call Skeleton plays a cast clip")
+	GrimModels.clear_overrides(necro_actor)
 	necro_actor.queue_free()
 	var risen := GrimActor.new()
 	root.add_child(risen)
@@ -365,6 +366,7 @@ func _model_checks() -> int:
 	failed += _expect(str(risen.get("_clip")).contains("Spawn"), "a newly raised skeleton plays Spawn")
 	risen.play_minion(false, false, true)
 	failed += _expect(str(risen.get("_clip")).contains("Death"), "a fallen skeleton plays Death")
+	GrimModels.clear_overrides(risen)
 	risen.queue_free()
 	return failed
 
@@ -422,6 +424,7 @@ func _skill_track_checks() -> int:
 			var row: Array = skills[class_id]
 			actor.play_skill(str(row[0]), str(row[1]), 1.0)
 			failed += _expect(str(actor.get("_clip")).to_lower().contains("skill_") or str(actor.get("_clip")) != "", "%s plays a skill clip" % class_id)
+		GrimModels.clear_overrides(actor)
 		actor.queue_free()
 	return failed
 
@@ -469,7 +472,7 @@ func _weapon_checks() -> int:
 			failed += _assert_weapon_visibility(node, style, "%s %s" % [label, style])
 		GrimWeapons.hide_all(node)
 		failed += _assert_all_weapons_hidden(node, "%s unique hides built-ins" % label)
-		node.free()
+		GrimModels.release_visual(node)
 	return failed
 
 
@@ -502,6 +505,7 @@ func _combat_checks() -> int:
 	failed += _expect(actor.life_bar().visible, "damaged enemy keeps the life bar")
 	actor.play_pose(false, false, true)
 	failed += _expect(not actor.life_bar().visible, "dead enemy hides the life bar")
+	GrimModels.clear_overrides(actor)
 	actor.free()
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/vendor_panel.gd").contains("fit_to_view"), "shop can fit the view")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/gem_panel.gd").contains("fit_to_view"), "gem bench can fit the view")
@@ -545,6 +549,7 @@ func _facing_checks() -> int:
 	actor.setup({"path": "res://assets/models/orc_warrior.glb", "fallback": "", "height": 37.8, "yaw": 0.0, "hide": [], "weapon_style": "sword", "class_id": "knight"}, "You", models)
 	var local_nose := _local_toe_forward(actor)
 	failed += _expect(local_nose.dot(Vector2(0, 1)) > 0.9, "orc bind pose toes point along local +Z")
+	GrimModels.clear_overrides(actor)
 	actor.queue_free()
 	return failed
 
