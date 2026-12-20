@@ -21,6 +21,7 @@ function projectileStyle(fx) {
 const BATCH2 = new Set(["ram_charge", "rending_strike", "riposte"]);
 const BATCH3 = new Set(["dread_shout", "pyre_brand", "judgment_leap"]);
 const BATCH4 = new Set(["shadow_step", "fan_of_knives", "serrated_dance"]);
+const BATCH5 = new Set(["venom_edge", "razor_gale", "throat_cut"]);
 const PAINTED_BOOM = new Set(["ram_charge", "dread_shout", "judgment_leap"]);
 
 // A linked fire, cold, or lightning support repaints the swing.
@@ -28,7 +29,7 @@ const PAINTED_BOOM = new Set(["ram_charge", "dread_shout", "judgment_leap"]);
 // Pyre Brand is already on fire, so only a support element changes its color.
 function effectColor(plan, fallback) {
   const id = plan?.def?.id;
-  if (!BATCH2.has(id) && !BATCH3.has(id) && !BATCH4.has(id)) return fallback;
+  if (!BATCH2.has(id) && !BATCH3.has(id) && !BATCH4.has(id) && !BATCH5.has(id)) return fallback;
   const fire = (plan.mods?.fireMore || 0) > 0;
   const cold = (plan.mods?.coldMore || 0) > 0;
   const lightning = (plan.mods?.lightningMore || 0) > 0;
@@ -465,7 +466,7 @@ export function performSkill(plan, angle, api) {
       angle,
       plan,
     });
-    skillEvent(api, plan, { fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: plan.color });
+    skillEvent(api, plan, { fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: effectColor(plan, plan.color) });
   } else if (kind === "curse") curse(plan, api, angle);
   if (plan.shape.burnGround) {
     queue(api, {
@@ -565,7 +566,7 @@ function buff(plan, api) {
   if (plan.shape.minions) {
     for (const minion of api.minions()) minion.commandUntil = api.clock + duration;
   }
-  const painted = plan.def?.id === "pyre_brand";
+  const painted = plan.def?.id === "pyre_brand" || plan.def?.id === "venom_edge";
   skillEvent(api, plan, {
     fx: plan.fx || "buff",
     x: api.player.x,
