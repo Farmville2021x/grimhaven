@@ -1362,10 +1362,17 @@ func _apply_mood(zone_id: String, art: String) -> void:
 	var road := art == "road" or zone_id == "north_road"
 	if town:
 		_sun.rotation_degrees = Vector3(-42, 48, 0)
-		_sun.shadow_blur = 0.35
-		_env.environment.glow_intensity = 0.42
-		_env.environment.glow_bloom = 0.08
-		_env.environment.glow_hdr_threshold = 0.85
+		_sun.shadow_blur = 0.28
+		_sun.shadow_enabled = true
+		_env.environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+		_env.environment.ssao_enabled = true
+		_env.environment.ssao_radius = 1.35
+		_env.environment.ssao_intensity = 2.2
+		_env.environment.ambient_light_energy = float(mood["fill"]) * 0.82
+		_env.environment.glow_intensity = 0.50
+		_env.environment.glow_bloom = 0.10
+		_env.environment.glow_hdr_threshold = 0.72
+		_fill.light_energy = float(mood["fill"]) * 0.42
 	elif yard:
 		_sun.rotation_degrees = Vector3(-38, 42, 0)
 		_sun.shadow_blur = 0.28
