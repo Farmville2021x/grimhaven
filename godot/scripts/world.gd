@@ -812,10 +812,11 @@ func _sync_shots(projectiles) -> void:
 			var vy := float(pr.get("vy", 0))
 			if absf(vx) + absf(vy) > 0.01:
 				var along := node.global_position + Vector3(vx, 0.0, vy)
+				var up := GrimSkillFx.aim_up_for(node.global_position, along)
 				if bool(node.get_meta("plus_z", false)):
-					node.look_at(along, Vector3.UP, true)
+					node.look_at(along, up, true)
 				else:
-					node.look_at(along, Vector3.UP)
+					node.look_at(along, up)
 	var gone: Array = []
 	for id in _shots.keys():
 		if not seen.has(id):
@@ -1004,7 +1005,7 @@ func _place_drain(node: Node3D, from: Vector3, to: Vector3) -> void:
 	node.position = from
 	node.scale = Vector3(unit, unit, dist / 4.0)
 	if delta.length() > 0.01:
-		node.look_at(from + delta, Vector3.UP, true)
+		node.look_at(from + delta, GrimSkillFx.aim_up_for(from, from + delta), true)
 
 
 func _tick_necro_fx(dt: float) -> void:
@@ -1121,7 +1122,8 @@ func _play_skill_event(event: Dictionary) -> void:
 			var rain_land := gem == "arrow_rain" and float(event.get("radius", 0.0)) > 0.0
 			var gale_tick := (gem == "razor_gale" or gem == "thousand_cuts") and event.has("radius")
 			var pitch_tick := gem == "pitch_arrow" and float(event.get("radius", 0.0)) > 0.0
-			if not rain_land and not gale_tick and not pitch_tick:
+			var bounce_tick := gem == "ricochet_shot" and event.has("x2")
+			if not rain_land and not gale_tick and not pitch_tick and not bounce_tick:
 				actor.play_skill(gem, str(event.get("style", Network.you.get("style", "sword"))), float(event.get("attackRate", 1.0)))
 	if str(event.get("kind", "")) == "skill" and str(event.get("gemId", "")) == "ram_charge" and event.has("x") and event.has("y"):
 		if caster == "" or caster == Network.self_id:

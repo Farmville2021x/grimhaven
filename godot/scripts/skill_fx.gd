@@ -20,13 +20,20 @@ const FX_EMBER := "res://assets/models/fx/fx_emberburst.glb"
 const FX_PITCH := "res://assets/models/fx/fx_pitch_arrow.glb"
 const FX_FROST := "res://assets/models/fx/fx_hoarfrost_shot.glb"
 const FX_RIME := "res://assets/models/fx/fx_rime_ring.glb"
+const FX_WYRM := "res://assets/models/fx/fx_wyrmgall_arrow.glb"
+const FX_RICOCHET := "res://assets/models/fx/fx_ricochet_shot.glb"
+const FX_STORM := "res://assets/models/fx/fx_storm_chain.glb"
 const RAIN_RING_RADIUS := 58.0
 const EMBER_RING_RADIUS := 40.0
 const PITCH_POOL_RADIUS := 30.0
 const FROST_PATCH_RADIUS := 24.0
 const RIME_RING_RADIUS := 74.0
+const WYRM_SPLASH_RADIUS := 28.0
+const STORM_RING_RADIUS := 26.0
 const PITCH_BURN := 4.0
 const RIME_CHARGE := 0.36
+const STORM_CHARGE := 0.32
+const BOLT_LENGTH := 100.0
 const RAIN_COUNT := 8
 const RAIN_FALL := 0.3
 const RAIN_STAGGER := 0.055
@@ -63,7 +70,15 @@ static func clip_for(gem_id: String, style: String) -> PackedStringArray:
 		"basic_shot":
 			wants.append("Skill_bow_basic_shot")
 			wants.append("Attack_bow")
-		"split_shot", "wyrmgall_arrow", "ricochet_shot":
+		"split_shot":
+			wants.append("Skill_bow_split_shot")
+			wants.append("Attack_bow")
+		"wyrmgall_arrow":
+			wants.append("Skill_bow_wyrmgall_arrow")
+			wants.append("Skill_bow_split_shot")
+			wants.append("Attack_bow")
+		"ricochet_shot":
+			wants.append("Skill_bow_ricochet_shot")
 			wants.append("Skill_bow_split_shot")
 			wants.append("Attack_bow")
 		"skewer_shot":
@@ -82,7 +97,11 @@ static func clip_for(gem_id: String, style: String) -> PackedStringArray:
 			wants.append("Skill_bow_hoarfrost_shot")
 			wants.append("Skill_bow_split_shot")
 			wants.append("Attack_bow")
-		"basic_bolt", "storm_chain", "falling_star", "scorching_beam", "icicle_lance", "blight_cloud":
+		"storm_chain":
+			wants.append("Skill_magic_storm_chain")
+			wants.append("Skill_magic_basic_bolt")
+			wants.append("Cast_magic")
+		"basic_bolt", "falling_star", "scorching_beam", "icicle_lance", "blight_cloud":
 			wants.append("Skill_magic_basic_bolt")
 			wants.append("Cast_magic")
 		"emberburst":
@@ -148,8 +167,10 @@ static func color_for(gem_id: String, tags = []) -> Color:
 			return Color("#d8c8ff")
 		"bone_volley", "call_skeleton", "raise_archer", "bone_golem", "charnel_detonation", "bone_cage", "soul_drain", "curse_of_rot", "grave_command":
 			return Color("#b8e0b0")
-		"venom_edge", "blight_cloud":
-			return Color("#7dcc62")
+		"venom_edge", "blight_cloud", "wyrmgall_arrow":
+			return Color("#8dcc44")
+		"ricochet_shot":
+			return Color("#f0e090")
 		"shadow_step":
 			return Color("#8a9a88")
 		"fan_of_knives":
@@ -184,6 +205,14 @@ static func spawn(parent: Node3D, event: Dictionary, origin: Vector3, aim: Vecto
 			return
 		if gem == "pitch_arrow" and float(event.get("radius", 0.0)) > 0.0:
 			return
+		if gem == "ricochet_shot" and event.has("x2"):
+			_ricochet_bounce(parent, event, at)
+			return
+		if gem == "storm_chain" and kind == "skill":
+			_storm_chain(parent, event, origin, aim)
+			return
+		if kind == "skillCast" and (gem == "storm_chain" or gem == "wyrmgall_arrow" or gem == "ricochet_shot"):
+			return
 		_cast_burst(parent, gem, origin, aim, color, at, kind, event)
 	elif kind == "mark" and gem == "arrow_rain":
 		_start_rain(parent, event, true)
@@ -192,6 +221,10 @@ static func spawn(parent: Node3D, event: Dictionary, origin: Vector3, aim: Vecto
 			_skewer_spark(parent, at, float(event.get("angle", 0.0)))
 		elif gem == "hoarfrost_shot":
 			_frost_shatter(parent, at)
+		elif gem == "wyrmgall_arrow":
+			_wyrm_splash(parent, at)
+		elif gem == "ricochet_shot":
+			_ricochet_spark(parent, at)
 		else:
 			_slash(parent, at, float(event.get("angle", 0.0)), color, gem)
 	elif kind == "cast":
@@ -257,6 +290,18 @@ static func make_projectile(pr: Dictionary) -> Node3D:
 			frost.set_meta("plus_z", false)
 			frost.set_meta("fly_y", 18.0)
 		return frost
+	if gem == "wyrmgall_arrow":
+		var wyrm := _clone_parts(FX_WYRM, PackedStringArray(["WyrmgallArrow", "WyrmgallTipGlow", "WyrmgallTrail"]))
+		if wyrm:
+			wyrm.set_meta("plus_z", false)
+			wyrm.set_meta("fly_y", 18.0)
+		return wyrm
+	if gem == "ricochet_shot":
+		var bounce := _clone_parts(FX_RICOCHET, PackedStringArray(["RicochetArrow", "RicochetTrail"]))
+		if bounce:
+			bounce.set_meta("plus_z", false)
+			bounce.set_meta("fly_y", 18.0)
+		return bounce
 	return null
 
 
@@ -343,8 +388,12 @@ static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vecto
 			else:
 				_rain_launch(parent, origin, aim)
 				_start_rain(parent, event, false)
-		"basic_shot", "split_shot", "wyrmgall_arrow", "ricochet_shot":
+		"basic_shot", "split_shot":
 			_bolt(parent, origin + Vector3(0, 18, 0), aim + Vector3(0, 14, 0), color, 0.28)
+		"wyrmgall_arrow":
+			_wyrm_flash(parent, origin + Vector3(0, 18, 0), aim + Vector3(0, 14, 0))
+		"ricochet_shot":
+			_ricochet_flash(parent, origin + Vector3(0, 18, 0), aim + Vector3(0, 14, 0))
 		"pitch_arrow":
 			_pitch_flash(parent, origin + Vector3(0, 18, 0), aim + Vector3(0, 14, 0))
 		"hoarfrost_shot":
@@ -359,7 +408,7 @@ static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vecto
 			_ring(parent, aim, 36.0, color, 0.5)
 		"bone_cage":
 			pass
-		"storm_chain", "falling_star":
+		"falling_star":
 			_puff(parent, aim + Vector3(0, 22, 0), color, 20.0)
 			_ring(parent, aim, 24.0, color, 0.4)
 		"call_skeleton", "bone_golem", "grave_command":
@@ -520,6 +569,100 @@ static func _throat_cut(parent: Node3D, origin: Vector3, dir: Vector3, color: Co
 	_sprite(parent, origin + dir * 16.0 + Vector3(0, 18, 0), "res://assets/textures/fx_spark.png", Color("#ff6a6a"), 14.0, 0.18)
 	_sprite(parent, origin + dir * 16.0 + Vector3(0, 14, 0), "res://assets/textures/fx_bleed_splatter.png", tint, 20.0, 0.36)
 	_sparks(parent, origin + dir * 12.0 + Vector3(0, 16, 0), tint, 8, 12.0)
+
+
+static func _wyrm_flash(parent: Node3D, from: Vector3, to: Vector3) -> void:
+	var flash := _clone_parts(FX_WYRM, PackedStringArray(["WyrmgallReleaseFlash"]))
+	if flash == null:
+		_bolt(parent, from, to, Color("#8dcc44"), 0.28)
+		return
+	parent.add_child(flash)
+	flash.position = from
+	_aim_neg_z(flash, to)
+	_fade(flash, 0.18, Vector3(1.4, 1.4, 1.4))
+
+
+static func _wyrm_splash(parent: Node3D, at: Vector3) -> void:
+	var burst := _clone_parts(FX_WYRM, PackedStringArray(["WyrmgallSplashDecal", "WyrmgallBurst", "WyrmgallDroplets"]))
+	if burst == null:
+		_puff(parent, at + Vector3(0, 10, 0), Color("#8dcc44"), 16.0)
+		_ring(parent, at, WYRM_SPLASH_RADIUS, Color("#8dcc44"), 0.5)
+		return
+	parent.add_child(burst)
+	burst.position = Vector3(at.x, 0.0, at.z)
+	_fade(burst, 0.62, Vector3(1.15, 1.15, 1.15))
+
+
+static func _ricochet_flash(parent: Node3D, from: Vector3, to: Vector3) -> void:
+	var flash := _clone_parts(FX_RICOCHET, PackedStringArray(["RicochetReleaseFlash"]))
+	if flash == null:
+		_bolt(parent, from, to, Color("#f0e090"), 0.28)
+		return
+	parent.add_child(flash)
+	flash.position = from
+	_aim_neg_z(flash, to)
+	_fade(flash, 0.18, Vector3(1.4, 1.4, 1.4))
+
+
+static func _ricochet_spark(parent: Node3D, at: Vector3) -> void:
+	var spark := _clone_parts(FX_RICOCHET, PackedStringArray(["RicochetBounceSpark"]))
+	if spark == null:
+		_puff(parent, at + Vector3(0, 8, 0), Color("#f0e090"), 12.0)
+		return
+	parent.add_child(spark)
+	spark.position = Vector3(at.x, 16.0, at.z)
+	_fade(spark, 0.26, Vector3(1.5, 1.5, 1.5))
+
+
+static func _ricochet_bounce(parent: Node3D, event: Dictionary, at: Vector3) -> void:
+	_ricochet_spark(parent, at)
+	var from := Vector3(float(event.get("x", at.x)), 16.0, float(event.get("y", at.z)))
+	var to := Vector3(float(event.get("x2", from.x)), 16.0, float(event.get("y2", from.z)))
+	_stretch_fx(parent, FX_RICOCHET, PackedStringArray(["RicochetArcTrail"]), from, to, true, 0.28)
+
+
+static func _storm_charge(parent: Node3D, origin: Vector3, aim: Vector3) -> void:
+	var charge := _clone_parts(FX_STORM, PackedStringArray(["StormChargeCore", "StormChargeArcs"]))
+	if charge == null:
+		_puff(parent, origin + Vector3(0, 22, 0), Color("#f4e27a"), 14.0)
+		return
+	parent.add_child(charge)
+	charge.position = origin + Vector3(0, 22, 0)
+	_aim_neg_z(charge, aim + Vector3(0, 14, 0))
+	_fade(charge, STORM_CHARGE, Vector3(1.45, 1.45, 1.45))
+
+
+static func _storm_chain(parent: Node3D, event: Dictionary, origin: Vector3, aim: Vector3) -> void:
+	var from := origin + Vector3(0, 22, 0)
+	var to := Vector3(float(event.get("x2", aim.x)), 16.0, float(event.get("y2", aim.z)))
+	if event.has("x") and event.has("y") and Vector2(float(event.get("x", origin.x)), float(event.get("y", origin.z))).distance_to(Vector2(origin.x, origin.z)) > 8.0:
+		from = Vector3(float(event.get("x", origin.x)), 16.0, float(event.get("y", origin.z)))
+	else:
+		_storm_charge(parent, origin, aim)
+	_stretch_fx(parent, FX_STORM, PackedStringArray(["StormBoltMain", "StormBoltFork"]), from, to, true, 0.3)
+	var hit := _clone_parts(FX_STORM, PackedStringArray(["StormHitBurst", "StormGroundRing"]))
+	if hit == null:
+		_puff(parent, to, Color("#f4e27a"), 16.0)
+		_ring(parent, Vector3(to.x, 0.0, to.z), STORM_RING_RADIUS, Color("#d8c8ff"), 0.4)
+		return
+	parent.add_child(hit)
+	hit.position = Vector3(to.x, 0.0, to.z)
+	_fade(hit, 0.42, Vector3(1.15, 1.15, 1.15))
+
+
+static func _stretch_fx(parent: Node3D, path: String, names: PackedStringArray, from: Vector3, to: Vector3, plus_z: bool, life: float) -> void:
+	var bolt := _clone_parts(path, names)
+	if bolt == null:
+		_bolt(parent, from, to, Color("#f4e27a"), life)
+		return
+	parent.add_child(bolt)
+	bolt.position = from
+	var delta := to - from
+	var dist := maxf(8.0, delta.length())
+	if delta.length() > 0.01:
+		bolt.look_at(to, aim_up_for(from, to), plus_z)
+	bolt.scale = Vector3(1.0, 1.0, dist / BOLT_LENGTH)
+	_hold_free(bolt, life)
 
 
 static func _pitch_flash(parent: Node3D, from: Vector3, to: Vector3) -> void:
@@ -904,7 +1047,7 @@ static func _bolt(parent: Node3D, from: Vector3, to: Vector3, color: Color, life
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(inst)
 	if delta.length() > 0.01:
-		inst.look_at(to, Vector3.UP)
+		inst.look_at(to, aim_up_for(from, to))
 		inst.rotate_object_local(Vector3.RIGHT, -PI * 0.5)
 	_fade(inst, life, Vector3.ONE)
 
