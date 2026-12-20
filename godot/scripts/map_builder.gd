@@ -397,83 +397,183 @@ func _road_sculpt_quad(st: SurfaceTool, map: Dictionary, tiles: Array, cols: int
 		st.add_vertex(Vector3(p.x, y, p.y))
 
 
+func _road_value_noise(x: float, z: float) -> float:
+	var x0 := floorf(x)
+	var z0 := floorf(z)
+	var tx := x - x0
+	var tz := z - z0
+	tx = tx * tx * (3.0 - 2.0 * tx)
+	tz = tz * tz * (3.0 - 2.0 * tz)
+	var a := _road_hash(x0, z0)
+	var b := _road_hash(x0 + 1.0, z0)
+	var c := _road_hash(x0, z0 + 1.0)
+	var d := _road_hash(x0 + 1.0, z0 + 1.0)
+	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), tz)
+
+
+func _road_fbm(x: float, z: float) -> float:
+	var sum := 0.0
+	var amp := 0.52
+	var freq := 1.0
+	var norm := 0.0
+	for _i in 4:
+		sum += _road_value_noise(x * freq, z * freq) * amp
+		norm += amp
+		freq *= 2.07
+		amp *= 0.5
+	return sum / norm
+
+
+func _road_anchor(model_name: String) -> bool:
+	return model_name.begins_with("road_rock") or model_name.begins_with("road_dead") or model_name == "road_snag" or model_name == "road_alder" or model_name == "road_beech" or model_name == "road_cart" or model_name == "road_wheel"
+
+
+func _road_near_anchor(anchors: Array, x: float, z: float, radius: float) -> bool:
+	var r2 := radius * radius
+	for point in anchors:
+		var dx: float = x - float(point.x)
+		var dz: float = z - float(point.y)
+		if dx * dx + dz * dz <= r2:
+			return true
+	return false
+
+
+func _road_near_tile(map: Dictionary, x: float, z: float, tile: int, radius: int) -> bool:
+	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
+	var col := int(floor(x / ts))
+	var row := int(floor(z / ts))
+	for dz in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			if _road_tile(map, col + dx, row + dz) == tile:
+				return true
+	return false
+
+
 func _road_scatter(map: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.name = "RoadScatter"
 	var cols := int(map.get("cols", 0))
 	var rows := int(map.get("rows", 0))
 	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
-	var grass: Array[Transform3D] = []
-	var grass_colors: Array[Color] = []
-	var weeds: Array[Transform3D] = []
-	var weed_colors: Array[Color] = []
+	var anchors: Array = []
+	for prop in map.get("props", []):
+		if typeof(prop) != TYPE_DICTIONARY:
+			continue
+		if _road_anchor(str(prop.get("model", ""))):
+			anchors.append(Vector2(float(prop.get("x", 0.0)), float(prop.get("y", 0.0))))
+	var clumps: Array = [[], [], []]
+	var clump_colors: Array = [[], [], []]
 	var pebbles: Array[Transform3D] = []
+	var stones: Array[Transform3D] = []
 	var twigs: Array[Transform3D] = []
-	for row in range(1, rows - 1):
-		for col in range(1, cols - 1):
+	var chips: Array[Transform3D] = []
+	var leaves: Array[Transform3D] = []
+	var moss: Array[Transform3D] = []
+	var ferns: Array[Transform3D] = []
+	var reeds: Array[Transform3D] = []
+	var sedges: Array[Transform3D] = []
+	var step := 13.0
+	var x := step
+	while x < float(cols - 1) * ts:
+		var z := step
+		while z < float(rows - 1) * ts:
+			var col := int(floor(x / ts))
+			var row := int(floor(z / ts))
 			var tile := _road_tile(map, col, row)
 			if tile == GrimSim.T_WATER or tile == GrimSim.T_BRIDGE:
+				z += step
 				continue
+			var y := road_height_at(map, x, z)
+			if y < -0.4:
+				z += step
+				continue
+			var patch := _road_fbm(x / 86.0, z / 86.0)
+			var drift := _road_fbm(x / 31.0 + 8.0, z / 31.0 - 3.0)
+			var near_water := _road_near_tile(map, x, z, GrimSim.T_WATER, 2)
+			var near_path := _road_near_tile(map, x, z, GrimSim.T_PATH, 1)
+			var near_anchor := _road_near_anchor(anchors, x, z, 46.0)
 			var verge := tile == GrimSim.T_PATH
-			var count := 2 if verge else 11
-			for n in count:
-				var hx := _road_hash(col * 3.1 + n, row * 1.7)
-				var hz := _road_hash(row * 2.3 + n * 1.4, col * 4.4)
-				var lx := 0.08 + hx * 0.84
-				var lz := 0.08 + hz * 0.84
-				if verge and lx > 0.22 and lx < 0.78 and lz > 0.22 and lz < 0.78:
-					continue
-				var x := (col + lx) * ts
-				var z := (row + lz) * ts
-				var y := road_height_at(map, x, z)
-				if y < -0.4:
-					continue
-				var yaw := hx * TAU
-				var tall := 0.9 + hz * 0.85
-				if verge:
-					tall *= 0.38
-				var tilt := (hx - 0.5) * 0.35
-				var basis := Basis.from_euler(Vector3(tilt, yaw, tilt * 0.4)).scaled(Vector3(0.85 + hz * 0.3, tall, 0.85 + hx * 0.25))
-				var xf := Transform3D(basis, Vector3(x, y, z))
-				var shade := 0.82 + hx * 0.28
-				if n % 3 == 0 and not verge:
-					weeds.append(xf)
-					weed_colors.append(Color(0.92 * shade, 0.88 * shade, 0.72 * shade))
-				else:
-					grass.append(xf)
-					grass_colors.append(Color(0.86 * shade, 0.94 * shade, 0.70 * shade))
-			if verge or _road_hash(col, row) > 0.62:
-				var px := (col + 0.2 + _road_hash(col, row + 2.2) * 0.6) * ts
-				var pz := (row + 0.2 + _road_hash(row, col + 1.4) * 0.6) * ts
-				if verge:
-					var edge := _road_hash(col + 0.4, row + 0.8)
-					if edge > 0.5:
-						px = (col + 0.08 + edge * 0.12) * ts
-					else:
-						px = (col + 0.80 + edge * 0.12) * ts
-				var py := road_height_at(map, px, pz)
-				if py >= -0.4:
-					var ps := 1.15 + _road_hash(col + 8.0, row) * 0.8
-					pebbles.append(Transform3D(Basis.from_euler(Vector3(0, edge_yaw(col, row), 0)).scaled(Vector3(ps, ps * 0.45, ps * 0.8)), Vector3(px, py, pz)))
-			if not verge and _road_hash(col + 3.3, row + 1.1) > 0.78:
-				var tx := (col + 0.3 + _road_hash(col, row) * 0.4) * ts
-				var tz := (row + 0.3 + _road_hash(row, col) * 0.4) * ts
-				var ty := road_height_at(map, tx, tz)
-				if ty >= -0.4:
-					twigs.append(Transform3D(Basis.from_euler(Vector3(1.35, _road_hash(col, row) * TAU, 0.2)).scaled(Vector3(0.7, 0.7, 1.1)), Vector3(tx, ty + 0.4, tz)))
-	_add_scatter_mesh(root, _grass_blade_mesh(false), grass, grass_colors)
-	_add_scatter_mesh(root, _grass_blade_mesh(true), weeds, weed_colors)
+			var cover := patch * 0.62 + drift * 0.38
+			if near_anchor:
+				cover += 0.16
+			if near_path and not verge:
+				cover += 0.1
+			if near_water:
+				cover += 0.08
+			var hx := _road_hash(x * 0.17, z * 0.13)
+			var hz := _road_hash(z * 0.19, x * 0.11)
+			var px := x + (hx - 0.5) * step * 0.85
+			var pz := z + (hz - 0.5) * step * 0.85
+			y = road_height_at(map, px, pz)
+			if y < -0.4:
+				z += step
+				continue
+			if verge:
+				var lx := fposmod(px, ts) / ts
+				var lz := fposmod(pz, ts) / ts
+				var edge := lx < 0.22 or lx > 0.78 or lz < 0.22 or lz > 0.78
+				if edge and hx > 0.62:
+					var ps := 1.05 + hz * 0.7
+					pebbles.append(_scatter_xform(px, y, pz, hx * TAU, ps, ps * 0.42, ps * 0.75, 0.0))
+				if edge and hz > 0.84:
+					clumps[0].append(_scatter_xform(px, y, pz, hz * TAU, 0.42, 0.38, 0.42, (hx - 0.5) * 0.12))
+				z += step
+				continue
+			if cover > 0.46:
+				var kind := 0 if drift < 0.42 else (2 if drift > 0.68 else 1)
+				var sc := 0.95 + hx * 0.75
+				var tall := sc * (0.95 + hz * 0.3)
+				var tilt := (hz - 0.5) * 0.16
+				clumps[kind].append(_scatter_xform(px, y, pz, hx * TAU, sc, tall, sc, tilt))
+				clump_colors[kind].append(Color(0.9 + hx * 0.12, 0.92 + hz * 0.1, 0.78 + hx * 0.12))
+				if cover > 0.58:
+					var ox := px + (hz - 0.5) * 11.0
+					var oz := pz + (hx - 0.5) * 11.0
+					var oy := road_height_at(map, ox, oz)
+					if oy >= -0.4:
+						clumps[kind].append(_scatter_xform(ox, oy, oz, hz * TAU, sc * 0.82, tall * 0.78, sc * 0.82, tilt * 0.6))
+						clump_colors[kind].append(Color(0.88 + hz * 0.12, 0.9 + hx * 0.1, 0.76 + hz * 0.12))
+				if near_anchor and hz > 0.55:
+					ferns.append(_scatter_xform(px + 8.0, y, pz - 6.0, hz * TAU, 0.42 + hx * 0.18, 0.42 + hx * 0.18, 0.42 + hx * 0.18, 0.0))
+			elif hx > 0.78:
+				moss.append(_scatter_xform(px, y + 0.15, pz, hz * TAU, 1.1 + hx, 1.0, 0.9 + hz, 0.0))
+			if (near_path or near_anchor or hz > 0.55) and hx > 0.48:
+				var ps2 := 1.7 + hz * 1.1
+				pebbles.append(_scatter_xform(px + 4.0, y, pz - 3.0, hz * TAU, ps2, ps2 * 0.4, ps2 * 0.8, 0.0))
+			if near_path and drift > 0.62 and hz > 0.45:
+				stones.append(_scatter_xform(px - 5.0, y, pz + 4.0, hx * TAU, 1.3 + hz, 0.45, 1.0 + hx * 0.4, 0.0))
+			if hx > 0.62 and not near_water:
+				twigs.append(_scatter_xform(px, y + 0.35, pz, hz * TAU, 1.15 + hx * 0.6, 1.1, 1.3 + hz * 0.7, 1.25))
+			if near_anchor and hz > 0.72:
+				chips.append(_scatter_xform(px + 3.0, y + 0.2, pz + 2.0, hx * TAU, 0.9 + hz, 0.7, 1.1, 0.15))
+			if hz > 0.42:
+				leaves.append(_scatter_xform(px - 2.0, y + 0.12, pz + 3.0, hx * TAU, 1.5 + hx * 0.7, 1.0, 1.4 + hz * 0.5, 0.05))
+			if near_water and cover > 0.46:
+				reeds.append(_scatter_xform(px, y, pz, hx * TAU, 0.55 + hz * 0.25, 0.7 + hx * 0.3, 0.55 + hz * 0.25, 0.0))
+				sedges.append(_scatter_xform(px + 5.0, y, pz + 4.0, hz * TAU, 0.8 + hx * 0.4, 1.0 + hz * 0.45, 0.8, (hx - 0.5) * 0.1))
+			z += step
+		x += step
+	for kind in 3:
+		_add_scatter_mesh(root, _grass_clump_mesh(kind), clumps[kind], clump_colors[kind])
 	_add_scatter_mesh(root, _pebble_mesh(), pebbles, [])
+	_add_scatter_mesh(root, _fieldstone_mesh(), stones, [])
 	_add_scatter_mesh(root, _twig_mesh(), twigs, [])
+	_add_scatter_mesh(root, _bark_chip_mesh(), chips, [])
+	_add_scatter_mesh(root, _leaf_cluster_mesh(), leaves, [])
+	_add_scatter_mesh(root, _moss_patch_mesh(), moss, [])
+	_add_scatter_mesh(root, _grass_clump_mesh(2), sedges, [])
+	_add_model_scatter(root, "road_fern", ferns)
+	_add_model_scatter(root, "road_reed", reeds)
 	return root
 
 
-func edge_yaw(col: int, row: int) -> float:
-	return _road_hash(col + 0.2, row + 0.6) * TAU
+func _scatter_xform(x: float, y: float, z: float, yaw: float, sx: float, sy: float, sz: float, tilt: float) -> Transform3D:
+	var basis := Basis.from_euler(Vector3(tilt, yaw, tilt * 0.45)).scaled(Vector3(sx, sy, sz))
+	return Transform3D(basis, Vector3(x, y, z))
 
 
-func _add_scatter_mesh(root: Node3D, mesh: ArrayMesh, spots: Array[Transform3D], colors: Array[Color]) -> void:
-	if spots.is_empty():
+func _add_scatter_mesh(root: Node3D, mesh: Mesh, spots: Array, colors: Array) -> void:
+	if spots.is_empty() or mesh == null:
 		return
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
@@ -490,49 +590,108 @@ func _add_scatter_mesh(root: Node3D, mesh: ArrayMesh, spots: Array[Transform3D],
 	root.add_child(inst)
 
 
-func _grass_blade_mesh(weed: bool) -> ArrayMesh:
+func _add_model_scatter(root: Node3D, model_name: String, spots: Array) -> void:
+	if spots.is_empty():
+		return
+	var path := _model_path(model_name)
+	if path == "":
+		return
+	var parts := _mesh_parts(path)
+	for part in parts:
+		var mesh: Mesh = part["mesh"]
+		if mesh == null:
+			continue
+		var local: Transform3D = part["xform"]
+		var placed: Array[Transform3D] = []
+		for spot in spots:
+			var scaled := Transform3D(Basis.from_scale(Vector3.ONE * METRE), Vector3.ZERO)
+			placed.append(spot * scaled * local)
+		_add_scatter_mesh(root, mesh, placed, [])
+
+
+func _grass_clump_mesh(kind: int) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.22, 0.26, 0.12) if not weed else Color(0.24, 0.22, 0.12)
+	mat.albedo_color = Color.WHITE
 	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.9
+	mat.roughness = 0.94
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	st.set_material(mat)
-	var blades := 6 if weed else 5
+	var blades := 9 if kind == 0 else (11 if kind == 1 else 14)
 	for i in blades:
-		var yaw := float(i) * 1.15
-		var c: float = cos(yaw)
-		var s: float = sin(yaw)
-		var prev_l := Vector3.ZERO
-		var prev_r := Vector3.ZERO
-		for step in 5:
-			var t := float(step) / 4.0
-			var w := (1.25 if weed else 0.95) * (1.0 - t * 0.86)
-			var bend := t * t * (3.6 if weed else 2.8)
-			var h := t * (7.8 if weed else 6.6)
-			var mid := Vector3(c * bend, h, s * bend)
-			var left := mid + Vector3(-s * w, 0, c * w)
-			var right := mid + Vector3(s * w, 0, -c * w)
-			if step > 0:
-				st.set_normal(Vector3(s, 0.25, -c))
-				st.add_vertex(prev_l)
-				st.add_vertex(prev_r)
-				st.add_vertex(right)
-				st.add_vertex(prev_l)
-				st.add_vertex(right)
-				st.add_vertex(left)
-			prev_l = left
-			prev_r = right
+		var hx := _road_hash(float(kind) * 3.1 + float(i), 1.7)
+		var hz := _road_hash(float(i) * 2.4, float(kind) + 4.2)
+		var outer := i >= int(blades * 0.45)
+		var straw := hz > 0.82
+		var yaw := float(i) / float(blades) * TAU + hx * 0.35
+		var length := (7.4 + hx * 2.2) if not outer else (11.5 + hz * 4.2)
+		if kind == 2:
+			length *= 1.16
+		var width := (0.95 + hx * 0.28) if not outer else (1.2 + hz * 0.35)
+		var droop := (4.2 + hx * 1.8) if not outer else (7.4 + hz * 2.8)
+		var twist := (hx - 0.5) * 0.7
+		_add_grass_blade(st, yaw, length, width, droop, twist, straw)
 	return st.commit()
 
 
+func _add_grass_blade(st: SurfaceTool, yaw: float, length: float, width: float, droop: float, twist: float, straw: bool) -> void:
+	var rings: Array = []
+	for step in 5:
+		var t := float(step) / 4.0
+		var bend_yaw := yaw + twist * t
+		var c := cos(bend_yaw)
+		var s := sin(bend_yaw)
+		var outward := droop * t * t
+		var rise := length * (t - 0.32 * t * t * t)
+		var half := width * (1.0 - t * 0.92)
+		var mid := Vector3(c * outward, rise, s * outward)
+		var side := Vector3(-s * half, 0.0, c * half)
+		var shade := _grass_blade_color(t, straw)
+		var normal := Vector3(s * 0.35, 0.9, -c * 0.35).normalized()
+		rings.append([mid - side, mid + side, shade, normal])
+	for step in 4:
+		var a: Array = rings[step]
+		var b: Array = rings[step + 1]
+		_grass_tri(st, a[0], a[2], a[3], a[1], a[2], a[3], b[1], b[2], b[3])
+		_grass_tri(st, a[0], a[2], a[3], b[1], b[2], b[3], b[0], b[2], b[3])
+
+
+func _grass_blade_color(t: float, straw: bool) -> Color:
+	var root := Color(0.07, 0.08, 0.04)
+	var mid := Color(0.2, 0.24, 0.11) if not straw else Color(0.26, 0.2, 0.1)
+	var tip := Color(0.32, 0.34, 0.16) if not straw else Color(0.42, 0.33, 0.16)
+	if t < 0.45:
+		return root.lerp(mid, t / 0.45)
+	return mid.lerp(tip, (t - 0.45) / 0.55)
+
+
+func _grass_tri(st: SurfaceTool, a: Vector3, ca: Color, na: Vector3, b: Vector3, cb: Color, nb: Vector3, c: Vector3, cc: Color, nc: Vector3) -> void:
+	st.set_color(ca)
+	st.set_normal(na)
+	st.add_vertex(a)
+	st.set_color(cb)
+	st.set_normal(nb)
+	st.add_vertex(b)
+	st.set_color(cc)
+	st.set_normal(nc)
+	st.add_vertex(c)
+
+
 func _pebble_mesh() -> ArrayMesh:
+	return _rock_mesh(Color(0.34, 0.31, 0.27), 1.15, 0.55, 0.9)
+
+
+func _fieldstone_mesh() -> ArrayMesh:
+	return _rock_mesh(Color(0.3, 0.28, 0.24), 1.8, 0.38, 1.35)
+
+
+func _rock_mesh(color: Color, rx: float, ry: float, rz: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.46, 0.42, 0.36)
-	mat.roughness = 0.92
+	mat.albedo_color = color
+	mat.roughness = 0.94
 	st.set_material(mat)
 	var rings := 4
 	var segs := 6
@@ -542,13 +701,10 @@ func _pebble_mesh() -> ArrayMesh:
 		for s in segs:
 			var a0 := TAU * float(s) / float(segs)
 			var a1 := TAU * float(s + 1) / float(segs)
-			var p := func(v: float, a: float) -> Vector3:
-				var rr := sin(v * PI) * 1.6
-				return Vector3(cos(a) * rr, cos(v * PI) * 0.7, sin(a) * rr)
-			var p00: Vector3 = p.call(v0, a0)
-			var p10: Vector3 = p.call(v0, a1)
-			var p01: Vector3 = p.call(v1, a0)
-			var p11: Vector3 = p.call(v1, a1)
+			var p00 := Vector3(cos(a0) * sin(v0 * PI) * rx, cos(v0 * PI) * ry, sin(a0) * sin(v0 * PI) * rz)
+			var p10 := Vector3(cos(a1) * sin(v0 * PI) * rx, cos(v0 * PI) * ry, sin(a1) * sin(v0 * PI) * rz)
+			var p01 := Vector3(cos(a0) * sin(v1 * PI) * rx, cos(v1 * PI) * ry, sin(a0) * sin(v1 * PI) * rz)
+			var p11 := Vector3(cos(a1) * sin(v1 * PI) * rx, cos(v1 * PI) * ry, sin(a1) * sin(v1 * PI) * rz)
 			st.add_vertex(p00)
 			st.add_vertex(p10)
 			st.add_vertex(p11)
@@ -563,25 +719,76 @@ func _twig_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.28, 0.20, 0.12)
-	mat.roughness = 0.88
+	mat.albedo_color = Color(0.24, 0.17, 0.1)
+	mat.roughness = 0.9
 	st.set_material(mat)
 	for s in 5:
 		var a0 := TAU * float(s) / 5.0
 		var a1 := TAU * float(s + 1) / 5.0
-		var r := 0.18
-		var z0 := -2.4
-		var z1 := 2.4
-		var p00 := Vector3(cos(a0) * r, sin(a0) * r, z0)
-		var p10 := Vector3(cos(a1) * r, sin(a1) * r, z0)
-		var p01 := Vector3(cos(a0) * r * 0.4, sin(a0) * r * 0.4, z1)
-		var p11 := Vector3(cos(a1) * r * 0.4, sin(a1) * r * 0.4, z1)
-		st.add_vertex(p00)
-		st.add_vertex(p10)
-		st.add_vertex(p11)
-		st.add_vertex(p00)
-		st.add_vertex(p11)
-		st.add_vertex(p01)
+		var r := 0.16
+		st.add_vertex(Vector3(cos(a0) * r, sin(a0) * r, -2.6))
+		st.add_vertex(Vector3(cos(a1) * r, sin(a1) * r, -2.6))
+		st.add_vertex(Vector3(cos(a1) * r * 0.35, sin(a1) * r * 0.35, 2.8))
+		st.add_vertex(Vector3(cos(a0) * r, sin(a0) * r, -2.6))
+		st.add_vertex(Vector3(cos(a1) * r * 0.35, sin(a1) * r * 0.35, 2.8))
+		st.add_vertex(Vector3(cos(a0) * r * 0.35, sin(a0) * r * 0.35, 2.8))
+	st.generate_normals()
+	return st.commit()
+
+
+func _bark_chip_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.2, 0.14, 0.09)
+	mat.roughness = 0.92
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	st.add_vertex(Vector3(-1.1, 0.0, -0.4))
+	st.add_vertex(Vector3(0.8, 0.05, -0.7))
+	st.add_vertex(Vector3(1.2, 0.0, 0.5))
+	st.add_vertex(Vector3(-1.1, 0.0, -0.4))
+	st.add_vertex(Vector3(1.2, 0.0, 0.5))
+	st.add_vertex(Vector3(-0.6, 0.04, 0.8))
+	st.generate_normals()
+	return st.commit()
+
+
+func _leaf_cluster_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.4, 0.26, 0.12)
+	mat.roughness = 0.9
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	for i in 4:
+		var yaw := float(i) * 1.4
+		var c := cos(yaw)
+		var s := sin(yaw)
+		var ox := c * 0.8
+		var oz := s * 0.8
+		st.add_vertex(Vector3(ox, 0.02, oz))
+		st.add_vertex(Vector3(ox + c * 1.3 - s * 0.35, 0.06, oz + s * 1.3 + c * 0.35))
+		st.add_vertex(Vector3(ox + c * 1.3 + s * 0.35, 0.04, oz + s * 1.3 - c * 0.35))
+	st.generate_normals()
+	return st.commit()
+
+
+func _moss_patch_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.12, 0.16, 0.08)
+	mat.roughness = 0.96
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	for i in 6:
+		var a0 := TAU * float(i) / 6.0
+		var a1 := TAU * float(i + 1) / 6.0
+		st.add_vertex(Vector3.ZERO)
+		st.add_vertex(Vector3(cos(a0) * 1.6, 0.08, sin(a0) * 1.3))
+		st.add_vertex(Vector3(cos(a1) * 1.6, 0.08, sin(a1) * 1.3))
 	st.generate_normals()
 	return st.commit()
 

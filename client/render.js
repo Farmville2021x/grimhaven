@@ -993,93 +993,210 @@ function buildRoadTerrain(map) {
   scatterRoadGrass(map);
 }
 
-function roadBladeGeometry(weed) {
+function roadValueNoise(x, z) {
+  const x0 = Math.floor(x);
+  const z0 = Math.floor(z);
+  let tx = x - x0;
+  let tz = z - z0;
+  tx = tx * tx * (3 - 2 * tx);
+  tz = tz * tz * (3 - 2 * tz);
+  const a = roadHash(x0, z0);
+  const b = roadHash(x0 + 1, z0);
+  const c = roadHash(x0, z0 + 1);
+  const d = roadHash(x0 + 1, z0 + 1);
+  return (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz;
+}
+
+function roadFbm(x, z) {
+  let sum = 0;
+  let amp = 0.52;
+  let freq = 1;
+  let norm = 0;
+  for (let i = 0; i < 4; i++) {
+    sum += roadValueNoise(x * freq, z * freq) * amp;
+    norm += amp;
+    freq *= 2.07;
+    amp *= 0.5;
+  }
+  return sum / norm;
+}
+
+function roadBladeColor(t, straw) {
+  const root = [0.07, 0.08, 0.04];
+  const mid = straw ? [0.26, 0.2, 0.1] : [0.2, 0.24, 0.11];
+  const tip = straw ? [0.42, 0.33, 0.16] : [0.32, 0.34, 0.16];
+  const a = t < 0.45 ? root : mid;
+  const b = t < 0.45 ? mid : tip;
+  const u = t < 0.45 ? t / 0.45 : (t - 0.45) / 0.55;
+  return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+}
+
+function roadGrassClumpGeometry(kind) {
   const positions = [];
-  const blades = weed ? 6 : 5;
+  const colors = [];
+  const normals = [];
+  const blades = kind === 0 ? 9 : kind === 1 ? 11 : 14;
+  const push = (p, c, n) => {
+    positions.push(p[0], p[1], p[2]);
+    colors.push(c[0], c[1], c[2]);
+    normals.push(n[0], n[1], n[2]);
+  };
   for (let i = 0; i < blades; i++) {
-    const yaw = i * 1.15;
-    const c = Math.cos(yaw);
-    const s = Math.sin(yaw);
-    let prev = null;
+    const hx = roadHash(kind * 3.1 + i, 1.7);
+    const hz = roadHash(i * 2.4, kind + 4.2);
+    const outer = i >= Math.floor(blades * 0.45);
+    const straw = hz > 0.82;
+    const yaw = (i / blades) * Math.PI * 2 + hx * 0.35;
+    let length = outer ? 11.5 + hz * 4.2 : 7.4 + hx * 2.2;
+    if (kind === 2) length *= 1.16;
+    const width = outer ? 1.2 + hz * 0.35 : 0.95 + hx * 0.28;
+      const droop = outer ? 7.4 + hz * 2.8 : 4.2 + hx * 1.8;
+    const twist = (hx - 0.5) * 0.7;
+    const rings = [];
     for (let step = 0; step < 5; step++) {
       const t = step / 4;
-      const w = (weed ? 1.25 : 0.95) * (1 - t * 0.86);
-      const bend = t * t * (weed ? 3.6 : 2.8);
-      const h = t * (weed ? 7.8 : 6.6);
-      const mid = [c * bend, h, s * bend];
-      const left = [mid[0] - s * w, mid[1], mid[2] + c * w];
-      const right = [mid[0] + s * w, mid[1], mid[2] - c * w];
-      if (prev) {
-        positions.push(...prev[0], ...prev[1], ...right, ...prev[0], ...right, ...left);
-      }
-      prev = [left, right];
+      const bendYaw = yaw + twist * t;
+      const c = Math.cos(bendYaw);
+      const s = Math.sin(bendYaw);
+      const outward = droop * t * t;
+      const rise = length * (t - 0.32 * t * t * t);
+      const half = width * (1 - t * 0.92);
+      const mid = [c * outward, rise, s * outward];
+      const n = [s * 0.35, 0.9, -c * 0.35];
+      const len = Math.hypot(n[0], n[1], n[2]) || 1;
+      rings.push({
+        left: [mid[0] + s * half, mid[1], mid[2] - c * half],
+        right: [mid[0] - s * half, mid[1], mid[2] + c * half],
+        color: roadBladeColor(t, straw),
+        normal: [n[0] / len, n[1] / len, n[2] / len],
+      });
+    }
+    for (let step = 0; step < 4; step++) {
+      const a = rings[step];
+      const b = rings[step + 1];
+      push(a.left, a.color, a.normal);
+      push(a.right, a.color, a.normal);
+      push(b.right, b.color, b.normal);
+      push(a.left, a.color, a.normal);
+      push(b.right, b.color, b.normal);
+      push(b.left, b.color, b.normal);
     }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geo.computeVertexNormals();
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
   return geo;
 }
 
-function scatterRoadGrass(map) {
-  const grass = [];
-  const weeds = [];
-  const pebbles = [];
-  const twigs = [];
+function roadNearTile(map, x, z, tile, radius) {
   const ts = map.tileSize;
-  for (let row = 1; row < map.rows - 1; row++) {
-    for (let col = 1; col < map.cols - 1; col++) {
-      const tile = map.tiles[row * map.cols + col];
+  const col = Math.floor(x / ts);
+  const row = Math.floor(z / ts);
+  for (let dz = -radius; dz <= radius; dz++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (roadTileAt(map, col + dx, row + dz) === tile) return true;
+    }
+  }
+  return false;
+}
+
+function roadAnchorModel(name) {
+  return name.startsWith("road_rock") || name.startsWith("road_dead") || name === "road_snag" || name === "road_alder" || name === "road_beech" || name === "road_cart" || name === "road_wheel";
+}
+
+function scatterRoadGrass(map) {
+  const clumps = [[], [], []];
+  const pebbles = [];
+  const stones = [];
+  const twigs = [];
+  const chips = [];
+  const leaves = [];
+  const moss = [];
+  const ferns = [];
+  const reeds = [];
+  const sedges = [];
+  const anchors = (map.props || []).filter((prop) => roadAnchorModel(String(prop.model || "")));
+  const nearAnchor = (x, z, radius) => anchors.some((prop) => {
+    const dx = x - prop.x;
+    const dz = z - prop.y;
+    return dx * dx + dz * dz <= radius * radius;
+  });
+  const ts = map.tileSize;
+  const step = 13;
+  for (let x = step; x < (map.cols - 1) * ts; x += step) {
+    for (let z = step; z < (map.rows - 1) * ts; z += step) {
+      const col = Math.floor(x / ts);
+      const row = Math.floor(z / ts);
+      const tile = roadTileAt(map, col, row);
       if (tile === T.WATER || tile === T.BRIDGE) continue;
+      const y = roadHeightAt(map, x, z);
+      if (y < -0.4) continue;
+      const patch = roadFbm(x / 86, z / 86);
+      const drift = roadFbm(x / 31 + 8, z / 31 - 3);
+      const nearWater = roadNearTile(map, x, z, T.WATER, 2);
+      const nearPath = roadNearTile(map, x, z, T.PATH, 1);
+      const anchored = nearAnchor(x, z, 46);
       const verge = tile === T.PATH;
-      const count = verge ? 2 : 11;
-      for (let n = 0; n < count; n++) {
-        const hx = roadHash(col * 3.1 + n, row * 1.7);
-        const hz = roadHash(row * 2.3 + n * 1.4, col * 4.4);
-        const lx = 0.08 + hx * 0.84;
-        const lz = 0.08 + hz * 0.84;
-        if (verge && lx > 0.22 && lx < 0.78 && lz > 0.22 && lz < 0.78) continue;
-        const x = (col + lx) * ts;
-        const z = (row + lz) * ts;
-        const y = roadHeightAt(map, x, z);
-        if (y < -0.4) continue;
-        const tall = (0.9 + hz * 0.85) * (verge ? 0.38 : 1);
-        const spot = [x, y, z, hx * Math.PI * 2, tall, 0.82 + hx * 0.28];
-        if (n % 3 === 0 && !verge) weeds.push(spot);
-        else grass.push(spot);
+      let cover = patch * 0.62 + drift * 0.38;
+      if (anchored) cover += 0.16;
+      if (nearPath && !verge) cover += 0.1;
+      if (nearWater) cover += 0.08;
+      const hx = roadHash(x * 0.17, z * 0.13);
+      const hz = roadHash(z * 0.19, x * 0.11);
+      const px = x + (hx - 0.5) * step * 0.85;
+      const pz = z + (hz - 0.5) * step * 0.85;
+      const py = roadHeightAt(map, px, pz);
+      if (py < -0.4) continue;
+      if (verge) {
+        const lx = (px % ts) / ts;
+        const lz = (pz % ts) / ts;
+        const edge = lx < 0.22 || lx > 0.78 || lz < 0.22 || lz > 0.78;
+        if (edge && hx > 0.62) pebbles.push([px, py, pz, hx * Math.PI * 2, 1.05 + hz * 0.7]);
+        if (edge && hz > 0.84) clumps[0].push([px, py, pz, hz * Math.PI * 2, 0.42, 0.38, 1]);
+        continue;
       }
-      if (verge || roadHash(col, row) > 0.62) {
-        let px = (col + 0.2 + roadHash(col, row + 2.2) * 0.6) * ts;
-        const pz = (row + 0.2 + roadHash(row, col + 1.4) * 0.6) * ts;
-        if (verge) {
-          const edge = roadHash(col + 0.4, row + 0.8);
-          px = (col + (edge > 0.5 ? 0.08 + edge * 0.12 : 0.8 + edge * 0.12)) * ts;
+      if (cover > 0.46) {
+        const kind = drift < 0.42 ? 0 : drift > 0.68 ? 2 : 1;
+        const sc = 0.95 + hx * 0.75;
+        clumps[kind].push([px, py, pz, hx * Math.PI * 2, sc, sc * (0.95 + hz * 0.3), 0.9 + hx * 0.12]);
+        if (cover > 0.58) {
+          const ox = px + (hz - 0.5) * 11;
+          const oz = pz + (hx - 0.5) * 11;
+          const oy = roadHeightAt(map, ox, oz);
+          if (oy >= -0.4) clumps[kind].push([ox, oy, oz, hz * Math.PI * 2, sc * 0.82, sc * 0.78, 0.88 + hz * 0.12]);
         }
-        const py = roadHeightAt(map, px, pz);
-        if (py >= -0.4) pebbles.push([px, py, pz, roadHash(col + 0.2, row + 0.6) * Math.PI * 2, 1.15 + roadHash(col + 8, row) * 0.8]);
+        if (anchored && hz > 0.55) ferns.push([px + 8, py, pz - 6, hz * Math.PI * 2, 0.42 + hx * 0.18]);
+      } else if (hx > 0.78) {
+        moss.push([px, py + 0.15, pz, hz * Math.PI * 2, 1.1 + hx]);
       }
-      if (!verge && roadHash(col + 3.3, row + 1.1) > 0.78) {
-        const tx = (col + 0.3 + roadHash(col, row) * 0.4) * ts;
-        const tz = (row + 0.3 + roadHash(row, col) * 0.4) * ts;
-        const ty = roadHeightAt(map, tx, tz);
-        if (ty >= -0.4) twigs.push([tx, ty + 0.4, tz, roadHash(col, row) * Math.PI * 2]);
+      if ((nearPath || anchored || hz > 0.55) && hx > 0.48) pebbles.push([px + 4, py, pz - 3, hz * Math.PI * 2, 1.7 + hz * 1.1]);
+      if (nearPath && drift > 0.62 && hz > 0.45) stones.push([px - 5, py, pz + 4, hx * Math.PI * 2, 1.3 + hz]);
+      if (hx > 0.62 && !nearWater) twigs.push([px, py + 0.35, pz, hz * Math.PI * 2, 1.15 + hx * 0.6]);
+      if (anchored && hz > 0.72) chips.push([px + 3, py + 0.2, pz + 2, hx * Math.PI * 2, 0.9 + hz]);
+      if (hz > 0.42) leaves.push([px - 2, py + 0.12, pz + 3, hx * Math.PI * 2, 1.5 + hx * 0.7]);
+      if (nearWater && cover > 0.46) {
+        reeds.push([px, py, pz, hx * Math.PI * 2, 0.55 + hz * 0.25]);
+        sedges.push([px + 5, py, pz + 4, hz * Math.PI * 2, 0.8 + hx * 0.4, 1 + hz * 0.45, 1]);
       }
     }
   }
-  const add = (geo, mat, spots, kind) => {
+  const add = (geo, mat, spots, mode) => {
     if (!spots.length) return;
     const inst = new THREE.InstancedMesh(geo, mat, spots.length);
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
     spots.forEach((spot, i) => {
       dummy.position.set(spot[0], spot[1], spot[2]);
-      dummy.rotation.set(kind === "twig" ? 1.35 : 0, spot[3], 0);
-      if (kind === "blade") dummy.scale.set(1, spot[4], 1);
+      const flat = mode === "chip" || mode === "leaf" || mode === "moss";
+      dummy.rotation.set(mode === "twig" ? 1.25 : flat ? -Math.PI / 2 : 0, spot[3], 0);
+      if (mode === "clump") dummy.scale.set(spot[4], spot[5], spot[4]);
+      else if (mode === "pebble" || mode === "stone") dummy.scale.set(spot[4], spot[4] * 0.42, spot[4] * 0.8);
       else dummy.scale.setScalar(spot[4] || 1);
       dummy.updateMatrix();
       inst.setMatrixAt(i, dummy.matrix);
-      if (kind === "blade") {
-        color.setRGB(spot[5], spot[5], spot[5] * 0.85);
+      if (mode === "clump") {
+        color.setRGB(spot[6], spot[6], spot[6] * 0.9);
         inst.setColorAt(i, color);
       }
     });
@@ -1088,10 +1205,65 @@ function scatterRoadGrass(map) {
     inst.frustumCulled = false;
     terrainGroup.add(inst);
   };
-  add(roadBladeGeometry(false), new THREE.MeshStandardMaterial({ color: 0x3a4520, roughness: 0.9, side: THREE.DoubleSide }), grass, "blade");
-  add(roadBladeGeometry(true), new THREE.MeshStandardMaterial({ color: 0x3d3820, roughness: 0.9, side: THREE.DoubleSide }), weeds, "blade");
-  add(new THREE.SphereGeometry(1.6, 6, 4), new THREE.MeshStandardMaterial({ color: 0x756a5c, roughness: 0.92 }), pebbles, "pebble");
-  add(new THREE.CylinderGeometry(0.07, 0.18, 4.8, 5), new THREE.MeshStandardMaterial({ color: 0x473220, roughness: 0.88 }), twigs, "twig");
+  const grassMat = () => new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.94, side: THREE.DoubleSide });
+  add(roadGrassClumpGeometry(0), grassMat(), clumps[0], "clump");
+  add(roadGrassClumpGeometry(1), grassMat(), clumps[1], "clump");
+  add(roadGrassClumpGeometry(2), grassMat(), clumps[2], "clump");
+  add(roadGrassClumpGeometry(2), grassMat(), sedges, "clump");
+  add(new THREE.SphereGeometry(1.15, 6, 4), new THREE.MeshStandardMaterial({ color: 0x574f45, roughness: 0.94 }), pebbles, "pebble");
+  add(new THREE.SphereGeometry(1.7, 6, 4), new THREE.MeshStandardMaterial({ color: 0x4c463e, roughness: 0.94 }), stones, "stone");
+  add(new THREE.CylinderGeometry(0.06, 0.16, 5.2, 5), new THREE.MeshStandardMaterial({ color: 0x3d2b1a, roughness: 0.9 }), twigs, "twig");
+  add(new THREE.CircleGeometry(1.1, 5), new THREE.MeshStandardMaterial({ color: 0x332418, roughness: 0.92, side: THREE.DoubleSide }), chips, "chip");
+  add(new THREE.CircleGeometry(1.2, 5), new THREE.MeshStandardMaterial({ color: 0x66421e, roughness: 0.9, side: THREE.DoubleSide }), leaves, "leaf");
+  add(new THREE.CircleGeometry(1.5, 6), new THREE.MeshStandardMaterial({ color: 0x1f2914, roughness: 0.96, side: THREE.DoubleSide }), moss, "moss");
+  terrainGroup.userData.roadFerns = ferns;
+  terrainGroup.userData.roadReeds = reeds;
+  placeRoadPlantScatter(map);
+}
+
+function placeRoadPlantScatter(map) {
+  const ferns = terrainGroup.userData.roadFerns || [];
+  const reeds = terrainGroup.userData.roadReeds || [];
+  const jobs = [
+    ["road_fern", ferns],
+    ["road_reed", reeds],
+  ];
+  const waiting = [];
+  for (const [model, spots] of jobs) {
+    if (!spots.length) continue;
+    const url = envUrl(model);
+    const src = templates.get(url);
+    if (!src) {
+      if (!templates.has(url)) waiting.push(url);
+      continue;
+    }
+    src.updateMatrixWorld(true);
+    const meshes = [];
+    src.traverse((child) => {
+      if (child.isMesh) meshes.push(child);
+    });
+    const dummy = new THREE.Object3D();
+    const final = new THREE.Matrix4();
+    for (const mesh of meshes) {
+      const prev = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+      const mat = standardFrom(prev, mesh);
+      const inst = new THREE.InstancedMesh(mesh.geometry, mat, spots.length);
+      const local = mesh.matrixWorld.clone();
+      spots.forEach((spot, i) => {
+        dummy.position.set(spot[0], spot[1], spot[2]);
+        dummy.rotation.set(0, spot[3], 0);
+        dummy.scale.setScalar(21 * spot[4]);
+        dummy.updateMatrix();
+        final.multiplyMatrices(dummy.matrix, local);
+        inst.setMatrixAt(i, final);
+      });
+      inst.castShadow = false;
+      inst.receiveShadow = true;
+      inst.frustumCulled = false;
+      terrainGroup.add(inst);
+    }
+  }
+  if (waiting.length) loadUrls(waiting, () => { if (mapRef === map) placeRoadPlantScatter(map); });
 }
 
 function buildTerrain(map) {
