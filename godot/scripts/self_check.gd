@@ -680,6 +680,8 @@ func _combat_checks() -> int:
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/gem_panel.gd").contains("fit_to_view"), "gem bench can fit the view")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("CAM_DIST_WILD"), "world uses the closer diagonal camera")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("camera_eye"), "world aims the 35 degree camera eye")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("_fade_south_gate"), "south gatehouse fades when it hides the player")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/map_builder.gd").contains("south_gate"), "south yard gate is tagged for camera fade")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/map_builder.gd").contains("MultiMeshInstance3D"), "repeated props batch into MultiMesh")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/map_builder.gd").contains("_modeled_walls"), "kit and modeled zones keep wall tiles flat")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/map_builder.gd").contains("town_brazier"), "town remaps lanterns onto braziers")
