@@ -101,7 +101,13 @@ export function updateBladeFx(dt, actorOf) {
     if (!slot.on) continue;
     slot.age += step;
     const actor = slot.spec.id && actorOf ? actorOf(slot.spec.id) : null;
-    if (actor) {
+    if (slot.spec.gemId === "ram_charge") {
+      // The landing nova is authored at the server impact, even if the body
+      // is still catching up to a short charge.
+      slot.group.position.x = slot.spec.x || 0;
+      slot.group.position.z = slot.spec.y || 0;
+      if (actor) slot.group.rotation.y = actor.rotation.y;
+    } else if (actor) {
       slot.group.position.x = actor.position.x;
       slot.group.position.z = actor.position.z;
       slot.group.rotation.y = actor.rotation.y;

@@ -2,6 +2,7 @@
 // Call Skeleton raises a fighter that can keep up with Act 1 packs.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -157,6 +158,37 @@ test("a raised skeleton closes and kills a grave rat", () => {
   assert.equal(cast.ok, true, cast.error);
   for (let i = 0; i < 80; i++) world.step(0.05);
   assert.ok(rat.dead || rat.hp <= 0, `skeleton left the rat at ${rat.hp}`);
+});
+
+test("Bone Volley hits a lone enemy directly ahead at 70 and 90 range", () => {
+  const skills = JSON.parse(readFileSync(path.join(root, "data/gems.json"), "utf8"));
+  const volley = skills.find((gem) => gem.id === "bone_volley");
+  assert.ok(volley, "Bone Volley is in the gem book");
+  assert.equal(volley.shape.count % 2, 1, "Bone Volley needs a center bolt");
+  for (const gem of skills) {
+    if (gem.shape?.kind !== "projectile") continue;
+    const count = gem.shape.count || 1;
+    if (count <= 1) continue;
+    assert.equal(count % 2, 1, `${gem.id} fires ${count} shots with a dead-center gap`);
+  }
+
+  for (const dist of [36, 70, 90]) {
+    const { world, player, spot } = necroWorld();
+    socket(world, player, "bone_volley", "volley");
+    player.facing = 0;
+    const rat = parkRat(world, spot, dist);
+    rat.maxHp = 100000;
+    rat.hp = rat.maxHp;
+    const before = rat.hp;
+    const cast = world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y, angle: 0 });
+    assert.equal(cast.ok, true, cast.error);
+    const bolts = world.debug.projectiles().filter((shot) => shot.ownerId === player.id && !shot.dead);
+    assert.equal(bolts.length, 5);
+    const aimed = bolts.some((shot) => Math.abs(Math.atan2(shot.vy, shot.vx)) < 0.001);
+    assert.equal(aimed, true, "one Bone Volley bolt travels straight along the aim line");
+    for (let i = 0; i < 30; i++) world.step(0.05);
+    assert.ok(rat.hp < before, `Bone Volley missed a lone rat at ${dist} range (${before} -> ${rat.hp})`);
+  }
 });
 
 test("charm summons and Call Skeleton share the same skeleton body", () => {

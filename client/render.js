@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { clone as cloneScene } from "three/addons/utils/SkeletonUtils.js";
-import { T } from "/shared/tiles.js";
+import { T, isSolid } from "/shared/tiles.js";
 import { RARITY_COLORS } from "/shared/codex.js";
 import { enemyIsTrivial, enemyNameplate } from "/shared/balance.js";
 import { stepActor } from "./animate.js";
@@ -1113,6 +1113,15 @@ function roadNearTile(map, x, z, tile, radius) {
   return false;
 }
 
+function roadNearWalkable(map, col, row, radius) {
+  for (let dz = -radius; dz <= radius; dz++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (!isSolid(roadTileAt(map, col + dx, row + dz))) return true;
+    }
+  }
+  return false;
+}
+
 function roadAnchorModel(name) {
   return name.startsWith("road_rock") || name.startsWith("road_dead") || name === "road_snag" || name === "road_alder" || name === "road_beech" || name === "road_cart" || name === "road_wheel";
 }
@@ -1129,25 +1138,50 @@ function scatterRoadGrass(map) {
   const reeds = [];
   const sedges = [];
   const anchors = (map.props || []).filter((prop) => roadAnchorModel(String(prop.model || "")));
-  const nearAnchor = (x, z, radius) => anchors.some((prop) => {
-    const dx = x - prop.x;
-    const dz = z - prop.y;
-    return dx * dx + dz * dz <= radius * radius;
-  });
+  const anchorCell = 48;
+  const anchorBins = new Map();
+  for (const prop of anchors) {
+    const key = `${Math.floor(prop.x / anchorCell)}:${Math.floor(prop.y / anchorCell)}`;
+    const bucket = anchorBins.get(key) || [];
+    bucket.push(prop);
+    anchorBins.set(key, bucket);
+  }
+  const nearAnchor = (x, z, radius) => {
+    const r2 = radius * radius;
+    const cx = Math.floor(x / anchorCell);
+    const cz = Math.floor(z / anchorCell);
+    const reach = Math.ceil(radius / anchorCell);
+    for (let dz = -reach; dz <= reach; dz++) {
+      for (let dx = -reach; dx <= reach; dx++) {
+        const bucket = anchorBins.get(`${cx + dx}:${cz + dz}`);
+        if (!bucket) continue;
+        for (const prop of bucket) {
+          const ddx = x - prop.x;
+          const ddz = z - prop.y;
+          if (ddx * ddx + ddz * ddz <= r2) return true;
+        }
+      }
+    }
+    return false;
+  };
   const ts = map.tileSize;
-  const step = 13;
+  const step = 20;
   for (let x = step; x < (map.cols - 1) * ts; x += step) {
     for (let z = step; z < (map.rows - 1) * ts; z += step) {
       const col = Math.floor(x / ts);
       const row = Math.floor(z / ts);
       const tile = roadTileAt(map, col, row);
       if (tile === T.WATER || tile === T.BRIDGE) continue;
+      const border = col <= 1 || row <= 1 || col >= map.cols - 2 || row >= map.rows - 2;
+      if (border && isSolid(tile)) continue;
+      if (isSolid(tile) && !roadNearWalkable(map, col, row, 1)) continue;
       const y = roadHeightAt(map, x, z);
       if (y < -0.4) continue;
       const patch = roadFbm(x / 86, z / 86);
       const drift = roadFbm(x / 31 + 8, z / 31 - 3);
       const nearWater = roadNearTile(map, x, z, T.WATER, 2);
       const nearPath = roadNearTile(map, x, z, T.PATH, 1);
+      const nearWall = roadNearTile(map, x, z, T.WALL, 1) || roadNearTile(map, x, z, T.TREE, 1);
       const anchored = nearAnchor(x, z, 46);
       const verge = tile === T.PATH;
       let cover = patch * 0.62 + drift * 0.38;
@@ -1164,27 +1198,28 @@ function scatterRoadGrass(map) {
         const lx = (px % ts) / ts;
         const lz = (pz % ts) / ts;
         const edge = lx < 0.22 || lx > 0.78 || lz < 0.22 || lz > 0.78;
-        if (edge && hx > 0.62) pebbles.push([px, py, pz, hx * Math.PI * 2, 1.05 + hz * 0.7]);
-        if (edge && hz > 0.92) clumps[0].push([px, py, pz, hz * Math.PI * 2, 0.42, 0.28, 1]);
+        if (edge && hx > 0.64) pebbles.push([px, py, pz, hx * Math.PI * 2, 1.05 + hz * 0.7]);
+        if (edge && hz > 0.9) clumps[0].push([px, py, pz, hz * Math.PI * 2, 0.42, 0.28, 1]);
         continue;
       }
-      const accent = anchored || nearWater || (nearPath && cover > 0.58);
-      const sparse = cover > 0.76 && hx > 0.7;
-      if ((accent && cover > 0.5 && hx > 0.28) || sparse) {
+      const feature = anchored || nearWater || nearPath || nearWall;
+      if (!feature) continue;
+      const accent = anchored || nearWater || nearWall || (nearPath && cover > 0.52);
+      if (accent && cover > 0.52 && hx > 0.36) {
         const kind = drift < 0.42 ? 0 : drift > 0.68 ? 2 : 1;
         const sc = 0.95 + hx * 0.75;
         clumps[kind].push([px, py, pz, hx * Math.PI * 2, sc, sc * (0.95 + hz * 0.3) * 0.72, 0.9 + hx * 0.12]);
       }
-      if (cover > 0.46 && anchored && hz > 0.55) ferns.push([px + 8, py, pz - 6, hz * Math.PI * 2, 0.42 + hx * 0.18]);
-      if (cover <= 0.46 && hx > 0.78) {
+      if (cover > 0.5 && anchored && hz > 0.74) ferns.push([px + 8, py, pz - 6, hz * Math.PI * 2, 0.42 + hx * 0.18]);
+      if (cover <= 0.5 && hx > 0.86) {
         moss.push([px, py + 0.15, pz, hz * Math.PI * 2, 1.1 + hx]);
       }
-      if ((nearPath || anchored || hz > 0.55) && hx > 0.48) pebbles.push([px + 4, py, pz - 3, hz * Math.PI * 2, 1.7 + hz * 1.1]);
-      if (nearPath && drift > 0.62 && hz > 0.45) stones.push([px - 5, py, pz + 4, hx * Math.PI * 2, 1.3 + hz]);
-      if (hx > 0.62 && !nearWater) twigs.push([px, py + 0.35, pz, hz * Math.PI * 2, 1.15 + hx * 0.6]);
-      if (anchored && hz > 0.72) chips.push([px + 3, py + 0.2, pz + 2, hx * Math.PI * 2, 0.9 + hz]);
-      if (hz > 0.42) leaves.push([px - 2, py + 0.12, pz + 3, hx * Math.PI * 2, 1.5 + hx * 0.7]);
-      if (nearWater && cover > 0.52 && hx > 0.42) {
+      if ((nearPath || anchored || nearWall) && hx > 0.6) pebbles.push([px + 4, py, pz - 3, hz * Math.PI * 2, 1.7 + hz * 1.1]);
+      if (nearPath && drift > 0.66 && hz > 0.58) stones.push([px - 5, py, pz + 4, hx * Math.PI * 2, 1.3 + hz]);
+      if (hx > 0.76 && !nearWater) twigs.push([px, py + 0.35, pz, hz * Math.PI * 2, 1.15 + hx * 0.6]);
+      if (anchored && hz > 0.82) chips.push([px + 3, py + 0.2, pz + 2, hx * Math.PI * 2, 0.9 + hz]);
+      if (hz > 0.66) leaves.push([px - 2, py + 0.12, pz + 3, hx * Math.PI * 2, 1.5 + hx * 0.7]);
+      if (nearWater && cover > 0.52 && hx > 0.52) {
         reeds.push([px, py, pz, hx * Math.PI * 2, 0.55 + hz * 0.25]);
         sedges.push([px + 5, py, pz + 4, hz * Math.PI * 2, 0.8 + hx * 0.4, (1 + hz * 0.45) * 0.72, 1]);
       }

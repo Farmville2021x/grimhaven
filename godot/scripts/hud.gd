@@ -77,16 +77,17 @@ func _ready() -> void:
 	_root.add_child(_volume)
 
 	_banner = _label(_root, "", 28, Color("#f0d78a"))
-	_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_banner.position = Vector2(-280, 28)
-	_banner.custom_minimum_size = Vector2(560, 40)
+	_banner.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	_notice = _label(_root, "", 16, Color("#f6e2a8"))
-	_notice.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_notice.position = Vector2(-280, 68)
-	_notice.custom_minimum_size = Vector2(560, 28)
+	_notice.name = "SkillHintToast"
+	_notice.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notice.clip_text = false
 	_notice.visible = false
 
 	_life_read = _label(_root, "Life", 14, Color("#f7f1e6"))
@@ -294,6 +295,17 @@ func show_notice(text: String) -> void:
 	_notice.text = line
 	_notice.visible = true
 	_notice_left = 3.4
+	_layout_hud()
+
+
+func notice_rect() -> Rect2:
+	if _notice == null or not _notice.visible:
+		return Rect2()
+	return Rect2(_notice.position, _notice.size)
+
+
+func layout_notice_for(view: Vector2) -> void:
+	_layout_hud_for(view)
 
 
 func flask_slot_count() -> int:
@@ -660,7 +672,12 @@ func _set_chat_enabled(enabled: bool) -> void:
 func _layout_hud() -> void:
 	if _root == null:
 		return
-	var view := get_viewport().get_visible_rect().size
+	_layout_hud_for(get_viewport().get_visible_rect().size)
+
+
+func _layout_hud_for(view: Vector2) -> void:
+	if _root == null:
+		return
 	var glass := clampf(view.y * 0.124, 88.0, 136.0)
 	var dock := clampf(view.y * 0.08, 58.0, 84.0)
 	if view.x <= 1100.0:
@@ -714,6 +731,45 @@ func _layout_hud() -> void:
 		tree.fit_to_view(view)
 	if _town_portal:
 		_town_portal.custom_minimum_size = Vector2(44.0 if view.x <= 1100.0 else 52.0, 40.0 if view.x <= 1100.0 else 52.0)
+	_layout_banner(view)
+	_layout_notice(view)
+
+
+func _layout_banner(view: Vector2) -> void:
+	if _banner == null:
+		return
+	var pad := 24.0
+	var width := clampf(view.x - pad * 2.0, 240.0, 640.0)
+	_banner.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_banner.custom_minimum_size = Vector2(width, 40)
+	_banner.size = Vector2(width, 40)
+	_banner.position = Vector2((view.x - width) * 0.5, 28.0)
+
+
+func _layout_notice(view: Vector2) -> void:
+	if _notice == null:
+		return
+	var pad := 16.0
+	var width := clampf(view.x - pad * 2.0, 240.0, 640.0)
+	_notice.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notice.clip_text = false
+	_notice.custom_minimum_size = Vector2(width, 0)
+	_notice.size = Vector2(width, 0)
+	var text_h := _notice.get_minimum_size().y
+	if _notice.text.strip_edges() != "":
+		text_h = maxf(text_h, float(_notice.get_line_count()) * 20.0)
+	var height := maxf(36.0, text_h + 12.0)
+	var tray_top := view.y - 96.0
+	if _mana_tray != null and _mana_tray.size.y > 0.0:
+		tray_top = _mana_tray.position.y
+	elif _life_tray != null and _life_tray.size.y > 0.0:
+		tray_top = _life_tray.position.y
+	var y := clampf(tray_top - height - 12.0, 112.0, maxf(112.0, view.y - height - 8.0))
+	_notice.position = Vector2((view.x - width) * 0.5, y)
+	_notice.size = Vector2(width, height)
+	_notice.custom_minimum_size = Vector2(width, height)
 
 
 func _layout_music(view: Vector2) -> void:

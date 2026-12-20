@@ -900,6 +900,13 @@ func _play_skill_event(event: Dictionary) -> void:
 		origin = actor.global_position
 		if str(event.get("kind", "")) == "skill" or str(event.get("kind", "")) == "skillCast":
 			actor.play_skill(str(event.get("gemId", "")), str(event.get("style", Network.you.get("style", "sword"))), float(event.get("attackRate", 1.0)))
+	if str(event.get("kind", "")) == "skill" and str(event.get("gemId", "")) == "ram_charge" and event.has("x") and event.has("y"):
+		if caster == "" or caster == Network.self_id:
+			_ghost["x"] = float(event.get("x", _ghost["x"]))
+			_ghost["y"] = float(event.get("y", _ghost["y"]))
+			if actor:
+				actor.set_feet(float(_ghost["x"]), float(_ghost["y"]), float(Network.you.get("facing", _aim)))
+				origin = actor.global_position
 	var aim := _aim_point if _aim_point != Vector2.ZERO else Vector2(origin.x, origin.z)
 	if event.has("x") and event.has("y"):
 		aim = Vector2(float(event.get("x", aim.x)), float(event.get("y", aim.y)))
