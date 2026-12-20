@@ -170,6 +170,40 @@ test("Raise Archer shots are arrows, and Charnel Detonation names the corpse bur
   assert.ok(Math.hypot(burst.x - archer.x, burst.y - archer.y) < 1);
 });
 
+test("Bone Cage names the guard window, and Soul Drain names the channel", () => {
+  const { world, player } = necro();
+  socket(world, player, "bone_cage", "cage", 0);
+  socket(world, player, "soul_drain", "drain", 1);
+  world.consumeEvents();
+  const cage = world.castSkill(player.id, { slot: 0, x: player.x, y: player.y });
+  assert.equal(cage.ok, true, cage.error);
+  const cageEvents = world.consumeEvents();
+  const cageTold = cageEvents.find((event) => event.kind === "skillCast");
+  assert.equal(cageTold.gemId, "bone_cage");
+  const guard = cageEvents.find((event) => event.kind === "skill" && event.gemId === "bone_cage");
+  assert.ok(guard, "the cage needs a skill event");
+  assert.equal(guard.fx, "guard");
+  assert.equal(guard.radius, 28);
+  assert.equal(guard.duration, 5);
+
+  player.skillReady = {};
+  const drain = world.castSkill(player.id, { slot: 1, x: player.x + 80, y: player.y });
+  assert.equal(drain.ok, true, drain.error);
+  const drainEvents = world.consumeEvents();
+  const drainTold = drainEvents.find((event) => event.kind === "skillCast");
+  assert.equal(drainTold.gemId, "soul_drain");
+  const opening = drainEvents.find((event) => event.kind === "skill" && event.gemId === "soul_drain");
+  assert.ok(opening, "the drain needs an opening beam");
+  assert.equal(opening.fx, "beam");
+  assert.ok(Number.isFinite(opening.x2) && Number.isFinite(opening.y2));
+  assert.ok(Math.abs(opening.duration - 1.2) < 1e-6);
+
+  world.step(0.06);
+  const tick = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "soul_drain" && event.fx === "beam");
+  assert.ok(tick, "each drain tick still sends a beam");
+  assert.ok(Number.isFinite(tick.x2) && Number.isFinite(tick.y2));
+});
+
 test("a charm's own summon is a skeleton, and a golem is marked as a golem", () => {
   const { world, player } = necro();
   world.handleInput(player.id, { attack: true, aim: 0, up: false, down: false, left: false, right: false });

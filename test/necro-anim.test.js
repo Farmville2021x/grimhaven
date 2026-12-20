@@ -124,6 +124,8 @@ test("sheet frames, cast names, and minion looks stay specific", () => {
   assert.equal(skillClipName("bone_volley"), "Skill_necro_bone_volley");
   assert.equal(skillClipName("raise_archer"), "Skill_necro_raise_archer");
   assert.equal(skillClipName("charnel_detonation"), "Skill_necro_charnel_detonation");
+  assert.equal(skillClipName("bone_cage"), "Skill_necro_bone_cage");
+  assert.equal(skillClipName("soul_drain"), "Skill_necro_soul_drain");
   assert.equal(skillClipName("heavy_cleave"), "");
   assert.equal(sheetFrame(0.07, 0.07, 0.73, 16), 0);
   assert.equal(sheetFrame(0.73, 0.07, 0.73, 16), 15);
@@ -168,7 +170,7 @@ test("an orc plays each necromancy cast once, then blends into Idle_necro", asyn
   stubImages();
   const orc = await loadGlb(path.join(root, "client/models/orc_warrior.glb"));
   const pack = await loadGlb(path.join(root, "client/models/necro_skill_clips.glb"));
-  assert.equal(pack.animations.length, 4);
+  assert.equal(pack.animations.length, 6);
   const byName = Object.fromEntries(pack.animations.map((clip) => [clip.name, clip]));
   assert.equal(byName.Skill_necro_call_skeleton.userData.impact, 0.567);
   assert.equal(byName.Skill_necro_call_skeleton.userData.returnsTo, "Idle_necro");
@@ -182,18 +184,28 @@ test("an orc plays each necromancy cast once, then blends into Idle_necro", asyn
   assert.equal(byName.Skill_necro_charnel_detonation.userData.impactTime, 0.333);
   assert.deepEqual(byName.Skill_necro_charnel_detonation.userData.hitWindow, [0.3, 0.433]);
   assert.equal(byName.Skill_necro_charnel_detonation.userData.returnsTo, "Idle_necro");
+  assert.equal(byName.Skill_necro_bone_cage.userData.impact, 0.444);
+  assert.equal(byName.Skill_necro_bone_cage.userData.impactTime, 0.4);
+  assert.deepEqual(byName.Skill_necro_bone_cage.userData.hitWindow, [0.367, 0.5]);
+  assert.equal(byName.Skill_necro_bone_cage.userData.returnsTo, "Idle_necro");
+  assert.equal(byName.Skill_necro_soul_drain.userData.impact, 0.333);
+  assert.equal(byName.Skill_necro_soul_drain.userData.impactTime, 0.333);
+  assert.deepEqual(byName.Skill_necro_soul_drain.userData.hitWindow, [0.333, 0.7]);
+  assert.equal(byName.Skill_necro_soul_drain.userData.returnsTo, "Idle_necro");
 
   const model = orc.scene;
   const actions = bindClips(model, orc.animations);
   const wrap = wrapModel(model, "orc", "necro");
   assert.equal(sharesOrcRig(wrap), true);
-  assert.equal(bindOrcSkillClips(wrap, pack.animations), 4);
+  assert.equal(bindOrcSkillClips(wrap, pack.animations), 6);
   assert.equal(bindOrcSkillClips(wrap, pack.animations), 0);
   assert.equal(actions.Skill_necro_call_skeleton.getClip().userData.gemId, "call_skeleton");
   assert.ok(actions.Cast_necro, "the basic necro attack stays on the orc");
   assert.ok(actions.Summon_necro);
   assert.ok(actions.Skill_necro_raise_archer);
   assert.ok(actions.Skill_necro_charnel_detonation);
+  assert.ok(actions.Skill_necro_bone_cage);
+  assert.ok(actions.Skill_necro_soul_drain);
 
   const stranger = new THREE.Group();
   const stray = new THREE.Bone();
@@ -271,6 +283,28 @@ test("an orc plays each necromancy cast once, then blends into Idle_necro", asyn
   blast.skillRestart = false;
   advance(wrap, blast, 0.2);
   assert.equal(wrap.userData.clip, "Skill_necro_charnel_detonation");
+
+  const cage = {
+    ...cast,
+    skillGem: "bone_cage",
+    skillLeft: 0.9,
+    skillRestart: true,
+  };
+  stepActor(wrap, cage, 1 / 60);
+  cage.skillRestart = false;
+  advance(wrap, cage, 0.2);
+  assert.equal(wrap.userData.clip, "Skill_necro_bone_cage");
+
+  const drainCast = {
+    ...cast,
+    skillGem: "soul_drain",
+    skillLeft: 1,
+    skillRestart: true,
+  };
+  stepActor(wrap, drainCast, 1 / 60);
+  drainCast.skillRestart = false;
+  advance(wrap, drainCast, 0.2);
+  assert.equal(wrap.userData.clip, "Skill_necro_soul_drain");
 });
 
 test("a KayKit figure ignores the orc casts", async () => {
@@ -374,6 +408,13 @@ test("a skeleton archer spawns, walks, attacks once, and holds death", async () 
   assert.ok(detonate);
   assert.equal(detonate.userData.impactTime, 0.167);
   assert.deepEqual(detonate.userData.hitWindow, [0.133, 0.267]);
+  const cageFx = await loadGlb(path.join(root, "client/models/fx_bone_cage.glb"));
+  assert.deepEqual(cageFx.animations.map((clip) => clip.name).sort(), ["Crumble", "Erupt", "Hold"]);
+  assert.equal(cageFx.animations.find((clip) => clip.name === "Erupt").userData.impactTime, 0.167);
+  assert.equal(cageFx.animations.find((clip) => clip.name === "Hold").userData.loop, true);
+  const drainFx = await loadGlb(path.join(root, "client/models/fx_soul_drain.glb"));
+  assert.equal(drainFx.animations.some((clip) => clip.name === "Drain"), true);
+  assert.equal(drainFx.animations.find((clip) => clip.name === "Drain").userData.loop, true);
 
   const model = gltf.scene;
   bindClips(model, gltf.animations);

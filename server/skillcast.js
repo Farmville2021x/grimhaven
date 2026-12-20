@@ -473,7 +473,14 @@ export function performSkill(plan, angle, api) {
       angle,
       plan,
     });
-    skillEvent(api, plan, { fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: effectColor(plan, plan.color) });
+    const opening = { fx: plan.fx, x: api.player.x, y: api.player.y, angle, color: effectColor(plan, plan.color) };
+    if (plan.def?.id === "soul_drain") {
+      const reach = plan.shape.line || 200;
+      opening.x2 = api.player.x + Math.cos(angle) * reach;
+      opening.y2 = api.player.y + Math.sin(angle) * reach;
+      opening.duration = (plan.shape.ticks || 5) * (plan.shape.interval || 0.24);
+    }
+    skillEvent(api, plan, opening);
   } else if (kind === "curse") curse(plan, api, angle);
   // Pitch Arrow lights the ground where the arrow lands, not where it was aimed.
   if (plan.shape.burnGround && plan.shape.kind !== "projectile") {
@@ -560,6 +567,8 @@ function guard(plan, api) {
     color: effectColor(plan, plan.color),
   };
   if (plan.def?.id === "riposte") guardEvent.angle = api.player.facing;
+  // Bone Cage stays up for the same window as the damage reduction.
+  if (plan.def?.id === "bone_cage") guardEvent.duration = duration;
   skillEvent(api, plan, guardEvent);
 }
 
@@ -662,7 +671,11 @@ export function tickGemEffects(player, dt, api) {
         }
         const x2 = player.x + Math.cos(effect.angle) * reach;
         const y2 = player.y + Math.sin(effect.angle) * reach;
-        skillEvent(api, effect.plan, { fx: "beam", x: player.x, y: player.y, x2, y2, color: effect.plan.color });
+        const beam = { fx: "beam", x: player.x, y: player.y, x2, y2, color: effect.plan.color };
+        if (effect.plan.def?.id === "soul_drain") {
+          beam.duration = (effect.plan.shape.ticks || 5) * (effect.plan.shape.interval || 0.24);
+        }
+        skillEvent(api, effect.plan, beam);
       } else {
         melee(effect.plan, api, effect.angle);
       }

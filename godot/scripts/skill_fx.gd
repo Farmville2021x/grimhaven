@@ -103,7 +103,13 @@ static func clip_for(gem_id: String, style: String) -> PackedStringArray:
 			wants.append("Skill_necro_charnel_detonation")
 			wants.append("Skill_necro_bone_volley")
 			wants.append("Cast_necro")
-		"bone_volley", "bone_cage", "soul_drain", "curse_of_rot":
+		"bone_cage":
+			wants.append("Skill_necro_bone_cage")
+			wants.append("Cast_necro")
+		"soul_drain":
+			wants.append("Skill_necro_soul_drain")
+			wants.append("Cast_necro")
+		"bone_volley", "curse_of_rot":
 			wants.append("Skill_necro_bone_volley")
 			wants.append("Cast_necro")
 		"judgment_leap":
@@ -340,8 +346,10 @@ static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vecto
 			_bolt(parent, origin + Vector3(0, 20, 0), aim + Vector3(0, 14, 0), color, 0.32)
 		"rime_ring":
 			_rime_cast(parent, origin, aim, event)
-		"blight_cloud", "bone_cage":
+		"blight_cloud":
 			_ring(parent, aim, 36.0, color, 0.5)
+		"bone_cage":
+			pass
 		"storm_chain", "falling_star":
 			_puff(parent, aim + Vector3(0, 22, 0), color, 20.0)
 			_ring(parent, aim, 24.0, color, 0.4)
@@ -352,7 +360,9 @@ static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vecto
 			pass
 		"charnel_detonation":
 			pass
-		"bone_volley", "soul_drain", "curse_of_rot":
+		"soul_drain":
+			pass
+		"bone_volley", "curse_of_rot":
 			_bolt(parent, origin + Vector3(0, 18, 0), aim + Vector3(0, 12, 0), color, 0.3)
 			_puff(parent, aim + Vector3(0, 10, 0), color, 14.0)
 		_:

@@ -1,0 +1,144 @@
+// Bone Cage follows the caster through Erupt, Hold, and Crumble.
+// Soul Drain stretches between the caster and the first foe on the line.
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import {
+  CAGE_GAME_RADIUS,
+  DRAIN_CHANNEL,
+  casterPoint,
+  createNecroFx,
+  drainAim,
+} from "../client/necro-fx.js";
+import { keepClipExtras } from "../client/orc-weapons.js";
+import { playSkill } from "../client/gemfx.js";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function stubImages() {
+  globalThis.self = globalThis;
+  if (!globalThis.URL.createObjectURL) {
+    globalThis.URL.createObjectURL = () => "blob:test";
+    globalThis.URL.revokeObjectURL = () => {};
+  }
+  function fakeEl() {
+    const listeners = {};
+    const el = {
+      style: {},
+      width: 4,
+      height: 4,
+      addEventListener(type, fn) {
+        (listeners[type] ||= []).push(fn);
+      },
+      removeEventListener() {},
+      setAttribute() {},
+      set src(value) {
+        this._src = value;
+        queueMicrotask(() => {
+          for (const fn of listeners.load || []) fn.call(el);
+        });
+      },
+      get src() {
+        return this._src || "";
+      },
+    };
+    return el;
+  }
+  globalThis.document = { createElementNS: () => fakeEl() };
+  globalThis.Image = class {
+    constructor() {
+      this.height = 1;
+      this.width = 1;
+    }
+    set src(_value) {
+      queueMicrotask(() => this.onload && this.onload());
+    }
+  };
+}
+
+async function loadGlb(file) {
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  const buf = await readFile(file);
+  const arrayBuffer = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  const gltf = await new Promise((resolve, reject) => loader.parse(arrayBuffer, "", resolve, reject));
+  keepClipExtras(gltf);
+  gltf.scene.animations = gltf.animations;
+  return gltf;
+}
+
+test("drain aim picks the first foe on the line, otherwise the beam end", () => {
+  const foes = [
+    { id: "near", x: 40, y: 2, radius: 10 },
+    { id: "far", x: 90, y: 0, radius: 10 },
+    { id: "side", x: 40, y: 40, radius: 10 },
+  ];
+  const hit = drainAim(0, 0, 200, 0, foes);
+  assert.equal(hit.id, "near");
+  assert.equal(hit.x, 40);
+  const miss = drainAim(0, 0, 200, 0, [{ id: "side", x: 40, y: 40, radius: 10 }]);
+  assert.equal(miss.id, null);
+  assert.equal(miss.x, 200);
+  const view = {
+    selfId: "ada",
+    ghost: { x: 12, y: 8 },
+    players: new Map([["bea", { x: 3, y: 4, rx: 5, ry: 6 }]]),
+  };
+  assert.deepEqual(casterPoint(view, "ada", 0, 0), { x: 12, z: 8 });
+  assert.deepEqual(casterPoint(view, "bea", 0, 0), { x: 5, z: 6 });
+});
+
+test("generic guard and beam flashes stay on for other gems", () => {
+  const state = { players: new Map([["ada", { id: "ada", style: "sword" }]]), particles: [], bladeFx: [] };
+  assert.equal(playSkill(state, { kind: "skill", gemId: "riposte", fx: "guard", id: "ada", x: 4, y: 5, radius: 28, color: "#d8c48a" }), true);
+  assert.equal(state.bladeFx.length, 1);
+  assert.equal(state.bladeFx[0].gemId, "riposte");
+  assert.equal(playSkill(state, { kind: "skill", gemId: "scorching_beam", fx: "beam", id: "ada", x: 0, y: 0, x2: 40, y2: 0, color: "#ff7030" }), true);
+  assert.ok(state.particles.length > 0);
+});
+
+test("Bone Cage and Soul Drain play their authored clips", async () => {
+  stubImages();
+  const cageGltf = await loadGlb(path.join(root, "client/models/fx_bone_cage.glb"));
+  const drainGltf = await loadGlb(path.join(root, "client/models/fx_soul_drain.glb"));
+  const parent = new THREE.Group();
+  const fx = createNecroFx(parent);
+  fx.cage({ casterId: "ada", x: 10, z: 20, radius: CAGE_GAME_RADIUS, duration: 5 }, cageGltf.scene);
+  const cage = parent.children.find((child) => child.userData.fx === "bone_cage" && child.visible);
+  assert.ok(cage, "the cage should appear");
+  assert.ok(Math.abs(cage.position.x - 10) < 0.01);
+  fx.update(0.4, null, () => null, {
+    selfId: "ada",
+    ghost: { x: 16, y: 22 },
+    players: new Map(),
+    enemies: new Map(),
+  });
+  assert.ok(Math.abs(cage.position.x - 16) < 0.01, "the cage should follow the caster");
+
+  fx.drain({
+    casterId: "ada",
+    x: 0,
+    z: 0,
+    x2: 120,
+    z2: 0,
+    duration: DRAIN_CHANNEL,
+    foes: [{ id: "rat", x: 60, y: 0, radius: 8 }],
+  }, drainGltf.scene);
+  const drain = parent.children.find((child) => child.userData.fx === "soul_drain" && child.visible);
+  assert.ok(drain, "the drain should appear");
+  const expected = 60 / 4;
+  assert.ok(Math.abs(drain.children[0].scale.z - expected) < 0.05, `drain length scale ${drain.children[0].scale.z}`);
+  fx.update(DRAIN_CHANNEL + 0.05, null, () => null, {
+    selfId: "ada",
+    ghost: { x: 0, y: 0 },
+    players: new Map(),
+    enemies: new Map([["rat", { id: "rat", x: 60, y: 0, radius: 8 }]]),
+  });
+  assert.equal(drain.visible, false);
+});

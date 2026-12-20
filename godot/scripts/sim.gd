@@ -754,6 +754,10 @@ static func skill_clip_duration(gem_id: String, style: String, class_id: String 
 			return 0.9333
 		"charnel_detonation":
 			return 0.8667
+		"bone_cage":
+			return 0.9
+		"soul_drain":
+			return 1.0
 		_:
 			return basic_attack_duration(style, class_id)
 

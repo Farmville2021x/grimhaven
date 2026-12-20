@@ -119,6 +119,8 @@ const state = {
   particles: [],
   bladeFx: [],
   charnelFx: [],
+  boneCageFx: [],
+  soulDrainFx: [],
   hazards: [],
   keys: {},
   aim: Math.PI / 2,
@@ -649,6 +651,8 @@ function leaveWorldView() {
   state.particles = [];
   state.bladeFx = [];
   state.charnelFx = [];
+  state.boneCageFx = [];
+  state.soulDrainFx = [];
   clearWorldFx();
   state.hazards = [];
   state.focusId = null;
@@ -691,6 +695,8 @@ function onMessage(msg) {
     state.particles = [];
     state.bladeFx = [];
     state.charnelFx = [];
+    state.boneCageFx = [];
+    state.soulDrainFx = [];
     clearWorldFx();
     state.hazards = [];
     state.you = null;
@@ -742,6 +748,8 @@ function applyState(msg) {
     state.hazards = [];
     state.bladeFx = [];
     state.charnelFx = [];
+    state.boneCageFx = [];
+    state.soulDrainFx = [];
     clearWorldFx();
     state.minions.clear();
     state.focusId = null;
@@ -885,7 +893,31 @@ function applyEvent(event) {
     if (!state.charnelFx) state.charnelFx = [];
     state.charnelFx.push({ x: event.x, z: event.y, radius: event.radius || 56 });
   }
-  if (!spellFx && !charnel && playSkill(state, event)) {
+  const boneCage = event.kind === "skill" && event.gemId === "bone_cage";
+  if (boneCage) {
+    if (!state.boneCageFx) state.boneCageFx = [];
+    state.boneCageFx.push({
+      casterId: event.casterId != null ? event.casterId : event.id,
+      x: event.x,
+      z: event.y,
+      radius: event.radius || 28,
+      duration: Number(event.duration) > 0 ? Number(event.duration) : 5,
+    });
+  }
+  const soulDrain = event.kind === "skill" && event.gemId === "soul_drain";
+  if (soulDrain) {
+    if (!state.soulDrainFx) state.soulDrainFx = [];
+    state.soulDrainFx.push({
+      casterId: event.casterId != null ? event.casterId : event.id,
+      x: event.x,
+      z: event.y,
+      x2: event.x2,
+      z2: event.y2,
+      angle: event.angle || 0,
+      duration: Number(event.duration) > 0 ? Number(event.duration) : 1.2,
+    });
+  }
+  if (!spellFx && !charnel && !boneCage && !soulDrain && playSkill(state, event)) {
     /* skill flashes are drawn with the other particles */
   }
   if (event.kind === "vendor" && event.open) skillHud.openShop();
@@ -1364,6 +1396,8 @@ function frame(now) {
       particles: state.particles,
       bladeFx: state.bladeFx,
       charnelFx: state.charnelFx,
+      boneCageFx: state.boneCageFx,
+      soulDrainFx: state.soulDrainFx,
       itemsById: state.itemsById,
       enemyDefs: state.enemyDefs,
       focusId: state.focusId,

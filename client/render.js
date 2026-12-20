@@ -28,7 +28,7 @@ import {
   markMapsDirty,
   readGpuInfo,
 } from "./tex-budget.js";
-import { ACTORS, BONE_VOLLEY_URL, CHARNEL_FX_URL, NECRO_CLIPS_URL, PROP_URLS, SKELETON_ARROW_URL, SPAWN_FX_URL, lookForEnemy, lookForMinion, lookForNpc, modelUrls, resolveClassLook, risenMinionRig, styleForLook, titleModelUrls } from "./looks.js";
+import { ACTORS, BONE_CAGE_FX_URL, BONE_VOLLEY_URL, CHARNEL_FX_URL, NECRO_CLIPS_URL, PROP_URLS, SKELETON_ARROW_URL, SOUL_DRAIN_FX_URL, SPAWN_FX_URL, lookForEnemy, lookForMinion, lookForNpc, modelUrls, resolveClassLook, risenMinionRig, styleForLook, titleModelUrls } from "./looks.js";
 import { createNecroFx } from "./necro-fx.js";
 import { measureStep } from "./motion.js";
 import { stepTownNpc, townNpcAim } from "./npc-anim.js";
@@ -393,11 +393,13 @@ export function drawWorld(view) {
   syncActors(view, dt);
   syncBladeFx(view, dt);
   syncCharnelFx(view);
+  syncBoneCageFx(view);
+  syncSoulDrainFx(view);
   syncDrops(view, dt);
   syncPortals(view, dt);
   pulseUniqueGlow(view.time);
   syncShots(view);
-  necroEffects().update(dt, camera, (url) => templates.get(url) || null);
+  necroEffects().update(dt, camera, (url) => templates.get(url) || null, view);
   tickSpellFx(dt, fxGroup, (id) => actors.get("p:" + id));
   syncFx(view);
   syncMarks(view);
@@ -3593,8 +3595,29 @@ function syncCharnelFx(view) {
   queue.length = 0;
 }
 
+function syncBoneCageFx(view) {
+  const queue = view.boneCageFx;
+  if (!queue || !queue.length) return;
+  const template = templates.get(BONE_CAGE_FX_URL) || null;
+  if (!template) return;
+  const fx = necroEffects();
+  for (const spec of queue) fx.cage(spec, template);
+  queue.length = 0;
+}
+
+function syncSoulDrainFx(view) {
+  const queue = view.soulDrainFx;
+  if (!queue || !queue.length) return;
+  const template = templates.get(SOUL_DRAIN_FX_URL) || null;
+  if (!template) return;
+  const fx = necroEffects();
+  for (const spec of queue) fx.drain(spec, template);
+  queue.length = 0;
+}
+
 export function clearWorldFx() {
   clearBladeFx();
+  if (necroFx) necroFx.clear();
   viewFocus = null;
   viewFocusMap = null;
 }

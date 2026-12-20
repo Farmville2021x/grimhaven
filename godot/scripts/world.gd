@@ -40,6 +40,8 @@ var _attack_cd := 0.0
 var _attack_restart := false
 var _minion_swing: Dictionary = {}
 var _risen: Dictionary = {}
+var _bone_cages: Dictionary = {}
+var _soul_drains: Dictionary = {}
 var _ghost := {"x": 0.0, "y": 0.0, "speed": 0.0, "angle": 0.0}
 var _memory := GrimSim.create_memory()
 var _ghost_ready := false
@@ -552,6 +554,10 @@ func _on_events(events) -> void:
 				_play_skill_event(event)
 				if str(event.get("gemId", "")) == "charnel_detonation" or str(event.get("fx", "")) == "charnel":
 					_charnel_fx(Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))), float(event.get("radius", 56.0)))
+				if str(event.get("kind", "")) == "skill" and str(event.get("gemId", "")) == "bone_cage":
+					_bone_cage_fx(event)
+				if str(event.get("kind", "")) == "skill" and str(event.get("gemId", "")) == "soul_drain":
+					_soul_drain_fx(event)
 			"mark":
 				if str(event.get("gemId", "")) == "arrow_rain":
 					GrimSkillFx.spawn(_fx_root, event, Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))), Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))))
@@ -604,6 +610,7 @@ func _process(dt: float) -> void:
 	if _hud and _hud.has_method("sync_minimap") and _ghost_ready:
 		_hud.sync_minimap(Network.map_data, Network.world_state, Vector2(float(_ghost["x"]), float(_ghost["y"])), float(you.get("facing", 0.0)), str(Network.world_state.get("zoneName", _zone_id)))
 	_tick_pickup_hold(dt)
+	_tick_necro_fx(dt)
 	if _actors.has("you"):
 		(_actors["you"] as GrimActor).set_speed(float(_ghost.get("speed", 0.0)))
 	if _move_to is Vector2:
@@ -888,6 +895,165 @@ func _make_shot(pr: Dictionary) -> Node3D:
 	var bolt := Node3D.new()
 	bolt.add_child(inst)
 	return bolt
+
+
+func _fx_clip(node: Node3D, clip_name: String, looping: bool) -> AnimationPlayer:
+	var anim := GrimActor.find_anim(node)
+	if anim == null:
+		return null
+	GrimActor.prepare_player(anim)
+	var clip := GrimActor.find_clip(GrimActor.collect_anims(anim), clip_name)
+	if clip == "":
+		return anim
+	var res := anim.get_animation(clip)
+	if res:
+		res.loop_mode = Animation.LOOP_LINEAR if looping else Animation.LOOP_NONE
+	anim.play(clip)
+	return anim
+
+
+func _caster_feet(caster: String, fallback: Vector3) -> Vector3:
+	if caster == "" or caster == Network.self_id:
+		return Vector3(float(_ghost["x"]), 0.0, float(_ghost["y"]))
+	if _actors.has("p:" + caster):
+		return (_actors["p:" + caster] as Node3D).global_position
+	return fallback
+
+
+func _drain_aim(from: Vector3, to: Vector3) -> Vector3:
+	var delta := to - from
+	delta.y = 0.0
+	var reach := delta.length()
+	if reach < 1.0:
+		return to
+	var dir := delta / reach
+	var best := to
+	var best_along := reach + 1.0
+	for enemy in Network.world_state.get("enemies", []):
+		if typeof(enemy) != TYPE_DICTIONARY or int(enemy.get("dead", 0)) == 1:
+			continue
+		var at := Vector3(float(enemy.get("x", 0)), 0.0, float(enemy.get("y", 0)))
+		var offset := at - from
+		offset.y = 0.0
+		var along := offset.dot(dir)
+		var side := absf(offset.x * dir.z - offset.z * dir.x)
+		if along > 0.0 and along < reach and side < 18.0 + float(enemy.get("radius", 0)) and along < best_along:
+			best = at
+			best_along = along
+	return best
+
+
+func _bone_cage_fx(event: Dictionary) -> void:
+	var caster := str(event.get("casterId", event.get("id", "")))
+	var at := _caster_feet(caster, Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))))
+	if _bone_cages.has(caster) and is_instance_valid(_bone_cages[caster].get("node")):
+		(_bone_cages[caster]["node"] as Node).queue_free()
+		_bone_cages.erase(caster)
+	var node := _models.instantiate("res://assets/models/fx_bone_cage.glb")
+	if node == null:
+		GrimSkillFx.spawn(_fx_root, {"kind": "skill", "gemId": "rime_ring", "x": at.x, "y": at.z}, at, at)
+		return
+	_fx_root.add_child(node)
+	var radius := float(event.get("radius", 28.0))
+	node.scale = Vector3.ONE * (radius / 1.2)
+	node.position = at
+	GrimSkillFx.prepare_fx(node)
+	_fx_clip(node, "Erupt", false)
+	_bone_cages[caster] = {
+		"node": node,
+		"age": 0.0,
+		"hold": float(event.get("duration", 5.0)),
+		"phase": "erupt",
+		"caster": caster,
+	}
+
+
+func _soul_drain_fx(event: Dictionary) -> void:
+	var caster := str(event.get("casterId", event.get("id", "")))
+	var from := _caster_feet(caster, Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))))
+	var angle := float(event.get("angle", 0.0))
+	var reach := 200.0
+	var end := Vector3(float(event.get("x2", from.x + cos(angle) * reach)), 0.0, float(event.get("y2", from.z + sin(angle) * reach)))
+	var beam := end
+	end = _drain_aim(from, beam)
+	var fresh := not (_soul_drains.has(caster) and is_instance_valid(_soul_drains[caster].get("node")))
+	var node: Node3D = null
+	if fresh:
+		node = _models.instantiate("res://assets/models/fx_soul_drain.glb")
+		if node == null:
+			GrimSkillFx.spawn(_fx_root, {"kind": "skill", "gemId": "bone_volley", "x": end.x, "y": end.z}, from, end)
+			return
+		_fx_root.add_child(node)
+		GrimSkillFx.prepare_fx(node)
+		_fx_clip(node, "Drain", true)
+	else:
+		node = _soul_drains[caster]["node"]
+	_place_drain(node, from, end)
+	var channel := float(event.get("duration", 1.2))
+	var left := channel if fresh else maxf(float(_soul_drains.get(caster, {}).get("left", 0.0)), 0.28)
+	_soul_drains[caster] = {"node": node, "left": left, "caster": caster, "end": end, "beam": beam}
+
+
+func _place_drain(node: Node3D, from: Vector3, to: Vector3) -> void:
+	if node == null:
+		return
+	var delta := to - from
+	delta.y = 0.0
+	var dist := maxf(8.0, delta.length())
+	var unit := 28.0 / 1.2
+	node.position = from
+	node.scale = Vector3(unit, unit, dist / 4.0)
+	if delta.length() > 0.01:
+		node.look_at(from + delta, Vector3.UP, true)
+
+
+func _tick_necro_fx(dt: float) -> void:
+	var gone_cages: Array = []
+	for caster in _bone_cages.keys():
+		var row: Dictionary = _bone_cages[caster]
+		var node: Node3D = row.get("node")
+		if node == null or not is_instance_valid(node):
+			gone_cages.append(caster)
+			continue
+		row["age"] = float(row.get("age", 0.0)) + dt
+		node.position = _caster_feet(str(row.get("caster", caster)), node.position)
+		var phase := str(row.get("phase", "erupt"))
+		if phase == "erupt" and float(row["age"]) >= 0.367:
+			_fx_clip(node, "Hold", true)
+			row["phase"] = "hold"
+			phase = "hold"
+		if phase != "crumble" and float(row["age"]) >= float(row.get("hold", 5.0)):
+			_fx_clip(node, "Crumble", false)
+			row["phase"] = "crumble"
+			phase = "crumble"
+		if phase == "crumble" and float(row["age"]) >= float(row.get("hold", 5.0)) + 0.467:
+			node.queue_free()
+			gone_cages.append(caster)
+		else:
+			_bone_cages[caster] = row
+	for caster in gone_cages:
+		_bone_cages.erase(caster)
+	var gone_drains: Array = []
+	for caster in _soul_drains.keys():
+		var row: Dictionary = _soul_drains[caster]
+		var node: Node3D = row.get("node")
+		if node == null or not is_instance_valid(node):
+			gone_drains.append(caster)
+			continue
+		row["left"] = float(row.get("left", 0.0)) - dt
+		var from := _caster_feet(str(row.get("caster", caster)), node.position)
+		var beam: Vector3 = row.get("beam", row.get("end", from + Vector3(200, 0, 0)))
+		var end := _drain_aim(from, beam)
+		_place_drain(node, from, end)
+		row["end"] = end
+		row["beam"] = beam
+		if float(row["left"]) <= 0.0:
+			node.queue_free()
+			gone_drains.append(caster)
+		else:
+			_soul_drains[caster] = row
+	for caster in gone_drains:
+		_soul_drains.erase(caster)
 
 
 func _charnel_fx(at: Vector3, radius: float) -> void:
