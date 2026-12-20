@@ -25,20 +25,27 @@ export function classifyGpu(info = {}) {
   const label = `${renderer} ${vendor}`;
   const software = SOFTWARE.test(label);
   const maxTextureSize = Number(info.maxTextureSize) || 8192;
+  const reportedUnits = Number(info.maxTextureImageUnits);
+  const maxTextureImageUnits = Number.isFinite(reportedUnits) && reportedUnits > 0 ? reportedUnits : 32;
   const deviceMemory = Number(info.deviceMemory);
   const lowMemory = Number.isFinite(deviceMemory) && deviceMemory > 0 && deviceMemory <= 4;
-  const lowVram = software || maxTextureSize <= 4096 || lowMemory || LOW_VRAM.test(label);
+  const lowVram = software || maxTextureSize <= 4096 || maxTextureImageUnits <= 16 || lowMemory || LOW_VRAM.test(label);
   if (software) {
-    return { tier: "software", maxSize: 512, anisotropy: 1, mipmaps: false, shadowMapSize: 512 };
+    return { tier: "software", maxSize: 512, anisotropy: 1, mipmaps: false, shadowMapSize: 512, maxTextureImageUnits };
   }
   if (lowVram) {
-    return { tier: "low", maxSize: 1024, anisotropy: 1, mipmaps: true, shadowMapSize: 1024 };
+    return { tier: "low", maxSize: 1024, anisotropy: 1, mipmaps: true, shadowMapSize: 1024, maxTextureImageUnits };
   }
-  return { tier: "full", maxSize: 2048, anisotropy: 4, mipmaps: true, shadowMapSize: 2048 };
+  return { tier: "full", maxSize: 2048, anisotropy: 4, mipmaps: true, shadowMapSize: 2048, maxTextureImageUnits };
+}
+
+export function allowPointLightShadows(budget) {
+  if (!budget || budget.tier !== "full") return false;
+  return (Number(budget.maxTextureImageUnits) || 16) >= 24;
 }
 
 export function readGpuInfo(renderer) {
-  const fallback = { renderer: "", vendor: "", maxTextureSize: 8192, deviceMemory: undefined };
+  const fallback = { renderer: "", vendor: "", maxTextureSize: 8192, maxTextureImageUnits: 16, deviceMemory: undefined };
   if (!renderer || typeof renderer.getContext !== "function") return fallback;
   try {
     const gl = renderer.getContext();
@@ -48,6 +55,7 @@ export function readGpuInfo(renderer) {
       renderer: debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
       vendor: debug ? gl.getParameter(debug.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR),
       maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE) || 8192,
+      maxTextureImageUnits: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) || 16,
       deviceMemory: typeof navigator !== "undefined" ? navigator.deviceMemory : undefined,
     };
   } catch {

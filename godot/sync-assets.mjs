@@ -25,6 +25,9 @@ function overlayUiArt() {
   for (const name of readdirSync(from)) {
     const abs = path.join(from, name);
     if (!statSync(abs).isFile()) continue;
+    // godot/ui already owns these pictures and their .import UIDs. Copying the
+    // sidecar files into assets/textures made Godot warn about duplicate UIDs.
+    if (name.endsWith(".import")) continue;
     cpSync(abs, path.join(to, name));
     n += 1;
   }
@@ -39,7 +42,11 @@ function copyTree(fromRel, toRel) {
     return 0;
   }
   mkdirSync(path.dirname(to), { recursive: true });
-  cpSync(from, to, { recursive: true, dereference: true });
+  cpSync(from, to, {
+    recursive: true,
+    dereference: true,
+    filter: (src) => !src.endsWith(".import"),
+  });
   return countFiles(to);
 }
 
