@@ -5,8 +5,11 @@
   /* --orb is the glass opening. The painted dragon hole is 45% of the frame. */
   --orb: clamp(88px, 12.4vh, 136px);
   --dock-h: clamp(58px, 8vh, 84px);
-  --hud-foot: 280px;
-  --map-clear: 150px;
+  --hud-foot: 312px;
+  /* Minimap sits at top 56px. Large maps are 168px tall; compact maps are 132px. */
+  --map-clear: 248px;
+  --map-side: 196px;
+  --orb-inset: calc(var(--orb) * 0.98 + 22px);
 }
 
 #grim-console {
@@ -18,7 +21,7 @@
   justify-content: space-between;
   align-items: flex-end;
   gap: 24px;
-  padding: 0 calc(var(--orb) * 0.75) calc(var(--orb) * 0.75);
+  padding: 0 var(--orb-inset) calc(var(--orb) * 0.78 + 10px);
   pointer-events: none;
   z-index: 3;
   font-family: Georgia, "Palatino Linotype", Palatino, serif;
@@ -495,14 +498,9 @@
 .grim-tray-mana .stud.b { bottom: 5px; right: 36px; }
 .grim-tray-mana .stud.c { top: 50%; left: 18px; margin-top: -2.5px; }
 
-/* The old life bar, weapon box, and corner buttons fold into the console. */
+/* Standing HUD rule: the top-left corner stays empty. */
 #stats {
-  width: auto;
-  max-width: min(280px, 42vw);
-  padding: 2px 18px 2px 2px;
-  background: linear-gradient(90deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0));
-  border: none;
-  box-shadow: none;
+  display: none !important;
 }
 
 #stats .bar { display: none; }
@@ -571,8 +569,9 @@
 }
 
 #grim-inventory {
-  top: var(--map-clear) !important;
-  max-height: calc(100vh - var(--map-clear) - var(--hud-foot));
+  top: 28px !important;
+  right: var(--map-side) !important;
+  max-height: calc(100vh - 28px - var(--hud-foot));
   overflow: visible;
 }
 
@@ -631,10 +630,14 @@
 
 .grim-music.is-muted { opacity: 0.4; }
 
-@media (max-width: 1100px) {
+@media (max-width: 1100px), (max-height: 800px) {
   :root {
     --orb: clamp(74px, 11.4vh, 92px);
     --dock-h: clamp(52px, 7.4vh, 70px);
+    --hud-foot: 292px;
+    --map-clear: 214px;
+    --map-side: 162px;
+    --orb-inset: calc(var(--orb) * 1.28 + 28px);
   }
   #bossbar { width: min(300px, calc(100% - 380px)); }
   .grim-key { width: clamp(30px, 3.1vw, 40px); }

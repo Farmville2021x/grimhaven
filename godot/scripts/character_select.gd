@@ -2,9 +2,15 @@ extends Control
 
 var _list: ItemList
 var _status: Label
+var _play_hint: Label
 var _name: LineEdit
 var _blurb: Label
 var _preview: Node3D
+var _title: Label
+var _play: Button
+var _delete: Button
+var _stage: SubViewportContainer
+var _form: PanelContainer
 var _class_id := "knight"
 var _selected := -1
 var _delete_armed := false
@@ -22,41 +28,49 @@ func _ready() -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 
-	var title := Label.new()
-	title.text = "The book"
-	title.position = Vector2(36, 24)
-	title.modulate = Color("#e4c56a")
-	GameData.apply_font(title, 32)
-	add_child(title)
+	_title = Label.new()
+	_title.text = "The book"
+	_title.position = Vector2(36, 24)
+	_title.modulate = Color("#e4c56a")
+	GameData.apply_font(_title, 32)
+	add_child(_title)
 
 	_list = ItemList.new()
 	_list.position = Vector2(36, 80)
 	_list.custom_minimum_size = Vector2(420, 420)
 	_list.size = Vector2(420, 420)
-	GameData.apply_font(_list, 16)
+	GameData.apply_font(_list, 14)
 	_list.add_theme_color_override("font_color", Color("#f3e6c8"))
 	_list.item_selected.connect(_on_picked)
 	add_child(_list)
 
-	var play := Button.new()
-	play.text = "Play"
-	play.position = Vector2(36, 516)
-	GameData.style_button(play, true)
-	play.pressed.connect(_play)
-	add_child(play)
-	var delete := Button.new()
-	delete.text = "Delete"
-	delete.position = Vector2(140, 516)
-	delete.name = "Delete"
-	GameData.style_button(delete)
-	delete.pressed.connect(_delete)
-	add_child(delete)
+	_play = Button.new()
+	_play.text = "Play"
+	_play.position = Vector2(36, 516)
+	GameData.style_button(_play, true)
+	_play.pressed.connect(_play_pressed)
+	add_child(_play)
+	_delete = Button.new()
+	_delete.text = "Delete"
+	_delete.position = Vector2(140, 516)
+	_delete.name = "Delete"
+	GameData.style_button(_delete)
+	_delete.pressed.connect(_delete_pressed)
+	add_child(_delete)
+	_play_hint = Label.new()
+	_play_hint.position = Vector2(248, 522)
+	_play_hint.custom_minimum_size = Vector2(280, 24)
+	_play_hint.modulate = Color("#f0d0c4")
+	GameData.apply_font(_play_hint, 14)
+	_play_hint.visible = false
+	add_child(_play_hint)
 
-	var stage := SubViewportContainer.new()
-	stage.position = Vector2(500, 70)
-	stage.custom_minimum_size = Vector2(520, 460)
-	stage.stretch = true
-	add_child(stage)
+	_stage = SubViewportContainer.new()
+	_stage.position = Vector2(500, 70)
+	_stage.custom_minimum_size = Vector2(520, 460)
+	_stage.stretch = true
+	add_child(_stage)
+	var stage := _stage
 	var vp := SubViewport.new()
 	vp.size = Vector2i(520, 460)
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -106,11 +120,12 @@ func _ready() -> void:
 	_preview = Node3D.new()
 	world.add_child(_preview)
 
-	var form := PanelContainer.new()
-	form.position = Vector2(1040, 70)
-	form.custom_minimum_size = Vector2(420, 520)
-	form.add_theme_stylebox_override("panel", GameData.panel_box())
-	add_child(form)
+	_form = PanelContainer.new()
+	_form.position = Vector2(1040, 70)
+	_form.custom_minimum_size = Vector2(420, 520)
+	_form.add_theme_stylebox_override("panel", GameData.panel_box())
+	add_child(_form)
+	var form := _form
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	form.add_child(box)
@@ -155,6 +170,8 @@ func _ready() -> void:
 	Network.connection_changed.connect(_on_connection)
 	_refresh()
 	_show_class(_class_id)
+	_layout()
+	get_viewport().size_changed.connect(_layout)
 
 
 func _process(dt: float) -> void:
@@ -167,6 +184,46 @@ func _exit_tree() -> void:
 		Network.message_received.disconnect(_on_message)
 	if Network.connection_changed.is_connected(_on_connection):
 		Network.connection_changed.disconnect(_on_connection)
+	if get_viewport().size_changed.is_connected(_layout):
+		get_viewport().size_changed.disconnect(_layout)
+
+
+func _layout() -> void:
+	var view := get_viewport().get_visible_rect().size
+	var margin := 24.0
+	var gap := 16.0
+	var list_w := clampf(view.x * 0.34, 340.0, 500.0)
+	var form_w := clampf(view.x * 0.28, 280.0, 420.0)
+	var stage_w := maxf(200.0, view.x - margin * 2.0 - list_w - form_w - gap * 2.0)
+	var top := 72.0
+	var list_h := maxf(220.0, view.y - 196.0)
+	if _title:
+		_title.position = Vector2(margin, 20)
+	if _list:
+		_list.position = Vector2(margin, top)
+		_list.size = Vector2(list_w, list_h)
+		_list.custom_minimum_size = _list.size
+	if _play:
+		_play.position = Vector2(margin, top + list_h + 12.0)
+	if _delete:
+		_delete.position = Vector2(margin + 104.0, top + list_h + 12.0)
+	if _play_hint:
+		if list_w >= 430.0:
+			_play_hint.position = Vector2(margin + 208.0, top + list_h + 18.0)
+			_play_hint.size = Vector2(maxf(180.0, list_w - 208.0), 28)
+		else:
+			_play_hint.position = Vector2(margin, top + list_h + 50.0)
+			_play_hint.size = Vector2(list_w, 28)
+	if _stage:
+		_stage.position = Vector2(margin + list_w + gap, top)
+		_stage.size = Vector2(stage_w, list_h)
+		_stage.custom_minimum_size = _stage.size
+	if _form:
+		_form.position = Vector2(view.x - form_w - margin, top)
+		_form.size = Vector2(form_w, minf(520.0, view.y - top - 24.0))
+		_form.custom_minimum_size = Vector2(form_w, 360.0)
+	if _blurb:
+		_blurb.custom_minimum_size = Vector2(maxf(200.0, form_w - 36.0), 120.0)
 
 
 func _bind_class(button: Button, class_id: String) -> void:
@@ -179,19 +236,28 @@ func _refresh() -> void:
 	for row in rows:
 		if typeof(row) != TYPE_DICTIONARY:
 			continue
-		_list.add_item("%s    %s    level %s    %s" % [
+		_list.add_item("%s  ·  %s  ·  LEVEL %d  ·  %s" % [
 			row.get("name", ""),
 			row.get("className", "Unchosen"),
-			str(row.get("level", 1)),
+			int(row.get("level", 1)),
 			row.get("zoneName", ""),
 		])
 	var cap := int(Network.roster.get("cap", 6))
 	_status.text = "%d of %d names in the book." % [rows.size(), cap]
+	if _list.item_count > 0:
+		var pick := _selected if _selected >= 0 and _selected < _list.item_count else 0
+		_list.select(pick)
+		_on_picked(pick)
+	else:
+		_selected = -1
 
 
 func _on_picked(index: int) -> void:
 	_selected = index
 	_delete_armed = false
+	if _play_hint:
+		_play_hint.visible = false
+		_play_hint.text = ""
 	var rows: Array = Network.roster.get("characters", [])
 	if index >= 0 and index < rows.size() and typeof(rows[index]) == TYPE_DICTIONARY:
 		_show_class(str(rows[index].get("classId", "knight")))
@@ -255,11 +321,16 @@ func _class_text(class_id: String) -> String:
 	return "This is one of the five roads out of Grimhaven."
 
 
-func _play() -> void:
+func _play_pressed() -> void:
 	var rows: Array = Network.roster.get("characters", [])
 	if _selected < 0 or _selected >= rows.size():
-		_status.text = "Choose a name in the book first."
+		if _play_hint:
+			_play_hint.text = "Choose a name in the book first."
+			_play_hint.visible = true
 		return
+	if _play_hint:
+		_play_hint.visible = false
+		_play_hint.text = ""
 	var row: Dictionary = rows[_selected]
 	Network.send_msg({"type": "play", "characterId": int(row.get("id", 0))})
 	_status.text = "Walking into the world..."
@@ -274,7 +345,7 @@ func _create() -> void:
 	_status.text = "Writing the name..."
 
 
-func _delete() -> void:
+func _delete_pressed() -> void:
 	var rows: Array = Network.roster.get("characters", [])
 	if _selected < 0 or _selected >= rows.size():
 		_status.text = "Choose the name you want to erase."
@@ -304,6 +375,8 @@ func _on_message(msg: Dictionary) -> void:
 		_selected = -1
 		_delete_armed = false
 		_refresh()
+		if _play_hint:
+			_play_hint.visible = false
 	elif kind == "welcome":
 		_go("res://scenes/world.tscn")
 	elif kind == "auth":
