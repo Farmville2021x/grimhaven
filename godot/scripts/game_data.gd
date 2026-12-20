@@ -314,7 +314,7 @@ func zone_mood(zone_id: String, art: String) -> Dictionary:
 		"road", "north_road":
 			return _mood(Color("#243848"), 0.00098, Color("#b4c8dc"), Color("#2c2822"), Color("#d0deee"), 1.22, 0.96, false)
 		"crypt":
-			return _mood(Color("#243244"), 0.00072, Color("#b7c4dc"), Color("#3a3024"), Color("#e4eaf6"), 1.18, 1.05, false)
+			return _mood(Color("#141c26"), 0.00105, Color("#8aa0b8"), Color("#241c16"), Color("#c5d0de"), 0.82, 0.64, false)
 		"barrow", "barrow_downs":
 			return _mood(Color("#2a3e4e"), 0.00215, Color("#a8bdd2"), Color("#2c2822"), Color("#d5e0ee"), 1.08, 0.96, false)
 		"mill", "drowned_mill":
@@ -351,17 +351,17 @@ func ground_texture(tile: int, art: String) -> String:
 		GrimSim.T_STONE:
 			file = "town_cobble_albedo.jpg" if art == "kit" else "cobble.png"
 		GrimSim.T_WALL, GrimSim.T_WELL:
-			file = "town_cobble_albedo.jpg" if art == "kit" else ("crypt.png" if art == "crypt" else "cliff.png")
+			file = "town_cobble_albedo.jpg" if art == "kit" else ("crypt_wall_albedo.jpg" if art == "crypt" else "cliff.png")
 		GrimSim.T_WATER:
 			file = "mill_flood.png"
 		GrimSim.T_TREE:
 			file = "moss.png"
 		GrimSim.T_CRYPT:
-			file = "crypt_floor.png"
+			file = "crypt_flag_albedo.jpg"
 		_:
 			file = "grass.png"
 	if art == "crypt" and (tile == GrimSim.T_GRASS or tile == GrimSim.T_PATH or tile == GrimSim.T_CRYPT):
-		file = "crypt_floor.png"
+		file = "crypt_flag_albedo.jpg"
 	if art == "mill" and tile == GrimSim.T_GRASS:
 		file = "mud.png"
 	if art == "kit" and (tile == GrimSim.T_GRASS or tile == GrimSim.T_PATH or tile == GrimSim.T_STONE or tile == GrimSim.T_WALL or tile == GrimSim.T_WELL or tile == GrimSim.T_BRIDGE):

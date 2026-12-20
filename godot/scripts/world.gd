@@ -1685,6 +1685,20 @@ func _apply_mood(zone_id: String, art: String) -> void:
 		_env.environment.glow_bloom = 0.12
 		_env.environment.glow_hdr_threshold = 0.68
 		_fill.light_energy = float(mood["fill"]) * 0.28
+	elif art == "crypt" or zone_id == "crypt":
+		_sun.rotation_degrees = Vector3(-52, 28, 0)
+		_sun.shadow_blur = 0.34
+		_sun.shadow_enabled = true
+		_env.environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+		_env.environment.ssao_enabled = true
+		_env.environment.ssao_radius = 1.45
+		_env.environment.ssao_intensity = 2.6
+		_env.environment.ambient_light_energy = float(mood["fill"]) * 0.58
+		_env.environment.glow_intensity = 0.64
+		_env.environment.glow_bloom = 0.14
+		_env.environment.glow_hdr_threshold = 0.58
+		_fill.light_energy = float(mood["fill"]) * 0.28
+		_sun.light_energy = float(mood["sun_energy"]) * 0.85
 	else:
 		_sun.rotation_degrees = Vector3(-48, 32, 0)
 		_sun.shadow_blur = 0.6
