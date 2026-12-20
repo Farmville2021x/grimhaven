@@ -27,7 +27,7 @@ for (const file of files) {
   await doc.transform(
     prune(),
     dedup(),
-    textureCompress({ encoder: sharp, targetFormat: "jpeg", resize: [512, 512], quality: 80 }),
+    textureCompress({ encoder: sharp, targetFormat: "jpeg", resize: [1024, 1024], quality: 82 }),
     meshopt({ encoder: MeshoptEncoder, level: "high" }),
   );
   doc.createExtension(EXTMeshoptCompression).setRequired(true);

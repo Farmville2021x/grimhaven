@@ -32,6 +32,8 @@ func build(map: Dictionary) -> Node3D:
 	if _art == "road":
 		root.add_child(_road_water(map))
 		root.add_child(_road_scatter(map))
+	elif _art == "graveyard":
+		root.add_child(_yard_scatter(map))
 	if _art == "kit":
 		root.add_child(_town_scatter(map))
 	if _art == "crypt":
@@ -321,20 +323,36 @@ func _graveyard_ground_material() -> Material:
 	var shader := load("res://shaders/graveyard_ground.gdshader")
 	var earth := _load_tex("res://assets/textures/yard_earth_albedo.jpg")
 	var path := _load_tex("res://assets/textures/yard_path_albedo.jpg")
+	var moss := _load_tex("res://assets/textures/yard_moss_albedo.jpg")
 	var stone := _load_tex("res://assets/textures/yard_stone_albedo.jpg")
-	var nrm := _load_tex("res://assets/textures/yard_earth_normal.png")
-	var rough := _load_tex("res://assets/textures/yard_earth_rough.png")
-	if shader is Shader and earth and path and stone:
+	if shader is Shader and earth and path and moss and stone:
 		var mat := ShaderMaterial.new()
 		mat.shader = shader
 		mat.set_shader_parameter("earth_tex", earth)
 		mat.set_shader_parameter("path_tex", path)
+		mat.set_shader_parameter("moss_tex", moss)
 		mat.set_shader_parameter("stone_tex", stone)
-		if nrm:
-			mat.set_shader_parameter("earth_n", nrm)
-		if rough:
-			mat.set_shader_parameter("earth_r", rough)
-		mat.set_shader_parameter("normal_depth", 2.15)
+		var pairs := {
+			"earth_n": "yard_earth_normal.jpg",
+			"path_n": "yard_path_normal.jpg",
+			"moss_n": "yard_moss_normal.jpg",
+			"stone_n": "yard_stone_normal.jpg",
+			"earth_h": "yard_earth_height.png",
+			"path_h": "yard_path_height.png",
+			"moss_h": "yard_moss_height.png",
+			"stone_h": "yard_stone_height.png",
+			"earth_r": "yard_earth_rough.png",
+			"path_r": "yard_path_rough.png",
+			"moss_r": "yard_moss_rough.png",
+			"stone_r": "yard_stone_rough.png",
+			"earth_ao": "yard_earth_ao.png",
+			"path_ao": "yard_path_ao.png",
+		}
+		for key in pairs.keys():
+			var tex := _load_tex("res://assets/textures/" + str(pairs[key]))
+			if tex:
+				mat.set_shader_parameter(key, tex)
+		mat.set_shader_parameter("normal_depth", 1.35)
 		return mat
 	var fallback := StandardMaterial3D.new()
 	fallback.roughness = 0.78
@@ -893,6 +911,153 @@ func _road_scatter(map: Dictionary) -> Node3D:
 	return root
 
 
+func _yard_anchor(model_name: String) -> bool:
+	return model_name.begins_with("headstone") or model_name.begins_with("yard_rock") or model_name.begins_with("yard_dead") or model_name == "yard_yew" or model_name == "mausoleum" or model_name == "iron_fence" or model_name == "yard_rail" or model_name == "yard_gate" or model_name == "yard_sarcophagus" or model_name == "yard_column" or model_name == "grave_open" or model_name.begins_with("yard_cliff")
+
+
+func _yard_path_rim(map: Dictionary, col: int, row: int) -> bool:
+	if _yard_tile(map, col, row) != GrimSim.T_PATH:
+		return false
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dz == 0:
+				continue
+			if _yard_tile(map, col + dx, row + dz) != GrimSim.T_PATH:
+				return true
+	return false
+
+
+func _yard_tile(map: Dictionary, col: int, row: int) -> int:
+	var cols := int(map.get("cols", 0))
+	var rows := int(map.get("rows", 0))
+	if col < 0 or row < 0 or col >= cols or row >= rows:
+		return GrimSim.T_WALL
+	var tiles: Array = map.get("tiles", [])
+	var i := row * cols + col
+	if i < 0 or i >= tiles.size():
+		return GrimSim.T_WALL
+	return int(tiles[i])
+
+
+func _yard_scatter(map: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = "YardScatter"
+	var cols := int(map.get("cols", 0))
+	var rows := int(map.get("rows", 0))
+	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
+	var anchors: Array = []
+	for prop in map.get("props", []):
+		if typeof(prop) != TYPE_DICTIONARY:
+			continue
+		if _yard_anchor(str(prop.get("model", ""))):
+			anchors.append(Vector2(float(prop.get("x", 0.0)), float(prop.get("y", 0.0))))
+	var clumps: Array = [[], [], []]
+	var clump_colors: Array = [[], [], []]
+	var pebbles: Array[Transform3D] = []
+	var stones: Array[Transform3D] = []
+	var twigs: Array[Transform3D] = []
+	var branches: Array[Transform3D] = []
+	var chips: Array[Transform3D] = []
+	var stone_chips: Array[Transform3D] = []
+	var moss: Array[Transform3D] = []
+	var ferns: Array[Transform3D] = []
+	var anchor_cell := 48.0
+	var anchor_bins := _road_anchor_bins(anchors, anchor_cell)
+	var step := 11.0
+	var x := step
+	while x < float(cols - 1) * ts:
+		var z := step
+		while z < float(rows - 1) * ts:
+			var col := int(floor(x / ts))
+			var row := int(floor(z / ts))
+			var tile := _yard_tile(map, col, row)
+			if GrimSim.is_solid(tile):
+				z += step
+				continue
+			var patch := _road_fbm(x / 86.0, z / 86.0)
+			var drift := _road_fbm(x / 31.0 + 8.0, z / 31.0 - 3.0)
+			var on_path := tile == GrimSim.T_PATH
+			var path_border := (not on_path) and _road_near_tile(map, x, z, GrimSim.T_PATH, 1)
+			var near_wall := _road_near_tile(map, x, z, GrimSim.T_WALL, 1) or _road_near_tile(map, x, z, GrimSim.T_TREE, 1)
+			var near_anchor := _road_near_anchor_bin(anchor_bins, anchor_cell, x, z, 78.0)
+			var cover := patch * 0.62 + drift * 0.38
+			if near_anchor or near_wall:
+				cover += 0.16
+			if path_border:
+				cover += 0.10
+			var hx := _road_hash(x * 0.17, z * 0.13)
+			var hz := _road_hash(z * 0.19, x * 0.11)
+			var px := x + (hx - 0.5) * step * 0.85
+			var pz := z + (hz - 0.5) * step * 0.85
+			var placed := _yard_tile(map, int(floor(px / ts)), int(floor(pz / ts)))
+			if GrimSim.is_solid(placed):
+				z += step
+				continue
+			var placed_col := int(floor(px / ts))
+			var placed_row := int(floor(pz / ts))
+			var path_rim := placed == GrimSim.T_PATH and _yard_path_rim(map, placed_col, placed_row)
+			if placed == GrimSim.T_PATH and not path_rim:
+				z += step
+				continue
+			if path_rim:
+				if hx > 0.24:
+					var edge_pebble := 2.3 + hz * 0.9
+					pebbles.append(_scatter_xform(px, 0.0, pz, hx * TAU, edge_pebble, edge_pebble * 0.36, edge_pebble * 0.76, 0.0))
+				if hz > 0.40:
+					stone_chips.append(_scatter_xform(px + 3.0, 0.02, pz - 2.0, hz * TAU, 1.45 + hx * 0.5, 1.0, 1.2 + hz * 0.4, 0.08))
+				if drift > 0.58 and hx > 0.58:
+					stones.append(_scatter_xform(px - 4.0, 0.0, pz + 3.0, hx * TAU, 1.7 + hz * 0.5, 0.32, 1.35, 0.0))
+				if hz > 0.80:
+					clumps[0].append(_scatter_xform(px, 0.0, pz, hz * TAU, 0.46, 0.28, 0.46, (hx - 0.5) * 0.12))
+					clump_colors[0].append(Color(0.74 + hx * 0.08, 0.80 + hz * 0.06, 0.58 + hx * 0.08))
+				if hx > 0.56:
+					twigs.append(_scatter_xform(px, 0.26, pz, hz * TAU, 1.45 + hx * 0.4, 1.15, 1.55 + hz * 0.4, 1.25))
+				z += step
+				continue
+			var verge := path_border or near_wall or near_anchor
+			var drift_band := drift > 0.40 and drift < 0.74
+			var grass_gate := 0.42 if verge else 0.70
+			if (verge or (drift_band and cover > 0.50)) and hx > grass_gate:
+				var kind := 0 if drift < 0.42 else (2 if drift > 0.68 else 1)
+				var sc := 0.86 + hx * 0.55
+				var tall := sc * (0.90 + hz * 0.24) * 0.68
+				var tilt := (hz - 0.5) * 0.16
+				clumps[kind].append(_scatter_xform(px, 0.0, pz, hx * TAU, sc, tall, sc, tilt))
+				clump_colors[kind].append(Color(0.76 + hx * 0.08, 0.82 + hz * 0.06, 0.60 + hx * 0.08))
+			if (verge or drift_band) and hz > (0.56 if verge else 0.82):
+				var fern_scale := 0.40 + hx * 0.16
+				ferns.append(_scatter_xform(px + 7.0, 0.0, pz - 5.0, hz * TAU, fern_scale, fern_scale, fern_scale, 0.0))
+			if cover <= 0.48 and hx > 0.74:
+				moss.append(_scatter_xform(px, 0.10, pz, hz * TAU, 1.15 + hx, 1.0, 0.95 + hz, 0.0))
+			if hx > (0.32 if verge else 0.74):
+				var ps2 := 2.15 + hz * 1.0
+				pebbles.append(_scatter_xform(px + 4.0, 0.0, pz - 3.0, hz * TAU, ps2, ps2 * 0.34, ps2 * 0.76, 0.0))
+			if (verge or drift > 0.60) and hz > (0.46 if verge else 0.78):
+				stones.append(_scatter_xform(px - 5.0, 0.0, pz + 4.0, hx * TAU, 1.7 + hz * 0.55, 0.32, 1.35 + hx * 0.25, 0.0))
+			if (verge or hx > 0.80) and hz > 0.50:
+				stone_chips.append(_scatter_xform(px + 2.0, 0.02, pz + 2.0, hx * TAU, 1.35 + hz * 0.45, 1.0, 1.15 + hx * 0.3, 0.1))
+			if hx > (0.46 if verge else 0.84):
+				twigs.append(_scatter_xform(px, 0.28, pz, hz * TAU, 1.45 + hx * 0.45, 1.15, 1.55 + hz * 0.45, 1.25))
+			if verge and hz > 0.70:
+				branches.append(_scatter_xform(px - 3.0, 0.30, pz + 2.0, hx * TAU, 1.55 + hz * 0.35, 1.15, 1.65 + hx * 0.3, 1.15))
+			if near_anchor and hz > 0.74:
+				chips.append(_scatter_xform(px + 3.0, 0.14, pz + 2.0, hx * TAU, 0.95 + hz, 0.7, 1.1, 0.15))
+			z += step
+		x += step
+	for kind in 3:
+		_add_scatter_mesh(root, _grass_clump_mesh(kind, true), clumps[kind], clump_colors[kind])
+	_add_scatter_mesh(root, _yard_pebble_mesh(), pebbles, [])
+	_add_scatter_mesh(root, _yard_stone_mesh(), stones, [])
+	_add_scatter_mesh(root, _yard_twig_mesh(), twigs, [])
+	_add_scatter_mesh(root, _yard_branch_mesh(), branches, [])
+	_add_scatter_mesh(root, _bark_chip_mesh(), chips, [])
+	_add_scatter_mesh(root, _yard_stone_chip_mesh(), stone_chips, [])
+	_add_scatter_mesh(root, _moss_patch_mesh(), moss, [])
+	_add_model_scatter(root, "yard_fern", ferns)
+	return root
+
+
+
 func _town_anchor(model_name: String) -> bool:
 	return model_name.begins_with("tree_") or model_name.begins_with("rock_") or model_name.begins_with("bush_") or model_name.begins_with("house_") or model_name == "inn" or model_name == "chapel" or model_name == "town_wall" or model_name == "town_gate" or model_name == "well" or model_name == "market_stall" or model_name == "road_beech" or model_name == "road_alder" or model_name.begins_with("road_rock")
 
@@ -1025,7 +1190,7 @@ func _add_model_scatter(root: Node3D, model_name: String, spots: Array) -> void:
 		_add_scatter_mesh(root, mesh, placed, [])
 
 
-func _grass_clump_mesh(kind: int) -> ArrayMesh:
+func _grass_clump_mesh(kind: int, yard: bool = false) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var mat := StandardMaterial3D.new()
@@ -1047,11 +1212,11 @@ func _grass_clump_mesh(kind: int) -> ArrayMesh:
 		var width := ((0.95 + hx * 0.28) if not outer else (1.2 + hz * 0.35)) * 0.35
 		var droop := (4.2 + hx * 1.8) if not outer else (7.4 + hz * 2.8)
 		var twist := (hx - 0.5) * 0.7
-		_add_grass_blade(st, yaw, length, width, droop, twist, straw)
+		_add_grass_blade(st, yaw, length, width, droop, twist, straw, yard)
 	return st.commit()
 
 
-func _add_grass_blade(st: SurfaceTool, yaw: float, length: float, width: float, droop: float, twist: float, straw: bool) -> void:
+func _add_grass_blade(st: SurfaceTool, yaw: float, length: float, width: float, droop: float, twist: float, straw: bool, yard: bool = false) -> void:
 	var rings: Array = []
 	for step in 5:
 		var t := float(step) / 4.0
@@ -1063,7 +1228,7 @@ func _add_grass_blade(st: SurfaceTool, yaw: float, length: float, width: float, 
 		var half := width * (1.0 - t * 0.92)
 		var mid := Vector3(c * outward, rise, s * outward)
 		var side := Vector3(-s * half, 0.0, c * half)
-		var shade := _grass_blade_color(t, straw)
+		var shade := _grass_blade_color(t, straw, yard)
 		var normal := Vector3(s * 0.35, 0.9, -c * 0.35).normalized()
 		rings.append([mid - side, mid + side, shade, normal])
 	for step in 4:
@@ -1073,10 +1238,10 @@ func _add_grass_blade(st: SurfaceTool, yaw: float, length: float, width: float, 
 		_grass_tri(st, a[0], a[2], a[3], b[1], b[2], b[3], b[0], b[2], b[3])
 
 
-func _grass_blade_color(t: float, straw: bool) -> Color:
-	var root := Color(0.07, 0.08, 0.04)
-	var mid := Color(0.2, 0.24, 0.11) if not straw else Color(0.26, 0.2, 0.1)
-	var tip := Color(0.32, 0.34, 0.16) if not straw else Color(0.42, 0.33, 0.16)
+func _grass_blade_color(t: float, straw: bool, yard: bool = false) -> Color:
+	var root := Color(0.10, 0.12, 0.06) if yard else Color(0.07, 0.08, 0.04)
+	var mid := (Color(0.36, 0.42, 0.20) if not straw else Color(0.40, 0.34, 0.16)) if yard else (Color(0.2, 0.24, 0.11) if not straw else Color(0.26, 0.2, 0.1))
+	var tip := (Color(0.52, 0.56, 0.28) if not straw else Color(0.58, 0.48, 0.24)) if yard else (Color(0.32, 0.34, 0.16) if not straw else Color(0.42, 0.33, 0.16))
 	if t < 0.45:
 		return root.lerp(mid, t / 0.45)
 	return mid.lerp(tip, (t - 0.45) / 0.55)
@@ -1092,6 +1257,71 @@ func _grass_tri(st: SurfaceTool, a: Vector3, ca: Color, na: Vector3, b: Vector3,
 	st.set_color(cc)
 	st.set_normal(nc)
 	st.add_vertex(c)
+
+
+func _yard_pebble_mesh() -> ArrayMesh:
+	return _rock_mesh(Color(0.40, 0.37, 0.32), 1.4, 0.40, 1.1)
+
+
+func _yard_stone_mesh() -> ArrayMesh:
+	return _rock_mesh(Color(0.30, 0.32, 0.27), 1.9, 0.34, 1.45)
+
+
+func _yard_stone_chip_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.36, 0.34, 0.30)
+	mat.roughness = 0.96
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	var pts := [
+		Vector3(-1.3, 0.02, -0.5),
+		Vector3(0.2, 0.05, -1.1),
+		Vector3(1.4, 0.02, -0.2),
+		Vector3(0.7, 0.04, 1.0),
+		Vector3(-1.0, 0.03, 0.8),
+	]
+	for i in range(1, pts.size() - 1):
+		st.add_vertex(pts[0])
+		st.add_vertex(pts[i])
+		st.add_vertex(pts[i + 1])
+	st.generate_normals()
+	return st.commit()
+
+
+func _yard_branch_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.34, 0.25, 0.15)
+	mat.roughness = 0.9
+	st.set_material(mat)
+	_yard_branch_stick(st, Vector3(0.0, 0.0, -3.4), Vector3(0.2, 0.05, 3.6), 0.18)
+	_yard_branch_stick(st, Vector3(0.1, 0.02, 0.2), Vector3(2.2, 0.08, 1.6), 0.10)
+	st.generate_normals()
+	return st.commit()
+
+
+func _yard_branch_stick(st: SurfaceTool, a: Vector3, b: Vector3, radius: float) -> void:
+	var dir := (b - a).normalized()
+	var side := dir.cross(Vector3.UP)
+	if side.length() < 0.01:
+		side = dir.cross(Vector3.RIGHT)
+	side = side.normalized() * radius
+	var up := dir.cross(side).normalized() * radius
+	for s in 5:
+		var a0 := TAU * float(s) / 5.0
+		var a1 := TAU * float(s + 1) / 5.0
+		var o0 := side * cos(a0) + up * sin(a0)
+		var o1 := side * cos(a1) + up * sin(a1)
+		st.add_vertex(a + o0)
+		st.add_vertex(a + o1)
+		st.add_vertex(b + o1 * 0.45)
+		st.add_vertex(a + o0)
+		st.add_vertex(b + o1 * 0.45)
+		st.add_vertex(b + o0 * 0.45)
 
 
 func _pebble_mesh() -> ArrayMesh:
@@ -1127,6 +1357,27 @@ func _rock_mesh(color: Color, rx: float, ry: float, rz: float) -> ArrayMesh:
 			st.add_vertex(p00)
 			st.add_vertex(p11)
 			st.add_vertex(p01)
+	st.generate_normals()
+	return st.commit()
+
+
+func _yard_twig_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.36, 0.27, 0.16)
+	mat.roughness = 0.9
+	st.set_material(mat)
+	for s in 5:
+		var a0 := TAU * float(s) / 5.0
+		var a1 := TAU * float(s + 1) / 5.0
+		var r := 0.18
+		st.add_vertex(Vector3(cos(a0) * r, sin(a0) * r, -2.8))
+		st.add_vertex(Vector3(cos(a1) * r, sin(a1) * r, -2.8))
+		st.add_vertex(Vector3(cos(a1) * r * 0.35, sin(a1) * r * 0.35, 3.0))
+		st.add_vertex(Vector3(cos(a0) * r, sin(a0) * r, -2.8))
+		st.add_vertex(Vector3(cos(a1) * r * 0.35, sin(a1) * r * 0.35, 3.0))
+		st.add_vertex(Vector3(cos(a0) * r * 0.35, sin(a0) * r * 0.35, 3.0))
 	st.generate_normals()
 	return st.commit()
 
@@ -1476,6 +1727,8 @@ func _props(map: Dictionary) -> Node3D:
 		var model_name := str(prop.get("model", ""))
 		if _art == "kit" and model_name == "grass_tufts":
 			continue
+		if _art == "graveyard" and (model_name == "yard_bush_a" or model_name == "yard_bush_b" or model_name == "yard_grass"):
+			continue
 		if model_name == "":
 			singles.append(prop)
 			continue
@@ -1649,15 +1902,18 @@ func _mesh_parts(path: String) -> Array:
 	if node:
 		_collect_mesh_parts(node, Transform3D.IDENTITY, parts)
 		GrimModels.release_visual(node)
-	if (_art == "road" or _art == "kit") and (path.contains("road_dead") or path.contains("road_snag") or path.contains("road_alder") or path.contains("road_beech")):
+	if ((_art == "road" or _art == "kit") and (path.contains("road_dead") or path.contains("road_snag") or path.contains("road_alder") or path.contains("road_beech"))) or (_art == "graveyard" and path.contains("yard_dead")):
 		for part in parts:
 			_tint_bark_mesh(part["mesh"])
-	if (_art == "road" or _art == "kit") and (path.contains("road_rock_") or path.contains("road_lantern")):
+	if ((_art == "road" or _art == "kit") and (path.contains("road_rock_") or path.contains("road_lantern"))) or (_art == "graveyard" and (path.contains("yard_rock_") or path.contains("yard_lantern"))):
 		for part in parts:
-			_matte_road_mesh(part["mesh"], path.contains("road_lantern"))
+			_matte_road_mesh(part["mesh"], path.contains("lantern"))
 	if _art == "road" and path.contains("bridge_stone"):
 		for part in parts:
 			_darken_bridge_mesh(part["mesh"])
+	if path.contains("fern"):
+		for part in parts:
+			_cutout_foliage_mesh(part["mesh"])
 	_mesh_cache[path] = parts
 	return parts
 
@@ -1707,6 +1963,20 @@ func _darken_lantern(node: Node) -> void:
 					mesh_node.set_surface_override_material(i, copy)
 	for child in node.get_children():
 		_darken_lantern(child)
+
+
+func _cutout_foliage_mesh(mesh: Mesh) -> void:
+	if mesh == null:
+		return
+	for i in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(i)
+		if mat is BaseMaterial3D:
+			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+			copy.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			copy.alpha_scissor_threshold = 0.45
+			copy.cull_mode = BaseMaterial3D.CULL_DISABLED
+			copy.albedo_color = Color(0.16, 0.20, 0.12)
+			mesh.surface_set_material(i, copy)
 
 
 func _darken_bridge_mesh(mesh: Mesh) -> void:
@@ -1793,6 +2063,8 @@ func _prop_node(prop: Dictionary) -> Node3D:
 		if node:
 			node.scale = Vector3.ONE * (METRE * float(prop.get("scale", 1.0)))
 			_opaque_tree(node)
+			if model_name.contains("fern") or model_name == "yard_moss":
+				_cutout_foliage(node)
 			if _art == "road" and model_name == "road_lantern":
 				_darken_lantern(node)
 			_apply_prop_draw(node, model_name)
@@ -1813,6 +2085,17 @@ func _prop_node(prop: Dictionary) -> Node3D:
 	return node
 
 
+func _cutout_foliage(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh:
+			_cutout_foliage_mesh(mesh_node.mesh)
+			for i in mesh_node.mesh.get_surface_count():
+				mesh_node.set_surface_override_material(i, mesh_node.mesh.surface_get_material(i))
+	for child in node.get_children():
+		_cutout_foliage(child)
+
+
 func _opaque_tree(node: Node) -> void:
 	if node is MeshInstance3D:
 		_opaque_mesh(node as MeshInstance3D)
@@ -1831,7 +2114,7 @@ func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 		if mat is BaseMaterial3D:
 			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
 			var mat_name := str(copy.resource_name).to_lower()
-			var cutout := (_art == "road" or _art == "kit") and (mat_name.contains("fern") or mat_name.contains("leaf") or mat_name.contains("grass"))
+			var cutout := (_art == "road" or _art == "graveyard" or _art == "kit") and (mat_name.contains("fern") or mat_name.contains("leaf") or mat_name.contains("grass"))
 			if cutout:
 				copy.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 				copy.alpha_scissor_threshold = 0.45
@@ -1847,12 +2130,17 @@ func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 				copy.emission = Color("#ff6a18")
 				copy.emission_energy_multiplier = 5.5
 				copy.albedo_color = Color("#ff8a28")
-			elif (_art == "road" or _art == "kit") and (mat_name.contains("bark") or mat_name.contains("trunk") or mat_name.contains("dead_bark")):
+			elif (_art == "road" or _art == "graveyard" or _art == "kit") and (mat_name.contains("bark") or mat_name.contains("trunk") or mat_name.contains("dead_bark")):
 				copy.albedo_color = Color(0.40, 0.34, 0.28)
-			elif _art == "road" and (mat_name.contains("lantern") or mat_name.contains("iron")):
+			elif (_art == "road" or _art == "graveyard") and (mat_name.contains("lantern") or mat_name.contains("iron")):
 				copy.albedo_color = Color("#26282b")
 				copy.metallic = 0.7
 				copy.roughness = 0.45
+			elif _art == "graveyard" and (mat_name.contains("thorn") or mat_name.contains("dead_bush") or mat_name.contains("grass")):
+				copy.albedo_color = Color(0.22, 0.28, 0.16)
+				copy.roughness = 0.94
+				copy.metallic = 0.0
+				copy.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 			mesh_node.mesh.surface_set_material(i, copy)
 		elif mat is Material:
 			mesh_node.mesh.surface_set_material(i, mat)
@@ -1901,7 +2189,7 @@ func _apply_prop_draw(root: Node, model_name: String) -> void:
 	var shadows := _casts_shadow(model_name)
 	var small := _is_small(model_name)
 	_paint_draw(root, shadows, small)
-	if (_art == "road" or _art == "kit") and (model_name.begins_with("road_dead") or model_name == "road_snag" or model_name == "road_alder" or model_name == "road_beech"):
+	if ((_art == "road" or _art == "kit") and (model_name.begins_with("road_dead") or model_name == "road_snag" or model_name == "road_alder" or model_name == "road_beech")) or (_art == "graveyard" and model_name.begins_with("yard_dead")):
 		_darken_bark(root)
 	if _art == "crypt" and (model_name.begins_with("crypt_face") or model_name.begins_with("crypt_cap") or model_name == "crypt_corner"):
 		_paint_crypt_wall(root, model_name)
