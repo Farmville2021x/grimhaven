@@ -12,13 +12,13 @@ const outDir = path.join(root, "client", "models", "env");
 const HALF = 16 / 21;
 const H = 3.58;
 
-const STONE = [118, 114, 108];
-const STONE_B = [102, 98, 92];
-const SHADE = [86, 82, 78];
-const CAP = [28, 26, 30];
-const CAP_B = [22, 20, 24];
-const MOSS = [52, 68, 42];
-const NICHE = [74, 70, 66];
+const STONE = [72, 74, 76];
+const STONE_B = [62, 64, 66];
+const SHADE = [48, 50, 52];
+const CAP = [22, 22, 24];
+const CAP_B = [16, 16, 18];
+const MOSS = [38, 48, 34];
+const NICHE = [44, 46, 48];
 
 function worldUV(x, y, z, normal) {
   if (Math.abs(normal[1]) > 0.55) return [x * 0.42, z * 0.42];
@@ -108,7 +108,9 @@ function face(shift, moss) {
   courses(m, shift, STONE_B);
   // Recessed niche and a short buttress so the masonry reads as carved dungeon stone.
   m.addBox(shift ? 0.18 : -0.16, 1.72, 0.42, 0.34, 0.72, 0.18, NICHE);
-  m.addBox(shift ? -0.42 : 0.4, 1.55, 0.62, 0.16, 2.35, 0.14, STONE_B);
+  m.addBox(shift ? -0.42 : 0.4, 1.55, 0.62, 0.18, 2.55, 0.16, STONE_B);
+  // Dark cornice so the wall top blends into the unified cap.
+  m.addBox(0, H - 0.08, 0.52, HALF * 1.96, 0.16, 0.22, CAP);
   // Damp mossy lower wall where the masonry meets the floor.
   m.addBox(0, 0.28, 0.58, HALF * 1.86, 0.52, 0.12, MOSS);
   if (moss) {
@@ -125,6 +127,9 @@ function corner() {
     m.addBox(side * 0.18, 1.7, HALF - 0.06, 0.7, 2.4, 0.1, STONE_B);
     m.addBox(HALF - 0.06, 1.55, side * 0.16, 0.1, 2.2, 0.62, SHADE);
   }
+  // Carved pilasters break the sharp stair-step corners.
+  m.addBox(HALF - 0.08, 1.7, HALF - 0.08, 0.22, 3.2, 0.22, STONE_B);
+  m.addBox(0, H - 0.08, 0, HALF * 2.02, 0.16, HALF * 2.02, CAP);
   m.addBox(0, 0.26, HALF - 0.02, HALF * 1.7, 0.5, 0.12, MOSS);
   m.addBox(HALF - 0.02, 0.26, 0, 0.12, 0.5, HALF * 1.7, MOSS);
   return m;
@@ -133,9 +138,9 @@ function corner() {
 function cap(spanTiles, tint) {
   const m = mesh();
   const span = (spanTiles * 32) / 21;
-  m.addBox(0, H / 2, 0, span, H, span, tint);
+  m.addBox(0, (H + 0.2) / 2, 0, span, H + 0.2, span, tint);
   // Unified dark top so the rock mass never reads as a hollow or see-through wall.
-  m.addBox(0, H - 0.04, 0, span * 1.01, 0.1, span * 1.01, CAP_B);
+  m.addBox(0, H + 0.12, 0, span * 1.04, 0.14, span * 1.04, CAP_B);
   return m;
 }
 

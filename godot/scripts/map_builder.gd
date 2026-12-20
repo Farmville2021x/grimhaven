@@ -227,39 +227,65 @@ func _crypt_scatter(map: Dictionary) -> Node3D:
 			if _town_tile(map, pcol, prow) == GrimSim.T_WALL:
 				z += step
 				continue
-			if Vector2(pcol, prow).distance_to(Vector2(boss_col, boss_row)) < 5.2:
+			if Vector2(pcol, prow).distance_to(Vector2(boss_col, boss_row)) < 6.4:
 				z += step
 				continue
 			if hx > 0.42:
 				var ps := 2.4 + hz * 1.2
-				pebbles.append(_scatter_xform(px, 0.12, pz, hz * TAU, ps, ps * 0.42, ps * 0.8, 0.0))
+				pebbles.append(_scatter_xform(px, 0.55, pz, hz * TAU, ps, ps * 0.42, ps * 0.8, 0.0))
 			if hz > 0.55:
-				shards.append(_scatter_xform(px + 3.0, 0.08, pz - 2.0, hx * TAU, 2.6 + hx * 1.1, 0.28, 1.8 + hz * 0.5, -PI * 0.5))
+				shards.append(_scatter_xform(px + 3.0, 0.12, pz - 2.0, hx * TAU, 2.6 + hx * 1.1, 0.42, 1.8 + hz * 0.5, 0.0))
 			if hx > 0.68:
 				var rs := 3.1 + hz
-				rubble.append(_scatter_xform(px - 2.0, 0.16, pz + 3.0, hz * TAU, rs, rs * 0.48, rs * 0.82, 0.0))
+				rubble.append(_scatter_xform(px - 2.0, 0.7, pz + 3.0, hz * TAU, rs, rs * 0.48, rs * 0.82, 0.0))
 			if hz > 0.48:
-				moss.append(_scatter_xform(px, 0.12, pz, hx * TAU, 2.1 + hx, 1.0, 1.8 + hz, -PI * 0.5))
+				var ms := 2.1 + hx
+				moss.append(_scatter_xform(px, 0.42, pz, hx * TAU, ms, ms * 0.38, ms * 0.82, 0.0))
 			if hx > 0.74:
-				roots.append(_scatter_xform(px + 1.0, 0.22, pz - 1.0, hz * TAU, 1.6 + hz * 0.6, 1.2, 1.5 + hx * 0.4, 1.15))
+				roots.append(_scatter_xform(px + 1.0, 0.55, pz - 1.0, hz * TAU, 1.6 + hz * 0.6, 1.2, 1.5 + hx * 0.4, 1.15))
 			if hz > 0.82:
-				bones.append(_scatter_xform(px - 3.0, 0.14, pz + 2.0, hx * TAU, 1.5 + hx * 0.5, 1.5 + hx * 0.5, 1.5 + hx * 0.5, 0.2))
+				bones.append(_scatter_xform(px - 3.0, 0.28, pz + 2.0, hx * TAU, 1.5 + hx * 0.5, 1.5 + hx * 0.5, 1.5 + hx * 0.5, 0.2))
 			z += step
 		x += step
-	_add_scatter_mesh(root, _pebble_mesh(), pebbles, [])
+	_add_scatter_mesh(root, _crypt_pebble_mesh(), pebbles, [])
 	_add_scatter_mesh(root, _crypt_shard_mesh(), shards, [])
-	_add_scatter_mesh(root, _fieldstone_mesh(), rubble, [])
-	_add_scatter_mesh(root, _moss_patch_mesh(), moss, [])
-	_add_scatter_mesh(root, _twig_mesh(), roots, [])
+	_add_scatter_mesh(root, _crypt_rubble_mesh(), rubble, [])
+	_add_scatter_mesh(root, _crypt_moss_mesh(), moss, [])
+	_add_scatter_mesh(root, _crypt_root_mesh(), roots, [])
 	_add_scatter_mesh(root, _crypt_bone_mesh(), bones, [])
 	return root
 
 
+func _crypt_pebble_mesh() -> Mesh:
+	return _rock_mesh(Color(0.28, 0.27, 0.25), 1.15, 0.55, 0.9)
+
+
+func _crypt_rubble_mesh() -> Mesh:
+	return _rock_mesh(Color(0.22, 0.21, 0.2), 1.8, 0.42, 1.35)
+
+
+func _crypt_moss_mesh() -> Mesh:
+	return _rock_mesh(Color(0.12, 0.16, 0.1), 1.35, 0.42, 1.15)
+
+
+func _crypt_root_mesh() -> Mesh:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.08
+	mesh.bottom_radius = 0.16
+	mesh.height = 3.2
+	mesh.radial_segments = 6
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#2a2418")
+	mat.roughness = 0.92
+	mesh.material = mat
+	return mesh
+
+
 func _crypt_shard_mesh() -> Mesh:
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(1.6, 0.18, 1.1)
+	mesh.size = Vector3(1.6, 0.28, 1.1)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#5a564e")
+	mat.albedo_color = Color("#45423c")
 	mat.roughness = 0.9
 	mesh.material = mat
 	return mesh
@@ -267,10 +293,10 @@ func _crypt_shard_mesh() -> Mesh:
 
 func _crypt_bone_mesh() -> Mesh:
 	var mesh := CapsuleMesh.new()
-	mesh.radius = 0.18
-	mesh.height = 1.8
+	mesh.radius = 0.16
+	mesh.height = 1.6
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#8a8474")
+	mat.albedo_color = Color("#6a6558")
 	mat.roughness = 0.78
 	mesh.material = mat
 	return mesh
@@ -1838,9 +1864,9 @@ func _spawn_batches(root: Node3D, path: String, list: Array) -> void:
 			inst.multimesh = multi
 			_bind_multimesh_material(inst, mesh)
 			if _art == "crypt" and (model_name.begins_with("crypt_face") or model_name.begins_with("crypt_cap") or model_name == "crypt_corner"):
-				inst.material_override = _crypt_wall_material(model_name.contains("moss"))
-				if model_name.begins_with("crypt_cap"):
-					(inst.material_override as StandardMaterial3D).albedo_color = Color(0.28, 0.27, 0.26)
+				inst.material_override = _crypt_wall_material(model_name.contains("moss"), model_name.begins_with("crypt_cap"))
+			if _art == "crypt" and model_name == "iron_grate":
+				inst.material_override = _crypt_grate_material()
 			inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			inst.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			if small:
@@ -2147,7 +2173,7 @@ func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 		mesh_node.set_surface_override_material(i, null)
 
 
-func _crypt_wall_material(moss: bool) -> Material:
+func _crypt_wall_material(moss: bool, cap: bool = false) -> Material:
 	var mat := StandardMaterial3D.new()
 	var albedo := _load_tex("res://assets/textures/" + ("crypt_moss_albedo.jpg" if moss else "crypt_wall_albedo.jpg"))
 	var nrm := _load_tex("res://assets/textures/" + ("crypt_moss_normal.jpg" if moss else "crypt_wall_normal.jpg"))
@@ -2157,7 +2183,8 @@ func _crypt_wall_material(moss: bool) -> Material:
 		mat.albedo_texture = albedo
 		mat.uv1_scale = Vector3(0.42, 0.42, 1.0)
 		mat.texture_repeat = true
-	mat.roughness = 0.86
+	mat.albedo_color = Color(0.2, 0.21, 0.22) if cap else Color(0.7, 0.74, 0.78)
+	mat.roughness = 0.9
 	mat.metallic = 0.0
 	if nrm:
 		mat.normal_enabled = true
@@ -2171,14 +2198,31 @@ func _crypt_wall_material(moss: bool) -> Material:
 	return mat
 
 
+func _crypt_grate_material() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.16, 0.15, 0.14)
+	mat.roughness = 0.72
+	mat.metallic = 0.55
+	return mat
+
+
+func _paint_crypt_grate(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh:
+			var mat := _crypt_grate_material()
+			for i in mesh_node.mesh.get_surface_count():
+				mesh_node.set_surface_override_material(i, mat)
+	for child in node.get_children():
+		_paint_crypt_grate(child)
+
+
 func _paint_crypt_wall(node: Node, model_name: String) -> void:
 	if node is MeshInstance3D:
 		var mesh_node := node as MeshInstance3D
 		if mesh_node.mesh:
 			var moss := model_name.contains("moss")
-			var mat := _crypt_wall_material(moss)
-			if model_name.begins_with("crypt_cap"):
-				mat.albedo_color = Color(0.28, 0.27, 0.26)
+			var mat := _crypt_wall_material(moss, model_name.begins_with("crypt_cap"))
 			for i in mesh_node.mesh.get_surface_count():
 				mesh_node.set_surface_override_material(i, mat)
 	for child in node.get_children():
@@ -2193,6 +2237,8 @@ func _apply_prop_draw(root: Node, model_name: String) -> void:
 		_darken_bark(root)
 	if _art == "crypt" and (model_name.begins_with("crypt_face") or model_name.begins_with("crypt_cap") or model_name == "crypt_corner"):
 		_paint_crypt_wall(root, model_name)
+	if _art == "crypt" and model_name == "iron_grate":
+		_paint_crypt_grate(root)
 
 
 func _darken_bark(node: Node) -> void:
@@ -2225,7 +2271,7 @@ func _paint_draw(node: Node, shadows: bool, small: bool) -> void:
 
 
 func _maybe_light(node: Node3D, prop: Dictionary) -> bool:
-	if _lights >= (28 if _art == "road" or _art == "crypt" else 16):
+	if _lights >= (40 if _art == "crypt" else (28 if _art == "road" else 16)):
 		return false
 	var light := str(prop.get("light", ""))
 	var kind := str(prop.get("kind", ""))
@@ -2241,7 +2287,7 @@ func _maybe_light(node: Node3D, prop: Dictionary) -> bool:
 	omni.light_color = Color("#ff7820") if town or yard or road or crypt else (Color("#ffc090") if light != "lantern" else Color("#ffd8a8"))
 	# Grimhaven tiles are 32 world units. Town, graveyard, North Road, and crypt fires need a wide, hot pool
 	# so the orange fire reads across several tiles against the cool rain ambient.
-	omni.light_energy = 18.0 if town or yard or road or crypt else 1.6
+	omni.light_energy = 18.0 if town or yard or road else (20.0 if crypt else 1.6)
 	omni.omni_range = 280.0 if town or yard or road or crypt else 96.0
 	omni.omni_attenuation = 1.15 if town or yard or road or crypt else 1.0
 	omni.light_specular = 0.85 if town or yard or road or crypt else 0.5

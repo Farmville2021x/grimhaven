@@ -28,30 +28,30 @@ func _ready() -> void:
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	environment.ssao_enabled = true
 	environment.ssao_radius = 1.45
-	environment.ssao_intensity = 2.6
+	environment.ssao_intensity = 2.8
 	environment.glow_enabled = true
-	environment.glow_intensity = 0.62
+	environment.glow_intensity = 0.64
 	environment.glow_bloom = 0.14
-	environment.glow_hdr_threshold = 0.64
+	environment.glow_hdr_threshold = 0.58
 	var mood := GameData.zone_mood("crypt", "crypt")
 	environment.background_color = mood["fog"]
 	environment.fog_light_color = mood["fog"]
-	environment.fog_density = float(mood["density"]) * 1.15
+	environment.fog_density = float(mood["density"]) * 1.1
 	environment.ambient_light_color = mood["sky"]
-	environment.ambient_light_energy = float(mood["fill"]) * 0.72
+	environment.ambient_light_energy = float(mood["fill"]) * 0.58
 	env.environment = environment
 	world.add_child(env)
 
 	var sun := DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.light_color = mood["sun"]
-	sun.light_energy = float(mood["sun_energy"])
+	sun.light_energy = float(mood["sun_energy"]) * 0.85
 	sun.rotation_degrees = Vector3(-52, 28, 0)
 	sun.shadow_blur = 0.34
 	world.add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.light_color = mood["ground"]
-	fill.light_energy = float(mood["fill"]) * 0.38
+	fill.light_energy = float(mood["fill"]) * 0.28
 	fill.rotation_degrees = Vector3(-30, 210, 0)
 	world.add_child(fill)
 
@@ -66,8 +66,8 @@ func _ready() -> void:
 			max_y = maxf(max_y, v.y)
 	print("CRYPT_GROUND_MAX_Y ", max_y)
 
-	var corridor := Vector2(1168.0, 656.0)
-	var arena := Vector2(2720.0, 1280.0)
+	var corridor := Vector2(1072.0, 666.0)
+	var arena := Vector2(2688.0, 1288.0)
 	for prop in map.get("props", []):
 		if typeof(prop) != TYPE_DICTIONARY:
 			continue
@@ -76,8 +76,8 @@ func _ready() -> void:
 			continue
 		var omni := OmniLight3D.new()
 		omni.light_color = Color("#ff7820")
-		omni.light_energy = 16.0
-		omni.omni_range = 260.0
+		omni.light_energy = 22.0
+		omni.omni_range = 280.0
 		omni.position = Vector3(float(prop.get("x", 0.0)), 28.0, float(prop.get("y", 0.0)))
 		world.add_child(omni)
 
@@ -87,8 +87,8 @@ func _ready() -> void:
 	camera.near = 1
 	camera.far = 4000
 	world.add_child(camera)
-	await _shot(camera, corridor, 280.0, "/opt/cursor/artifacts/godot-crypt-corridor.png")
-	await _shot(camera, arena, 300.0, "/opt/cursor/artifacts/godot-crypt-boss-arena.png")
+	await _shot(camera, corridor, 260.0, "/opt/cursor/artifacts/godot-crypt-corridor.png")
+	await _shot(camera, arena, 280.0, "/opt/cursor/artifacts/godot-crypt-boss-arena.png")
 	get_tree().quit(0)
 
 

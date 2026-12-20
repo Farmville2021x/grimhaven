@@ -651,9 +651,10 @@ export function buildCrypt(spec) {
         for (let x = 0; x < piece.w; x++) taken[idx(piece.col + x, piece.row + y)] = 0;
       }
     }
-    const nudge = prop.model === "crypt_pillar" ? 0.55 : 0.8;
+    const nudge = prop.model === "crypt_pillar" ? 1.15 : 0.8;
     prop.x += step[0] * TILE_SIZE * nudge;
     prop.y += step[1] * TILE_SIZE * nudge;
+    if (prop.model === "crypt_pillar") prop.scale *= 1.22;
     prop.overhang = true;
     prop.blocks = [];
   }

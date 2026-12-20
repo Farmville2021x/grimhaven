@@ -314,7 +314,7 @@ func zone_mood(zone_id: String, art: String) -> Dictionary:
 		"road", "north_road":
 			return _mood(Color("#243848"), 0.00098, Color("#b4c8dc"), Color("#2c2822"), Color("#d0deee"), 1.22, 0.96, false)
 		"crypt":
-			return _mood(Color("#1c2430"), 0.00082, Color("#9aadc4"), Color("#2c241c"), Color("#d5deea"), 1.05, 0.92, false)
+			return _mood(Color("#141c26"), 0.00105, Color("#8aa0b8"), Color("#241c16"), Color("#c5d0de"), 0.82, 0.64, false)
 		"barrow", "barrow_downs":
 			return _mood(Color("#2a3e4e"), 0.00215, Color("#a8bdd2"), Color("#2c2822"), Color("#d5e0ee"), 1.08, 0.96, false)
 		"mill", "drowned_mill":
