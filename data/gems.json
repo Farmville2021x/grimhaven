@@ -1236,11 +1236,11 @@
     "tier": 1,
     "shape": {
       "kind": "projectile",
-      "count": 4,
+      "count": 5,
       "spread": 0.5,
       "speed": 440,
       "range": 260,
-      "damage": 0.52,
+      "damage": 0.42,
       "fx": "bone"
     }
   },

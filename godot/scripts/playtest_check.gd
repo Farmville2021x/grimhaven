@@ -27,6 +27,7 @@ func _ready() -> void:
 		failed += _expect(portal.portal_id == "town:test", "Town Portal visual builds without a script error")
 		portal.queue_free()
 		failed += _expect(hud.has_method("show_notice"), "HUD can show loot and socket notices")
+		failed += await _notice_playtest(hud)
 		failed += await _inventory_playtest(hud)
 		failed += await _tree_playtest(hud)
 		hud.queue_free()
@@ -54,6 +55,22 @@ func _ready() -> void:
 	else:
 		push_error("GRIMHAVEN_PLAYTEST_FAIL %s" % failed)
 	get_tree().quit(failed)
+
+
+func _notice_playtest(hud: Node) -> int:
+	var failed := 0
+	var hint := "That skill slot is empty. Socket a skill, then put it on Q, R, T, G, or the right mouse button."
+	hud.show_notice(hint)
+	await get_tree().process_frame
+	failed += _expect(hud.has_method("top_left_blank") and bool(hud.top_left_blank()), "empty skill-slot hint leaves the top-left blank")
+	var sizes := [Vector2(1024, 768), Vector2(1280, 800), Vector2(1366, 768), Vector2(1600, 900), Vector2(1920, 1080)]
+	for view in sizes:
+		if hud.has_method("layout_notice_for"):
+			hud.layout_notice_for(view)
+		var rect: Rect2 = hud.notice_rect() if hud.has_method("notice_rect") else Rect2()
+		failed += _expect(rect.position.x >= 0.0 and rect.position.x + rect.size.x <= view.x + 0.5, "skill hint toast stays inside %dx%d" % [int(view.x), int(view.y)])
+		failed += _expect(rect.position.y >= 100.0, "skill hint toast stays below the top-left at %dx%d" % [int(view.x), int(view.y)])
+	return failed
 
 
 func _inventory_playtest(hud: Node) -> int:

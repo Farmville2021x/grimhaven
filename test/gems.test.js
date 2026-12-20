@@ -74,6 +74,20 @@ test("gem data loads and a level-1 3-link stays payable", () => {
   for (const support of book.supports) assert.equal(support.price >= 1, true);
 });
 
+test("every support gem has a compatible skill at or below its required level", () => {
+  const book = clientCatalog();
+  for (const support of book.supports) {
+    const need = Number(support.requiredLevel) || 1;
+    const match = book.skills.find((skill) => (Number(skill.requiredLevel) || 1) <= need && supportFits(skill, support).ok);
+    assert.ok(match, `${support.name} unlocks at level ${need} before any skill can socket it`);
+  }
+  const iron = book.supports.find((gem) => gem.id === "iron_hide");
+  const cage = book.skills.find((gem) => gem.id === "bone_cage");
+  assert.equal(iron.requiredLevel, 16);
+  assert.equal(cage.requiredLevel, 16);
+  assert.equal(supportFits(cage, iron).ok, true);
+});
+
 test("makeGemItem matches the quest gem shape", () => {
   const item = makeGemItem({ id: "heavy_cleave", name: "Heavy Cleave", requiredLevel: 1, price: 12, w: 1, h: 1 }, "skill");
   assert.equal(item.type, "gem");
