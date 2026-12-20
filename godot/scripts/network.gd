@@ -25,7 +25,7 @@ var _outbox: Array[String] = []
 var _want_open := false
 var _ping: HTTPRequest
 var _ping_wait := 0.0
-const PING_EVERY := 20.0
+const PING_EVERY := 150.0
 
 
 func _ready() -> void:
@@ -62,6 +62,8 @@ func connect_to(base: String) -> void:
 	if err != OK:
 		last_error = "Could not open %s." % ws_url
 		connection_changed.emit("error", last_error)
+		_want_open = false
+		_stop_healthz()
 		_close_socket()
 		return
 	connection_changed.emit("connecting", ws_url)
@@ -79,6 +81,7 @@ func send_msg(msg: Dictionary) -> void:
 
 func close_link() -> void:
 	_want_open = false
+	_stop_healthz()
 	_close_socket()
 	connected = false
 	connection_changed.emit("closed", "")
@@ -117,6 +120,7 @@ func _process(dt: float) -> void:
 		var why := str(socket.get_close_reason())
 		var code := socket.get_close_code()
 		_want_open = false
+		_stop_healthz()
 		socket = null
 		connected = false
 		if why.is_empty():
@@ -145,6 +149,12 @@ func _tick_ping(dt: float) -> void:
 		return
 	_ping_wait = 0.0
 	_send_healthz()
+
+
+func _stop_healthz() -> void:
+	_ping_wait = 0.0
+	if _ping:
+		_ping.cancel_request()
 
 
 func _send_healthz() -> void:
