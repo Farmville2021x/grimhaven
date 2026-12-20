@@ -98,6 +98,8 @@ test("skill clip lookup falls back when the rig is not the orc skeleton", () => 
   assert.equal(skillClipName("basic_shot"), "Skill_bow_basic_shot");
   assert.equal(skillClipName("split_shot"), "Skill_bow_split_shot");
   assert.equal(skillClipName("basic_bolt"), "Skill_magic_basic_bolt");
+  assert.equal(skillClipName("raise_archer"), "Skill_necro_raise_archer");
+  assert.equal(skillClipName("charnel_detonation"), "Skill_necro_charnel_detonation");
   assert.equal(skillClipName("heavy_cleave"), null);
   assert.equal(ORC_SKILL_BONES.length, 25);
   assert.equal(shouldResetBowDraw("Skill_bow_basic_shot"), false);

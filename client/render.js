@@ -19,7 +19,7 @@ import { CAMERA_DIST, FOV, SCALE, cameraEye, screenToWorld, setCameraFrame, worl
 import { worldToMinimap } from "/shared/minimap.js";
 import { SHADOW_MAP_SIZE, fitShadowCamera, snapShadowFocus } from "./shadow-fit.js";
 import { assetUrl } from "./asset-url.js";
-import { ACTORS, BONE_VOLLEY_URL, NECRO_CLIPS_URL, PROP_URLS, SPAWN_FX_URL, lookForEnemy, lookForMinion, lookForNpc, modelUrls, resolveClassLook, styleForLook, titleModelUrls } from "./looks.js";
+import { ACTORS, BONE_VOLLEY_URL, CHARNEL_FX_URL, NECRO_CLIPS_URL, PROP_URLS, SKELETON_ARROW_URL, SPAWN_FX_URL, lookForEnemy, lookForMinion, lookForNpc, modelUrls, resolveClassLook, risenMinionRig, styleForLook, titleModelUrls } from "./looks.js";
 import { createNecroFx } from "./necro-fx.js";
 import { measureStep } from "./motion.js";
 import { stepTownNpc, townNpcAim } from "./npc-anim.js";
@@ -351,6 +351,7 @@ export function drawWorld(view) {
   pulseShrines(view.time, view.checkpoint);
   syncActors(view, dt);
   syncBladeFx(view, dt);
+  syncCharnelFx(view);
   syncDrops(view, dt);
   syncPortals(view, dt);
   pulseUniqueGlow(view.time);
@@ -2880,7 +2881,7 @@ function syncActors(view, dt) {
       flash: 0,
     });
     const born = actors.get(key);
-    if (born && born.userData.rig === "skeletonWarrior" && !born.userData.spawnMarked && !minion.dead) {
+    if (born && risenMinionRig(born.userData.rig) && !born.userData.spawnMarked && !minion.dead) {
       const fx = templates.get(SPAWN_FX_URL);
       if (fx) {
         born.userData.spawnMarked = true;
@@ -2947,7 +2948,7 @@ function spawnFromLook(look, style) {
   // left out of the fit. A second procedural weapon is not added on top.
   if (look.fit === "max") fitMax(model, look.height || 20);
   else if (baked) fitIdleBody(model, look.height || 42, clipFor(held, "idle"));
-  else if (look.rig === "skeletonWarrior") fitIdleBody(model, look.height || 40, "Idle");
+  else if (risenMinionRig(look.rig)) fitIdleBody(model, look.height || 40, "Idle");
   else fitHeight(model, look.height || 42);
   if (baked) applyWeaponStyle(wrap, held);
   wrap.userData.mixer = model.userData.mixer || null;
@@ -2995,6 +2996,15 @@ function syncBladeFx(view, dt) {
     queue.length = 0;
   }
   updateBladeFx(dt, (id) => actors.get("p:" + id));
+}
+
+function syncCharnelFx(view) {
+  const queue = view.charnelFx;
+  if (!queue || !queue.length) return;
+  const fx = necroEffects();
+  const template = templates.get(CHARNEL_FX_URL) || null;
+  for (const spec of queue) fx.detonate(spec.x, spec.z, spec.radius, template);
+  queue.length = 0;
 }
 
 export function clearWorldFx() {
@@ -3437,10 +3447,12 @@ function makeDropGem(color, gemKind) {
 function syncShots(view) {
   const now = performance.now();
   necroEffects().syncBones(view.projectiles, templates.get(BONE_VOLLEY_URL) || null, now);
+  necroEffects().syncArrows(view.projectiles, templates.get(SKELETON_ARROW_URL) || null, now);
   const handled = syncSpellShots(view.projectiles, fxGroup, (id) => actors.get("p:" + id), now);
   const seen = new Set();
   (view.projectiles || []).forEach((pr, index) => {
     if (pr.fx === "bone" && templates.get(BONE_VOLLEY_URL)) return;
+    if (pr.fx === "arrow" && templates.get(SKELETON_ARROW_URL)) return;
     const id = pr.id || "s" + index;
     if (handled.has(id) || handled.has(pr.id)) {
       const old = shots.get(id);

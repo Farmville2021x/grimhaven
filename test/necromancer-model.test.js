@@ -235,9 +235,11 @@ test("a necromancer loads at the orc's height, holds the Grave Charm wand, swaps
 
   assert.equal(sharesOrcRig(wrap), true);
   assert.equal(markOrcSkeleton(wrap), true);
-  assert.equal(bindOrcSkillClips(wrap, necroClipsGltf.animations), 2);
+  assert.equal(bindOrcSkillClips(wrap, necroClipsGltf.animations), 4);
   assert.ok(actions.Skill_necro_call_skeleton);
   assert.ok(actions.Skill_necro_bone_volley);
+  assert.ok(actions.Skill_necro_raise_archer);
+  assert.ok(actions.Skill_necro_charnel_detonation);
 
   stepActor(wrap, { time: 0, speed: 0, aim: 0, attacking: false, dead: false }, 1 / 60);
   assert.equal(wrap.userData.clip, "Idle_necro");

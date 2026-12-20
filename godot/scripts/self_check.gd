@@ -266,6 +266,8 @@ func _skill_checks() -> int:
 	failed += _expect(GrimSkillFx.is_blade("dread_shout") and GrimSkillFx.is_blade("pyre_brand"), "batch 3 blade skills")
 	failed += _expect(GrimSkillFx.clip_for("judgment_leap", "sword").has("Skill_sword_judgment_leap"), "leap clip name")
 	failed += _expect(GrimSkillFx.clip_for("dread_shout", "dual").has("Skill_dual_dread_shout"), "dual shout clip")
+	failed += _expect(GrimSkillFx.clip_for("raise_archer", "necro").has("Skill_necro_raise_archer"), "raise archer clip")
+	failed += _expect(GrimSkillFx.clip_for("charnel_detonation", "necro").has("Skill_necro_charnel_detonation"), "charnel detonation clip")
 	failed += _expect(GrimSkillFx.color_for("pyre_brand") == Color("#ff6a28"), "pyre brand colour")
 	failed += _expect(Sim.is_movement_skill(["Attack", "Melee", "Area", "Movement", "Physical"]), "leap tags from the gem")
 	return failed
@@ -354,6 +356,17 @@ func _model_checks() -> int:
 			for want in ["Spawn", "Idle", "Walk", "Attack", "Death"]:
 				failed += _expect(GrimActor.find_clip(skel_clips, want) != "", "skeleton warrior has %s" % want)
 		GrimModels.release_visual(warrior)
+	var archer := models.spawn_look({"path": "res://assets/models/skeleton_archer.glb", "fallback": "", "height": 40.0, "yaw": 0.0, "hide": []})
+	failed += _expect(archer != null, "skeleton archer spawned")
+	if archer:
+		var archer_anim := GrimActor.find_anim(archer)
+		failed += _expect(archer_anim != null, "skeleton archer has an AnimationPlayer")
+		if archer_anim:
+			GrimActor.prepare_player(archer_anim)
+			var archer_clips := GrimActor.collect_anims(archer_anim)
+			for want in ["Spawn", "Idle", "Walk", "Attack", "Death"]:
+				failed += _expect(GrimActor.find_clip(archer_clips, want) != "", "skeleton archer has %s" % want)
+		GrimModels.release_visual(archer)
 	var necro_actor := GrimActor.new()
 	root.add_child(necro_actor)
 	necro_actor.setup(_class_look("necromancer"), "Nyx", models)
@@ -395,6 +408,8 @@ func _skill_track_checks() -> int:
 		"Skill_magic_basic_bolt",
 		"Skill_necro_call_skeleton",
 		"Skill_necro_bone_volley",
+		"Skill_necro_raise_archer",
+		"Skill_necro_charnel_detonation",
 	])
 	for class_id in skills.keys():
 		var actor := GrimActor.new()

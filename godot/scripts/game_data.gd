@@ -273,7 +273,9 @@ func enemy_look(kind: String) -> Dictionary:
 
 
 func minion_look(kind: String) -> Dictionary:
-	if kind == "archer" or kind == "golem":
+	if kind == "archer":
+		return {"path": model_file("skeleton_archer.glb"), "fallback": model_file("skeleton.glb"), "height": 40.0, "yaw": 0.0, "hide": []}
+	if kind == "golem":
 		return {"path": model_file("skeleton.glb"), "fallback": "", "height": 40.0, "yaw": 0.0, "hide": []}
 	return {"path": model_file("skeleton_warrior.glb"), "fallback": model_file("skeleton.glb"), "height": 40.0, "yaw": 0.0, "hide": []}
 
