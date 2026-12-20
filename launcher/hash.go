@@ -55,8 +55,9 @@ func verifyDownload(path string, wantSize int64, wantSHA string) error {
 	if wantSize > 0 && info.Size() != wantSize {
 		return fmt.Errorf("downloaded size %d does not match expected %d", info.Size(), wantSize)
 	}
-	if strings.TrimSpace(wantSHA) == "" {
-		return nil
+	wantSHA = strings.TrimSpace(wantSHA)
+	if wantSHA == "" {
+		return fmt.Errorf("expected SHA-256 is empty")
 	}
 	got, _, err := sha256File(path)
 	if err != nil {

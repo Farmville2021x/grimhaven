@@ -11,7 +11,7 @@ uniform sampler2D flag_r : filter_linear_mipmap, repeat_enable;
 uniform sampler2D mortar_r : filter_linear_mipmap, repeat_enable;
 uniform sampler2D flag_ao : filter_linear_mipmap, repeat_enable;
 uniform sampler2D mortar_ao : filter_linear_mipmap, repeat_enable;
-uniform float normal_depth = 1.55;
+uniform float normal_depth = 1.85;
 
 varying vec3 world_pos;
 
@@ -38,11 +38,11 @@ vec2 rot(vec2 p, float c, float s) {
 	return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
 }
 
-vec3 sample_photo(sampler2D tex, vec2 w, float scale) {
-	vec2 cA = w / scale;
-	vec2 cB = rot(w, 0.80, -0.60) / (scale * 2.15);
-	vec2 cC = rot(w, -0.42, 0.91) / (scale * 0.62);
-	return texture(tex, cA).rgb * 0.58 + texture(tex, cB).rgb * 0.28 + texture(tex, cC).rgb * 0.14;
+vec3 sample_flag(vec2 w, float scale) {
+	// Keep the slab grid readable. A light second sample only breaks obvious tiling.
+	vec2 uv = w / scale;
+	vec2 uv_b = rot(w, 0.80, -0.60) / (scale * 2.15);
+	return texture(flag_tex, uv).rgb * 0.86 + texture(flag_tex, uv_b).rgb * 0.14;
 }
 
 void vertex() {
@@ -51,25 +51,34 @@ void vertex() {
 
 void fragment() {
 	vec2 w = world_pos.xz;
-	vec3 flag = sample_photo(flag_tex, w, 86.0) * vec3(0.96, 0.98, 0.94);
-	vec3 mortar = sample_photo(mortar_tex, w, 72.0) * vec3(0.82, 0.84, 0.74);
-	float fh = texture(flag_h, w / 86.0).r;
+	float scale = 86.0;
+	vec2 uv = w / scale;
+	vec3 flag = sample_flag(w, scale);
+	// Cool weathered stone so Compatibility lighting does not read as mossy dirt.
+	flag *= vec3(0.86, 0.88, 0.90);
+
+	float fh = texture(flag_h, uv).r;
 	float mh = texture(mortar_h, w / 72.0).r;
-	float seam = smoothstep(0.28, 0.62, fbm(w / 34.0) + (mh - fh) * 0.55);
-	vec3 col = mix(flag, mortar, seam * 0.55);
-	float ao = mix(texture(flag_ao, w / 86.0).r, texture(mortar_ao, w / 72.0).r, seam);
-	col *= mix(0.72, 1.0, ao);
-	float damp = smoothstep(0.42, 0.74, fbm(w / 58.0));
-	col *= mix(vec3(1.0), vec3(0.72, 0.78, 0.82), damp * 0.42);
+	float joint = 1.0 - smoothstep(0.36, 0.58, fh);
+	float wear = smoothstep(0.42, 0.70, fbm(w / 46.0) + (mh - fh) * 0.25);
+	vec3 mortar = texture(mortar_tex, w / 72.0).rgb * vec3(0.46, 0.47, 0.45);
+	vec3 col = mix(flag, mortar, joint * 0.42 + wear * 0.08);
+	col *= mix(1.0, 0.42, joint);
+
+	float ao = mix(texture(flag_ao, uv).r, texture(mortar_ao, w / 72.0).r, joint);
+	col *= mix(0.64, 1.0, ao);
+
+	float damp = smoothstep(0.50, 0.80, fbm(w / 58.0));
+	col *= mix(vec3(1.0), vec3(0.80, 0.84, 0.88), damp * 0.22);
 
 	ALBEDO = col;
-	vec3 nFlag = texture(flag_n, w / 86.0).rgb;
+	vec3 nFlag = texture(flag_n, uv).rgb;
 	vec3 nMortar = texture(mortar_n, w / 72.0).rgb;
-	NORMAL_MAP = mix(nFlag, nMortar, seam * 0.55);
+	NORMAL_MAP = mix(nFlag, nMortar, joint * 0.35);
 	NORMAL_MAP_DEPTH = normal_depth;
-	float rough = mix(texture(flag_r, w / 86.0).r, texture(mortar_r, w / 72.0).r, seam);
-	rough = mix(rough, 0.18, damp * 0.35);
-	ROUGHNESS = clamp(rough, 0.10, 0.96);
+	float rough = mix(texture(flag_r, uv).r, texture(mortar_r, w / 72.0).r, joint);
+	rough = mix(rough, 0.34, damp * 0.22);
+	ROUGHNESS = clamp(rough, 0.22, 0.96);
 	METALLIC = 0.0;
-	SPECULAR = mix(0.42, 0.78, damp);
+	SPECULAR = mix(0.34, 0.58, damp);
 }

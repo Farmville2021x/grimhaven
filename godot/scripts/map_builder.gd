@@ -138,7 +138,7 @@ func _crypt_ground_material() -> Material:
 			var tex := _load_tex("res://assets/textures/" + str(pairs[key]))
 			if tex:
 				mat.set_shader_parameter(key, tex)
-		mat.set_shader_parameter("normal_depth", 1.55)
+		mat.set_shader_parameter("normal_depth", 1.85)
 		return mat
 	var fallback := StandardMaterial3D.new()
 	fallback.roughness = 0.82
@@ -168,6 +168,7 @@ func _crypt_terrain(map: Dictionary) -> MeshInstance3D:
 			var z1 := z0 + ts
 			_quad(st, x0, z0, x1, z1, 0.0, Color.WHITE)
 	st.generate_normals()
+	st.generate_tangents()
 	var inst := MeshInstance3D.new()
 	inst.mesh = st.commit()
 	inst.name = "Ground"
