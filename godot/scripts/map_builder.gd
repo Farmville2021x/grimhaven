@@ -1296,7 +1296,7 @@ func _barrow_mound_growth(root: Node3D, map: Dictionary) -> void:
 			var hz := _road_hash(oz * 0.01, ox * 0.01 + float(i) * 2.3)
 			var lx := (hx - 0.5) * 5.4
 			var lz := (hz - 0.5) * 4.6
-			if lz < -1.7 and absf(lx) < 1.15:
+			if lz > 1.05 and absf(lx) < 1.55:
 				continue
 			var h := _barrow_hill_height(lx, lz)
 			if h < 0.08:

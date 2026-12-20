@@ -1617,7 +1617,7 @@ function scatterBarrowGrass(map) {
       const hz = roadHash(prop.y * 0.01, prop.x * 0.01 + i * 2.3);
       const lx = (hx - 0.5) * 5.4;
       const lz = (hz - 0.5) * 4.6;
-      if (lz < -1.7 && Math.abs(lx) < 1.15) continue;
+      if (lz > 1.05 && Math.abs(lx) < 1.55) continue;
       const h = barrowHillHeight(lx, lz);
       if (h < 0.08) continue;
       const wx = prop.x + (lx * cy + lz * sy) * 21 * scale;

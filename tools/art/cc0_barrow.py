@@ -265,8 +265,8 @@ def dark_mat():
     mat.use_nodes = True
     mat.blend_method = "OPAQUE"
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
-    bsdf.inputs["Base Color"].default_value = (0.04, 0.045, 0.04, 1)
-    bsdf.inputs["Roughness"].default_value = 0.92
+    bsdf.inputs["Base Color"].default_value = (0.012, 0.012, 0.013, 1)
+    bsdf.inputs["Roughness"].default_value = 1.0
     bsdf.inputs["Metallic"].default_value = 0.0
     return mat
 
@@ -331,6 +331,24 @@ def build_mound():
     mesh.update()
     mound = bpy.data.objects.new("mound", mesh)
     bpy.context.collection.objects.link(mound)
+    # Cut the dirt out of the portal so the slope cannot show behind the gate.
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(mound.data)
+    doomed = []
+    for face in bm.faces:
+        cx = sum(v.co.x for v in face.verts) / len(face.verts)
+        cy = sum(v.co.y for v in face.verts) / len(face.verts)
+        cz = sum(v.co.z for v in face.verts) / len(face.verts)
+        if abs(cx) < 0.68 and -2.62 < cy < -0.72 and cz < 1.62:
+            doomed.append(face)
+    bmesh.ops.delete(bm, geom=doomed, context="FACES")
+    loose = [v for v in bm.verts if not v.link_faces]
+    if loose:
+        bmesh.ops.delete(bm, geom=loose, context="VERTS")
+    bm.to_mesh(mound.data)
+    bm.free()
+    mound.data.update()
     assign(mound, earth)
 
     # Partially sunken irregular kerbstones around the earth bank, skipping the doorway.
@@ -399,16 +417,16 @@ def build_mound():
             displace_mesh(wall, 0.016, 1.8, 60 + step + (0 if sx < 0 else 5))
             assign(wall, stone)
 
-    # Recessed stone vestibule behind the arch.
+    # Deep pitch-dark tunnel behind the gate. Stone lining stays inside the carved cut.
     for side, sx in (("l", -1.0), ("r", 1.0)):
-        inner = cube(f"inner_{side}", (0.10, 0.85, 1.15), (sx * 0.58, -1.95, 0.60))
-        assign(inner, stone)
-    ceiling = cube("vestibule_ceiling", (1.16, 0.85, 0.10), (0.0, -1.95, 1.18))
-    assign(ceiling, stone)
-    back = cube("vestibule_back", (1.16, 0.12, 1.18), (0.0, -1.52, 0.60))
+        inner = cube(f"inner_{side}", (0.10, 1.70, 1.28), (sx * 0.60, -1.62, 0.64))
+        assign(inner, dark)
+    ceiling = cube("vestibule_ceiling", (1.22, 1.70, 0.10), (0.0, -1.62, 1.28))
+    assign(ceiling, dark)
+    back = cube("vestibule_back", (1.22, 0.12, 1.30), (0.0, -0.78, 0.64))
     assign(back, dark)
-    floor = cube("vestibule_floor", (1.10, 0.85, 0.06), (0.0, -1.95, 0.03))
-    assign(floor, stone)
+    floor = cube("vestibule_floor", (1.16, 1.70, 0.05), (0.0, -1.62, 0.02))
+    assign(floor, dark)
 
     # Flagstone apron, kept flush with the walkable ground.
     for i, (fx, fy, fw) in enumerate(((-0.42, -2.72, 0.52), (0.18, -2.74, 0.48), (-0.08, -2.98, 0.62), (0.46, -2.94, 0.40))):
