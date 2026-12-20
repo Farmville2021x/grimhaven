@@ -9,6 +9,7 @@ const BLADE_GEMS: PackedStringArray = [
 	"riposte", "dread_shout", "pyre_brand", "judgment_leap",
 	"shadow_step", "fan_of_knives", "serrated_dance",
 	"venom_edge", "razor_gale", "throat_cut",
+	"tumble", "thousand_cuts",
 ]
 const MOVE_GEMS: PackedStringArray = [
 	"judgment_leap", "ram_charge", "shadow_step", "tumble", "veil_step",
@@ -50,9 +51,9 @@ static func is_movement_gem(gem_id: String, tags = []) -> bool:
 static func clip_for(gem_id: String, style: String) -> PackedStringArray:
 	var wants := PackedStringArray()
 	if is_blade(gem_id):
-		if gem_id == "venom_edge" and style == "bow":
+		if (gem_id == "venom_edge" or gem_id == "tumble") and style == "bow":
 			pass
-		elif gem_id == "shadow_step" or gem_id == "fan_of_knives" or gem_id == "venom_edge" or gem_id == "razor_gale" or gem_id == "throat_cut":
+		elif gem_id == "shadow_step" or gem_id == "fan_of_knives" or gem_id == "venom_edge" or gem_id == "razor_gale" or gem_id == "throat_cut" or gem_id == "tumble" or gem_id == "thousand_cuts":
 			wants.append("Skill_dual_%s" % gem_id)
 		else:
 			var hand := "dual" if style == "dual" else "sword"
@@ -159,6 +160,10 @@ static func color_for(gem_id: String, tags = []) -> Color:
 			return Color("#d0d8e0")
 		"throat_cut":
 			return Color("#e05050")
+		"tumble":
+			return Color("#b8c8a0")
+		"thousand_cuts":
+			return Color("#f0e0c0")
 		_:
 			if typeof(tags) == TYPE_ARRAY and (tags as Array).has("Fire"):
 				return Color("#ff8a32")
@@ -175,7 +180,7 @@ static func spawn(parent: Node3D, event: Dictionary, origin: Vector3, aim: Vecto
 	var color := color_for(gem, event.get("tags", []))
 	var at := Vector3(float(event.get("x", origin.x)), 8.0, float(event.get("y", origin.z)))
 	if kind == "skill" or kind == "skillCast":
-		if gem == "razor_gale" and event.has("radius"):
+		if (gem == "razor_gale" or gem == "thousand_cuts") and event.has("radius"):
 			return
 		if gem == "pitch_arrow" and float(event.get("radius", 0.0)) > 0.0:
 			return
@@ -302,7 +307,7 @@ static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vecto
 		"judgment_leap":
 			_ring(parent, origin + dir * 36.0, 42.0, color, 0.5)
 			_puff(parent, origin + dir * 36.0 + Vector3(0, 6, 0), color, 18.0)
-		"whirling_reap", "thousand_cuts":
+		"whirling_reap":
 			_ring(parent, origin, 34.0, color, 0.38)
 			_slash(parent, origin + dir * 16.0, atan2(dir.z, dir.x), color, gem)
 		"heavy_cleave", "rending_strike", "basic_swing", "riposte":
@@ -323,7 +328,11 @@ static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vecto
 			_razor_gale(parent, origin, color)
 		"throat_cut":
 			_throat_cut(parent, origin, dir, color)
-		"tumble", "veil_step":
+		"tumble":
+			_tumble(parent, origin, dir, color, event)
+		"thousand_cuts":
+			_thousand_cuts(parent, origin, dir, color)
+		"veil_step":
 			_puff(parent, origin + Vector3(0, 8, 0), color, 14.0)
 			_slash(parent, origin + dir * 28.0, atan2(dir.z, dir.x), color, gem)
 		"skewer_shot":
@@ -446,6 +455,62 @@ static func _razor_gale(parent: Node3D, origin: Vector3, color: Color) -> void:
 				sprite.queue_free()
 		)
 	_sparks(parent, origin + Vector3(0, 14, 0), tint, 8, 18.0)
+
+
+static func _tumble(parent: Node3D, origin: Vector3, dir: Vector3, color: Color, event: Dictionary) -> void:
+	var tint := color if color != Color("#f0e2c8") else Color("#b8c8a0")
+	var depart := origin
+	if event.has("x2") and event.has("y2"):
+		depart = Vector3(float(event.get("x2", origin.x)), 0.0, float(event.get("y2", origin.z)))
+	var arrive := Vector3(float(event.get("x", origin.x)), 0.0, float(event.get("y", origin.z)))
+	if arrive.distance_to(origin) < 1.0:
+		arrive = origin
+	_ground_decal(parent, depart, 16.0, tint, 0.38, "res://assets/textures/fx_ground_ring.png")
+	_ground_decal(parent, arrive, 22.0, tint, 0.5, "res://assets/textures/fx_ground_ring.png")
+	_puff(parent, depart + Vector3(0, 6, 0), Color("#9a8b78"), 12.0)
+	_puff(parent, arrive + Vector3(0, 5, 0), Color("#9a8b78"), 14.0)
+	var wind := "res://assets/textures/fx_wind_ribbon.png"
+	var gust := "res://assets/textures/fx_charge_gust.png"
+	for i in 4:
+		var along := depart.lerp(arrive, float(i) / 3.0)
+		var sprite := _sprite_node(wind, tint, 16.0)
+		parent.add_child(sprite)
+		sprite.position = along + Vector3(0, 10.0 + float(i % 2) * 2.0, 0)
+		var tween := sprite.create_tween()
+		tween.tween_property(sprite, "position", sprite.position - dir * 10.0 + Vector3(0, 3, 0), 0.42)
+		tween.parallel().tween_property(sprite, "scale", Vector3(1.4, 0.55, 1.0), 0.42)
+		tween.tween_callback(func():
+			if is_instance_valid(sprite):
+				sprite.queue_free()
+		)
+	_sprite(parent, arrive + Vector3(0, 12, 0), gust, tint, 18.0, 0.36)
+	_sprite(parent, arrive + Vector3(0, 14, 0), "res://assets/textures/fx_shadow_mist.png", Color("#dce6cc") if tint == Color("#b8c8a0") else tint, 14.0, 0.4)
+
+
+static func _thousand_cuts(parent: Node3D, origin: Vector3, dir: Vector3, color: Color) -> void:
+	var tint := color if color != Color("#f0e2c8") else Color("#f0e0c0")
+	var steel := Color("#e8eef2") if tint == Color("#f0e0c0") else tint
+	var flurry := "res://assets/textures/fx_flurry_slash.png"
+	var base := atan2(dir.z, dir.x)
+	for i in 8:
+		var yaw := base - 0.7 + float(i % 5) * 0.35
+		var at := origin + Vector3(sin(yaw) * 8.0, 15.0 + float(i % 3), cos(yaw) * 8.0)
+		var slash := _sprite_node(flurry, tint if i % 2 == 0 else steel, 18.0)
+		parent.add_child(slash)
+		slash.position = at
+		slash.rotation.y = yaw
+		var wait := 0.05 + float(i) * 0.12
+		var tween := slash.create_tween()
+		tween.tween_interval(wait)
+		tween.tween_property(slash, "scale", Vector3(1.15, 1.15, 1.15), 0.04)
+		tween.tween_property(slash, "modulate:a", 0.0, 0.08)
+		tween.tween_callback(func():
+			if is_instance_valid(slash):
+				slash.queue_free()
+		)
+		_sparks(parent, at, tint, 2, 10.0)
+	_ground_decal(parent, origin, 20.0, tint, 0.7, "res://assets/textures/fx_ground_ring.png")
+	_puff(parent, origin + Vector3(0, 4, 0), Color("#9a8b78"), 12.0)
 
 
 static func _throat_cut(parent: Node3D, origin: Vector3, dir: Vector3, color: Color) -> void:

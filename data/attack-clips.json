@@ -34,6 +34,8 @@
     "venom_edge": { "dual": 1.133 },
     "razor_gale": { "dual": 1.333 },
     "throat_cut": { "dual": 1.0 },
+    "tumble": { "dual": 0.967 },
+    "thousand_cuts": { "dual": 1.4 },
     "basic_shot": { "bow": 0.8 },
     "split_shot": { "bow": 0.8333 },
     "skewer_shot": { "bow": 1.0 },

@@ -2,7 +2,8 @@
 // A few pooled meshes share geometries. Nothing new is allocated per cast,
 // and hidden slots keep their materials for the next swing.
 // Dread Shout, Pyre Brand, Judgment Leap, Shadow Step, Fan of Knives,
-// Serrated Dance, Venom Edge, Razor Gale, and Throat Cut reuse the same slots.
+// Serrated Dance, Venom Edge, Razor Gale, Throat Cut, Tumble, and Thousand Cuts
+// reuse the same slots.
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -26,6 +27,7 @@ const TEX_URLS = {
   dagger: "/textures/fx_thrown_dagger.png",
   poison: "/textures/fx_poison_drop.png",
   wind: "/textures/fx_wind_ribbon.png",
+  flurry: "/textures/fx_flurry_slash.png",
 };
 
 const STEEL = new THREE.Color(0xf0e2c8);
@@ -47,6 +49,9 @@ const DANCE = new THREE.Color(0xb04040);
 const GALE = new THREE.Color(0xd0d8e0);
 const GALE_BRIGHT = new THREE.Color(0xeef3f6);
 const CUT = new THREE.Color(0xe05050);
+const TUMBLE_PALE = new THREE.Color(0xdce6cc);
+const FLURRY = new THREE.Color(0xf0e0c0);
+const FLURRY_STEEL = new THREE.Color(0xe8eef2);
 
 const AUTHORED = {
   ram_charge: 0xe0a050,
@@ -61,6 +66,8 @@ const AUTHORED = {
   venom_edge: 0x7dcc4a,
   razor_gale: 0xd0d8e0,
   throat_cut: 0xe05050,
+  tumble: 0xb8c8a0,
+  thousand_cuts: 0xf0e0c0,
 };
 
 const KNIFE_SHOTS = 16;
@@ -196,6 +203,8 @@ function prepare(slot) {
   if (gem === "venom_edge") return prepareVenom(slot);
   if (gem === "razor_gale") return prepareGale(slot);
   if (gem === "throat_cut") return prepareCut(slot);
+  if (gem === "tumble") return prepareTumble(slot);
+  if (gem === "thousand_cuts") return prepareFlurry(slot);
   const cleave = gem === "heavy_cleave";
   const whirl = gem === "whirling_reap";
   slot.arc.geometry = cleave ? geos.cleave : geos.basic;
@@ -260,10 +269,18 @@ function resetExtras(slot) {
   for (const puff of slot.mist || []) {
     puff.visible = false;
     puff.material.map = textures.mist || textures.dust;
+    puff.material.blending = THREE.NormalBlending;
   }
   for (const knife of slot.knives || []) knife.visible = false;
-  for (const streak of slot.streaks || []) streak.visible = false;
+  for (const streak of slot.streaks || []) {
+    streak.visible = false;
+    streak.material.map = textures.slash;
+    streak.scale.set(1, 1, 1);
+  }
   for (const ribbon of slot.ribbons || []) ribbon.visible = false;
+  slot.arc.material.map = textures.slash;
+  slot.arcB.material.map = textures.slash;
+  slot.gust.material.map = textures.gust || textures.slash;
 }
 
 function prepareRam(slot) {
@@ -547,6 +564,80 @@ function prepareCut(slot) {
   slot.sparksUser = sparkSeeds(slot);
 }
 
+function prepareTumble(slot) {
+  const tint = castTint(slot, 0xb8c8a0);
+  slot.arc.visible = false;
+  slot.arcB.visible = false;
+  slot.ring.visible = false;
+  slot.crack.visible = false;
+  slot.sparks.visible = false;
+  slot.gust.position.set(0, 0, -6);
+  tintSlash(slot.gust.material, tint);
+  slot.gust.material.map = textures.gust || textures.slash;
+  slot.ground.material.color.setHex(tint);
+  slot.ground.material.map = textures.ring;
+  slot.ground.position.set(0, 0.16, 0);
+  const origin = slot.spec.x2 != null && slot.spec.y2 != null
+    ? localFromWorld(slot, slot.spec.x2, slot.spec.y2)
+    : { x: 0, z: 12 };
+  slot.depart = origin;
+  slot.groundB.material.color.setHex(tint);
+  slot.groundB.material.map = textures.ring;
+  slot.groundB.position.set(origin.x, 0.16, origin.z);
+  (slot.mist || []).forEach((puff) => {
+    puff.material.color.setHex(tint === 0xb8c8a0 ? TUMBLE_PALE.getHex() : tint);
+    puff.material.map = textures.mist || textures.dust;
+    puff.material.blending = THREE.AdditiveBlending;
+  });
+  (slot.ribbons || []).forEach((ribbon) => {
+    ribbon.material.color.setHex(tint);
+    ribbon.material.map = textures.wind || textures.slash;
+  });
+  slot.dustCount = 4;
+  slot.dustScale = 0.92;
+  slot.dust.forEach((puff) => {
+    puff.material.color.copy(DUST);
+    puff.material.map = textures.dust;
+  });
+  slot.sparksUser = sparkSeeds(slot);
+}
+
+function prepareFlurry(slot) {
+  const tint = castTint(slot, 0xf0e0c0);
+  const steel = tint === 0xf0e0c0 ? 0xe8eef2 : tint;
+  slot.dualArcs = true;
+  slot.arc.geometry = geos.basic;
+  slot.arcB.geometry = geos.basic;
+  slot.arc.position.set(-4, 16, 6);
+  slot.arcB.position.set(5, 17, 5);
+  slot.arc.rotation.set(-0.42, 0.55, 0.18);
+  slot.arcB.rotation.set(-0.28, -0.62, -0.22);
+  slot.arc.scale.set(1.08, 1.08, 1.08);
+  slot.arcB.scale.set(0.96, 0.96, 0.96);
+  slot.arc.material.map = textures.flurry || textures.slash;
+  slot.arcB.material.map = textures.flurry || textures.slash;
+  slot.ring.visible = false;
+  slot.crack.visible = false;
+  slot.sparks.visible = false;
+  tintSlash(slot.arc.material, tint);
+  tintSlash(slot.arcB.material, steel);
+  (slot.streaks || []).forEach((streak, index) => {
+    streak.material.map = textures.flurry || textures.slash;
+    tintSlash(streak.material, index % 2 ? steel : tint);
+    streak.scale.set(18, 8, 1);
+  });
+  slot.ground.material.color.setHex(tint);
+  slot.ground.material.map = textures.ring;
+  slot.ground.position.set(0, 0.16, 4);
+  slot.dustCount = 2;
+  slot.dustScale = 0.85;
+  slot.dust.forEach((puff) => {
+    puff.material.color.copy(DUST);
+    puff.material.map = textures.dust;
+  });
+  slot.sparksUser = sparkSeeds(slot);
+}
+
 function prepareRiposte(slot) {
   const tint = castTint(slot, 0xd8c48a);
   slot.arc.geometry = geos.thrust;
@@ -594,6 +685,8 @@ function pose(slot) {
   if (gem === "venom_edge") return poseVenom(slot, age, info);
   if (gem === "razor_gale") return poseGale(slot, age, info);
   if (gem === "throat_cut") return poseCut(slot, age, info);
+  if (gem === "tumble") return poseTumble(slot, age, info);
+  if (gem === "thousand_cuts") return poseFlurry(slot, age, info);
   const [hit0, hit1] = info.hitWindow;
   if (gem === "whirling_reap") {
     const spin = pulse(age, hit0 - 0.02, hit1 + 0.14, 0.06, 0.12);
@@ -861,6 +954,94 @@ function poseRibbons(slot, age, start, end) {
   });
 }
 
+function poseTumble(slot, age, info) {
+  const [hit0, hit1] = info.hitWindow;
+  poseTumbleShimmer(slot, age, 0.04, hit1 + 0.22);
+  const gust = pulse(age, hit0 - 0.04, hit1 + 0.12, 0.05, 0.12);
+  showMesh(slot.gust, gust * 0.62);
+  const stretch = 0.8 + Math.min(1, age / Math.max(0.2, info.impactTime)) * 0.4;
+  slot.gust.scale.set(stretch, 0.85 + gust * 0.2, 1);
+  poseTumbleWind(slot, age, hit0 - 0.02, hit1 + 0.16);
+  const land = pulse(age, info.impactTime - 0.04, info.impactTime + 0.42, 0.04, 0.16);
+  showMesh(slot.ground, land * 0.52);
+  const grow = Math.max(0, Math.min(1, (age - (info.impactTime - 0.04)) / 0.2));
+  const ringSize = 12 + 14 * grow;
+  slot.ground.scale.set(ringSize, ringSize, 1);
+  if (slot.depart) {
+    const leave = pulse(age, 0.02, 0.38, 0.04, 0.14);
+    showMesh(slot.groundB, leave * 0.4);
+    slot.groundB.scale.set(10 + 8 * Math.min(1, age / 0.2), 10 + 8 * Math.min(1, age / 0.2), 1);
+  }
+  poseDust(slot, age, 0.06, hit1 + 0.2, false, true);
+}
+
+function poseTumbleShimmer(slot, age, start, end) {
+  const life = Math.max(0.05, end - start);
+  const u = (age - start) / life;
+  const inside = age >= start && age <= end;
+  (slot.mist || []).forEach((puff, index) => {
+    if (!inside) {
+      puff.visible = false;
+      return;
+    }
+    const fade = Math.sin(Math.min(1, Math.max(0, u)) * Math.PI);
+    const side = index < 2 ? -1 : 1;
+    const local = index % 2;
+    puff.position.set(side * (5 + local * 2), 10 + local * 4 + u * 3, -2 + local * 2);
+    const size = 11 * (0.7 + fade * 0.35);
+    puff.scale.set(size, size, 1);
+    puff.material.opacity = 0.42 * fade;
+    puff.visible = puff.material.opacity > 0.03;
+  });
+}
+
+function poseTumbleWind(slot, age, start, end) {
+  const life = Math.max(0.05, end - start);
+  const u = (age - start) / life;
+  const inside = age >= start && age <= end;
+  (slot.ribbons || []).forEach((ribbon, index) => {
+    if (!inside) {
+      ribbon.visible = false;
+      return;
+    }
+    const fade = Math.sin(Math.min(1, Math.max(0, u)) * Math.PI);
+    const back = -6 - index * 4 - u * 10;
+    ribbon.position.set((index - 1.5) * 3.4, 9 + (index % 2) * 3, back);
+    ribbon.material.rotation = 0.15 * (index - 1.5);
+    ribbon.scale.set(16 + (index % 2) * 3, 5.5, 1);
+    ribbon.material.opacity = 0.62 * fade;
+    ribbon.visible = ribbon.material.opacity > 0.03;
+  });
+}
+
+function poseFlurry(slot, age, info) {
+  const ticks = 8;
+  const interval = 0.12;
+  const start = 0.05;
+  const meshes = [slot.arc, slot.arcB, ...(slot.streaks || [])];
+  meshes.forEach((mesh) => {
+    mesh.visible = false;
+  });
+  for (let i = 0; i < ticks; i++) {
+    const born = start + i * interval;
+    const slash = pulse(age, born, born + 0.11, 0.02, 0.05);
+    if (!(slash > 0.03)) continue;
+    const mesh = meshes[i % meshes.length];
+    const yaw = -0.7 + (i % 5) * 0.35;
+    const pitch = -0.5 + (i % 3) * 0.22;
+    mesh.rotation.set(pitch, yaw, (i % 2 ? -1 : 1) * 0.18);
+    mesh.position.set((i % 2 ? 5 : -5), 15 + (i % 3), 6 + (i % 2));
+    showMesh(mesh, slash * 0.9);
+  }
+  const ring = pulse(age, info.hitWindow[0], info.hitWindow[1] + 0.18, 0.05, 0.14);
+  showMesh(slot.ground, ring * 0.42);
+  const ringU = Math.max(0, Math.min(1, (age - info.hitWindow[0]) / Math.max(0.05, info.hitWindow[1] - info.hitWindow[0])));
+  const ringSize = 12 + 10 * ringU;
+  slot.ground.scale.set(ringSize, ringSize, 1);
+  poseDust(slot, age, info.hitWindow[0], info.hitWindow[1] + 0.12, true);
+  poseSparks(slot, age);
+}
+
 function poseMist(slot, age, start, end, origin, from, to) {
   const life = Math.max(0.05, end - start);
   const u = (age - start) / life;
@@ -1037,6 +1218,7 @@ function sparkSeeds(slot) {
   if (gem === "dread_shout" || gem === "pyre_brand" || gem === "judgment_leap") return batch3Sparks(slot);
   if (gem === "shadow_step" || gem === "fan_of_knives" || gem === "serrated_dance") return batch4Sparks(slot);
   if (gem === "venom_edge" || gem === "razor_gale" || gem === "throat_cut") return batch5Sparks(slot);
+  if (gem === "tumble" || gem === "thousand_cuts") return batch6Sparks(slot);
   for (let i = 0; i < 6; i++) {
     const a = -0.85 + (1.7 * i) / 5;
     const dir = DIR.clone().set(Math.sin(a), 0.25, Math.cos(a)).normalize();
@@ -1170,6 +1352,34 @@ function batch5Sparks(slot) {
       life: gem === "throat_cut" ? 0.2 : 0.28,
       len: gem === "throat_cut" ? 4.4 : 5.2,
       wid: 1.0,
+      color: tint || painted,
+      dir,
+    });
+  }
+  return seeds;
+}
+
+function batch6Sparks(slot) {
+  const gem = slot.spec.gemId;
+  const tint = tintColor(slot);
+  const seeds = [];
+  if (gem === "tumble") return seeds;
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    const fan = -0.55 + (1.1 * i) / Math.max(1, n - 1);
+    const dir = DIR.clone().set(Math.sin(fan) * 0.45, 0.22, Math.cos(fan)).normalize();
+    const painted = i % 2 ? FLURRY_STEEL : FLURRY;
+    seeds.push({
+      x: Math.sin(fan) * 6,
+      y: 15,
+      z: 10 + Math.cos(fan) * 4,
+      vx: Math.sin(fan) * 12,
+      vy: 5 + (i % 3),
+      vz: 8 + Math.cos(fan) * 5,
+      born: 0.05 + i * 0.12,
+      life: 0.16,
+      len: 4.2,
+      wid: 0.95,
       color: tint || painted,
       dir,
     });

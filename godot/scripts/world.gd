@@ -1119,7 +1119,7 @@ func _play_skill_event(event: Dictionary) -> void:
 		if str(event.get("kind", "")) == "skill" or str(event.get("kind", "")) == "skillCast":
 			var gem := str(event.get("gemId", ""))
 			var rain_land := gem == "arrow_rain" and float(event.get("radius", 0.0)) > 0.0
-			var gale_tick := gem == "razor_gale" and event.has("radius")
+			var gale_tick := (gem == "razor_gale" or gem == "thousand_cuts") and event.has("radius")
 			var pitch_tick := gem == "pitch_arrow" and float(event.get("radius", 0.0)) > 0.0
 			if not rain_land and not gale_tick and not pitch_tick:
 				actor.play_skill(gem, str(event.get("style", Network.you.get("style", "sword"))), float(event.get("attackRate", 1.0)))
