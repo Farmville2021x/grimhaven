@@ -464,8 +464,8 @@
   {
     "id": "iron_hide",
     "name": "Iron Hide",
-    "requiredLevel": 4,
-    "price": 14,
+    "requiredLevel": 16,
+    "price": 44,
     "requiresAny": [
       "Guard",
       "Buff"
@@ -476,7 +476,7 @@
     "downside": "It does nothing for a plain attack.",
     "color": "#d8d0c0",
     "quality": "duration",
-    "dropWeight": 2,
+    "dropWeight": 1,
     "effects": {
       "buffMore": 0.25,
       "durationMore": 0.4
@@ -489,8 +489,8 @@
   {
     "id": "echoing_curse",
     "name": "Echoing Curse",
-    "requiredLevel": 16,
-    "price": 44,
+    "requiredLevel": 28,
+    "price": 64,
     "requiresAny": [
       "Curse",
       "Mark"
