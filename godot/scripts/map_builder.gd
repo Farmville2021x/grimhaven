@@ -748,6 +748,18 @@ func _yard_anchor(model_name: String) -> bool:
 	return model_name.begins_with("headstone") or model_name.begins_with("yard_rock") or model_name.begins_with("yard_dead") or model_name == "yard_yew" or model_name == "mausoleum" or model_name == "iron_fence" or model_name == "yard_rail" or model_name == "yard_gate" or model_name == "yard_sarcophagus" or model_name == "yard_column" or model_name == "grave_open" or model_name.begins_with("yard_cliff")
 
 
+func _yard_path_rim(map: Dictionary, col: int, row: int) -> bool:
+	if _yard_tile(map, col, row) != GrimSim.T_PATH:
+		return false
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dz == 0:
+				continue
+			if _yard_tile(map, col + dx, row + dz) != GrimSim.T_PATH:
+				return true
+	return false
+
+
 func _yard_tile(map: Dictionary, col: int, row: int) -> int:
 	var cols := int(map.get("cols", 0))
 	var rows := int(map.get("rows", 0))
@@ -777,12 +789,14 @@ func _yard_scatter(map: Dictionary) -> Node3D:
 	var pebbles: Array[Transform3D] = []
 	var stones: Array[Transform3D] = []
 	var twigs: Array[Transform3D] = []
+	var branches: Array[Transform3D] = []
 	var chips: Array[Transform3D] = []
+	var stone_chips: Array[Transform3D] = []
 	var moss: Array[Transform3D] = []
 	var ferns: Array[Transform3D] = []
 	var anchor_cell := 48.0
 	var anchor_bins := _road_anchor_bins(anchors, anchor_cell)
-	var step := 13.0
+	var step := 11.0
 	var x := step
 	while x < float(cols - 1) * ts:
 		var z := step
@@ -795,59 +809,82 @@ func _yard_scatter(map: Dictionary) -> Node3D:
 				continue
 			var patch := _road_fbm(x / 86.0, z / 86.0)
 			var drift := _road_fbm(x / 31.0 + 8.0, z / 31.0 - 3.0)
-			var near_path := tile == GrimSim.T_PATH
-			var near_anchor := _road_near_anchor_bin(anchor_bins, anchor_cell, x, z, 42.0)
+			var on_path := tile == GrimSim.T_PATH
+			var path_border := (not on_path) and _road_near_tile(map, x, z, GrimSim.T_PATH, 1)
+			var near_wall := _road_near_tile(map, x, z, GrimSim.T_WALL, 1) or _road_near_tile(map, x, z, GrimSim.T_TREE, 1)
+			var near_anchor := _road_near_anchor_bin(anchor_bins, anchor_cell, x, z, 78.0)
 			var cover := patch * 0.62 + drift * 0.38
-			if near_anchor:
-				cover += 0.18
+			if near_anchor or near_wall:
+				cover += 0.16
+			if path_border:
+				cover += 0.10
 			var hx := _road_hash(x * 0.17, z * 0.13)
 			var hz := _road_hash(z * 0.19, x * 0.11)
 			var px := x + (hx - 0.5) * step * 0.85
 			var pz := z + (hz - 0.5) * step * 0.85
-			if GrimSim.is_solid(_yard_tile(map, int(floor(px / ts)), int(floor(pz / ts)))):
+			var placed := _yard_tile(map, int(floor(px / ts)), int(floor(pz / ts)))
+			if GrimSim.is_solid(placed):
 				z += step
 				continue
-			if near_path:
-				var lx := fposmod(px, ts) / ts
-				var lz := fposmod(pz, ts) / ts
-				var edge := lx < 0.22 or lx > 0.78 or lz < 0.22 or lz > 0.78
-				if edge and hx > 0.58:
-					var ps := 1.05 + hz * 0.7
-					pebbles.append(_scatter_xform(px, 0.0, pz, hx * TAU, ps, ps * 0.42, ps * 0.75, 0.0))
-				if edge and hz > 0.90:
-					clumps[0].append(_scatter_xform(px, 0.0, pz, hz * TAU, 0.42, 0.28, 0.42, (hx - 0.5) * 0.12))
+			var placed_col := int(floor(px / ts))
+			var placed_row := int(floor(pz / ts))
+			var path_rim := placed == GrimSim.T_PATH and _yard_path_rim(map, placed_col, placed_row)
+			if placed == GrimSim.T_PATH and not path_rim:
 				z += step
 				continue
-			var accent := near_anchor or cover > 0.70
-			var sparse := cover > 0.84 and hx > 0.82
-			if (accent and cover > 0.58 and hx > 0.46) or sparse:
+			if path_rim:
+				if hx > 0.24:
+					var edge_pebble := 2.3 + hz * 0.9
+					pebbles.append(_scatter_xform(px, 0.0, pz, hx * TAU, edge_pebble, edge_pebble * 0.36, edge_pebble * 0.76, 0.0))
+				if hz > 0.40:
+					stone_chips.append(_scatter_xform(px + 3.0, 0.02, pz - 2.0, hz * TAU, 1.45 + hx * 0.5, 1.0, 1.2 + hz * 0.4, 0.08))
+				if drift > 0.58 and hx > 0.58:
+					stones.append(_scatter_xform(px - 4.0, 0.0, pz + 3.0, hx * TAU, 1.7 + hz * 0.5, 0.32, 1.35, 0.0))
+				if hz > 0.80:
+					clumps[0].append(_scatter_xform(px, 0.0, pz, hz * TAU, 0.46, 0.28, 0.46, (hx - 0.5) * 0.12))
+					clump_colors[0].append(Color(0.74 + hx * 0.08, 0.80 + hz * 0.06, 0.58 + hx * 0.08))
+				if hx > 0.56:
+					twigs.append(_scatter_xform(px, 0.26, pz, hz * TAU, 1.45 + hx * 0.4, 1.15, 1.55 + hz * 0.4, 1.25))
+				z += step
+				continue
+			var verge := path_border or near_wall or near_anchor
+			var drift_band := drift > 0.40 and drift < 0.74
+			var grass_gate := 0.42 if verge else 0.70
+			if (verge or (drift_band and cover > 0.50)) and hx > grass_gate:
 				var kind := 0 if drift < 0.42 else (2 if drift > 0.68 else 1)
-				var sc := 0.92 + hx * 0.7
-				var tall := sc * (0.95 + hz * 0.3) * 0.72
+				var sc := 0.86 + hx * 0.55
+				var tall := sc * (0.90 + hz * 0.24) * 0.68
 				var tilt := (hz - 0.5) * 0.16
 				clumps[kind].append(_scatter_xform(px, 0.0, pz, hx * TAU, sc, tall, sc, tilt))
-				clump_colors[kind].append(Color(0.78 + hx * 0.1, 0.84 + hz * 0.08, 0.62 + hx * 0.1))
-			if cover > 0.52 and near_anchor and hz > 0.68:
-				ferns.append(_scatter_xform(px + 8.0, 0.0, pz - 6.0, hz * TAU, 0.42 + hx * 0.18, 0.42 + hx * 0.18, 0.42 + hx * 0.18, 0.0))
-			if cover <= 0.46 and hx > 0.76:
-				moss.append(_scatter_xform(px, 0.12, pz, hz * TAU, 1.1 + hx, 1.0, 0.9 + hz, 0.0))
-			if (near_anchor or hz > 0.58) and hx > 0.50:
-				var ps2 := 1.6 + hz * 1.0
-				pebbles.append(_scatter_xform(px + 4.0, 0.0, pz - 3.0, hz * TAU, ps2, ps2 * 0.4, ps2 * 0.8, 0.0))
-			if near_anchor and drift > 0.60 and hz > 0.48:
-				stones.append(_scatter_xform(px - 5.0, 0.0, pz + 4.0, hx * TAU, 1.25 + hz, 0.42, 1.0 + hx * 0.4, 0.0))
-			if hx > 0.64:
-				twigs.append(_scatter_xform(px, 0.32, pz, hz * TAU, 1.15 + hx * 0.6, 1.1, 1.3 + hz * 0.7, 1.25))
+				clump_colors[kind].append(Color(0.76 + hx * 0.08, 0.82 + hz * 0.06, 0.60 + hx * 0.08))
+			if (verge or drift_band) and hz > (0.56 if verge else 0.82):
+				var fern_scale := 0.40 + hx * 0.16
+				ferns.append(_scatter_xform(px + 7.0, 0.0, pz - 5.0, hz * TAU, fern_scale, fern_scale, fern_scale, 0.0))
+			if cover <= 0.48 and hx > 0.74:
+				moss.append(_scatter_xform(px, 0.10, pz, hz * TAU, 1.15 + hx, 1.0, 0.95 + hz, 0.0))
+			if hx > (0.32 if verge else 0.74):
+				var ps2 := 2.15 + hz * 1.0
+				pebbles.append(_scatter_xform(px + 4.0, 0.0, pz - 3.0, hz * TAU, ps2, ps2 * 0.34, ps2 * 0.76, 0.0))
+			if (verge or drift > 0.60) and hz > (0.46 if verge else 0.78):
+				stones.append(_scatter_xform(px - 5.0, 0.0, pz + 4.0, hx * TAU, 1.7 + hz * 0.55, 0.32, 1.35 + hx * 0.25, 0.0))
+			if (verge or hx > 0.80) and hz > 0.50:
+				stone_chips.append(_scatter_xform(px + 2.0, 0.02, pz + 2.0, hx * TAU, 1.35 + hz * 0.45, 1.0, 1.15 + hx * 0.3, 0.1))
+			if hx > (0.46 if verge else 0.84):
+				twigs.append(_scatter_xform(px, 0.28, pz, hz * TAU, 1.45 + hx * 0.45, 1.15, 1.55 + hz * 0.45, 1.25))
+			if verge and hz > 0.70:
+				branches.append(_scatter_xform(px - 3.0, 0.30, pz + 2.0, hx * TAU, 1.55 + hz * 0.35, 1.15, 1.65 + hx * 0.3, 1.15))
 			if near_anchor and hz > 0.74:
-				chips.append(_scatter_xform(px + 3.0, 0.18, pz + 2.0, hx * TAU, 0.9 + hz, 0.7, 1.1, 0.15))
+				chips.append(_scatter_xform(px + 3.0, 0.14, pz + 2.0, hx * TAU, 0.95 + hz, 0.7, 1.1, 0.15))
 			z += step
 		x += step
 	for kind in 3:
 		_add_scatter_mesh(root, _grass_clump_mesh(kind, true), clumps[kind], clump_colors[kind])
-	_add_scatter_mesh(root, _pebble_mesh(), pebbles, [])
-	_add_scatter_mesh(root, _fieldstone_mesh(), stones, [])
-	_add_scatter_mesh(root, _twig_mesh(), twigs, [])
+	_add_scatter_mesh(root, _yard_pebble_mesh(), pebbles, [])
+	_add_scatter_mesh(root, _yard_stone_mesh(), stones, [])
+	_add_scatter_mesh(root, _yard_twig_mesh(), twigs, [])
+	_add_scatter_mesh(root, _yard_branch_mesh(), branches, [])
 	_add_scatter_mesh(root, _bark_chip_mesh(), chips, [])
+	_add_scatter_mesh(root, _yard_stone_chip_mesh(), stone_chips, [])
 	_add_scatter_mesh(root, _moss_patch_mesh(), moss, [])
 	_add_model_scatter(root, "yard_fern", ferns)
 	return root
@@ -1055,6 +1092,71 @@ func _grass_tri(st: SurfaceTool, a: Vector3, ca: Color, na: Vector3, b: Vector3,
 	st.add_vertex(c)
 
 
+func _yard_pebble_mesh() -> ArrayMesh:
+	return _rock_mesh(Color(0.40, 0.37, 0.32), 1.4, 0.40, 1.1)
+
+
+func _yard_stone_mesh() -> ArrayMesh:
+	return _rock_mesh(Color(0.30, 0.32, 0.27), 1.9, 0.34, 1.45)
+
+
+func _yard_stone_chip_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.36, 0.34, 0.30)
+	mat.roughness = 0.96
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	var pts := [
+		Vector3(-1.3, 0.02, -0.5),
+		Vector3(0.2, 0.05, -1.1),
+		Vector3(1.4, 0.02, -0.2),
+		Vector3(0.7, 0.04, 1.0),
+		Vector3(-1.0, 0.03, 0.8),
+	]
+	for i in range(1, pts.size() - 1):
+		st.add_vertex(pts[0])
+		st.add_vertex(pts[i])
+		st.add_vertex(pts[i + 1])
+	st.generate_normals()
+	return st.commit()
+
+
+func _yard_branch_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.34, 0.25, 0.15)
+	mat.roughness = 0.9
+	st.set_material(mat)
+	_yard_branch_stick(st, Vector3(0.0, 0.0, -3.4), Vector3(0.2, 0.05, 3.6), 0.18)
+	_yard_branch_stick(st, Vector3(0.1, 0.02, 0.2), Vector3(2.2, 0.08, 1.6), 0.10)
+	st.generate_normals()
+	return st.commit()
+
+
+func _yard_branch_stick(st: SurfaceTool, a: Vector3, b: Vector3, radius: float) -> void:
+	var dir := (b - a).normalized()
+	var side := dir.cross(Vector3.UP)
+	if side.length() < 0.01:
+		side = dir.cross(Vector3.RIGHT)
+	side = side.normalized() * radius
+	var up := dir.cross(side).normalized() * radius
+	for s in 5:
+		var a0 := TAU * float(s) / 5.0
+		var a1 := TAU * float(s + 1) / 5.0
+		var o0 := side * cos(a0) + up * sin(a0)
+		var o1 := side * cos(a1) + up * sin(a1)
+		st.add_vertex(a + o0)
+		st.add_vertex(a + o1)
+		st.add_vertex(b + o1 * 0.45)
+		st.add_vertex(a + o0)
+		st.add_vertex(b + o1 * 0.45)
+		st.add_vertex(b + o0 * 0.45)
+
+
 func _pebble_mesh() -> ArrayMesh:
 	return _rock_mesh(Color(0.34, 0.31, 0.27), 1.15, 0.55, 0.9)
 
@@ -1088,6 +1190,27 @@ func _rock_mesh(color: Color, rx: float, ry: float, rz: float) -> ArrayMesh:
 			st.add_vertex(p00)
 			st.add_vertex(p11)
 			st.add_vertex(p01)
+	st.generate_normals()
+	return st.commit()
+
+
+func _yard_twig_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.36, 0.27, 0.16)
+	mat.roughness = 0.9
+	st.set_material(mat)
+	for s in 5:
+		var a0 := TAU * float(s) / 5.0
+		var a1 := TAU * float(s + 1) / 5.0
+		var r := 0.18
+		st.add_vertex(Vector3(cos(a0) * r, sin(a0) * r, -2.8))
+		st.add_vertex(Vector3(cos(a1) * r, sin(a1) * r, -2.8))
+		st.add_vertex(Vector3(cos(a1) * r * 0.35, sin(a1) * r * 0.35, 3.0))
+		st.add_vertex(Vector3(cos(a0) * r, sin(a0) * r, -2.8))
+		st.add_vertex(Vector3(cos(a1) * r * 0.35, sin(a1) * r * 0.35, 3.0))
+		st.add_vertex(Vector3(cos(a0) * r * 0.35, sin(a0) * r * 0.35, 3.0))
 	st.generate_normals()
 	return st.commit()
 

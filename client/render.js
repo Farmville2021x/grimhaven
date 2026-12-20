@@ -1319,6 +1319,17 @@ function yardAnchorModel(name) {
   return name.startsWith("headstone") || name.startsWith("yard_rock") || name.startsWith("yard_dead") || name === "yard_yew" || name === "mausoleum" || name === "iron_fence" || name === "yard_rail" || name === "yard_gate" || name === "yard_sarcophagus" || name === "yard_column" || name === "grave_open" || name.startsWith("yard_cliff");
 }
 
+function yardPathRim(map, col, row) {
+  if (yardTileAt(map, col, row) !== T.PATH) return false;
+  for (let dz = -1; dz <= 1; dz++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dz === 0) continue;
+      if (yardTileAt(map, col + dx, row + dz) !== T.PATH) return true;
+    }
+  }
+  return false;
+}
+
 function yardTileAt(map, col, row) {
   if (col < 0 || row < 0 || col >= map.cols || row >= map.rows) return T.WALL;
   return map.tiles[row * map.cols + col];
@@ -1329,7 +1340,9 @@ function scatterYardGrass(map) {
   const pebbles = [];
   const stones = [];
   const twigs = [];
+  const branches = [];
   const chips = [];
+  const stoneChips = [];
   const moss = [];
   const ferns = [];
   const anchors = (map.props || []).filter((prop) => yardAnchorModel(prop.model || ""));
@@ -1339,7 +1352,7 @@ function scatterYardGrass(map) {
     return dx * dx + dz * dz <= radius * radius;
   });
   const ts = map.tileSize;
-  const step = 13;
+  const step = 11;
   for (let x = step; x < (map.cols - 1) * ts; x += step) {
     for (let z = step; z < (map.rows - 1) * ts; z += step) {
       const col = Math.floor(x / ts);
@@ -1348,37 +1361,47 @@ function scatterYardGrass(map) {
       if (tile === T.WALL || tile === T.WELL || tile === T.WATER || tile === T.TREE) continue;
       const patch = roadFbm(x / 86, z / 86);
       const drift = roadFbm(x / 31 + 8, z / 31 - 3);
-      const nearPath = tile === T.PATH;
-      const anchored = nearAnchor(x, z, 42);
+      const onPath = tile === T.PATH;
+      const pathBorder = !onPath && roadNearTile(map, x, z, T.PATH, 1);
+      const nearWall = roadNearTile(map, x, z, T.WALL, 1) || roadNearTile(map, x, z, T.TREE, 1);
+      const anchored = nearAnchor(x, z, 78);
       let cover = patch * 0.62 + drift * 0.38;
-      if (anchored) cover += 0.18;
+      if (anchored || nearWall) cover += 0.16;
+      if (pathBorder) cover += 0.10;
       const hx = roadHash(x * 0.17, z * 0.13);
       const hz = roadHash(z * 0.19, x * 0.11);
       const px = x + (hx - 0.5) * step * 0.85;
       const pz = z + (hz - 0.5) * step * 0.85;
       const placed = yardTileAt(map, Math.floor(px / ts), Math.floor(pz / ts));
       if (placed === T.WALL || placed === T.WELL || placed === T.WATER || placed === T.TREE) continue;
-      if (nearPath) {
-        const lx = ((px % ts) + ts) % ts / ts;
-        const lz = ((pz % ts) + ts) % ts / ts;
-        const edge = lx < 0.22 || lx > 0.78 || lz < 0.22 || lz > 0.78;
-        if (edge && hx > 0.58) pebbles.push([px, 0, pz, hx * Math.PI * 2, 1.05 + hz * 0.7]);
-        if (edge && hz > 0.90) clumps[0].push([px, 0, pz, hz * Math.PI * 2, 0.42, 0.28, 0.82]);
+      const placedCol = Math.floor(px / ts);
+      const placedRow = Math.floor(pz / ts);
+      const pathRim = placed === T.PATH && yardPathRim(map, placedCol, placedRow);
+      if (placed === T.PATH && !pathRim) continue;
+      if (pathRim) {
+        if (hx > 0.24) pebbles.push([px, 0, pz, hx * Math.PI * 2, 2.3 + hz * 0.9]);
+        if (hz > 0.40) stoneChips.push([px + 3, 0.02, pz - 2, hz * Math.PI * 2, 1.45 + hx * 0.5]);
+        if (drift > 0.58 && hx > 0.58) stones.push([px - 4, 0, pz + 3, hx * Math.PI * 2, 1.7 + hz * 0.5]);
+        if (hz > 0.80) clumps[0].push([px, 0, pz, hz * Math.PI * 2, 0.46, 0.28, 0.76]);
+        if (hx > 0.56) twigs.push([px, 0.26, pz, hz * Math.PI * 2, 1.45 + hx * 0.4]);
         continue;
       }
-      const accent = anchored || cover > 0.70;
-      const sparse = cover > 0.84 && hx > 0.82;
-      if ((accent && cover > 0.58 && hx > 0.46) || sparse) {
+      const verge = pathBorder || nearWall || anchored;
+      const driftBand = drift > 0.40 && drift < 0.74;
+      const grassGate = verge ? 0.42 : 0.70;
+      if ((verge || (driftBand && cover > 0.50)) && hx > grassGate) {
         const kind = drift < 0.42 ? 0 : drift > 0.68 ? 2 : 1;
-        const sc = 0.92 + hx * 0.7;
-        clumps[kind].push([px, 0, pz, hx * Math.PI * 2, sc, sc * (0.95 + hz * 0.3) * 0.72, 0.8 + hx * 0.1]);
+        const sc = 0.86 + hx * 0.55;
+        clumps[kind].push([px, 0, pz, hx * Math.PI * 2, sc, sc * (0.90 + hz * 0.24) * 0.68, 0.76 + hx * 0.08]);
       }
-      if (cover > 0.52 && anchored && hz > 0.68) ferns.push([px + 8, 0, pz - 6, hz * Math.PI * 2, 0.42 + hx * 0.18]);
-      if (cover <= 0.46 && hx > 0.76) moss.push([px, 0.12, pz, hz * Math.PI * 2, 1.1 + hx]);
-      if ((anchored || hz > 0.58) && hx > 0.50) pebbles.push([px + 4, 0, pz - 3, hz * Math.PI * 2, 1.6 + hz]);
-      if (anchored && drift > 0.60 && hz > 0.48) stones.push([px - 5, 0, pz + 4, hx * Math.PI * 2, 1.25 + hz]);
-      if (hx > 0.64) twigs.push([px, 0.32, pz, hz * Math.PI * 2, 1.15 + hx * 0.6]);
-      if (anchored && hz > 0.74) chips.push([px + 3, 0.18, pz + 2, hx * Math.PI * 2, 0.9 + hz]);
+      if ((verge || driftBand) && hz > (verge ? 0.56 : 0.82)) ferns.push([px + 7, 0, pz - 5, hz * Math.PI * 2, 0.40 + hx * 0.16]);
+      if (cover <= 0.48 && hx > 0.74) moss.push([px, 0.10, pz, hz * Math.PI * 2, 1.15 + hx]);
+      if (hx > (verge ? 0.32 : 0.74)) pebbles.push([px + 4, 0, pz - 3, hz * Math.PI * 2, 2.15 + hz * 1.0]);
+      if ((verge || drift > 0.60) && hz > (verge ? 0.46 : 0.78)) stones.push([px - 5, 0, pz + 4, hz * Math.PI * 2, 1.7 + hz * 0.55]);
+      if ((verge || hx > 0.80) && hz > 0.50) stoneChips.push([px + 2, 0.02, pz + 2, hz * Math.PI * 2, 1.35 + hz * 0.45]);
+      if (hx > (verge ? 0.46 : 0.84)) twigs.push([px, 0.28, pz, hz * Math.PI * 2, 1.45 + hx * 0.45]);
+      if (verge && hz > 0.70) branches.push([px - 3, 0.30, pz + 2, hz * Math.PI * 2, 1.55 + hz * 0.35]);
+      if (anchored && hz > 0.74) chips.push([px + 3, 0.14, pz + 2, hx * Math.PI * 2, 0.95 + hz]);
     }
   }
   const add = (geo, mat, spots, mode) => {
@@ -1388,10 +1411,10 @@ function scatterYardGrass(map) {
     const color = new THREE.Color();
     spots.forEach((spot, i) => {
       dummy.position.set(spot[0], spot[1], spot[2]);
-      const flat = mode === "chip" || mode === "moss";
-      dummy.rotation.set(mode === "twig" ? 1.25 : flat ? -Math.PI / 2 : 0, spot[3], 0);
+      const flat = mode === "chip" || mode === "moss" || mode === "stonechip";
+      dummy.rotation.set(mode === "twig" || mode === "branch" ? 1.25 : flat ? -Math.PI / 2 : 0, spot[3], 0);
       if (mode === "clump") dummy.scale.set(spot[4], spot[5], spot[4]);
-      else if (mode === "pebble" || mode === "stone") dummy.scale.set(spot[4], spot[4] * 0.42, spot[4] * 0.8);
+      else if (mode === "pebble" || mode === "stone") dummy.scale.set(spot[4], spot[4] * 0.36, spot[4] * 0.78);
       else dummy.scale.setScalar(spot[4] || 1);
       dummy.updateMatrix();
       inst.setMatrixAt(i, dummy.matrix);
@@ -1409,10 +1432,12 @@ function scatterYardGrass(map) {
   add(roadGrassClumpGeometry(0, true), grassMat(), clumps[0], "clump");
   add(roadGrassClumpGeometry(1, true), grassMat(), clumps[1], "clump");
   add(roadGrassClumpGeometry(2, true), grassMat(), clumps[2], "clump");
-  add(new THREE.SphereGeometry(1.15, 6, 4), new THREE.MeshStandardMaterial({ color: 0x4a453c, roughness: 0.94 }), pebbles, "pebble");
-  add(new THREE.SphereGeometry(1.7, 6, 4), new THREE.MeshStandardMaterial({ color: 0x3f3b34, roughness: 0.94 }), stones, "stone");
-  add(new THREE.CylinderGeometry(0.06, 0.16, 5.2, 5), new THREE.MeshStandardMaterial({ color: 0x3d2b1a, roughness: 0.9 }), twigs, "twig");
+  add(new THREE.SphereGeometry(1.35, 6, 4), new THREE.MeshStandardMaterial({ color: 0x666056, roughness: 0.94 }), pebbles, "pebble");
+  add(new THREE.SphereGeometry(1.9, 6, 4), new THREE.MeshStandardMaterial({ color: 0x55584c, roughness: 0.94 }), stones, "stone");
+  add(new THREE.CylinderGeometry(0.07, 0.18, 5.6, 5), new THREE.MeshStandardMaterial({ color: 0x5c4630, roughness: 0.9 }), twigs, "twig");
+  add(new THREE.CylinderGeometry(0.08, 0.2, 7.2, 5), new THREE.MeshStandardMaterial({ color: 0x57402a, roughness: 0.9 }), branches, "branch");
   add(new THREE.CircleGeometry(1.1, 5), new THREE.MeshStandardMaterial({ color: 0x332418, roughness: 0.92, side: THREE.DoubleSide }), chips, "chip");
+  add(new THREE.CircleGeometry(1.2, 5), new THREE.MeshStandardMaterial({ color: 0x5c574e, roughness: 0.96, side: THREE.DoubleSide }), stoneChips, "stonechip");
   add(new THREE.CircleGeometry(1.5, 6), new THREE.MeshStandardMaterial({ color: 0x1a2412, roughness: 0.96, side: THREE.DoubleSide }), moss, "moss");
   terrainGroup.userData.yardFerns = ferns;
   placeYardPlantScatter(map);
