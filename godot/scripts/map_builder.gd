@@ -38,6 +38,8 @@ func build(map: Dictionary) -> Node3D:
 		root.add_child(_barrow_scatter(map))
 	if _art == "kit":
 		root.add_child(_town_scatter(map))
+	if _art == "crypt":
+		root.add_child(_crypt_scatter(map))
 	root.add_child(_props(map))
 	GrimModels.ensure_tree_materials(root)
 	return root
@@ -60,6 +62,8 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 		return _road_terrain(map)
 	if art == "kit":
 		return _town_terrain(map)
+	if art == "crypt":
+		return _crypt_terrain(map)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for row in rows:
@@ -97,6 +101,8 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 		inst.material_override = _barrow_ground_material()
 	elif art == "road":
 		inst.material_override = _road_ground_material()
+	elif art == "crypt":
+		inst.material_override = _crypt_ground_material()
 	else:
 		var mat := StandardMaterial3D.new()
 		mat.roughness = 0.92
@@ -111,6 +117,193 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	inst.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	return inst
+
+
+func _crypt_ground_material() -> Material:
+	var shader := load("res://shaders/crypt_ground.gdshader")
+	var flag := _load_tex("res://assets/textures/crypt_flag_albedo.jpg")
+	var mortar := _load_tex("res://assets/textures/crypt_mortar_albedo.jpg")
+	if shader is Shader and flag and mortar:
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("flag_tex", flag)
+		mat.set_shader_parameter("mortar_tex", mortar)
+		var pairs := {
+			"flag_n": "crypt_flag_normal.jpg",
+			"mortar_n": "crypt_mortar_normal.jpg",
+			"flag_h": "crypt_flag_height.png",
+			"mortar_h": "crypt_mortar_height.png",
+			"flag_r": "crypt_flag_rough.png",
+			"mortar_r": "crypt_mortar_rough.png",
+			"flag_ao": "crypt_flag_ao.png",
+			"mortar_ao": "crypt_mortar_ao.png",
+		}
+		for key in pairs.keys():
+			var tex := _load_tex("res://assets/textures/" + str(pairs[key]))
+			if tex:
+				mat.set_shader_parameter(key, tex)
+		mat.set_shader_parameter("normal_depth", 1.55)
+		return mat
+	var fallback := StandardMaterial3D.new()
+	fallback.roughness = 0.82
+	fallback.metallic = 0.0
+	if flag:
+		fallback.albedo_texture = flag
+		fallback.uv1_scale = Vector3(1.0 / 86.0, 1.0 / 86.0, 1.0)
+		fallback.texture_repeat = true
+	return fallback
+
+
+func _crypt_terrain(map: Dictionary) -> MeshInstance3D:
+	var cols := int(map.get("cols", 0))
+	var rows := int(map.get("rows", 0))
+	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
+	var tiles: Array = map.get("tiles", [])
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in rows:
+		for col in cols:
+			var i := row * cols + col
+			if i >= tiles.size():
+				continue
+			var x0 := col * ts
+			var z0 := row * ts
+			var x1 := x0 + ts
+			var z1 := z0 + ts
+			_quad(st, x0, z0, x1, z1, 0.0, Color.WHITE)
+	st.generate_normals()
+	var inst := MeshInstance3D.new()
+	inst.mesh = st.commit()
+	inst.name = "Ground"
+	inst.material_override = _crypt_ground_material()
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	inst.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	return inst
+
+
+func _crypt_near_wall(map: Dictionary, col: int, row: int, radius: int) -> bool:
+	for dz in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			var tile := _town_tile(map, col + dx, row + dz)
+			if tile == GrimSim.T_WALL or tile == GrimSim.T_WELL:
+				return true
+	return false
+
+
+func _crypt_scatter(map: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = "CryptScatter"
+	var cols := int(map.get("cols", 0))
+	var rows := int(map.get("rows", 0))
+	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
+	var boss: Dictionary = map.get("boss", {})
+	var boss_col := float(boss.get("col", cols * 0.5))
+	var boss_row := float(boss.get("row", rows * 0.5))
+	var pebbles: Array[Transform3D] = []
+	var shards: Array[Transform3D] = []
+	var rubble: Array[Transform3D] = []
+	var moss: Array[Transform3D] = []
+	var roots: Array[Transform3D] = []
+	var bones: Array[Transform3D] = []
+	var step := 18.0
+	var x := step
+	while x < float(cols - 1) * ts:
+		var z := step
+		while z < float(rows - 1) * ts:
+			var col := int(floor(x / ts))
+			var row := int(floor(z / ts))
+			var tile := _town_tile(map, col, row)
+			if tile == GrimSim.T_WALL or tile == GrimSim.T_WELL or tile == GrimSim.T_BRIDGE:
+				z += step
+				continue
+			if not _crypt_near_wall(map, col, row, 1):
+				z += step
+				continue
+			var hx := _road_hash(x * 0.17, z * 0.13)
+			var hz := _road_hash(z * 0.19, x * 0.11)
+			var px := x + (hx - 0.5) * step * 0.7
+			var pz := z + (hz - 0.5) * step * 0.7
+			var pcol := int(floor(px / ts))
+			var prow := int(floor(pz / ts))
+			if pcol < 1 or prow < 1 or pcol >= cols - 1 or prow >= rows - 1:
+				z += step
+				continue
+			if _town_tile(map, pcol, prow) == GrimSim.T_WALL:
+				z += step
+				continue
+			if Vector2(pcol, prow).distance_to(Vector2(boss_col, boss_row)) < 6.4:
+				z += step
+				continue
+			if hx > 0.42:
+				var ps := 2.4 + hz * 1.2
+				pebbles.append(_scatter_xform(px, 0.55, pz, hz * TAU, ps, ps * 0.42, ps * 0.8, 0.0))
+			if hz > 0.55:
+				shards.append(_scatter_xform(px + 3.0, 0.12, pz - 2.0, hx * TAU, 2.6 + hx * 1.1, 0.42, 1.8 + hz * 0.5, 0.0))
+			if hx > 0.68:
+				var rs := 3.1 + hz
+				rubble.append(_scatter_xform(px - 2.0, 0.7, pz + 3.0, hz * TAU, rs, rs * 0.48, rs * 0.82, 0.0))
+			if hz > 0.48:
+				var ms := 2.1 + hx
+				moss.append(_scatter_xform(px, 0.42, pz, hx * TAU, ms, ms * 0.38, ms * 0.82, 0.0))
+			if hx > 0.74:
+				roots.append(_scatter_xform(px + 1.0, 0.55, pz - 1.0, hz * TAU, 1.6 + hz * 0.6, 1.2, 1.5 + hx * 0.4, 1.15))
+			if hz > 0.82:
+				bones.append(_scatter_xform(px - 3.0, 0.28, pz + 2.0, hx * TAU, 1.5 + hx * 0.5, 1.5 + hx * 0.5, 1.5 + hx * 0.5, 0.2))
+			z += step
+		x += step
+	_add_scatter_mesh(root, _crypt_pebble_mesh(), pebbles, [])
+	_add_scatter_mesh(root, _crypt_shard_mesh(), shards, [])
+	_add_scatter_mesh(root, _crypt_rubble_mesh(), rubble, [])
+	_add_scatter_mesh(root, _crypt_moss_mesh(), moss, [])
+	_add_scatter_mesh(root, _crypt_root_mesh(), roots, [])
+	_add_scatter_mesh(root, _crypt_bone_mesh(), bones, [])
+	return root
+
+
+func _crypt_pebble_mesh() -> Mesh:
+	return _rock_mesh(Color(0.28, 0.27, 0.25), 1.15, 0.55, 0.9)
+
+
+func _crypt_rubble_mesh() -> Mesh:
+	return _rock_mesh(Color(0.22, 0.21, 0.2), 1.8, 0.42, 1.35)
+
+
+func _crypt_moss_mesh() -> Mesh:
+	return _rock_mesh(Color(0.12, 0.16, 0.1), 1.35, 0.42, 1.15)
+
+
+func _crypt_root_mesh() -> Mesh:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.08
+	mesh.bottom_radius = 0.16
+	mesh.height = 3.2
+	mesh.radial_segments = 6
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#2a2418")
+	mat.roughness = 0.92
+	mesh.material = mat
+	return mesh
+
+
+func _crypt_shard_mesh() -> Mesh:
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(1.6, 0.28, 1.1)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#45423c")
+	mat.roughness = 0.9
+	mesh.material = mat
+	return mesh
+
+
+func _crypt_bone_mesh() -> Mesh:
+	var mesh := CapsuleMesh.new()
+	mesh.radius = 0.16
+	mesh.height = 1.6
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#6a6558")
+	mat.roughness = 0.78
+	mesh.material = mat
+	return mesh
 
 
 func _town_ground_material() -> Material:
@@ -1889,6 +2082,10 @@ func _spawn_batches(root: Node3D, path: String, list: Array) -> void:
 			var inst := MultiMeshInstance3D.new()
 			inst.multimesh = multi
 			_bind_multimesh_material(inst, mesh)
+			if _art == "crypt" and (model_name.begins_with("crypt_face") or model_name.begins_with("crypt_cap") or model_name == "crypt_corner"):
+				inst.material_override = _crypt_wall_material(model_name.contains("moss"), model_name.begins_with("crypt_cap"))
+			if _art == "crypt" and model_name == "iron_grate":
+				inst.material_override = _crypt_grate_material()
 			inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			inst.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			if small:
@@ -2204,12 +2401,72 @@ func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 		mesh_node.set_surface_override_material(i, null)
 
 
+func _crypt_wall_material(moss: bool, cap: bool = false) -> Material:
+	var mat := StandardMaterial3D.new()
+	var albedo := _load_tex("res://assets/textures/" + ("crypt_moss_albedo.jpg" if moss else "crypt_wall_albedo.jpg"))
+	var nrm := _load_tex("res://assets/textures/" + ("crypt_moss_normal.jpg" if moss else "crypt_wall_normal.jpg"))
+	var rough := _load_tex("res://assets/textures/" + ("crypt_moss_rough.png" if moss else "crypt_wall_rough.png"))
+	var ao := _load_tex("res://assets/textures/" + ("crypt_moss_ao.png" if moss else "crypt_wall_ao.png"))
+	if albedo:
+		mat.albedo_texture = albedo
+		mat.uv1_scale = Vector3(0.42, 0.42, 1.0)
+		mat.texture_repeat = true
+	mat.albedo_color = Color(0.2, 0.21, 0.22) if cap else Color(0.7, 0.74, 0.78)
+	mat.roughness = 0.9
+	mat.metallic = 0.0
+	if nrm:
+		mat.normal_enabled = true
+		mat.normal_texture = nrm
+		mat.normal_scale = 1.6
+	if rough:
+		mat.roughness_texture = rough
+	if ao:
+		mat.ao_enabled = true
+		mat.ao_texture = ao
+	return mat
+
+
+func _crypt_grate_material() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.16, 0.15, 0.14)
+	mat.roughness = 0.72
+	mat.metallic = 0.55
+	return mat
+
+
+func _paint_crypt_grate(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh:
+			var mat := _crypt_grate_material()
+			for i in mesh_node.mesh.get_surface_count():
+				mesh_node.set_surface_override_material(i, mat)
+	for child in node.get_children():
+		_paint_crypt_grate(child)
+
+
+func _paint_crypt_wall(node: Node, model_name: String) -> void:
+	if node is MeshInstance3D:
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh:
+			var moss := model_name.contains("moss")
+			var mat := _crypt_wall_material(moss, model_name.begins_with("crypt_cap"))
+			for i in mesh_node.mesh.get_surface_count():
+				mesh_node.set_surface_override_material(i, mat)
+	for child in node.get_children():
+		_paint_crypt_wall(child, model_name)
+
+
 func _apply_prop_draw(root: Node, model_name: String) -> void:
 	var shadows := _casts_shadow(model_name)
 	var small := _is_small(model_name)
 	_paint_draw(root, shadows, small)
 	if ((_art == "road" or _art == "kit") and (model_name.begins_with("road_dead") or model_name == "road_snag" or model_name == "road_alder" or model_name == "road_beech")) or ((_art == "graveyard" or _art == "barrow") and model_name.begins_with("yard_dead")):
 		_darken_bark(root)
+	if _art == "crypt" and (model_name.begins_with("crypt_face") or model_name.begins_with("crypt_cap") or model_name == "crypt_corner"):
+		_paint_crypt_wall(root, model_name)
+	if _art == "crypt" and model_name == "iron_grate":
+		_paint_crypt_grate(root)
 
 
 func _darken_bark(node: Node) -> void:
@@ -2242,34 +2499,35 @@ func _paint_draw(node: Node, shadows: bool, small: bool) -> void:
 
 
 func _maybe_light(node: Node3D, prop: Dictionary) -> bool:
-	if _lights >= (28 if _art == "road" or _art == "barrow" else 16):
+	if _lights >= (40 if _art == "crypt" else (28 if _art == "road" or _art == "barrow" else 16)):
 		return false
 	var light := str(prop.get("light", ""))
 	var kind := str(prop.get("kind", ""))
 	var model_name := str(prop.get("model", ""))
 	var warm := light == "torch" or light == "lantern" or kind == "fire" or kind == "torch" or kind == "brazier"
-	if not warm and model_name != "crypt_brazier" and model_name != "campfire" and model_name != "town_brazier" and model_name != "town_torch" and model_name != "yard_brazier" and model_name != "yard_lantern" and model_name != "road_brazier" and model_name != "road_lantern":
+	if not warm and model_name != "crypt_brazier" and model_name != "crypt_sconce" and model_name != "campfire" and model_name != "town_brazier" and model_name != "town_torch" and model_name != "yard_brazier" and model_name != "yard_lantern" and model_name != "road_brazier" and model_name != "road_lantern":
 		return false
 	var town := _art == "kit"
 	var yard := _art == "graveyard"
 	var road := _art == "road"
 	var barrow := _art == "barrow"
+	var crypt := _art == "crypt"
 	var omni := OmniLight3D.new()
-	omni.light_color = Color("#ff7820") if town or yard or road or barrow else (Color("#ffc090") if light != "lantern" else Color("#ffd8a8"))
-	# Grimhaven tiles are 32 world units. Town, graveyard, North Road, and Barrow Downs fires need a wide, hot pool
+	omni.light_color = Color("#ff7820") if town or yard or road or barrow or crypt else (Color("#ffc090") if light != "lantern" else Color("#ffd8a8"))
+	# Grimhaven tiles are 32 world units. Town, graveyard, North Road, Barrow Downs, and crypt fires need a wide, hot pool
 	# so the orange fire reads across several tiles against the cool rain ambient.
-	omni.light_energy = 18.0 if town or yard or road or barrow else 1.6
-	omni.omni_range = 280.0 if town or yard or road or barrow else 96.0
-	omni.omni_attenuation = 1.15 if town or yard or road or barrow else 1.0
-	omni.light_specular = 0.85 if town or yard or road or barrow else 0.5
+	omni.light_energy = 18.0 if town or yard or road or barrow else (20.0 if crypt else 1.6)
+	omni.omni_range = 280.0 if town or yard or road or barrow or crypt else 96.0
+	omni.omni_attenuation = 1.15 if town or yard or road or barrow or crypt else 1.0
+	omni.light_specular = 0.85 if town or yard or road or barrow or crypt else 0.5
 	omni.shadow_enabled = road
 	var lantern := (yard or road or barrow) and (light == "lantern" or model_name == "yard_lantern" or model_name == "road_lantern")
 	# Lantern cage hangs off the curved arm. Braziers keep the coal bed.
-	omni.position = Vector3(9.0 if lantern else 0.0, 40.0 if lantern else (28.0 if town or yard or road or barrow else 16.0), 0)
+	omni.position = Vector3(9.0 if lantern else 0.0, 40.0 if lantern else (28.0 if town or yard or road or barrow or crypt else 16.0), 0)
 	node.add_child(omni)
 	if lantern:
 		node.add_child(_lantern_glow())
-	elif town or yard or road or barrow:
+	elif town or yard or road or barrow or crypt:
 		node.add_child(_flame_glow())
 	_lights += 1
 	return true

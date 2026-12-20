@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "url";
+import { fileURLToPath } from "node:url";
 import { isSolid, T } from "../shared/tiles.js";
 import { blockedCircle } from "../shared/move.js";
 import { loadDefs } from "../server/defs.js";
@@ -138,6 +139,7 @@ test("the crypt is a carved catacomb with an open round hall", () => {
     assert.equal(used.has(model), true, model);
   }
   assert.equal(map.props.some((prop) => prop.model === "crypt_wall"), false, "freestanding wall strips are gone");
+  assert.ok(map.props.filter((prop) => prop.model === "crypt_sconce").length >= 6, "wall sconces light the corridors");
   const capModels = new Set(["crypt_cap", "crypt_cap_b", "crypt_cap_c"]);
   let capTiles = 0;
   let wallTiles = 0;
@@ -181,5 +183,24 @@ test("the crypt is a carved catacomb with an open round hall", () => {
     const col = Math.floor(enemy.x / map.tileSize);
     const row = Math.floor(enemy.y / map.tileSize);
     assert.equal(isSolid(map.tiles[row * map.cols + col]), false, enemy.kind);
+  }
+});
+
+test("crypt ground and walls use 2K photo flagstone and masonry maps", () => {
+  for (const name of [
+    "crypt_flag_albedo.jpg",
+    "crypt_flag_normal.jpg",
+    "crypt_mortar_albedo.jpg",
+    "crypt_mortar_normal.jpg",
+    "crypt_wall_albedo.jpg",
+    "crypt_wall_normal.jpg",
+    "crypt_moss_albedo.jpg",
+    "crypt_moss_normal.jpg",
+    "crypt_flag_height.png",
+    "crypt_wall_height.png",
+  ]) {
+    const file = path.join(root, "client/textures", name);
+    assert.equal(existsSync(file), true, name);
+    assert.ok(readFileSync(file).length > 80000, name);
   }
 });

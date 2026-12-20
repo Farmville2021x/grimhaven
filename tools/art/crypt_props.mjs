@@ -163,16 +163,18 @@ function boneNiche() {
 
 function ironGrate() {
   const m = mesh();
-  const iron = [78, 82, 92];
-  const rust = [92, 70, 58];
-  m.addBox(0, 0.02, 0, 1.55, 0.035, 1.05, 0.02, IRON, iron, 0.004, 2);
+  const iron = [42, 40, 38];
+  const rust = [58, 46, 38];
+  const pit = [18, 16, 16];
+  m.addBox(0, 0.012, 0, 1.62, 0.02, 1.12, 0.01, CRYPT, pit, 0.002, 1);
+  m.addBox(0, 0.028, 0, 1.55, 0.03, 1.05, 0.02, IRON, iron, 0.003, 2);
   for (let i = 0; i < 5; i++) {
     const z = -0.38 + i * 0.19;
-    m.addBox(0, 0.045, z, 1.4, 0.02, 0.045, 0, IRON, i % 2 ? rust : iron, 0.002, 10 + i);
+    m.addBox(0, 0.05, z, 1.4, 0.028, 0.045, 0, IRON, i % 2 ? rust : iron, 0.002, 10 + i);
   }
   for (let i = 0; i < 6; i++) {
     const x = -0.55 + i * 0.22;
-    m.addBox(x, 0.055, 0, 0.04, 0.02, 0.95, 0, IRON, iron, 0.002, 20 + i);
+    m.addBox(x, 0.058, 0, 0.04, 0.028, 0.95, 0, IRON, iron, 0.002, 20 + i);
   }
   return m;
 }
@@ -306,7 +308,6 @@ function glb(name, built) {
 const pieces = [
   ["bone_niche", boneNiche()],
   ["iron_grate", ironGrate()],
-  ["crypt_brazier", cryptBrazier()],
 ];
 
 for (const [name, built] of pieces) {
