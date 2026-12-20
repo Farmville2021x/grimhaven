@@ -102,6 +102,20 @@
       "gem": "shadow_step",
       "idle": "Idle_dual"
     },
+    "Skill_dual_thousand_cuts": {
+      "frames": 42,
+      "duration": 1.4,
+      "loop": false,
+      "impact": 0.19,
+      "impactTime": 0.267,
+      "hitWindow": [
+        0.167,
+        0.786
+      ],
+      "style": "dual",
+      "gem": "thousand_cuts",
+      "idle": "Idle_dual"
+    },
     "Skill_dual_throat_cut": {
       "frames": 30,
       "duration": 1.0,
@@ -114,6 +128,20 @@
       ],
       "style": "dual",
       "gem": "throat_cut",
+      "idle": "Idle_dual"
+    },
+    "Skill_dual_tumble": {
+      "frames": 29,
+      "duration": 0.967,
+      "loop": false,
+      "impact": 0.379,
+      "impactTime": 0.367,
+      "hitWindow": [
+        0.172,
+        0.621
+      ],
+      "style": "dual",
+      "gem": "tumble",
       "idle": "Idle_dual"
     },
     "Skill_dual_venom_edge": {

@@ -24,6 +24,7 @@ const BATCH2 = new Set(["ram_charge", "rending_strike", "riposte"]);
 const BATCH3 = new Set(["dread_shout", "pyre_brand", "judgment_leap"]);
 const BATCH4 = new Set(["shadow_step", "fan_of_knives", "serrated_dance"]);
 const BATCH5 = new Set(["venom_edge", "razor_gale", "throat_cut"]);
+const BATCH6 = new Set(["tumble", "thousand_cuts"]);
 const PAINTED_BOOM = new Set(["ram_charge", "dread_shout", "judgment_leap"]);
 
 // A linked fire, cold, or lightning support repaints the swing.
@@ -31,7 +32,7 @@ const PAINTED_BOOM = new Set(["ram_charge", "dread_shout", "judgment_leap"]);
 // Pyre Brand is already on fire, so only a support element changes its color.
 function effectColor(plan, fallback) {
   const id = plan?.def?.id;
-  if (!BATCH2.has(id) && !BATCH3.has(id) && !BATCH4.has(id) && !BATCH5.has(id)) return fallback;
+  if (!BATCH2.has(id) && !BATCH3.has(id) && !BATCH4.has(id) && !BATCH5.has(id) && !BATCH6.has(id)) return fallback;
   const fire = (plan.mods?.fireMore || 0) > 0;
   const cold = (plan.mods?.coldMore || 0) > 0;
   const lightning = (plan.mods?.lightningMore || 0) > 0;
@@ -294,6 +295,8 @@ function dash(plan, api, angle) {
   const back = plan.shape.back ? angle + Math.PI : angle;
   const step = 12;
   const distance = plan.shape.distance || 120;
+  const fromX = api.player.x;
+  const fromY = api.player.y;
   const ux = Math.cos(back);
   const uy = Math.sin(back);
   const stopOnHit = chargeHits(plan);
@@ -320,7 +323,13 @@ function dash(plan, api, angle) {
       color: effectColor(plan, plan.color),
     });
   } else {
-    skillEvent(api, plan, { fx: plan.fx, x: api.player.x, y: api.player.y, angle: back, color: plan.color });
+    const roll = { fx: plan.fx, x: api.player.x, y: api.player.y, angle: back, color: effectColor(plan, plan.color) };
+    // Tumble needs the departure so the dust trail can stay on the roll.
+    if (plan.def?.id === "tumble") {
+      roll.x2 = fromX;
+      roll.y2 = fromY;
+    }
+    skillEvent(api, plan, roll);
   }
 }
 

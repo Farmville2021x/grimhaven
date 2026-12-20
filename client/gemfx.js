@@ -7,11 +7,12 @@ import { isBladeCast } from "./blade-skills.js";
 export function playSkill(state, event) {
   if (!event || event.kind !== "skill") return false;
   const caster = state.players && typeof state.players.get === "function" ? state.players.get(event.id) : null;
-  // Venom Edge on a bow keeps the ordinary buff flash. Dual blades play the coat clip.
+  // Venom Edge and Tumble on a bow keep the ordinary flash. Dual blades play the clip.
   const bowVenom = event.gemId === "venom_edge" && caster && caster.style === "bow";
-  // Later Razor Gale ticks still hit. The opening cast already started the gale.
-  if (event.gemId === "razor_gale" && event.radius != null) return true;
-  if (!bowVenom && isBladeCast(event)) {
+  const bowTumble = event.gemId === "tumble" && caster && caster.style === "bow";
+  // Later Razor Gale and Thousand Cuts ticks still hit. The opening cast already started the clip.
+  if ((event.gemId === "razor_gale" || event.gemId === "thousand_cuts") && event.radius != null) return true;
+  if (!bowVenom && !bowTumble && isBladeCast(event)) {
     rememberBladeCast(state, event);
     if (!state.bladeFx) state.bladeFx = [];
     state.bladeFx.push({

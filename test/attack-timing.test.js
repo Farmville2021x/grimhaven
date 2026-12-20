@@ -153,6 +153,8 @@ test("batch 3 bow and spell skills and batch 5 blades keep their authored clip l
   assert.equal(skillAttackDuration("venom_edge", "dual", "reaver"), 1.133);
   assert.equal(skillAttackDuration("razor_gale", "dual", "reaver"), 1.333);
   assert.equal(skillAttackDuration("throat_cut", "dual", "reaver"), 1.0);
+  assert.equal(skillAttackDuration("tumble", "dual", "reaver"), 0.967);
+  assert.equal(skillAttackDuration("thousand_cuts", "dual", "reaver"), 1.4);
   const pitch = skillPlayback("pitch_arrow", "bow", "ranger", 0.5);
   assert.ok(pitch.cooldown + 1e-9 >= pitch.duration / ATTACK_RATE_MAX);
   const rime = skillPlayback("rime_ring", "magic", "mage", 0.433);

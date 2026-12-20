@@ -267,6 +267,7 @@ func _skill_checks() -> int:
 	failed += _expect(GrimSkillFx.is_blade("dread_shout") and GrimSkillFx.is_blade("pyre_brand"), "batch 3 blade skills")
 	failed += _expect(GrimSkillFx.is_blade("shadow_step") and GrimSkillFx.is_blade("fan_of_knives") and GrimSkillFx.is_blade("serrated_dance"), "batch 4 blade skills")
 	failed += _expect(GrimSkillFx.is_blade("venom_edge") and GrimSkillFx.is_blade("razor_gale") and GrimSkillFx.is_blade("throat_cut"), "batch 5 blade skills")
+	failed += _expect(GrimSkillFx.is_blade("tumble") and GrimSkillFx.is_blade("thousand_cuts"), "batch 6 blade skills")
 	failed += _expect(GrimSkillFx.clip_for("judgment_leap", "sword").has("Skill_sword_judgment_leap"), "leap clip name")
 	failed += _expect(GrimSkillFx.clip_for("dread_shout", "dual").has("Skill_dual_dread_shout"), "dual shout clip")
 	failed += _expect(GrimSkillFx.clip_for("shadow_step", "dual")[0] == "Skill_dual_shadow_step", "shadow step dual clip")
@@ -286,6 +287,11 @@ func _skill_checks() -> int:
 	failed += _expect(GrimSkillFx.clip_for("razor_gale", "sword")[0] == "Skill_dual_razor_gale", "razor gale keeps the dual clip on a sword")
 	failed += _expect(GrimSkillFx.clip_for("throat_cut", "dual")[0] == "Skill_dual_throat_cut", "throat cut dual clip")
 	failed += _expect(GrimSkillFx.clip_for("throat_cut", "sword")[0] == "Skill_dual_throat_cut", "throat cut keeps the dual clip on a sword")
+	failed += _expect(GrimSkillFx.clip_for("tumble", "dual")[0] == "Skill_dual_tumble", "tumble dual clip")
+	failed += _expect(GrimSkillFx.clip_for("tumble", "bow")[0] == "Attack_bow", "tumble keeps the bow roll")
+	failed += _expect(not GrimSkillFx.clip_for("tumble", "bow").has("Skill_dual_tumble"), "tumble does not force the dual clip onto a bow")
+	failed += _expect(GrimSkillFx.clip_for("thousand_cuts", "dual")[0] == "Skill_dual_thousand_cuts", "thousand cuts dual clip")
+	failed += _expect(GrimSkillFx.clip_for("thousand_cuts", "sword")[0] == "Skill_dual_thousand_cuts", "thousand cuts keeps the dual clip on a sword")
 	failed += _expect(GrimSkillFx.clip_for("pitch_arrow", "bow")[0] == "Skill_bow_pitch_arrow", "pitch arrow clip")
 	failed += _expect(GrimSkillFx.clip_for("hoarfrost_shot", "bow")[0] == "Skill_bow_hoarfrost_shot", "hoarfrost shot clip")
 	failed += _expect(GrimSkillFx.clip_for("rime_ring", "magic")[0] == "Skill_magic_rime_ring", "rime ring clip")
@@ -303,6 +309,8 @@ func _skill_checks() -> int:
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("venom_edge", "dual", "reaver"), 1.133), "venom edge duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("razor_gale", "dual", "reaver"), 1.333), "razor gale duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("throat_cut", "dual", "reaver"), 1.0), "throat cut duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("tumble", "dual", "reaver"), 0.967), "tumble duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("thousand_cuts", "dual", "reaver"), 1.4), "thousand cuts duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("pitch_arrow", "bow", "ranger"), 0.9333), "pitch arrow duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("hoarfrost_shot", "bow", "ranger"), 0.8333), "hoarfrost shot duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("rime_ring", "magic", "mage"), 0.9333), "rime ring duration")
@@ -342,6 +350,9 @@ func _skill_fx_checks() -> int:
 	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "razor_gale", "x": 0, "y": 0}, origin, aim)
 	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "razor_gale", "x": 0, "y": 0, "radius": 44}, origin, aim)
 	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "throat_cut", "x": 20, "y": 0}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "tumble", "x": 20, "y": 0, "x2": 0, "y2": 0}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "thousand_cuts", "x": 0, "y": 0}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "thousand_cuts", "x": 0, "y": 0, "radius": 46}, origin, aim)
 	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "pitch_arrow", "x": 40, "y": 0}, origin, aim)
 	GrimSkillFx.spawn(parent, {"kind": "explosion", "gemId": "pitch_arrow", "x": 40, "y": 0, "radius": 30, "burnGround": 4, "casterId": "self"}, origin, aim)
 	GrimSkillFx.spawn(parent, {"kind": "burn", "gemId": "pitch_arrow", "x": 40, "y": 0, "radius": 30, "duration": 4, "burnGround": 4, "casterId": "self"}, origin, aim)
@@ -366,6 +377,7 @@ func _skill_fx_checks() -> int:
 	failed += _expect(GrimSkillFx.aim_up_for(Vector3(0, 18, 0), Vector3(10, 18, 0)) == Vector3.UP, "level shots still aim with world up")
 	failed += _expect(FileAccess.file_exists("res://assets/textures/fx_poison_drop.png"), "poison drop texture synced")
 	failed += _expect(FileAccess.file_exists("res://assets/textures/fx_wind_ribbon.png"), "wind ribbon texture synced")
+	failed += _expect(FileAccess.file_exists("res://assets/textures/fx_flurry_slash.png"), "flurry slash texture synced")
 	var lance := GrimSkillFx.make_projectile({"gemId": "skewer_shot"})
 	failed += _expect(lance != null, "skewer shot projectile uses the custom GLB")
 	if lance:
@@ -578,6 +590,8 @@ func _skill_track_checks() -> int:
 		"Skill_dual_venom_edge",
 		"Skill_dual_razor_gale",
 		"Skill_dual_throat_cut",
+		"Skill_dual_tumble",
+		"Skill_dual_thousand_cuts",
 	])
 	for class_id in skills.keys():
 		var actor := GrimActor.new()

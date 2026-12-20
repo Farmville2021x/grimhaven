@@ -137,7 +137,7 @@ test("the blade clip table matches the anim file and the glb", async () => {
   assert.equal(doc.skins[0].name, "Orc_Rig");
   assert.equal(doc.skins[0].joints.length, 25);
   const clips = Object.fromEntries(doc.animations.map((clip) => [clip.name, clip]));
-  assert.equal(Object.keys(clips).length, 20);
+  assert.equal(Object.keys(clips).length, 22);
   for (const [name, meta] of Object.entries(anim.clips)) {
     assert.equal(clips[name].extras.impactTime, meta.impactTime, name);
     assert.deepEqual(clips[name].extras.hitWindow, meta.hitWindow, name);
@@ -151,7 +151,7 @@ test("the blade clip table matches the anim file and the glb", async () => {
     assert.equal(clip.userData.impactTime, meta.impactTime);
   }
 
-  for (const name of ["fx_slash_trail.png", "fx_spark.png", "fx_dust_puff.png", "fx_ground_ring.png", "fx_impact_crack.png", "fx_charge_gust.png", "fx_bleed_splatter.png", "fx_parry_flash.png", "fx_shout_wave.png", "fx_fire_flame.png", "fx_leap_shockwave.png", "fx_shadow_mist.png", "fx_thrown_dagger.png", "fx_poison_drop.png", "fx_wind_ribbon.png"]) {
+  for (const name of ["fx_slash_trail.png", "fx_spark.png", "fx_dust_puff.png", "fx_ground_ring.png", "fx_impact_crack.png", "fx_charge_gust.png", "fx_bleed_splatter.png", "fx_parry_flash.png", "fx_shout_wave.png", "fx_fire_flame.png", "fx_leap_shockwave.png", "fx_shadow_mist.png", "fx_thrown_dagger.png", "fx_poison_drop.png", "fx_wind_ribbon.png", "fx_flurry_slash.png"]) {
     assert.equal(fs.existsSync(path.join(root, "client/textures", name)), true, name);
   }
 });
@@ -188,6 +188,10 @@ test("clip choice follows the weapon, with a sword fallback", () => {
   assert.equal(bladeClipName("razor_gale", "sword"), "Skill_dual_razor_gale");
   assert.equal(bladeClipName("throat_cut", "dual"), "Skill_dual_throat_cut");
   assert.equal(bladeClipName("throat_cut", "axe"), "Skill_dual_throat_cut");
+  assert.equal(bladeClipName("tumble", "dual"), "Skill_dual_tumble");
+  assert.equal(bladeClipName("tumble", "bow"), null);
+  assert.equal(bladeClipName("thousand_cuts", "dual"), "Skill_dual_thousand_cuts");
+  assert.equal(bladeClipName("thousand_cuts", "sword"), "Skill_dual_thousand_cuts");
   assert.equal(isBladeCast({ kind: "skill", gemId: "basic_swing", fx: "swing" }), true);
   assert.equal(isBladeCast({ kind: "skill", gemId: "heavy_cleave", fx: "fire" }), true);
   assert.equal(isBladeCast({ kind: "skill", gemId: "basic_swing", fx: "chain" }), false);
@@ -209,8 +213,10 @@ test("clip choice follows the weapon, with a sword fallback", () => {
   assert.equal(isBladeCast({ kind: "skill", gemId: "razor_gale", fx: "spin", radius: 44 }), false);
   assert.equal(isBladeCast({ kind: "skill", gemId: "throat_cut", fx: "cut" }), true);
   assert.equal(isBladeCast({ kind: "skill", gemId: "throat_cut", fx: "fire" }), true);
+  assert.equal(isBladeCast({ kind: "skill", gemId: "tumble", fx: "dash" }), true);
+  assert.equal(isBladeCast({ kind: "skill", gemId: "thousand_cuts", fx: "cut" }), true);
+  assert.equal(isBladeCast({ kind: "skill", gemId: "thousand_cuts", fx: "cut", radius: 46 }), false);
   assert.equal(isBladeCast({ kind: "skill", gemId: "pyre_brand", fx: "buff" }), false);
-  assert.equal(isBladeCast({ kind: "skill", gemId: "tumble", fx: "dash" }), false);
   assert.equal(isBladeCast({ kind: "skill", gemId: "bone_cage", fx: "guard" }), false);
 
   const actions = {
@@ -270,6 +276,16 @@ test("clip choice follows the weapon, with a sword fallback", () => {
   assert.equal(bladeClipFor("venom_edge", "dual").impactTime, 0.5);
   assert.equal(bladeClipFor("razor_gale", "dual").duration, 1.333);
   assert.equal(bladeClipFor("throat_cut", "dual").impactTime, 0.4);
+  actions.Skill_dual_tumble = {};
+  actions.Skill_dual_thousand_cuts = {};
+  assert.equal(resolveBladeClip(actions, "tumble", "dual"), "Skill_dual_tumble");
+  assert.equal(resolveBladeClip(actions, "tumble", "bow"), null);
+  assert.equal(resolveBladeClip(actions, "thousand_cuts", "dual"), "Skill_dual_thousand_cuts");
+  assert.equal(resolveBladeClip(actions, "thousand_cuts", "sword"), "Skill_dual_thousand_cuts");
+  assert.equal(bladeClipFor("tumble", "dual").impactTime, 0.367);
+  assert.equal(bladeClipFor("tumble", "dual").duration, 0.967);
+  assert.equal(bladeClipFor("thousand_cuts", "dual").duration, 1.4);
+  assert.equal(bladeClipFor("thousand_cuts", "dual").impactTime, 0.267);
 });
 
 test("an orc plays the whole skill clip and blends back to idle", async () => {
@@ -292,6 +308,8 @@ test("an orc plays the whole skill clip and blends back to idle", async () => {
   assert.ok(actions.Skill_dual_venom_edge);
   assert.ok(actions.Skill_dual_razor_gale);
   assert.ok(actions.Skill_dual_throat_cut);
+  assert.ok(actions.Skill_dual_tumble);
+  assert.ok(actions.Skill_dual_thousand_cuts);
 
   const idle = actions.Idle_sword.getClip();
   const skill = actions.Skill_sword_basic_swing.getClip();
@@ -410,7 +428,7 @@ test("a KayKit stand-in ignores the orc clips and keeps its pose", async () => {
       skill: { gemId: "whirling_reap", style: "dual", elapsed: 0, gen: 2 },
     }, dt);
   });
-  for (const gemId of ["ram_charge", "rending_strike", "riposte", "dread_shout", "pyre_brand", "judgment_leap", "shadow_step", "fan_of_knives", "serrated_dance", "venom_edge", "razor_gale", "throat_cut"]) {
+  for (const gemId of ["ram_charge", "rending_strike", "riposte", "dread_shout", "pyre_brand", "judgment_leap", "shadow_step", "fan_of_knives", "serrated_dance", "venom_edge", "razor_gale", "throat_cut", "tumble", "thousand_cuts"]) {
     assert.doesNotThrow(() => {
       stepActor(wrap, {
         time: 1,
@@ -631,15 +649,35 @@ test("the client remembers the caster and skips the white sparks", () => {
   assert.ok(state.particles.length > beforeBow);
   assert.equal(bowman.skillCast, undefined);
 
-  playSkill(state, { kind: "skill", fx: "dash", gemId: "tumble", id: "ada", x: 1, y: 2, color: "#b8c8a0" });
-  assert.ok(state.particles.length > afterChain);
-  assert.equal(ada.skillCast.gen, 10);
+  const beforeTumble = state.particles.length;
+  playSkill(state, { kind: "skill", fx: "dash", gemId: "tumble", id: "ada", x: 1, y: 2, x2: 8, y2: 2, color: "#b8c8a0" });
+  assert.equal(state.particles.length, beforeTumble);
+  assert.equal(state.bladeFx.at(-1).gemId, "tumble");
+  assert.equal(state.bladeFx.at(-1).x2, 8);
+  assert.equal(ada.skillCast.gemId, "tumble");
+  assert.equal(ada.skillCast.gen, 11);
+
+  playSkill(state, { kind: "skill", fx: "cut", gemId: "thousand_cuts", id: "ada", x: 3, y: 4, angle: 0.2, color: "#f0e0c0" });
+  assert.equal(state.bladeFx.at(-1).gemId, "thousand_cuts");
+  const cutsGen = ada.skillCast.gen;
+  const cutsFx = state.bladeFx.length;
+  playSkill(state, { kind: "skill", fx: "cut", gemId: "thousand_cuts", id: "ada", x: 3, y: 4, angle: 0.2, radius: 46, arc: 0.7, color: "#f0e0c0" });
+  assert.equal(ada.skillCast.gen, cutsGen);
+  assert.equal(state.bladeFx.length, cutsFx);
+  assert.equal(state.particles.length, beforeTumble);
+
+  const bowRoll = { style: "bow" };
+  state.players.set("bowRoll", bowRoll);
+  const beforeBowRoll = state.particles.length;
+  playSkill(state, { kind: "skill", fx: "dash", gemId: "tumble", id: "bowRoll", x: 2, y: 2, color: "#b8c8a0" });
+  assert.ok(state.particles.length > beforeBowRoll);
+  assert.equal(bowRoll.skillCast, undefined);
 });
 
 test("painted swings appear on the impact and reuse their meshes", () => {
   const group = new THREE.Group();
   const textures = {};
-  for (const name of ["slash", "spark", "dust", "ring", "crack", "gust", "bleed", "parry", "shout", "flame", "shock", "mist", "dagger", "poison", "wind"]) textures[name] = new THREE.Texture();
+  for (const name of ["slash", "spark", "dust", "ring", "crack", "gust", "bleed", "parry", "shout", "flame", "shock", "mist", "dagger", "poison", "wind", "flurry"]) textures[name] = new THREE.Texture();
   initBladeFx(group, { textures });
   assert.equal(group.children.length, 22);
 
@@ -1090,6 +1128,70 @@ test("painted swings appear on the impact and reuse their meshes", () => {
   assert.equal(chilledCut.bleed.material.color.getHex(), 0x9fd4ff);
   updateBladeFx(0.42, () => null);
   assert.equal(chilledCut.sparksUser[0].color.getHex(), 0x9fd4ff);
+
+  clearBladeFx();
+  const tumble = spawnBladeFx({ gemId: "tumble", style: "dual", x: 20, y: 8, x2: 4, y2: 8, angle: 0, id: "ada", fx: "dash", color: "#b8c8a0" });
+  assert.equal(tumble.gust.material.map, textures.gust);
+  assert.equal(tumble.ribbons[0].material.map, textures.wind);
+  assert.equal(tumble.ground.material.map, textures.ring);
+  assert.equal(tumble.dust[0].material.map, textures.dust);
+  assert.equal(tumble.ground.material.color.getHex(), 0xb8c8a0);
+  updateBladeFx(0.04, () => null);
+  assert.equal(tumble.gust.visible, false);
+  updateBladeFx(0.2, () => ({ position: { x: 18, z: 8 }, rotation: { y: 0.3 } }));
+  assert.equal(tumble.gust.visible, true);
+  assert.ok(tumble.ribbons.some((ribbon) => ribbon.visible));
+  assert.ok(tumble.dust.some((puff) => puff.visible));
+  assert.ok(tumble.mist.some((puff) => puff.visible));
+  updateBladeFx(0.16, () => ({ position: { x: 18, z: 8 }, rotation: { y: 0.3 } }));
+  assert.equal(tumble.ground.visible, true);
+  assert.equal(tumble.group.position.x, 18);
+  const tumbleMaterial = tumble.gust.material;
+  const tumbleRibbon = tumble.ribbons[0].material;
+
+  clearBladeFx();
+  const tumbleAgain = spawnBladeFx({ gemId: "tumble", style: "dual", x: 0, y: 0, angle: 0, id: "ada", fx: "dash", color: "#b8c8a0" });
+  assert.equal(tumbleAgain.group.uuid, tumble.group.uuid);
+  assert.equal(tumbleAgain.gust.material, tumbleMaterial);
+  assert.equal(tumbleAgain.ribbons[0].material, tumbleRibbon);
+
+  clearBladeFx();
+  const chilledTumble = spawnBladeFx({ gemId: "tumble", style: "dual", x: 0, y: 0, angle: 0, id: "ada", fx: "dash", color: "#9fd4ff" });
+  assert.equal(chilledTumble.gust.material.color.getHex(), 0x9fd4ff);
+  assert.equal(chilledTumble.ribbons[0].material.color.getHex(), 0x9fd4ff);
+  assert.equal(chilledTumble.ground.material.color.getHex(), 0x9fd4ff);
+
+  clearBladeFx();
+  const flurry = spawnBladeFx({ gemId: "thousand_cuts", style: "dual", x: 0, y: 0, angle: 0, id: "bea", fx: "cut", color: "#f0e0c0" });
+  assert.equal(flurry.arc.material.map, textures.flurry);
+  assert.equal(flurry.arcB.material.map, textures.flurry);
+  assert.equal(flurry.streaks[0].material.map, textures.flurry);
+  assert.equal(flurry.ground.material.map, textures.ring);
+  assert.equal(flurry.arc.material.color.getHex(), 0xf0e0c0);
+  updateBladeFx(0.02, () => null);
+  assert.equal(flurry.arc.visible, false);
+  updateBladeFx(0.06, () => ({ position: { x: 6, z: 2 }, rotation: { y: 0.5 } }));
+  assert.equal(flurry.arc.visible, true);
+  assert.equal(flurry.sparks.visible, true);
+  updateBladeFx(0.12, () => null);
+  assert.ok(flurry.arc.visible || flurry.arcB.visible || flurry.streaks.some((streak) => streak.visible));
+  assert.equal(flurry.ground.visible, true);
+  assert.equal(flurry.group.position.x, 6);
+  const flurryMaterial = flurry.arc.material;
+  const flurrySpark = flurry.sparks.material;
+
+  clearBladeFx();
+  const flurryAgain = spawnBladeFx({ gemId: "thousand_cuts", style: "dual", x: 0, y: 0, angle: 0, id: "bea", fx: "cut", color: "#f0e0c0" });
+  assert.equal(flurryAgain.group.uuid, flurry.group.uuid);
+  assert.equal(flurryAgain.arc.material, flurryMaterial);
+  assert.equal(flurryAgain.sparks.material, flurrySpark);
+
+  clearBladeFx();
+  const firedFlurry = spawnBladeFx({ gemId: "thousand_cuts", style: "dual", x: 0, y: 0, angle: 0, id: "bea", fx: "cut", color: "#ff6a28" });
+  assert.equal(firedFlurry.arc.material.color.getHex(), 0xff6a28);
+  assert.equal(firedFlurry.streaks[0].material.color.getHex(), 0xff6a28);
+  updateBladeFx(0.08, () => null);
+  assert.equal(firedFlurry.sparksUser[0].color.getHex(), 0xff6a28);
 
   const meshesBefore = group.children.length;
   for (let i = 0; i < 8; i++) spawnBladeFx({ gemId: i % 2 ? "dread_shout" : "judgment_leap", style: "sword", x: i, y: 0, angle: 0, fx: i % 2 ? "shout" : "leap" });
@@ -1994,6 +2096,211 @@ test("venom edge, razor gale, and throat cut name the caster and keep their numb
   assert.equal(fired.id, player.id);
   assert.equal(fired.fx, "fire");
   assert.equal(fired.color, "#ff6a28");
+});
+
+test("tumble and thousand cuts play the whole clip", async () => {
+  stubImages();
+  const orc = await loadGltf(path.join(root, "client/models/orc_warrior.glb"));
+  const skills = await loadGltf(path.join(root, "client/models/blade_skills_orc.glb"));
+  const model = orc.scene;
+  const actions = bindClips(model, orc.animations);
+  const wrap = wrapModel(model, actions, "orc", "dual");
+  assert.equal(attachBladeClips(wrap, skills.animations), true);
+  for (const name of ["Skill_dual_tumble", "Skill_dual_thousand_cuts"]) {
+    assert.ok(actions[name], name);
+  }
+
+  const dt = 1 / 60;
+  const pose = { time: 1, speed: 0, aim: 0.4, attacking: false, dead: false };
+  for (let i = 0; i < 8; i++) stepActor(wrap, pose, dt);
+
+  const plays = [
+    ["tumble", "dual", "Skill_dual_tumble", "Idle_dual"],
+    ["thousand_cuts", "dual", "Skill_dual_thousand_cuts", "Idle_dual"],
+    ["thousand_cuts", "sword", "Skill_dual_thousand_cuts", "Idle_dual"],
+    ["tumble", "axe", "Skill_dual_tumble", "Idle_dual"],
+  ];
+  let gen = 1;
+  for (const [gemId, style, clipName, idleName] of plays) {
+    wrap.userData.weaponStyle = "dual";
+    wrap.userData.seenSkill = 0;
+    const action = actions[clipName];
+    const clip = action.getClip();
+    const idle = actions.Idle_dual.getClip();
+    for (const bone of ["hand_R", "upperarm_R", "spine1"]) {
+      const endPose = quatOf(clip, `${bone}.quaternion`, clip.duration);
+      const idlePose = quatOf(idle, `${bone}.quaternion`, 0);
+      const startPose = quatOf(clip, `${bone}.quaternion`, 0);
+      assert.ok(endPose.angleTo(idlePose) < 0.25, `${clipName} ${bone} end is ${endPose.angleTo(idlePose).toFixed(3)} rad from idle`);
+      assert.ok(startPose.angleTo(idlePose) < 0.25, `${clipName} ${bone} start is ${startPose.angleTo(idlePose).toFixed(3)} rad from idle`);
+    }
+    let elapsed = 0;
+    stepActor(wrap, { ...pose, skill: { gemId, style, elapsed, gen } }, dt);
+    assert.equal(wrap.userData.clip, clipName, gemId);
+    assert.equal(action.timeScale, 1, clipName);
+    assert.equal(action.loop, THREE.LoopOnce, clipName);
+    assert.equal(action.clampWhenFinished, true, clipName);
+    assert.ok(action.time < 0.08, `${clipName} opened at ${action.time}`);
+    while (elapsed < clip.duration - dt) {
+      elapsed += dt;
+      stepActor(wrap, { ...pose, skill: { gemId, style, elapsed, gen } }, dt);
+    }
+    assert.equal(wrap.userData.clip, clipName, gemId);
+    assert.ok(action.time > clip.duration - 0.08, `${clipName} stopped early at ${action.time} of ${clip.duration}`);
+    assert.ok(action.getEffectiveWeight() > 0.9, clipName);
+    const hand = model.getObjectByName("hand_R");
+    const gap = hand.quaternion.angleTo(quatOf(clip, "hand_R.quaternion", clip.duration));
+    assert.ok(gap < 0.12, `${clipName} hand gap ${gap.toFixed(3)} at t ${action.time.toFixed(3)}/${clip.duration.toFixed(3)} weight ${action.getEffectiveWeight().toFixed(3)}`);
+    stepActor(wrap, { ...pose, skill: { gemId, style, elapsed: clip.duration + 0.2, gen } }, dt);
+    assert.equal(wrap.userData.clip, idleName, gemId);
+    for (let i = 0; i < 12; i++) stepActor(wrap, { ...pose, speed: 0 }, dt);
+    assert.equal(wrap.userData.gait, "idle", gemId);
+    assert.equal(Number.isFinite(hand.quaternion.x), true);
+    gen += 1;
+  }
+
+  wrap.userData.weaponStyle = "bow";
+  wrap.userData.seenSkill = 0;
+  wrap.userData.clip = "Idle_bow";
+  stepActor(wrap, { ...pose, skill: { gemId: "tumble", style: "bow", elapsed: 0, gen: 20 } }, dt);
+  assert.notEqual(wrap.userData.clip, "Skill_dual_tumble");
+});
+
+test("tumble and thousand cuts name the caster and keep their numbers", () => {
+  const defs = JSON.parse(fs.readFileSync(path.join(root, "data/gems.json"), "utf8"));
+  const byId = Object.fromEntries(defs.map((row) => [row.id, row]));
+  assert.equal(byId.tumble.shape.kind, "dash");
+  assert.equal(byId.tumble.shape.distance, 100);
+  assert.equal(byId.tumble.shape.back, true);
+  assert.equal(byId.tumble.shape.invuln, 0.45);
+  assert.equal(byId.tumble.shape.fx, "dash");
+  assert.deepEqual(byId.tumble.allowedWeapons, ["dual", "bow"]);
+  assert.equal(byId.tumble.mana, 6);
+  assert.equal(byId.tumble.cooldown, 2.8);
+  assert.equal(byId.tumble.color, "#b8c8a0");
+  assert.equal(byId.thousand_cuts.shape.kind, "barrage");
+  assert.equal(byId.thousand_cuts.shape.ticks, 8);
+  assert.equal(byId.thousand_cuts.shape.interval, 0.12);
+  assert.equal(byId.thousand_cuts.shape.arc, 0.7);
+  assert.equal(byId.thousand_cuts.shape.range, 46);
+  assert.equal(byId.thousand_cuts.shape.damage, 0.28);
+  assert.equal(byId.thousand_cuts.shape.fx, "cut");
+  assert.deepEqual(byId.thousand_cuts.allowedWeapons, ["dual"]);
+  assert.equal(byId.thousand_cuts.mana, 14);
+  assert.equal(byId.thousand_cuts.cooldown, 2.2);
+  assert.equal(byId.thousand_cuts.color, "#f0e0c0");
+
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada");
+  world.chooseClass(player.id, "knight");
+  player.level = 40;
+  player.mana = 200;
+  world.debug.enter(player.id, "graveyard");
+  const rat = world.debug.zone("graveyard").enemies().find((enemy) => enemy.kind === "grave_rat" && !enemy.dead);
+  for (const enemy of world.debug.zone("graveyard").enemies()) {
+    if (enemy !== rat) enemy.dead = true;
+  }
+  rat.maxHp = 100000;
+  rat.hp = rat.maxHp;
+  world.debug.equipItem(player.id, "twin_daggers");
+  const dualHost = player.equipment.mainHand;
+  assert.ok(dualHost.sockets && dualHost.sockets.length >= 1, "twin daggers need a socket");
+
+  const tumble = createGemItem("tumble", { uid: "tumble" });
+  tumble.x = 0;
+  tumble.y = 4;
+  player.inventory.push(tumble);
+  const tumbleSocket = dualHost.sockets.findIndex((row) => row && !row.gem);
+  assert.equal(world.socketGem(player.id, { from: tumble.uid, item: dualHost.uid, socketIndex: tumbleSocket }).ok, true);
+  world.debug.place(player.id, rat.x - 28, rat.y);
+  player.facing = 0;
+  const startX = player.x;
+  const startY = player.y;
+  world.consumeEvents();
+  const rolled = world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y });
+  assert.equal(rolled.ok, true);
+  assert.equal(rolled.mana, 6);
+  const rollEvents = world.consumeEvents();
+  const roll = rollEvents.find((event) => event.kind === "skill" && event.gemId === "tumble");
+  assert.ok(roll);
+  assert.equal(roll.id, player.id);
+  assert.equal(roll.fx, "dash");
+  assert.equal(roll.color, "#b8c8a0");
+  assert.equal(roll.x2, startX);
+  assert.equal(roll.y2, startY);
+  assert.ok(Math.hypot(player.x - startX, player.y - startY) > 40, "tumble should still roll");
+  assert.ok(player.tumbleUntil > 0, "tumble should still grant the roll window");
+  assert.equal(world.unsocketGem(player.id, { item: dualHost.uid, socketIndex: tumbleSocket, x: 0, y: 4 }).ok, true);
+
+  const cuts = createGemItem("thousand_cuts", { uid: "thousand_cuts" });
+  cuts.x = 1;
+  cuts.y = 4;
+  player.inventory.push(cuts);
+  const cutsSocket = dualHost.sockets.findIndex((row) => row && !row.gem);
+  assert.equal(world.socketGem(player.id, { from: cuts.uid, item: dualHost.uid, socketIndex: cutsSocket }).ok, true);
+  world.debug.place(player.id, rat.x - 28, rat.y);
+  player.facing = 0;
+  player.mana = 200;
+  const before = rat.hp;
+  world.consumeEvents();
+  const flurry = world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y });
+  assert.equal(flurry.ok, true);
+  assert.equal(flurry.mana, 14);
+  const openingEvents = world.consumeEvents();
+  const opening = openingEvents.find((event) => event.kind === "skill" && event.gemId === "thousand_cuts" && event.radius == null);
+  assert.ok(opening);
+  assert.equal(opening.id, player.id);
+  assert.equal(opening.fx, "cut");
+  assert.equal(opening.color, "#f0e0c0");
+  for (let i = 0; i < 24; i++) world.step(0.05);
+  const later = world.consumeEvents().filter((event) => event.kind === "skill" && event.gemId === "thousand_cuts");
+  assert.ok(later.length >= 1, "thousand cuts should keep ticking");
+  assert.ok(later.every((event) => event.id === player.id));
+  assert.ok(later.every((event) => event.radius === 46));
+  assert.ok(rat.hp < before, "thousand cuts should still strike");
+  assert.equal(world.unsocketGem(player.id, { item: dualHost.uid, socketIndex: cutsSocket, x: 1, y: 4 }).ok, true);
+
+  world.debug.equipItem(player.id, "hunters_bow");
+  const bowHost = player.equipment.mainHand;
+  const bowTumble = createGemItem("tumble", { uid: "tumble-bow" });
+  bowTumble.x = 3;
+  bowTumble.y = 4;
+  player.inventory.push(bowTumble);
+  const bowSocket = (bowHost.sockets || []).findIndex((row) => row && !row.gem);
+  assert.ok(bowSocket >= 0, "hunter's bow needs a socket");
+  assert.equal(world.socketGem(player.id, { from: bowTumble.uid, item: bowHost.uid, socketIndex: bowSocket }).ok, true);
+  player.mana = 200;
+  world.consumeEvents();
+  assert.equal(world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y }).ok, true);
+  const bowCast = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "tumble");
+  assert.equal(bowCast.id, player.id);
+  assert.equal(bowCast.fx, "dash");
+  assert.equal(bowCast.color, "#b8c8a0");
+  assert.equal(world.unsocketGem(player.id, { item: bowHost.uid, socketIndex: bowSocket, x: 3, y: 4 }).ok, true);
+
+  world.debug.equipItem(player.id, "twin_daggers");
+  const host = player.equipment.mainHand;
+  const linked = createGemItem("thousand_cuts", { uid: "cuts2" });
+  const chill = createGemItem("grave_chill", { uid: "chill6" });
+  linked.x = 6;
+  linked.y = 4;
+  chill.x = 7;
+  chill.y = 4;
+  player.inventory.push(linked, chill);
+  host.links = [[0, 1]];
+  assert.equal(world.socketGem(player.id, { from: "cuts2", item: host.uid, socketIndex: 0 }).ok, true);
+  assert.equal(world.socketGem(player.id, { from: "chill6", item: host.uid, socketIndex: 1 }).ok, true);
+  world.debug.place(player.id, rat.x - 28, rat.y);
+  player.mana = 200;
+  player.facing = 0;
+  world.consumeEvents();
+  assert.equal(world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y }).ok, true);
+  const chilled = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "thousand_cuts" && event.radius == null);
+  assert.equal(chilled.id, player.id);
+  assert.equal(chilled.fx, "cut");
+  assert.equal(chilled.color, "#9fd4ff");
+  assert.equal(world.unsocketGem(player.id, { item: host.uid, socketIndex: 0, x: 6, y: 4 }).ok, true);
+  assert.equal(world.unsocketGem(player.id, { item: host.uid, socketIndex: 1, x: 7, y: 4 }).ok, true);
 });
 
 

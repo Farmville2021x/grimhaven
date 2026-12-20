@@ -705,6 +705,8 @@ static func skill_clip_duration(gem_id: String, style: String, class_id: String 
 		"venom_edge": 1.133,
 		"razor_gale": 1.333,
 		"throat_cut": 1.0,
+		"tumble": 0.967,
+		"thousand_cuts": 1.4,
 	}
 	var dual := {
 		"basic_swing": 0.8,
@@ -722,6 +724,8 @@ static func skill_clip_duration(gem_id: String, style: String, class_id: String 
 		"venom_edge": 1.133,
 		"razor_gale": 1.333,
 		"throat_cut": 1.0,
+		"tumble": 0.967,
+		"thousand_cuts": 1.4,
 	}
 	if resolved == "dual" and dual.has(gem_id):
 		return float(dual[gem_id])
