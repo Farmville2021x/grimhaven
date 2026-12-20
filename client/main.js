@@ -25,6 +25,25 @@ import { mountSkillBar } from "./skillbar.js";
 
 const canvas = document.getElementById("view");
 initRenderer(canvas);
+const HEALTHZ_EVERY_MS = 150000;
+let healthzTimer = 0;
+
+function pingHealthz() {
+  fetch("/healthz", { cache: "no-store" }).catch(() => {});
+}
+
+function startHealthz() {
+  stopHealthz();
+  pingHealthz();
+  healthzTimer = setInterval(pingHealthz, HEALTHZ_EVERY_MS);
+}
+
+function stopHealthz() {
+  if (!healthzTimer) return;
+  clearInterval(healthzTimer);
+  healthzTimer = 0;
+}
+
 const audio = createAudio();
 const musicMemory = { boss: false };
 let inventoryPanel;
@@ -584,6 +603,7 @@ function connect(payload) {
   let seenWelcome = false;
   const immediate = new Set(["welcome", "full", "auth", "treeResult", "roster"]);
   ws.addEventListener("open", () => {
+    startHealthz();
     ws.send(JSON.stringify(msg));
   });
   ws.addEventListener("message", (ev) => {
@@ -600,6 +620,7 @@ function connect(payload) {
     }
   });
   ws.addEventListener("close", () => {
+    stopHealthz();
     if (state.leaving) {
       state.leaving = false;
       return;

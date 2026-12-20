@@ -4,9 +4,12 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "url";
 import {
+  XP_COMMON_SHARE,
+  XP_KILLS_PER_LEVEL,
   XP_UNDERLEVEL_CUTOFF,
   enemyIsTrivial,
   enemyNameplate,
+  monsterBaseXp,
   monsterXpValue,
   xpFromKill,
   xpToNext,
@@ -31,7 +34,9 @@ function kill(world, player, enemy) {
 
 test("the shared XP helpers pace rewards with the level curve", () => {
   assert.equal(XP_UNDERLEVEL_CUTOFF, 15);
-  assert.equal(monsterXpValue(1), Math.round(xpToNext(1) * 0.5));
+  assert.equal(XP_KILLS_PER_LEVEL, 30);
+  assert.equal(XP_COMMON_SHARE, 1 / 30);
+  assert.equal(monsterXpValue(1), Math.round(xpToNext(1) * XP_COMMON_SHARE));
   assert.ok(monsterXpValue(8) > monsterXpValue(3));
   assert.ok(monsterXpValue(4, { rarity: "magic" }) > monsterXpValue(4, { rarity: "common" }));
   assert.ok(monsterXpValue(4, { rarity: "rare" }) > monsterXpValue(4, { rarity: "magic" }));
@@ -42,6 +47,49 @@ test("the shared XP helpers pace rewards with the level curve", () => {
   assert.equal(enemyIsTrivial(16, 1), true);
   assert.equal(enemyIsTrivial(15, 1), false);
   assert.equal(enemyNameplate("Grave Rat", 2), "Grave Rat  Lv. 2");
+});
+
+test("early levels take about thirty same-level common kills", () => {
+  for (let level = 1; level <= 12; level++) {
+    const need = xpToNext(level);
+    const gain = monsterBaseXp(level);
+    const kills = Math.ceil(need / gain);
+    assert.ok(kills >= 25 && kills <= 35, `level ${level} needs ${kills} common kills`);
+    assert.equal(kills, 30, `level ${level} should be exactly 30 common kills`);
+    assert.equal(monsterXpValue(level, { rarity: "magic" }), gain * 3);
+    assert.equal(monsterXpValue(level, { rarity: "rare" }), gain * 8);
+    assert.equal(monsterXpValue(level, { miniBoss: true }), gain * 10);
+    assert.equal(monsterXpValue(level, { actBoss: true }), gain * 14);
+  }
+});
+
+test("twenty-nine same-level common kills stay short of level 2, the thirtieth levels", () => {
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada");
+  world.chooseClass(player.id, "knight");
+  const rats = world.debug.zone("graveyard").enemies().filter((enemy) => enemy.kind === "grave_rat" && enemy.rarity === "common" && enemy.level === 1 && !enemy.dead);
+  assert.ok(rats.length >= 30, `level 1 rats ${rats.length}`);
+  for (let i = 0; i < 29; i++) kill(world, player, rats[i]);
+  assert.equal(player.level, 1);
+  assert.ok(player.xp > 0 && player.xp < xpToNext(1));
+  kill(world, player, rats[29]);
+  assert.equal(player.level, 2);
+});
+
+test("a Graveyard clear no longer dumps the player past Act 1", () => {
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada");
+  world.chooseClass(player.id, "mage");
+  const yard = world.debug.zone("graveyard").enemies().filter((enemy) => !enemy.dead);
+  assert.ok(yard.length >= 300, `graveyard spawned ${yard.length}`);
+  let commons = 0;
+  for (const enemy of yard) {
+    if (enemy.rarity === "common") commons += 1;
+    kill(world, player, enemy);
+  }
+  assert.ok(commons >= 280, `common kills ${commons}`);
+  assert.ok(player.level >= 8, `full graveyard clear reached ${player.level}`);
+  assert.ok(player.level <= 16, `full graveyard clear jumped to ${player.level}`);
 });
 
 test("every spawned enemy NPC has a valid level and level-scaled xp", () => {

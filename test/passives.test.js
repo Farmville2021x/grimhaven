@@ -521,15 +521,15 @@ test("respec is free through level 10 and spends the right tokens after that", (
 });
 
 test("level 100 keeps the old early curve, then grows more slowly", () => {
-  assert.equal(xpToNext(1), 28);
-  assert.equal(xpToNext(40), 28 + 39 * 22);
+  assert.equal(xpToNext(1), 90);
+  assert.equal(xpToNext(40), 90 + 39 * 30);
   assert.equal(maxHpFor(1), 100);
   assert.equal(maxHpFor(40), 100 + 39 * 12);
   assert.equal(levelDamageMult(1), 1);
   assert.equal(levelDamageMult(40), 1 + 39 * 0.06);
   assert.equal(maxHpFor(100), 568 + 60 * 6);
   assert.equal(levelDamageMult(100), 1 + 39 * 0.06 + 60 * 0.02);
-  assert.ok(xpToNext(100) < 28 + 99 * 22);
+  assert.ok(xpToNext(100) < 90 + 99 * 30);
   assert.ok(maxHpFor(100) < 100 + 99 * 12);
   assert.ok(levelDamageMult(100) < 1 + 99 * 0.06);
 
