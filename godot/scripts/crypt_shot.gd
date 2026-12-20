@@ -66,8 +66,16 @@ func _ready() -> void:
 			max_y = maxf(max_y, v.y)
 	print("CRYPT_GROUND_MAX_Y ", max_y)
 
-	var corridor := Vector2(1072.0, 666.0)
-	var arena := Vector2(2688.0, 1288.0)
+	var ts := float(map.get("tileSize", 32.0))
+	var corridor := Vector2(688.0, 1496.0)
+	var checkpoint: Variant = map.get("checkpoint", {})
+	if typeof(checkpoint) == TYPE_DICTIONARY:
+		corridor = Vector2(float(checkpoint.get("x", 656.0)) + 32.0, float(checkpoint.get("y", 1488.0)) + 8.0)
+	var arena := Vector2(2640.0, 1552.0)
+	var boss: Variant = map.get("boss", {})
+	if typeof(boss) == TYPE_DICTIONARY:
+		arena = Vector2((float(boss.get("col", 82.0)) + 0.5) * ts, (float(boss.get("row", 48.0)) + 0.5) * ts)
+	print("CRYPT_SHOT_FOCUS corridor=", corridor, " arena=", arena)
 	for prop in map.get("props", []):
 		if typeof(prop) != TYPE_DICTIONARY:
 			continue
@@ -87,8 +95,8 @@ func _ready() -> void:
 	camera.near = 1
 	camera.far = 4000
 	world.add_child(camera)
-	await _shot(camera, corridor, 260.0, "/opt/cursor/artifacts/godot-crypt-corridor.png")
-	await _shot(camera, arena, 280.0, "/opt/cursor/artifacts/godot-crypt-boss-arena.png")
+	await _shot(camera, corridor, 300.0, "/opt/cursor/artifacts/godot-crypt-corridor.png")
+	await _shot(camera, arena, 560.0, "/opt/cursor/artifacts/godot-crypt-boss-arena.png")
 	get_tree().quit(0)
 
 
