@@ -60,6 +60,7 @@ var _veil_fill: ColorRect
 var _veil_label: Label
 var _veil_token := 0
 var _zone_ready := false
+var _south_gate: Node3D = null
 
 
 func _ready() -> void:
@@ -236,6 +237,7 @@ func _rebuild_map(map: Dictionary) -> void:
 		child.queue_free()
 	var built := GrimMapBuilder.new().build(map)
 	_map_root.add_child(built)
+	_south_gate = _find_south_gate(built)
 	_zone_ready = true
 	_reveal_zone()
 	var stale: Array = []
@@ -592,6 +594,7 @@ func _process(dt: float) -> void:
 		_input_acc = 0.0
 		_send_input(you)
 	_follow_camera(dt)
+	_fade_south_gate()
 	_tick_floaters(dt)
 	_tick_drop_glow()
 	GrimActor.view_focus = Vector3(float(_ghost["x"]), 0.0, float(_ghost["y"]))
@@ -1569,6 +1572,60 @@ func _follow_camera(dt: float) -> void:
 	var look := Vector3(_cam.x, 0.0, _cam.y)
 	_camera.global_position = look + eye * dist
 	_camera.look_at(look, Vector3.UP)
+
+
+func _find_south_gate(root: Node) -> Node3D:
+	if root == null:
+		return null
+	if root is Node3D and root.has_meta("south_gate"):
+		return root as Node3D
+	for child in root.get_children():
+		var found := _find_south_gate(child)
+		if found:
+			return found
+	return null
+
+
+func _south_gate_opacity(player: Vector2, gate: Vector2) -> float:
+	var dist := player.distance_to(gate)
+	if player.y > gate.y + 36.0 or dist >= 260.0:
+		return 1.0
+	if dist <= 88.0:
+		return 0.16
+	var t := (dist - 88.0) / 172.0
+	return 0.16 + 0.84 * t
+
+
+func _set_gate_opacity(node: Node, opacity: float) -> void:
+	if node is MeshInstance3D:
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh:
+			for i in mesh_node.mesh.get_surface_count():
+				var mat := mesh_node.get_active_material(i)
+				if mat is BaseMaterial3D:
+					var copy := mat as BaseMaterial3D
+					if opacity >= 0.999:
+						copy.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+						copy.albedo_color.a = 1.0
+						copy.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
+					else:
+						copy.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+						copy.albedo_color.a = opacity
+						copy.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
+					mesh_node.set_surface_override_material(i, copy)
+		mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if opacity < 0.999 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for child in node.get_children():
+		_set_gate_opacity(child, opacity)
+
+
+func _fade_south_gate() -> void:
+	if _south_gate == null or not _ghost_ready:
+		return
+	if str(Network.map_data.get("art", "")) != "graveyard":
+		return
+	var gate := Vector2(_south_gate.global_position.x, _south_gate.global_position.z)
+	var player := Vector2(float(_ghost["x"]), float(_ghost["y"]))
+	_set_gate_opacity(_south_gate, _south_gate_opacity(player, gate))
 
 
 func _apply_mood(zone_id: String, art: String) -> void:

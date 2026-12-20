@@ -19,6 +19,15 @@ import { CAMERA_DIST, FOV, SCALE, cameraEye, screenToWorld, setCameraFrame, worl
 import { worldToMinimap } from "/shared/minimap.js";
 import { SHADOW_MAP_SIZE, fitShadowCamera, snapShadowFocus } from "./shadow-fit.js";
 import { assetUrl } from "./asset-url.js";
+import { applySouthGateOpacity, isSouthYardGate, southGateOpacity } from "./gate-fade.js";
+import { createLoadGate } from "./model-load.js";
+import {
+  applyTextureBudget,
+  capSceneMaps,
+  classifyGpu,
+  markMapsDirty,
+  readGpuInfo,
+} from "./tex-budget.js";
 import { ACTORS, BONE_CAGE_FX_URL, BONE_VOLLEY_URL, CHARNEL_FX_URL, NECRO_CLIPS_URL, PROP_URLS, SKELETON_ARROW_URL, SOUL_DRAIN_FX_URL, SPAWN_FX_URL, lookForEnemy, lookForMinion, lookForNpc, modelUrls, resolveClassLook, risenMinionRig, styleForLook, titleModelUrls } from "./looks.js";
 import { createNecroFx } from "./necro-fx.js";
 import { measureStep } from "./motion.js";
@@ -176,6 +185,12 @@ let goalMesh;
 let titleFigure = null;
 let titleTime = 0;
 let portrait = { zoom: 1, lift: 0 };
+let gpuBudget = classifyGpu();
+const textureCache = new WeakMap();
+const loadGate = createLoadGate();
+let southGateRoot = null;
+let southGateSpot = null;
+let contextLost = false;
 
 export function setPortrait(zoom, lift = 0) {
   portrait.zoom = zoom || 1;
@@ -205,11 +220,20 @@ function installMetalEnvironment() {
 
 export function initRenderer(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  gpuBudget = classifyGpu(readGpuInfo(renderer));
   renderer.setClearColor(0x141820, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = gpuBudget.tier !== "software";
+  renderer.shadowMap.type = gpuBudget.tier === "full" ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   renderer.toneMapping = THREE.NoToneMapping;
+  canvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    contextLost = true;
+  }, false);
+  canvas.addEventListener("webglcontextrestored", () => {
+    contextLost = false;
+    restoreGpuResources();
+  }, false);
 
   scene = new THREE.Scene();
   installMetalEnvironment();
@@ -221,8 +245,8 @@ export function initRenderer(canvas) {
   scene.add(hemi);
   keyLight = new THREE.DirectionalLight(0xffd2a4, 0.42);
   keyLight.position.set(-80, 140, -40);
-  keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+  keyLight.castShadow = gpuBudget.tier !== "software";
+  keyLight.shadow.mapSize.set(gpuBudget.shadowMapSize || SHADOW_MAP_SIZE, gpuBudget.shadowMapSize || SHADOW_MAP_SIZE);
   keyLight.shadow.camera.near = 1;
   keyLight.shadow.camera.far = 420;
   keyLight.shadow.bias = -0.0004;
@@ -296,7 +320,7 @@ export function buildGround(map) {
 }
 
 export function drawTitle(time) {
-  if (!renderer) return;
+  if (!renderer || contextLost) return;
   worldGroup.visible = false;
   titleGroup.visible = true;
   const dt = titleTime ? Math.min(0.05, Math.max(0, time - titleTime)) : 0.016;
@@ -334,7 +358,7 @@ function followDrawn(x, y, dt, mapId, snap) {
 }
 
 export function drawWorld(view) {
-  if (!renderer) return;
+  if (!renderer || contextLost) return;
   titleGroup.visible = false;
   worldGroup.visible = true;
   const dt = view.frameDt > 0 ? view.frameDt : Math.min(0.05, Math.max(0, view.time - clockTime));
@@ -382,6 +406,7 @@ export function drawWorld(view) {
   flickerFlames(view.time);
   placeMarker(cursorMesh, view.cursor, view.map, false);
   placeMarker(goalMesh, view.moveTo, view.map, true);
+  fadeSouthGate(view);
   renderer.render(scene, camera);
   paintLabels(view);
   const selfActor = actors.get("p:" + view.selfId);
@@ -1274,6 +1299,7 @@ function scatterRoadGrass(map) {
 }
 
 function placeRoadPlantScatter(map) {
+  if (terrainGroup.userData.roadScatterWait) return;
   const ferns = terrainGroup.userData.roadFerns || [];
   const reeds = terrainGroup.userData.roadReeds || [];
   const jobs = [
@@ -1281,8 +1307,9 @@ function placeRoadPlantScatter(map) {
     ["road_reed", reeds],
   ];
   const waiting = [];
+  const placed = terrainGroup.userData.roadScatterPlaced || {};
   for (const [model, spots] of jobs) {
-    if (!spots.length) continue;
+    if (!spots.length || placed[model]) continue;
     const url = envUrl(model);
     const src = templates.get(url);
     if (!src) {
@@ -1314,8 +1341,16 @@ function placeRoadPlantScatter(map) {
       inst.frustumCulled = false;
       terrainGroup.add(inst);
     }
+    placed[model] = true;
   }
-  if (waiting.length) loadUrls(waiting, () => { if (mapRef === map) placeRoadPlantScatter(map); });
+  terrainGroup.userData.roadScatterPlaced = placed;
+  if (waiting.length) {
+    terrainGroup.userData.roadScatterWait = true;
+    loadUrls(waiting, () => {
+      terrainGroup.userData.roadScatterWait = false;
+      if (mapRef === map) placeRoadPlantScatter(map);
+    });
+  }
 }
 
 function yardAnchorModel(name) {
@@ -1447,12 +1482,19 @@ function scatterYardGrass(map) {
 }
 
 function placeYardPlantScatter(map) {
+  if (terrainGroup.userData.yardFernsPlaced || terrainGroup.userData.yardFernsWait) return;
   const ferns = terrainGroup.userData.yardFerns || [];
   if (!ferns.length) return;
   const url = envUrl("yard_fern");
   const src = templates.get(url);
   if (!src) {
-    if (!templates.has(url)) loadUrls([url], () => { if (mapRef === map) placeYardPlantScatter(map); });
+    if (!templates.has(url)) {
+      terrainGroup.userData.yardFernsWait = true;
+      loadUrls([url], () => {
+        terrainGroup.userData.yardFernsWait = false;
+        if (mapRef === map) placeYardPlantScatter(map);
+      });
+    }
     return;
   }
   src.updateMatrixWorld(true);
@@ -1480,6 +1522,7 @@ function placeYardPlantScatter(map) {
     inst.frustumCulled = false;
     terrainGroup.add(inst);
   }
+  terrainGroup.userData.yardFernsPlaced = true;
 }
 
 function townAnchorModel(name) {
@@ -1571,12 +1614,19 @@ function scatterTownGrass(map) {
 }
 
 function placeTownPlantScatter(map) {
+  if (terrainGroup.userData.townFernsPlaced || terrainGroup.userData.townFernsWait) return;
   const ferns = terrainGroup.userData.townFerns || [];
   if (!ferns.length) return;
   const url = envUrl("road_fern");
   const src = templates.get(url);
   if (!src) {
-    if (!templates.has(url)) loadUrls([url], () => { if (mapRef === map) placeTownPlantScatter(map); });
+    if (!templates.has(url)) {
+      terrainGroup.userData.townFernsWait = true;
+      loadUrls([url], () => {
+        terrainGroup.userData.townFernsWait = false;
+        if (mapRef === map) placeTownPlantScatter(map);
+      });
+    }
     return;
   }
   src.updateMatrixWorld(true);
@@ -1608,10 +1658,22 @@ function placeTownPlantScatter(map) {
     inst.frustumCulled = false;
     terrainGroup.add(inst);
   }
+  terrainGroup.userData.townFernsPlaced = true;
+}
+
+function resetScatterFlags() {
+  if (!terrainGroup) return;
+  terrainGroup.userData.townFernsPlaced = false;
+  terrainGroup.userData.townFernsWait = false;
+  terrainGroup.userData.yardFernsPlaced = false;
+  terrainGroup.userData.yardFernsWait = false;
+  terrainGroup.userData.roadScatterPlaced = {};
+  terrainGroup.userData.roadScatterWait = false;
 }
 
 function buildTerrain(map) {
   while (terrainGroup.children.length) terrainGroup.remove(terrainGroup.children[0]);
+  resetScatterFlags();
   const wallTown = [];
   const wallCrypt = [];
   const wallWild = [];
@@ -1626,6 +1688,7 @@ function buildTerrain(map) {
   if (road) {
     roadHeightCache = null;
     while (terrainGroup.children.length) terrainGroup.remove(terrainGroup.children[0]);
+    resetScatterFlags();
     buildRoadTerrain(map);
     return;
   }
@@ -2383,6 +2446,8 @@ function buildProps(map) {
   ropes.length = 0;
   shrineGems.length = 0;
   warmSpots.length = 0;
+  southGateRoot = null;
+  southGateSpot = null;
   if (map.art === "graveyard" || map.art === "road" || map.art === "crypt" || map.art === "barrow" || map.art === "mill" || map.art === "gallows") {
     buildKitProps(map);
     return;
@@ -2536,7 +2601,16 @@ function buildKitProps(map) {
     const url = envUrl(drawn);
     const src = templates.get(url);
     if (src) {
-      instanceKit(src, list, map.art === "kit", map.art === "graveyard" || map.art === "road");
+      if (map.art === "graveyard" && model === "yard_gate") {
+        const batched = [];
+        for (const prop of list) {
+          if (isSouthYardGate(prop)) placeSouthGate(prop);
+          else batched.push(prop);
+        }
+        if (batched.length) instanceKit(src, batched, false, true);
+      } else {
+        instanceKit(src, list, map.art === "kit", map.art === "graveyard" || map.art === "road");
+      }
       continue;
     }
     if (!templates.has(url) && !modelLoading.has(url) && !waiting.includes(url)) waiting.push(url);
@@ -2701,8 +2775,39 @@ function placeKit(prop) {
   if (prop.smoke) addChimneySmoke(wrap);
   if ((yard && prop.model === "yard_brazier") || (road && prop.model === "road_brazier")) addYardFire(wrap);
   if ((yard && prop.model === "yard_lantern") || (road && prop.model === "road_lantern")) addYardLanternGlow(wrap);
+  if (yard && isSouthYardGate(prop)) {
+    wrap.userData.southGate = true;
+    southGateRoot = wrap;
+    southGateSpot = { x: prop.x, z: prop.y };
+  }
   propGroup.add(wrap);
   return true;
+}
+
+function placeSouthGate(prop) {
+  placeKit(prop);
+}
+
+function fadeSouthGate(view) {
+  if (!southGateRoot || !southGateSpot || !view || !view.map || view.map.art !== "graveyard") return;
+  const focus = view.camera || viewFocus;
+  if (!focus) return;
+  applySouthGateOpacity(southGateRoot, southGateOpacity(focus.x, focus.y, southGateSpot.x, southGateSpot.z));
+}
+
+function restoreGpuResources() {
+  if (!renderer) return;
+  for (const tex of Object.values(maps)) {
+    if (tex) tex.needsUpdate = true;
+  }
+  for (const scene of templates.values()) {
+    if (scene) markMapsDirty(scene);
+  }
+  if (scene) markMapsDirty(scene);
+  if (mapRef) {
+    buildTerrain(mapRef);
+    buildProps(mapRef);
+  }
 }
 
 function addYardFire(parent) {
@@ -4287,7 +4392,7 @@ function loadTextures() {
         const linear = /(?:N|R|H|normal|rough|height|metal)$/i.test(name) || name.endsWith("N") || name.endsWith("R") || name.endsWith("H");
         tex.colorSpace = linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
         tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-        tex.anisotropy = 4;
+        applyTextureBudget(tex, gpuBudget, textureCache);
         maps[name] = tex;
         left -= 1;
         if (left === 0 && mapRef) {
@@ -4310,42 +4415,32 @@ function loadTextures() {
 const modelLoading = new Set();
 
 function loadUrls(urls, after) {
-  const pending = [];
-  for (const url of urls) {
-    if (!url || templates.has(url) || modelLoading.has(url) || pending.includes(url)) continue;
-    pending.push(url);
-  }
-  if (!pending.length) {
-    if (after) after();
-    return;
-  }
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  let left = pending.length;
-  const done = () => {
-    left -= 1;
-    if (left === 0 && after) after();
-  };
-  for (const url of pending) {
-    modelLoading.add(url);
-    loader.load(
-      assetUrl(url),
-      (gltf) => {
-        modelLoading.delete(url);
-        keepClipExtras(gltf);
-        gltf.scene.animations = gltf.animations;
-        templates.set(url, gltf.scene);
-        noteLoadedModel(url, gltf.scene);
-        done();
-      },
-      undefined,
-      () => {
-        modelLoading.delete(url);
-        templates.set(url, null);
-        done();
-      },
-    );
-  }
+  loadGate.loadUrls(urls, after, {
+    settled: (url) => templates.has(url),
+    start: (url, finish) => {
+      modelLoading.add(url);
+      loader.load(
+        assetUrl(url),
+        (gltf) => {
+          modelLoading.delete(url);
+          keepClipExtras(gltf);
+          gltf.scene.animations = gltf.animations;
+          capSceneMaps(gltf.scene, gpuBudget, textureCache);
+          templates.set(url, gltf.scene);
+          noteLoadedModel(url, gltf.scene);
+          finish();
+        },
+        undefined,
+        () => {
+          modelLoading.delete(url);
+          templates.set(url, null);
+          finish();
+        },
+      );
+    },
+  });
 }
 
 function loadTitleModels() {
