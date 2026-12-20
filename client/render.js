@@ -386,7 +386,8 @@ function aimCamera(x, z, shake, time) {
   camera.fov = FOV;
   camera.updateProjectionMatrix();
   const townSun = view.map && view.map.art === "kit";
-  keyLight.position.set(tx + (townSun ? -90 : sunX), townSun ? 58 : 120, tz + (townSun ? 48 : sunZ));
+  const roadSun = view.map && view.map.art === "road";
+  keyLight.position.set(tx + (townSun ? -90 : sunX), townSun ? 58 : roadSun ? 52 : 120, tz + (townSun ? 48 : sunZ));
   keyLight.target.position.set(tx, 0, tz);
   keyLight.target.updateMatrixWorld();
   fitKeyShadow(tx, portrait.lift, tz);
@@ -778,6 +779,174 @@ function onDeckCorner(map, col, row) {
   return false;
 }
 
+function roadTileAt(map, col, row) {
+  if (col < 0 || row < 0 || col >= map.cols || row >= map.rows) return T.WALL;
+  return map.tiles[row * map.cols + col];
+}
+
+function roadWalkTile(tile) {
+  return tile !== T.WALL && tile !== T.WELL && tile !== T.WATER;
+}
+
+function roadHash(x, z) {
+  const n = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+function roadHeightAt(map, x, z) {
+  const ts = map.tileSize;
+  const col = Math.floor(x / ts);
+  const row = Math.floor(z / ts);
+  const tile = roadTileAt(map, col, row);
+  if (roadWalkTile(tile) || tile === T.BRIDGE) return 0;
+  if (tile === T.WATER) {
+    let best = 8;
+    for (let dz = -3; dz <= 3; dz++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        if (roadTileAt(map, col + dx, row + dz) === T.WATER) continue;
+        const cx = (col + dx + 0.5) * ts;
+        const cz = (row + dz + 0.5) * ts;
+        best = Math.min(best, Math.hypot(x - cx, z - cz) / ts);
+      }
+    }
+    let t = Math.max(0, Math.min(1, best / 1.35));
+    t = t * t * (3 - 2 * t);
+    const wobble = (roadHash(x * 0.07, z * 0.07) - 0.5) * 4;
+    return (-0.15 * 21) * (1 - t) + (-3.15 * 21 + wobble) * t;
+  }
+  for (let dz = -1; dz <= 1; dz++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (roadWalkTile(roadTileAt(map, col + dx, row + dz))) return 0;
+    }
+  }
+  const n = roadHash(Math.floor(x / 18), Math.floor(z / 18));
+  const n2 = roadHash(Math.floor(x / 47) + 3, Math.floor(z / 41));
+  return Math.min(3.4 * 21, (0.55 + n * 1.7 + n2 * 1.1) * 21);
+}
+
+function buildRoadTerrain(map) {
+  const ts = map.tileSize;
+  const subdiv = 3;
+  const positions = [];
+  const blends = [];
+  const rivers = [];
+  const indices = [];
+  const lookup = new Map();
+  const vert = (x, z, col, row) => {
+    const key = `${x.toFixed(2)},${z.toFixed(2)}`;
+    const found = lookup.get(key);
+    if (found != null) return found;
+    const id = positions.length / 3;
+    lookup.set(key, id);
+    const y = roadHeightAt(map, x, z);
+    positions.push(x, y, z);
+    blends.push(...blendAt(map, col, row));
+    rivers.push(y < -1 ? 1 : 0);
+    return id;
+  };
+  for (let row = 0; row < map.rows; row++) {
+    for (let col = 0; col < map.cols; col++) {
+      for (let sy = 0; sy < subdiv; sy++) {
+        for (let sx = 0; sx < subdiv; sx++) {
+          const x0 = (col + sx / subdiv) * ts;
+          const z0 = (row + sy / subdiv) * ts;
+          const x1 = (col + (sx + 1) / subdiv) * ts;
+          const z1 = (row + (sy + 1) / subdiv) * ts;
+          const a = vert(x0, z0, col, row);
+          const b = vert(x1, z0, col, row);
+          const c = vert(x1, z1, col, row);
+          const d = vert(x0, z1, col, row);
+          indices.push(a, d, c, a, c, b);
+        }
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("aBlend", new THREE.Float32BufferAttribute(blends, 4));
+  geo.setAttribute("aRiver", new THREE.Float32BufferAttribute(rivers, 1));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, makeGroundMaterial(42, "road", null));
+  mesh.receiveShadow = true;
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+  terrainGroup.add(mesh);
+
+  const waterPos = [];
+  const waterIdx = [];
+  let wi = 0;
+  for (let row = 0; row < map.rows; row++) {
+    for (let col = 0; col < map.cols; col++) {
+      if (map.tiles[row * map.cols + col] !== T.WATER) continue;
+      const x0 = col * ts;
+      const z0 = row * ts;
+      const y = -1.6 * 21;
+      waterPos.push(x0, y, z0, x0 + ts, y, z0, x0 + ts, y, z0 + ts, x0, y, z0 + ts);
+      waterIdx.push(wi, wi + 3, wi + 2, wi, wi + 2, wi + 1);
+      wi += 4;
+    }
+  }
+  if (waterIdx.length) {
+    const waterGeo = new THREE.BufferGeometry();
+    waterGeo.setAttribute("position", new THREE.Float32BufferAttribute(waterPos, 3));
+    waterGeo.setIndex(waterIdx);
+    waterGeo.computeVertexNormals();
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x0c181c,
+      roughness: 0.06,
+      metalness: 0.04,
+      transparent: true,
+      opacity: 0.9,
+      normalMap: maps.roadWaterN || null,
+    });
+    const water = new THREE.Mesh(waterGeo, waterMat);
+    water.receiveShadow = true;
+    water.frustumCulled = false;
+    terrainGroup.add(water);
+  }
+  scatterRoadGrass(map);
+}
+
+function scatterRoadGrass(map) {
+  const blade = new THREE.BufferGeometry();
+  blade.setAttribute("position", new THREE.Float32BufferAttribute([
+    -0.45, 0, 0, 0.45, 0, 0, 0.1, 3.6, 0,
+    0, 0, -0.45, 0, 0, 0.45, 0, 4.1, 0.1,
+  ], 3));
+  blade.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({ color: 0x1a2412, roughness: 0.88, side: THREE.DoubleSide });
+  const spots = [];
+  const ts = map.tileSize;
+  for (let row = 1; row < map.rows - 1; row++) {
+    for (let col = 1; col < map.cols - 1; col++) {
+      const tile = map.tiles[row * map.cols + col];
+      if (tile === T.WATER || tile === T.PATH || tile === T.BRIDGE) continue;
+      const count = roadWalkTile(tile) ? 2 : 3;
+      for (let n = 0; n < count; n++) {
+        const hx = roadHash(col * 3.1 + n, row * 1.7);
+        const hz = roadHash(row * 2.3 + n, col * 4.4);
+        const x = (col + 0.12 + hx * 0.76) * ts;
+        const z = (row + 0.12 + hz * 0.76) * ts;
+        spots.push([x, roadHeightAt(map, x, z), z, hx * Math.PI * 2, 0.7 + hz * 0.45]);
+      }
+    }
+  }
+  const inst = new THREE.InstancedMesh(blade, mat, spots.length);
+  const dummy = new THREE.Object3D();
+  spots.forEach((spot, i) => {
+    dummy.position.set(spot[0], spot[1], spot[2]);
+    dummy.rotation.set(0, spot[3], 0);
+    dummy.scale.setScalar(spot[4]);
+    dummy.updateMatrix();
+    inst.setMatrixAt(i, dummy.matrix);
+  });
+  inst.castShadow = true;
+  inst.receiveShadow = true;
+  inst.frustumCulled = false;
+  terrainGroup.add(inst);
+}
+
 function buildTerrain(map) {
   while (terrainGroup.children.length) terrainGroup.remove(terrainGroup.children[0]);
   const wallTown = [];
@@ -791,6 +960,11 @@ function buildTerrain(map) {
   const lookup = new Map();
   const ts = map.tileSize;
   const road = map.art === "road";
+  if (road) {
+    while (terrainGroup.children.length) terrainGroup.remove(terrainGroup.children[0]);
+    buildRoadTerrain(map);
+    return;
+  }
   const cryptZone = map.art === "crypt";
   const millZone = map.art === "mill";
   const gallowsZone = map.art === "gallows";
@@ -810,23 +984,16 @@ function buildTerrain(map) {
       flood = millRace(c, r);
       y = 0.05 - flood * 0.08;
     }
-    if (river) {
+    if (road) {
+      y = roadHeightAt(map, c * ts, r * ts);
+      wet = y < -1 ? 1 : 0;
+    } else if (river) {
       const sample = river[Math.max(0, Math.min(river.length - 1, Math.round(c)))];
       if (sample && !onDeckCorner(map, c, r)) {
         const edge = Math.abs(r - sample.mid) - (sample.half - 0.45);
         if (edge < 1.7) {
           const t = Math.max(0, Math.min(1, (1.7 - edge) / 1.7));
-          const shaped = t * t * (3 - 2 * t);
-          wet = shaped;
-          // Walkable banks stay on the road plane. Only open water drops.
-          let waterOnly = true;
-          for (const [dc, dr] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
-            const col = c + dc;
-            const row = r + dr;
-            if (col < 0 || row < 0 || col >= map.cols || row >= map.rows) continue;
-            if (map.tiles[row * map.cols + col] !== T.WATER) waterOnly = false;
-          }
-          if (waterOnly) y = -0.82 * shaped;
+          wet = t * t * (3 - 2 * t);
         }
       }
     }
@@ -1620,7 +1787,8 @@ function instanceKit(src, list, town, yard) {
     inst.frustumCulled = false;
     const local = mesh.matrixWorld.clone();
     list.forEach((prop, i) => {
-      dummy.position.set(prop.x, prop.lift || 0, prop.y);
+      const groundY = mapRef && mapRef.art === "road" ? roadHeightAt(mapRef, prop.x, prop.y) : 0;
+      dummy.position.set(prop.x, (prop.lift || 0) + groundY, prop.y);
       dummy.rotation.set(0, prop.yaw || 0, 0);
       dummy.scale.setScalar(21 * (prop.scale || 1));
       dummy.updateMatrix();
@@ -1683,7 +1851,7 @@ function placeKit(prop) {
   wrap.add(obj);
   wrap.scale.setScalar(21 * (prop.scale || 1));
   wrap.rotation.y = prop.yaw || 0;
-  wrap.position.set(prop.x, 0, prop.y);
+  wrap.position.set(prop.x, mapRef && mapRef.art === "road" ? roadHeightAt(mapRef, prop.x, prop.y) : 0, prop.y);
   wrap.traverse((child) => {
     child.frustumCulled = false;
     if (child.isMesh) {

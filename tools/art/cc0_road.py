@@ -409,7 +409,7 @@ def stone_mats():
         os.path.join(PH, "mossy_cobblestone_diff_2k.jpg"),
         os.path.join(PH, "mossy_cobblestone_nor_gl_2k.jpg"),
         os.path.join(PH, "mossy_cobblestone_rough_2k.jpg"),
-        color=(0.28, 0.29, 0.27, 1),
+        color=(0.16, 0.17, 0.15, 1),
         roughness=0.88,
     )
     moss = image_mat(
@@ -454,37 +454,44 @@ def build_bridge():
     reset()
     ashlar, moss, mud = stone_mats()
     half = BRIDGE_LEN * 0.5
-    # Solid deck under the cobbles so gaps cannot open onto the river.
-    deck = add_cube("bridge_deck", (0, 0, -0.05), (BRIDGE_LEN - 0.12, DECK_WID - 0.06, 0.08), ashlar)
-    paint_uv(deck, 0.7)
-    # Worn cobble deck. Top stays on the road plane.
-    cols = 18
-    rows = 6
-    deck_w = DECK_WID - 0.12
-    for ix in range(cols):
-        for iy in range(rows):
-            x = -half + 0.38 + ix * ((BRIDGE_LEN - 0.76) / (cols - 1))
-            y = -deck_w * 0.5 + 0.18 + iy * ((deck_w - 0.36) / (rows - 1))
-            wobble = ((ix * 17 + iy * 9) % 7) * 0.008
-            add_block(
-                "bridge_cobble",
-                (x + wobble, y - wobble * 0.4, -0.035),
-                (0.58, 0.42, 0.07),
-                ashlar if (ix + iy) % 3 else moss,
-                yaw=((ix * 3 + iy) % 5 - 2) * 0.04,
-                bevel=0.018,
-            )
-
-    # Parapets of individual weathered blocks, with carved coping.
+    # Continuous worn cobble deck. Top stays on the road plane.
+    deck = add_cube("bridge_deck", (0, 0, -0.04), (BRIDGE_LEN - 0.08, DECK_WID - 0.04, 0.08), ashlar)
+    paint_uv(deck, 0.55)
+    # Continuous weathered parapets. A row of cubes reads as a block wall.
     for side in (-1, 1):
-        y = side * (DECK_WID * 0.5 + 0.38)
-        for i in range(16):
-            x = -half + 0.45 + i * ((BRIDGE_LEN - 0.9) / 15)
-            h = 0.78 + ((i * 5) % 4) * 0.06
-            add_block("bridge_parapet", (x, y, h * 0.5), (0.68, 0.38, h), ashlar if i % 3 else moss, bevel=0.028)
-            add_block("bridge_cope", (x, y, h + 0.07), (0.74, 0.46, 0.12), moss, bevel=0.02)
-        for x in (-half + 0.4, 0.0, half - 0.4):
-            add_block("bridge_piercap", (x, y, 0.62), (0.52, 0.50, 1.24), ashlar, bevel=0.03)
+        y = side * (DECK_WID * 0.5 + 0.32)
+        verts = []
+        faces = []
+        steps = 28
+        for i in range(steps + 1):
+            t = i / steps
+            x = -half + 0.2 + t * (BRIDGE_LEN - 0.4)
+            wobble = math.sin(i * 1.7) * 0.05 + math.sin(i * 0.6) * 0.03
+            h = 0.62 + 0.08 * math.sin(i * 0.9) + (0.04 if i % 5 == 0 else 0.0)
+            if i in (6, 7, 19):
+                h -= 0.16
+            outer = y + side * (0.16 + wobble)
+            inner = y - side * 0.16
+            base = len(verts)
+            verts.extend([
+                (x, inner, 0.02),
+                (x, outer, 0.02),
+                (x, outer, h),
+                (x, inner, h - 0.03),
+            ])
+            if i:
+                p = base - 4
+                faces.append((p, base, base + 1, p + 1))
+                faces.append((p + 1, base + 1, base + 2, p + 2))
+                faces.append((p + 2, base + 2, base + 3, p + 3))
+                faces.append((p + 3, base + 3, base, p))
+        mesh = bpy.data.meshes.new("bridge_parapet")
+        mesh.from_pydata(verts, [], faces)
+        mesh.update()
+        wall = bpy.data.objects.new("bridge_parapet", mesh)
+        bpy.context.scene.collection.objects.link(wall)
+        wall.data.materials.append(moss)
+        paint_uv(wall, 0.7)
 
     # Two masonry arches and buttressed piers drop into the river.
     for x in (-BRIDGE_LEN * 0.24, BRIDGE_LEN * 0.24):
@@ -501,7 +508,9 @@ def build_bridge():
     add_block("bridge_nose_s", (0, -(DECK_WID * 0.5 + 0.62), -1.2), (0.42, 0.7, 2.3), ashlar, bevel=0.03)
     for end in (-1, 1):
         add_block("bridge_abutment", (end * (half - 0.55), 0, -1.2), (1.2, BRIDGE_WID - 0.3, 2.45), moss, bevel=0.04)
-        add_block("bridge_wing", (end * (half - 0.12), 0, -0.55), (0.5, BRIDGE_WID + 0.2, 1.2), ashlar, bevel=0.03)
+        add_block("bridge_wing", (end * (half + 0.35), 0, -0.7), (1.3, BRIDGE_WID + 1.1, 1.5), ashlar, bevel=0.05)
+        add_block("bridge_wing_flare", (end * (half + 1.15), 0.9, -1.05), (1.1, 1.4, 1.8), moss, yaw=0.35 * end, bevel=0.05)
+        add_block("bridge_wing_flare_b", (end * (half + 1.15), -0.9, -1.05), (1.1, 1.4, 1.8), moss, yaw=-0.35 * end, bevel=0.05)
         for side in (-1, 1):
             add_block("bridge_buttress", (end * (half - 1.15), side * (DECK_WID * 0.5 + 0.15), -1.05), (0.7, 0.42, 2.1), ashlar, bevel=0.03)
 
@@ -517,7 +526,7 @@ def build_bridge():
 
 def build_lantern():
     reset()
-    iron = image_mat("road_lantern_iron", None, None, None, color=(0.16, 0.14, 0.12, 1), roughness=0.38)
+    iron = image_mat("road_lantern_iron", None, None, None, color=(0.04, 0.035, 0.03, 1), roughness=0.48)
     stone = image_mat(
         "road_lantern_stone",
         os.path.join(PH, "mossy_cobblestone_diff_2k.jpg"),
@@ -532,13 +541,16 @@ def build_lantern():
         if bsdf and "Emission Color" in bsdf.inputs:
             bsdf.inputs["Emission Color"].default_value = (1.0, 0.48, 0.14, 1)
             bsdf.inputs["Emission Strength"].default_value = 4.5
-    plinth = add_cube("lantern_plinth", (0, 0, 0.28), (0.92, 0.92, 0.56), stone)
+    bpy.ops.mesh.primitive_cone_add(radius1=0.28, radius2=0.16, depth=0.72, location=(0, 0, 0.36))
+    plinth = bpy.context.active_object
+    plinth.name = "lantern_bollard"
+    plinth.data.materials.append(stone)
     paint_uv(plinth, 0.8)
-    bpy.ops.mesh.primitive_cylinder_add(radius=0.20, depth=0.18, location=(0, 0, 0.62))
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.12, depth=0.12, location=(0, 0, 0.76))
     collar = bpy.context.active_object
     collar.name = "lantern_collar"
     collar.data.materials.append(iron)
-    bpy.ops.mesh.primitive_cylinder_add(radius=0.13, depth=2.45, location=(0, 0, 1.78))
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.055, depth=2.15, location=(0, 0, 1.82))
     shaft = bpy.context.active_object
     shaft.name = "lantern_shaft"
     shaft.data.materials.append(iron)

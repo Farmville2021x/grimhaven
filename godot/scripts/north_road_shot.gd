@@ -36,7 +36,7 @@ func _ready() -> void:
 	var mood := GameData.zone_mood("north_road", "road")
 	environment.background_color = mood["fog"]
 	environment.fog_light_color = mood["fog"]
-	environment.fog_density = float(mood["density"])
+	environment.fog_density = float(mood["density"]) * 1.35
 	environment.ambient_light_color = mood["sky"]
 	environment.ambient_light_energy = float(mood["fill"]) * 0.72
 	env.environment = environment
@@ -46,8 +46,10 @@ func _ready() -> void:
 	sun.shadow_enabled = true
 	sun.light_color = mood["sun"]
 	sun.light_energy = float(mood["sun_energy"])
-	sun.rotation_degrees = Vector3(-38, 42, 0)
-	sun.shadow_blur = 0.42
+	sun.rotation_degrees = Vector3(-28, 48, 0)
+	sun.shadow_blur = 0.22
+	sun.directional_shadow_max_distance = 980.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	world.add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.light_color = mood["ground"]
@@ -59,11 +61,17 @@ func _ready() -> void:
 	world.add_child(built)
 	var ground := built.get_node_or_null("Ground") as MeshInstance3D
 	var max_y := 0.0
-	if ground and ground.mesh:
-		var arrays := ground.mesh.surface_get_arrays(0)
-		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		for v in verts:
-			max_y = maxf(max_y, v.y)
+	var builder := GrimMapBuilder.new()
+	var cols := int(map.get("cols", 0))
+	var rows := int(map.get("rows", 0))
+	var ts := float(map.get("tileSize", 32))
+	var tiles: Array = map.get("tiles", [])
+	for row in rows:
+		for col in cols:
+			var tile := int(tiles[row * cols + col])
+			if tile != GrimSim.T_PATH and tile != GrimSim.T_BRIDGE:
+				continue
+			max_y = maxf(max_y, builder.road_height_at(map, (col + 0.5) * ts, (row + 0.5) * ts))
 	print("NORTH_ROAD_GROUND_MAX_Y ", max_y)
 
 	var camera := Camera3D.new()
@@ -72,15 +80,19 @@ func _ready() -> void:
 	camera.near = 1
 	camera.far = 4000
 	world.add_child(camera)
-	await _shot(camera, Vector2(1760.0, 2060.0), "/opt/cursor/artifacts/godot-north-road-bridge.png")
-	await _shot(camera, Vector2(2288.0, 980.0), "/opt/cursor/artifacts/godot-north-road-path.png")
+	await _shot(camera, Vector2(1824.0, 1984.0), "/opt/cursor/artifacts/godot-north-road-bridge.png", true)
+	await _shot(camera, Vector2(2160.0, 1100.0), "/opt/cursor/artifacts/godot-north-road-path.png", false)
 	get_tree().quit(0)
 
 
-func _shot(camera: Camera3D, focus: Vector2, path: String) -> void:
+func _shot(camera: Camera3D, focus: Vector2, path: String, low: bool) -> void:
 	var eye := GrimSim.camera_eye()
 	var look := Vector3(focus.x, 0.0, focus.y)
-	camera.global_position = look + eye * GameData.CAM_DIST_WILD
+	var dist := GameData.CAM_DIST_WILD * (0.92 if low else 0.9)
+	if low:
+		camera.global_position = look + Vector3(eye.x, eye.y * 0.72, eye.z) * dist
+	else:
+		camera.global_position = look + eye * dist
 	camera.look_at(look, Vector3.UP)
 	for _i in 8:
 		await get_tree().process_frame

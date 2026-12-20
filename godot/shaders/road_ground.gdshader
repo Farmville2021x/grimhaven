@@ -117,7 +117,7 @@ void fragment() {
 	float fres = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
 	deep = mix(deep, vec3(0.16, 0.22, 0.26), fres * 0.55);
 	float water = smoothstep(0.18, 0.72, waterMask);
-	col = mix(col, deep, water);
+	col = mix(col, mix(bank * vec3(0.45, 0.42, 0.36), deep, 0.55), water);
 
 	float ao = mix(texture(grass_ao, w / 78.0).r, texture(mud_ao, w / 70.0).r, roadT);
 	col *= mix(0.86, 1.0, ao);

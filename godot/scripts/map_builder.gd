@@ -10,6 +10,7 @@ var _materials: Dictionary = {}
 var _lights := 0
 var _mesh_cache: Dictionary = {}
 var _art := ""
+var _road_map: Dictionary = {}
 
 
 func build(map: Dictionary) -> Node3D:
@@ -18,7 +19,11 @@ func build(map: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Zone"
 	_art = str(map.get("art", ""))
+	_road_map = map if _art == "road" else {}
 	root.add_child(_terrain(map, _art))
+	if _art == "road":
+		root.add_child(_road_water(map))
+		root.add_child(_road_scatter(map))
 	root.add_child(_props(map))
 	return root
 
@@ -36,6 +41,8 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
 	var tiles: Array = map.get("tiles", [])
 	var modeled := _modeled_walls(art)
+	if art == "road":
+		return _road_terrain(map)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for row in rows:
@@ -50,8 +57,7 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 			var z1 := z0 + ts
 			var y := 0.0
 			if tile == GrimSim.T_WATER:
-				# A shallow dip keeps the bank from becoming a straight cliff face.
-				y = -0.7 if art == "road" else -2.5
+				y = -2.5
 			elif (tile == GrimSim.T_WALL or tile == GrimSim.T_WELL) and not modeled:
 				_box(st, x0, z0, x1, z1, 0.0, 10.0, GameData.tile_tint(tile))
 				continue
@@ -60,8 +66,6 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 				tint = GameData.tile_tint(GrimSim.T_STONE)
 			if art == "graveyard":
 				_quad_yard(st, tiles, cols, rows, col, row, x0, z0, x1, z1, y)
-			elif art == "road":
-				_quad_road(st, tiles, cols, rows, col, row, x0, z0, x1, z1, y)
 			else:
 				_quad(st, x0, z0, x1, z1, y, tint)
 	var mesh := st.commit()
@@ -200,6 +204,171 @@ func _road_ground_material() -> Material:
 	return fallback
 
 
+func _road_walk_tile(tile: int) -> bool:
+	return tile != GrimSim.T_WALL and tile != GrimSim.T_WELL and tile != GrimSim.T_WATER
+
+
+func _road_tile(map: Dictionary, col: int, row: int) -> int:
+	var cols := int(map.get("cols", 0))
+	var rows := int(map.get("rows", 0))
+	if col < 0 or row < 0 or col >= cols or row >= rows:
+		return GrimSim.T_WALL
+	var tiles: Array = map.get("tiles", [])
+	var i := row * cols + col
+	if i < 0 or i >= tiles.size():
+		return GrimSim.T_WALL
+	return int(tiles[i])
+
+
+func _road_near_walk(map: Dictionary, col: int, row: int, radius: int) -> bool:
+	for dz in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			if _road_walk_tile(_road_tile(map, col + dx, row + dz)):
+				return true
+	return false
+
+
+func _road_hash(x: float, z: float) -> float:
+	return fposmod(sin(x * 12.9898 + z * 78.233) * 43758.5453, 1.0)
+
+
+func road_height_at(map: Dictionary, x: float, z: float) -> float:
+	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
+	var col := int(floor(x / ts))
+	var row := int(floor(z / ts))
+	var tile := _road_tile(map, col, row)
+	# Walkable road, banks, and the bridge deck stay on the play plane.
+	if _road_walk_tile(tile) or tile == GrimSim.T_BRIDGE:
+		return 0.0
+	if tile == GrimSim.T_WATER:
+		var best := 8.0
+		for dz in range(-3, 4):
+			for dx in range(-3, 4):
+				if _road_tile(map, col + dx, row + dz) == GrimSim.T_WATER:
+					continue
+				var cx := (col + dx + 0.5) * ts
+				var cz := (row + dz + 0.5) * ts
+				best = minf(best, Vector2(x - cx, z - cz).length() / ts)
+		var t := clampf(best / 1.35, 0.0, 1.0)
+		t = t * t * (3.0 - 2.0 * t)
+		var bed := -3.15 * METRE
+		var wobble := (_road_hash(x * 0.07, z * 0.07) - 0.5) * 4.0
+		return lerpf(-0.15 * METRE, bed + wobble, t)
+	# Forest walls rise into berms, but the road corridor stays flat.
+	if _road_near_walk(map, col, row, 1):
+		return 0.0
+	var n := _road_hash(floor(x / 18.0), floor(z / 18.0))
+	var n2 := _road_hash(floor(x / 47.0) + 3.0, floor(z / 41.0))
+	var rise := (0.55 + n * 1.7 + n2 * 1.1) * METRE
+	return minf(rise, 3.4 * METRE)
+
+
+func _road_terrain(map: Dictionary) -> MeshInstance3D:
+	var cols := int(map.get("cols", 0))
+	var rows := int(map.get("rows", 0))
+	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
+	var tiles: Array = map.get("tiles", [])
+	var subdiv := 3
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in rows:
+		for col in cols:
+			var i := row * cols + col
+			if i >= tiles.size():
+				continue
+			for sy in subdiv:
+				for sx in subdiv:
+					var x0 := (col + float(sx) / subdiv) * ts
+					var z0 := (row + float(sy) / subdiv) * ts
+					var x1 := (col + float(sx + 1) / subdiv) * ts
+					var z1 := (row + float(sy + 1) / subdiv) * ts
+					_road_sculpt_quad(st, map, tiles, cols, rows, col, row, x0, z0, x1, z1)
+	st.generate_normals()
+	var inst := MeshInstance3D.new()
+	inst.mesh = st.commit()
+	inst.name = "Ground"
+	inst.material_override = _road_ground_material()
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return inst
+
+
+func _road_sculpt_quad(st: SurfaceTool, map: Dictionary, tiles: Array, cols: int, rows: int, col: int, row: int, x0: float, z0: float, x1: float, z1: float) -> void:
+	var pts := [Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1)]
+	var order := [0, 1, 2, 0, 2, 3]
+	for idx in order:
+		var p: Vector2 = pts[idx]
+		var y := road_height_at(map, p.x, p.y)
+		var tint := _road_corner_tint(tiles, cols, rows, col + (1 if p.x > (col + 0.5) * float(map.get("tileSize", 32)) else 0), row + (1 if p.y > (row + 0.5) * float(map.get("tileSize", 32)) else 0))
+		st.set_color(tint)
+		st.set_uv(p)
+		st.add_vertex(Vector3(p.x, y, p.y))
+
+
+func _road_scatter(map: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = "RoadScatter"
+	var cols := int(map.get("cols", 0))
+	var rows := int(map.get("rows", 0))
+	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
+	var blade := _grass_blade_mesh()
+	var spots: Array[Transform3D] = []
+	for row in range(1, rows - 1):
+		for col in range(1, cols - 1):
+			var tile := _road_tile(map, col, row)
+			if tile == GrimSim.T_WATER or tile == GrimSim.T_PATH or tile == GrimSim.T_BRIDGE:
+				continue
+			var near_water := false
+			for dz in range(-2, 3):
+				for dx in range(-2, 3):
+					if _road_tile(map, col + dx, row + dz) == GrimSim.T_WATER:
+						near_water = true
+			var count := 3 if near_water or not _road_walk_tile(tile) else 2
+			for n in count:
+				var hx := _road_hash(col * 3.1 + n, row * 1.7)
+				var hz := _road_hash(row * 2.3 + n, col * 4.4)
+				var x := (col + 0.12 + hx * 0.76) * ts
+				var z := (row + 0.12 + hz * 0.76) * ts
+				var y := road_height_at(map, x, z)
+				var yaw := hx * TAU
+				var sc := 0.7 + hz * 0.45
+				var basis := Basis.from_euler(Vector3(0, yaw, 0)).scaled(Vector3(sc, sc, sc))
+				spots.append(Transform3D(basis, Vector3(x, y, z)))
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = blade
+	multi.instance_count = spots.size()
+	for i in spots.size():
+		multi.set_instance_transform(i, spots[i])
+	var inst := MultiMeshInstance3D.new()
+	inst.multimesh = multi
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	root.add_child(inst)
+	return root
+
+
+func _grass_blade_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.10, 0.14, 0.07)
+	mat.roughness = 0.86
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	for yaw in [0.0, 1.2, 2.3]:
+		var c: float = cos(yaw)
+		var s: float = sin(yaw)
+		var w := 0.45
+		var h: float = 3.4 + float(yaw)
+		var a := Vector3(-w * c, 0, -w * s)
+		var b := Vector3(w * c, 0, w * s)
+		var tip := Vector3(0.4 * c, h, 0.4 * s)
+		st.set_normal(Vector3(s, 0.2, -c))
+		st.add_vertex(a)
+		st.add_vertex(b)
+		st.add_vertex(tip)
+	return st.commit()
+
+
 func _road_water(map: Dictionary) -> MeshInstance3D:
 	var cols := int(map.get("cols", 0))
 	var rows := int(map.get("rows", 0))
@@ -214,24 +383,24 @@ func _road_water(map: Dictionary) -> MeshInstance3D:
 				continue
 			var x0 := col * ts
 			var z0 := row * ts
-			_quad(st, x0, z0, x0 + ts, z0 + ts, -1.55, Color(0.08, 0.12, 0.14))
+			_quad(st, x0, z0, x0 + ts, z0 + ts, -1.6 * METRE, Color(0.05, 0.08, 0.09))
 	var inst := MeshInstance3D.new()
 	inst.name = "River"
 	inst.mesh = st.commit()
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.05, 0.09, 0.11, 0.82)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.06
-	mat.metallic = 0.0
-	mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
-	var nrm := _load_tex("res://assets/textures/road_water_normal.jpg")
-	if nrm:
-		mat.normal_enabled = true
-		mat.normal_texture = nrm
-		mat.normal_scale = 1.4
-		mat.uv1_scale = Vector3(0.08, 0.08, 1)
-		mat.texture_repeat = true
-	inst.material_override = mat
+	var shader := load("res://shaders/road_water.gdshader")
+	if shader is Shader:
+		var water_mat := ShaderMaterial.new()
+		water_mat.shader = shader
+		var nrm := _load_tex("res://assets/textures/road_water_normal.jpg")
+		if nrm:
+			water_mat.set_shader_parameter("water_n", nrm)
+		inst.material_override = water_mat
+	else:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.04, 0.07, 0.08, 0.88)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.roughness = 0.06
+		inst.material_override = mat
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return inst
 
@@ -523,7 +692,10 @@ func _spawn_single(root: Node3D, prop: Dictionary) -> void:
 	var node := _prop_node(prop)
 	if node == null:
 		return
-	node.position = Vector3(float(prop.get("x", 0.0)), float(prop.get("lift", 0.0)), float(prop.get("y", 0.0)))
+	var py := float(prop.get("lift", 0.0))
+	if _art == "road" and not _road_map.is_empty():
+		py += road_height_at(_road_map, float(prop.get("x", 0.0)), float(prop.get("y", 0.0)))
+	node.position = Vector3(float(prop.get("x", 0.0)), py, float(prop.get("y", 0.0)))
 	node.rotation.y = float(prop.get("yaw", 0.0))
 	root.add_child(node)
 
@@ -548,7 +720,10 @@ func _attach_prop_fx(root: Node3D, prop: Dictionary) -> void:
 func _prop_xform(prop: Dictionary) -> Transform3D:
 	var scale := METRE * float(prop.get("scale", 1.0))
 	var basis := Basis.from_euler(Vector3(0.0, float(prop.get("yaw", 0.0)), 0.0)).scaled(Vector3.ONE * scale)
-	return Transform3D(basis, Vector3(float(prop.get("x", 0.0)), float(prop.get("lift", 0.0)), float(prop.get("y", 0.0))))
+	var y := float(prop.get("lift", 0.0))
+	if _art == "road" and not _road_map.is_empty():
+		y += road_height_at(_road_map, float(prop.get("x", 0.0)), float(prop.get("y", 0.0)))
+	return Transform3D(basis, Vector3(float(prop.get("x", 0.0)), y, float(prop.get("y", 0.0))))
 
 
 func _chunk_key(x: float, z: float) -> String:
@@ -600,7 +775,7 @@ func _collect_mesh_parts(node: Node, xform: Transform3D, parts: Array) -> void:
 
 
 func _is_small(model_name: String) -> bool:
-	return model_name.begins_with("rock_") or model_name.begins_with("yard_rock_") or model_name.begins_with("road_rock_") or model_name.begins_with("bush_") or model_name.begins_with("yard_bush_") or model_name.begins_with("road_bush_") or model_name == "grass_tufts" or model_name == "yard_grass" or model_name == "yard_fern" or model_name == "yard_moss" or model_name == "yard_rubble" or model_name == "road_grass" or model_name == "road_fern" or model_name == "road_fern_b" or model_name == "road_reed" or model_name == "crow" or model_name == "barrel" or model_name == "crate" or model_name == "road_barrel" or model_name == "road_crate" or model_name == "mill_sack"
+	return model_name.begins_with("rock_") or model_name.begins_with("yard_rock_") or model_name.begins_with("bush_") or model_name.begins_with("yard_bush_") or model_name.begins_with("road_bush_") or model_name == "grass_tufts" or model_name == "yard_grass" or model_name == "yard_fern" or model_name == "yard_moss" or model_name == "yard_rubble" or model_name == "road_grass" or model_name == "road_fern" or model_name == "road_fern_b" or model_name == "road_reed" or model_name == "crow" or model_name == "barrel" or model_name == "crate" or model_name == "road_barrel" or model_name == "road_crate" or model_name == "mill_sack"
 
 
 func _casts_shadow(model_name: String) -> bool:

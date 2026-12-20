@@ -521,6 +521,25 @@ export function buildNorthRoad(spec) {
     if (seek("road_cart", cart.col, cart.row, w, h, cart.yaw, "cart", 6)) cartCount += 1;
   }
   if (cartCount < 3) throw new Error("The fallen carts did not sit on the roadside.");
+  for (const prop of props.filter((item) => item.model === "road_cart")) {
+    const clutter = [
+      ["road_barrel", 28, 18, 0.4],
+      ["road_crate", -26, 22, -0.6],
+      ["road_wheel", 36, -16, 1.1],
+      ["road_barrel", -34, -20, 0.2],
+    ];
+    for (const [model, dx, dy, yaw] of clutter) {
+      props.push({
+        model,
+        x: prop.x + dx,
+        y: prop.y + dy,
+        yaw,
+        scale: 0.92,
+        overhang: true,
+        blocks: [],
+      });
+    }
+  }
 
   const fences = [
     { col: 66, row: 12, yaw: 1.2 },
