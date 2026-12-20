@@ -261,13 +261,22 @@ def bevel(obj, width=0.018):
 
 
 def dark_mat():
+    # Shadeless near-black. The glTF exporter writes this as KHR_materials_unlit.
     mat = bpy.data.materials.new("barrow_dark")
     mat.use_nodes = True
     mat.blend_method = "OPAQUE"
-    bsdf = mat.node_tree.nodes.get("Principled BSDF")
-    bsdf.inputs["Base Color"].default_value = (0.012, 0.012, 0.013, 1)
-    bsdf.inputs["Roughness"].default_value = 1.0
-    bsdf.inputs["Metallic"].default_value = 0.0
+    nt = mat.node_tree
+    nt.nodes.clear()
+    output = nt.nodes.new("ShaderNodeOutputMaterial")
+    emit = nt.nodes.new("ShaderNodeEmission")
+    emit.inputs["Color"].default_value = (0.003, 0.003, 0.004, 1)
+    emit.inputs["Strength"].default_value = 1.0
+    # Light Path trick so Blender exports KHR_materials_unlit.
+    path = nt.nodes.new("ShaderNodeLightPath")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(path.outputs["Is Camera Ray"], mix.inputs["Fac"])
+    nt.links.new(emit.outputs["Emission"], mix.inputs[2])
+    nt.links.new(mix.outputs["Shader"], output.inputs["Surface"])
     return mat
 
 
@@ -291,9 +300,15 @@ def hill_height(x, y):
     wobble = 0.045 * math.sin(x * 1.35 + y * 0.9) + 0.03 * math.sin(x * 2.6 - y * 1.7)
     edge = max(0.0, 1.0 - radial + wobble)
     crest = 1.52 * (edge ** 1.12)
-    # Broaden the crest and open a cut in the front bank for the stone portal.
-    if y < -1.05 and abs(x) < 1.55:
-        crest *= 0.62 + 0.38 * min(1.0, abs(x) / 1.55)
+    # Keep only the portal face low. Turf behind the arch rises and buries the tunnel.
+    if y < -2.30 and abs(x) < 1.25:
+        crest *= 0.40 + 0.60 * min(1.0, abs(x) / 1.25)
+    if y > -2.26 and abs(x) < 1.50:
+        along = min(1.0, max(0.0, (y + 2.26) / 0.12))
+        edge_x = abs(x)
+        across = 1.0 if edge_x < 0.92 else max(0.0, 1.0 - (edge_x - 0.92) / 0.58)
+        across = across * across * (3.0 - 2.0 * across)
+        crest = crest + max(0.0, 1.42 - crest) * along * across
     n = noise.noise(Vector((x * 0.48 + 1.7, y * 0.48, 0.3)))
     return max(0.0, crest + n * 0.07 * edge)
 
@@ -340,7 +355,8 @@ def build_mound():
         cx = sum(v.co.x for v in face.verts) / len(face.verts)
         cy = sum(v.co.y for v in face.verts) / len(face.verts)
         cz = sum(v.co.z for v in face.verts) / len(face.verts)
-        if abs(cx) < 0.68 and -2.62 < cy < -0.72 and cz < 1.62:
+        # Open only the cavity under the turf. The hill roof stays over the tunnel.
+        if abs(cx) < 0.52 and -2.50 < cy < -1.06 and cz < 1.14:
             doomed.append(face)
     bmesh.ops.delete(bm, geom=doomed, context="FACES")
     loose = [v for v in bm.verts if not v.link_faces]
@@ -417,15 +433,15 @@ def build_mound():
             displace_mesh(wall, 0.016, 1.8, 60 + step + (0 if sx < 0 else 5))
             assign(wall, stone)
 
-    # Deep pitch-dark tunnel behind the gate. Stone lining stays inside the carved cut.
+    # Tunnel stays under the turf swell. Only the mouth shows through the arch.
     for side, sx in (("l", -1.0), ("r", 1.0)):
-        inner = cube(f"inner_{side}", (0.10, 1.70, 1.28), (sx * 0.60, -1.62, 0.64))
+        inner = cube(f"inner_{side}", (0.08, 1.18, 1.10), (sx * 0.54, -1.74, 0.55))
         assign(inner, dark)
-    ceiling = cube("vestibule_ceiling", (1.22, 1.70, 0.10), (0.0, -1.62, 1.28))
+    ceiling = cube("vestibule_ceiling", (1.08, 1.18, 0.06), (0.0, -1.74, 1.13))
     assign(ceiling, dark)
-    back = cube("vestibule_back", (1.22, 0.12, 1.30), (0.0, -0.78, 0.64))
+    back = cube("vestibule_back", (1.08, 0.08, 1.12), (0.0, -1.13, 0.56))
     assign(back, dark)
-    floor = cube("vestibule_floor", (1.16, 1.70, 0.05), (0.0, -1.62, 0.02))
+    floor = cube("vestibule_floor", (1.04, 1.22, 0.04), (0.0, -1.76, 0.03))
     assign(floor, dark)
 
     # Flagstone apron, kept flush with the walkable ground.

@@ -1671,13 +1671,23 @@ function scatterBarrowGrass(map) {
 }
 
 function barrowHillHeight(lx, lz) {
-  const px = lx - 0.18;
-  const pz = lz + 0.08;
-  const radial = Math.hypot(px / 3.85, pz / 3.22);
-  const wobble = 0.045 * Math.sin(lx * 1.35 + lz * 0.9) + 0.03 * Math.sin(lx * 2.6 - lz * 1.7);
+  // glTF flips Blender Y, so the portal faces +Z in the client.
+  const x = lx;
+  const y = -lz;
+  const px = x - 0.18;
+  const py = y + 0.08;
+  const radial = Math.hypot(px / 3.85, py / 3.22);
+  const wobble = 0.045 * Math.sin(x * 1.35 + y * 0.9) + 0.03 * Math.sin(x * 2.6 - y * 1.7);
   const edge = Math.max(0, 1 - radial + wobble);
   let crest = 1.52 * edge ** 1.12;
-  if (lz < -1.05 && Math.abs(lx) < 1.55) crest *= 0.62 + 0.38 * Math.min(1, Math.abs(lx) / 1.55);
+  if (y < -2.30 && Math.abs(x) < 1.25) crest *= 0.40 + 0.60 * Math.min(1, Math.abs(x) / 1.25);
+  if (y > -2.26 && Math.abs(x) < 1.50) {
+    const along = Math.min(1, Math.max(0, (y + 2.26) / 0.12));
+    const edgeX = Math.abs(x);
+    let across = edgeX < 0.92 ? 1 : Math.max(0, 1 - (edgeX - 0.92) / 0.58);
+    across = across * across * (3 - 2 * across);
+    crest += Math.max(0, 1.42 - crest) * along * across;
+  }
   return Math.max(0, crest);
 }
 
@@ -2650,7 +2660,7 @@ function instanceKit(src, list, town, yard) {
     const modelName = String(list[0] && list[0].model || "");
     const cryptWall = mapRef && mapRef.art === "crypt" && /crypt_(face|corner|cap)/.test(modelName);
     const cryptGrate = mapRef && mapRef.art === "crypt" && modelName === "iron_grate";
-    const mat = town ? townKitMaterial(prev, mesh) : cryptWall ? cryptWallMaterial(modelName.startsWith("crypt_cap")) : cryptGrate ? cryptGrateMaterial() : standardFrom(prev, mesh);
+    const mat = town ? townKitMaterial(prev, mesh) : cryptWall ? cryptWallMaterial(modelName.startsWith("crypt_cap")) : cryptGrate ? cryptGrateMaterial() : (barrowVoidMaterial(prev) || standardFrom(prev, mesh));
     if (mapRef && mapRef.art === "barrow" && /rock_|cliff_|outcrop/.test(modelName) && mat.color) mat.color.setRGB(0.40, 0.44, 0.36);
     const inst = new THREE.InstancedMesh(mesh.geometry, mat, list.length);
     const fireBowl = (town || yard) && /bowl|ember|brazier|torch|lantern/.test(mesh.name || "");
@@ -4610,6 +4620,11 @@ function skipBarrowWeed(map, model) {
   return map && map.art === "barrow" && (model === "bush_a" || model === "bush_b" || model === "grass_tufts");
 }
 
+function barrowVoidMaterial(prev) {
+  if (!prev || String(prev.name || "") !== "barrow_dark") return null;
+  return new THREE.MeshBasicMaterial({ color: 0x030304, side: THREE.DoubleSide });
+}
+
 function standardFrom(prev, mesh) {
   const hasColor = !!(mesh && mesh.geometry && mesh.geometry.getAttribute("color"));
   const pbr = !!(prev && (prev.normalMap || (prev.metalness != null && prev.metalness > 0.12) || (prev.name && String(prev.name).startsWith("town_")) || (prev.name && String(prev.name).startsWith("warden_"))));
@@ -4698,7 +4713,7 @@ function adoptMaps(root) {
   root.traverse((child) => {
     if (!child.isMesh) return;
     const list = Array.isArray(child.material) ? child.material : [child.material];
-    const next = list.map((prev) => standardFrom(prev, child));
+    const next = list.map((prev) => barrowVoidMaterial(prev) || standardFrom(prev, child));
     child.material = Array.isArray(child.material) ? next : next[0];
     child.castShadow = true;
     child.receiveShadow = true;

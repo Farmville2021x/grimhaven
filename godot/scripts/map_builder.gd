@@ -1267,14 +1267,23 @@ func _barrow_scatter(map: Dictionary) -> Node3D:
 
 
 func _barrow_hill_height(lx: float, lz: float) -> float:
-	var px := lx - 0.18
-	var pz := lz + 0.08
-	var radial := sqrt((px / 3.85) * (px / 3.85) + (pz / 3.22) * (pz / 3.22))
-	var wobble := 0.045 * sin(lx * 1.35 + lz * 0.9) + 0.03 * sin(lx * 2.6 - lz * 1.7)
+	# glTF flips Blender Y, so the portal faces +Z in Godot.
+	var x := lx
+	var y := -lz
+	var px := x - 0.18
+	var py := y + 0.08
+	var radial := sqrt((px / 3.85) * (px / 3.85) + (py / 3.22) * (py / 3.22))
+	var wobble := 0.045 * sin(x * 1.35 + y * 0.9) + 0.03 * sin(x * 2.6 - y * 1.7)
 	var edge := maxf(0.0, 1.0 - radial + wobble)
 	var crest := 1.52 * pow(edge, 1.12)
-	if lz < -1.05 and absf(lx) < 1.55:
-		crest *= 0.62 + 0.38 * minf(1.0, absf(lx) / 1.55)
+	if y < -2.30 and absf(x) < 1.25:
+		crest *= 0.40 + 0.60 * minf(1.0, absf(x) / 1.25)
+	if y > -2.26 and absf(x) < 1.50:
+		var along := clampf((y + 2.26) / 0.12, 0.0, 1.0)
+		var edge_x := absf(x)
+		var across := 1.0 if edge_x < 0.92 else maxf(0.0, 1.0 - (edge_x - 0.92) / 0.58)
+		across = across * across * (3.0 - 2.0 * across)
+		crest += maxf(0.0, 1.42 - crest) * along * across
 	return maxf(0.0, crest)
 
 
@@ -2232,6 +2241,9 @@ func _mesh_parts(path: String) -> Array:
 	if path.contains("fern"):
 		for part in parts:
 			_cutout_foliage_mesh(part["mesh"])
+	if path.contains("burial_mound"):
+		for part in parts:
+			_unshade_barrow_void(part["mesh"])
 	_mesh_cache[path] = parts
 	return parts
 
@@ -2357,6 +2369,23 @@ func _darken_barrow_rock_node(node: Node) -> void:
 					mesh_node.set_surface_override_material(i, copy)
 	for child in node.get_children():
 		_darken_barrow_rock_node(child)
+
+
+func _unshade_barrow_void(mesh: Mesh) -> void:
+	if mesh == null:
+		return
+	for i in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(i)
+		if mat == null or not str(mat.resource_name).contains("barrow_dark"):
+			continue
+		var dark := StandardMaterial3D.new()
+		dark.resource_name = "barrow_dark"
+		dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		dark.albedo_color = Color("#030304")
+		dark.roughness = 1.0
+		dark.metallic = 0.0
+		dark.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		mesh.surface_set_material(i, dark)
 
 
 func _darken_barrow_rock(mesh: Mesh) -> void:
