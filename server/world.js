@@ -2330,7 +2330,12 @@ export function createWorld(defs) {
 
   function projectileNotice(kind, pr, extra = {}) {
     const event = { kind, x: pr.x, y: pr.y, style: pr.style, ...extra };
-    if (pr.gemId) event.gemId = pr.gemId;
+    if (pr.gemId) {
+      event.gemId = pr.gemId;
+      event.casterId = pr.ownerId;
+      event.id = pr.ownerId;
+      event.angle = Math.atan2(pr.vy || 0, pr.vx || 0);
+    }
     pushEvent(event);
   }
 

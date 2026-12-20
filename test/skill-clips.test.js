@@ -98,10 +98,16 @@ test("skill clip lookup falls back when the rig is not the orc skeleton", () => 
   assert.equal(skillClipName("basic_shot"), "Skill_bow_basic_shot");
   assert.equal(skillClipName("split_shot"), "Skill_bow_split_shot");
   assert.equal(skillClipName("basic_bolt"), "Skill_magic_basic_bolt");
+  assert.equal(skillClipName("skewer_shot"), "Skill_bow_skewer_shot");
+  assert.equal(skillClipName("arrow_rain"), "Skill_bow_arrow_rain");
+  assert.equal(skillClipName("emberburst"), "Skill_magic_emberburst");
   assert.equal(skillClipName("heavy_cleave"), null);
   assert.equal(ORC_SKILL_BONES.length, 25);
   assert.equal(shouldResetBowDraw("Skill_bow_basic_shot"), false);
+  assert.equal(shouldResetBowDraw("Skill_bow_skewer_shot"), false);
+  assert.equal(shouldResetBowDraw("Skill_bow_arrow_rain"), false);
   assert.equal(shouldResetBowDraw("Skill_magic_basic_bolt"), true);
+  assert.equal(shouldResetBowDraw("Skill_magic_emberburst"), true);
 
   const kaykit = new THREE.Group();
   kaykit.userData.actions = {};
@@ -177,6 +183,9 @@ test("a KayKit figure plays its own attack while the orc plays the skill clip", 
     assert.ok(Math.abs(skillImpactTime("basic_shot") - 0.4) < 0.02);
     assert.ok(Math.abs(skillImpactTime("split_shot") - 0.433) < 0.02);
     assert.ok(Math.abs(skillImpactTime("basic_bolt") - 0.333) < 0.02);
+    assert.ok(Math.abs(skillImpactTime("skewer_shot") - 0.567) < 0.02);
+    assert.ok(Math.abs(skillImpactTime("arrow_rain") - 0.633) < 0.02);
+    assert.ok(Math.abs(skillImpactTime("emberburst") - 0.4) < 0.02);
 
     const model = orcFile.scene;
     model.animations = orcFile.animations;
@@ -207,10 +216,13 @@ test("a KayKit figure plays its own attack while the orc plays the skill clip", 
     }, 1 / 60);
     assert.equal(wrap.userData.clip, "Attack_bow");
 
-    assert.equal(bindSkillClips(model, clipFile.animations), 3);
+    assert.equal(bindSkillClips(model, clipFile.animations), 6);
     assert.equal(actions.Skill_bow_basic_shot.getClip().userData.impact, 0.5);
     assert.equal(actions.Skill_bow_split_shot.getClip().userData.impact, 0.52);
     assert.equal(actions.Skill_magic_basic_bolt.getClip().userData.impact, 0.4545);
+    assert.equal(actions.Skill_bow_skewer_shot.getClip().userData.impact, 0.5667);
+    assert.equal(actions.Skill_bow_arrow_rain.getClip().userData.impact, 0.5278);
+    assert.equal(actions.Skill_magic_emberburst.getClip().userData.impact, 0.4615);
 
     const hand = model.getObjectByName("hand_R");
     const idleHand = hand.quaternion.clone();
@@ -275,11 +287,20 @@ test("arrow and bolt meshes face their velocity and the splash fades", async () 
   stubImages();
   const arrow = await loadGlb(path.join(root, "client/models/fx/fx_arrow.glb"));
   const bolt = await loadGlb(path.join(root, "client/models/fx/fx_basic_bolt.glb"));
+  const skewer = await loadGlb(path.join(root, "client/models/fx/fx_skewer_shot.glb"));
+  const rain = await loadGlb(path.join(root, "client/models/fx/fx_arrow_rain.glb"));
+  const ember = await loadGlb(path.join(root, "client/models/fx/fx_emberburst.glb"));
   adoptFxScene(arrow.scene);
   adoptFxScene(bolt.scene);
+  adoptFxScene(skewer.scene);
+  adoptFxScene(rain.scene);
+  adoptFxScene(ember.scene);
   assert.equal(fxReady("basic_shot"), true);
   assert.equal(fxReady("split_shot"), true);
   assert.equal(fxReady("basic_bolt"), true);
+  assert.equal(fxReady("skewer_shot"), true);
+  assert.equal(fxReady("arrow_rain"), true);
+  assert.equal(fxReady("emberburst"), true);
 
   const trail = arrow.scene.getObjectByName("ArrowTrail_split_shot").material;
   assert.equal(trail.blending, THREE.AdditiveBlending);
@@ -295,6 +316,8 @@ test("arrow and bolt meshes face their velocity and the splash fades", async () 
     { id: 1, gemId: "basic_shot", x: 10, y: 4, vx: 100, vy: 0, at: now, ownerId: 7 },
     { id: 2, gemId: "split_shot", x: 12, y: 4, vx: 0, vy: 80, at: now, ownerId: 7 },
     { id: 3, gemId: "basic_bolt", x: 14, y: 4, vx: 40, vy: 0, at: now, ownerId: 7 },
+    { id: 5, gemId: "skewer_shot", x: 16, y: 4, vx: 120, vy: 0, at: now, ownerId: 7 },
+    { id: 6, gemId: "emberburst", x: 18, y: 4, vx: 90, vy: 0, at: now, ownerId: 7 },
     { id: 4, style: "bow", x: 1, y: 1, vx: 10, vy: 0, at: now },
   ], parent, () => null, now);
   assert.equal(handled.has(1), true);
@@ -310,31 +333,67 @@ test("arrow and bolt meshes face their velocity and the splash fades", async () 
   assert.ok(orb.getObjectByName("BoltCore"));
   assert.ok(orb.getObjectByName("BoltHalo"));
   assert.ok(orb.getObjectByName("BoltTrail"));
+  const lance = parent.children.find((child) => child.userData.gemId === "skewer_shot");
+  const lanceForward = new THREE.Vector3(0, 0, -1).applyQuaternion(lance.quaternion);
+  assert.ok(lanceForward.x > 0.9 && Math.abs(lanceForward.z) < 0.1, "the skewer points along its velocity");
+  assert.ok(lance.getObjectByName("SkewerArrow"));
+  assert.ok(lance.getObjectByName("SkewerCore"));
+  assert.ok(lance.getObjectByName("SkewerWindCone"));
+  assert.ok(lance.getObjectByName("SkewerTrail"));
+  const fireball = parent.children.find((child) => child.userData.gemId === "emberburst");
+  assert.ok(fireball.getObjectByName("EmberCore"));
+  assert.ok(fireball.getObjectByName("EmberFlameHalo"));
+  assert.ok(fireball.getObjectByName("EmberSwirl"));
+  assert.ok(fireball.getObjectByName("EmberTrail"));
 
   const again = syncSpellShots([
     { id: 2, gemId: "split_shot", x: 12, y: 4, vx: 0, vy: 80, at: now, ownerId: 7 },
   ], parent, () => null, now + 16);
   assert.equal(again.has(1), false);
   assert.equal(parent.children.some((child) => child.userData.gemId === "basic_shot"), false);
+  assert.equal(parent.children.some((child) => child.userData.gemId === "skewer_shot"), false);
 
   assert.equal(queueSpellFx({ kind: "skill", gemId: "basic_shot", casterId: 7, x: 3, y: 5, angle: 0 }), true);
   assert.equal(queueSpellFx({ kind: "hit", gemId: "split_shot", x: 8, y: 2 }), true);
   assert.equal(queueSpellFx({ kind: "explosion", gemId: "basic_bolt", x: 9, y: 2 }), true);
+  assert.equal(queueSpellFx({ kind: "skill", gemId: "skewer_shot", casterId: 7, x: 3, y: 5, angle: 0 }), true);
+  assert.equal(queueSpellFx({ kind: "hit", gemId: "skewer_shot", casterId: 7, x: 11, y: 2, angle: 0 }), true);
+  assert.equal(queueSpellFx({ kind: "skill", gemId: "emberburst", casterId: 7, x: 3, y: 5, angle: 0 }), true);
+  assert.equal(queueSpellFx({ kind: "explosion", gemId: "emberburst", casterId: 7, x: 15, y: 2, radius: 40 }), true);
+  assert.equal(queueSpellFx({ kind: "skill", gemId: "arrow_rain", casterId: 7, x: 3, y: 5, angle: 0, delay: 0.55 }), true);
+  assert.equal(queueSpellFx({ kind: "mark", gemId: "arrow_rain", casterId: 7, x: 40, y: 12, radius: 58, delay: 0.55 }), true);
   assert.equal(queueSpellFx({ kind: "hit", gemId: "heavy_cleave", x: 0, y: 0 }), false);
   tickSpellFx(1 / 60, parent, () => null);
   const spark = parent.getObjectByName("spark");
   const splash = parent.getObjectByName("splash");
   const flash = parent.getObjectByName("flash");
   assert.ok(spark && splash && flash);
+  assert.ok(parent.getObjectByName("skewer-flash"));
+  assert.ok(parent.getObjectByName("skewer-spark"));
+  assert.ok(parent.getObjectByName("ember-charge"));
+  const emberSplash = parent.getObjectByName("ember-splash");
+  assert.ok(emberSplash);
+  assert.ok(emberSplash.getObjectByName("EmberScorchRing"));
+  assert.ok(emberSplash.getObjectByName("EmberBurstFlare"));
+  assert.ok(emberSplash.getObjectByName("EmberFlamePetals"));
+  assert.ok(emberSplash.getObjectByName("EmberSparks"));
+  const rainRing = parent.getObjectByName("rain-ring");
+  assert.ok(rainRing);
+  assert.ok(Math.abs(rainRing.scale.x - 1) < 0.001);
+  assert.ok(parent.getObjectByName("rain-flash"));
   const decal = splash.getObjectByName("SplashDecal");
   const start = decal.scale.x;
   tickSpellFx(0.2, parent, () => null);
   assert.ok(decal.scale.x > start);
   assert.ok(decal.material.opacity < 0.95);
   assert.ok(splash.getObjectByName("SplashShards").position.y > 0);
+  tickSpellFx(0.6, parent, () => null);
+  assert.ok(parent.getObjectByName("rain-arrow"), "the volley should start after the delay");
   tickSpellFx(1, parent, () => null);
   assert.equal(parent.getObjectByName("splash"), undefined);
   assert.equal(parent.getObjectByName("spark"), undefined);
+  assert.equal(parent.getObjectByName("ember-splash"), undefined);
+  assert.equal(parent.getObjectByName("rain-ring"), undefined);
 
   const mat = new THREE.MeshBasicMaterial();
   mat.userData = { blending: "additive" };

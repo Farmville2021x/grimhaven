@@ -57,4 +57,6 @@ The four chosen gem item ids are saved with the character. The snapshot above is
 
 ## What other players see
 
-A cast sends a `skill` event. It carries `id` and `casterId` (both the player who cast) and `gemId` (the skill, such as `basic_shot` or `heavy_cleave`). Shots from that cast include `gemId` and `ownerId` on the projectile snapshot. A hit or explosion from one of those shots repeats `gemId`. Older clients ignore the new fields. A plain weapon shot still has no `gemId`.
+A cast sends a `skill` event. It carries `id` and `casterId` (both the player who cast) and `gemId` (the skill, such as `basic_shot` or `heavy_cleave`). Shots from that cast include `gemId` and `ownerId` on the projectile snapshot. A hit or explosion from one of those shots repeats `gemId`, and also carries `casterId`, `id`, and the shot `angle`. Older clients ignore the new fields. A plain weapon shot still has no `gemId`.
+
+Arrow Rain is a ground skill. The cast sends a `skill` event at the archer, with `x2`, `y2`, `radius`, and `delay` for the target patch, and a `mark` event at that patch with the same `gemId`, `casterId`, `radius`, and `delay`. After the delay the landing sends another `skill` event at the patch, with `radius` and `delay` 0.
