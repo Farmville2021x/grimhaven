@@ -1437,6 +1437,8 @@ func _props(map: Dictionary) -> Node3D:
 		var model_name := str(prop.get("model", ""))
 		if _art == "kit" and model_name == "grass_tufts":
 			continue
+		if _art == "graveyard" and (model_name == "yard_bush_a" or model_name == "yard_bush_b" or model_name == "yard_grass"):
+			continue
 		if model_name == "":
 			singles.append(prop)
 			continue
@@ -1840,6 +1842,11 @@ func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 				copy.albedo_color = Color("#26282b")
 				copy.metallic = 0.7
 				copy.roughness = 0.45
+			elif _art == "graveyard" and (mat_name.contains("thorn") or mat_name.contains("dead_bush") or mat_name.contains("grass")):
+				copy.albedo_color = Color(0.22, 0.28, 0.16)
+				copy.roughness = 0.94
+				copy.metallic = 0.0
+				copy.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 			mesh_node.mesh.surface_set_material(i, copy)
 		elif mat is Material:
 			mesh_node.mesh.surface_set_material(i, mat)

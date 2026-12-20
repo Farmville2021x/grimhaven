@@ -965,7 +965,6 @@ function idxSafe(cols, row, col) {
 }
 
 function scatterLife(tiles, keep, cols, rows, props, pockets) {
-  let bushes = 0;
   let tufts = 0;
   for (let row = 2; row < rows - 2; row++) {
     for (let col = 2; col < cols - 2; col++) {
@@ -984,11 +983,10 @@ function scatterLife(tiles, keep, cols, rows, props, pockets) {
         if (isSolid(tiles[(row + dr) * cols + (col + dc)])) beside = true;
       }
       if (beside ? h % 3 !== 0 : h % 7 !== 0) continue;
-      const plant = beside
-        ? (h % 5 === 0 ? "yard_fern" : h % 5 === 1 ? "yard_moss" : h % 5 === 2 ? "yard_bush_a" : h % 5 === 3 ? "yard_bush_b" : "yard_moss")
-        : "yard_moss";
-      if (plant.startsWith("yard_bush") && bushes >= 160) continue;
-      if (!plant.startsWith("yard_bush") && tufts >= 220) continue;
+      // Dead thornbush cards read as chalky white spikes under the yard light.
+      // Ferns and moss stay; the slender olive grass clumps are scattered by both clients.
+      const plant = beside && h % 5 === 0 ? "yard_fern" : "yard_moss";
+      if (tufts >= 220) continue;
       props.push({
         model: plant,
         x: (col + 0.5) * TILE_SIZE,
@@ -998,8 +996,7 @@ function scatterLife(tiles, keep, cols, rows, props, pockets) {
         overhang: true,
         blocks: [],
       });
-      if (plant.startsWith("yard_bush")) bushes += 1;
-      else tufts += 1;
+      tufts += 1;
     }
   }
 }

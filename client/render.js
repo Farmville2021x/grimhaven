@@ -2426,6 +2426,7 @@ function buildProps(map) {
   for (const spot of piles.candle.concat(piles.skull)) warmSpots.push({ x: spot[0], z: spot[1], candle: true });
   for (const prop of map.props) {
     if (map.art === "kit" && prop.model === "grass_tufts") continue;
+    if (skipYardWeed(map, prop.model)) continue;
     if (prop.model) {
       const drawn = placeKit(prop);
       if (prop.light === "lantern" || prop.light === "torch") {
@@ -2486,6 +2487,7 @@ function buildKitProps(map) {
     }
     if (!prop.model) continue;
     if (map.art === "kit" && prop.model === "grass_tufts") continue;
+    if (skipYardWeed(map, prop.model)) continue;
     if (prop.light === "lantern" || prop.light === "torch" || prop.light === "shrine" || prop.light === "fire") {
       warmSpots.push({
         x: prop.x,
@@ -4413,6 +4415,10 @@ function keepPbrMaps(mat, prev) {
   return mat;
 }
 
+function skipYardWeed(map, model) {
+  return map && map.art === "graveyard" && (model === "yard_bush_a" || model === "yard_bush_b" || model === "yard_grass");
+}
+
 function standardFrom(prev, mesh) {
   const hasColor = !!(mesh && mesh.geometry && mesh.geometry.getAttribute("color"));
   const pbr = !!(prev && (prev.normalMap || (prev.metalness != null && prev.metalness > 0.12) || (prev.name && String(prev.name).startsWith("town_")) || (prev.name && String(prev.name).startsWith("warden_"))));
@@ -4438,6 +4444,12 @@ function standardFrom(prev, mesh) {
     emissiveIntensity: prev && prev.emissiveIntensity ? (pbr ? prev.emissiveIntensity : Math.min(prev.emissiveIntensity, 0.6)) : 0,
   });
   if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
+  const weed = String(prev && prev.name ? prev.name : "");
+  if (/thorn|dead_bush|grass_lod/.test(weed)) {
+    mat.color.setRGB(0.22, 0.28, 0.16);
+    mat.roughness = 0.94;
+    mat.metalness = 0;
+  }
   if (prev && prev.name && String(prev.name).startsWith("warden_")) {
     const cloth = /linen|leather|glow/.test(String(prev.name));
     mat.metalness = cloth ? 0.04 : Math.max(0.82, Math.min(prev.metalness != null ? prev.metalness : 0.86, 0.9));

@@ -117,6 +117,8 @@ test("the graveyard is an open cemetery whose walls are the painted pieces", () 
     assert.equal(covered[i], 1, `solid tile ${i % map.cols},${(i / map.cols) | 0} has no piece`);
   }
 
+  assert.equal(map.props.some((prop) => prop.model === "yard_grass" || prop.model === "yard_bush_a" || prop.model === "yard_bush_b"), false);
+
   const tombs = map.props.filter((prop) => prop.model === "mausoleum");
   assert.ok(tombs.length >= 2);
   assert.ok(tombs.some((prop) => prop.y > map.rows * map.tileSize * 0.7), "a tomb frames the far end");
