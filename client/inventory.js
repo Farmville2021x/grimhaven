@@ -290,23 +290,26 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     const shellChrome = shell.offsetWidth - shell.clientWidth + parseFloat(shellStyle.paddingLeft) + parseFloat(shellStyle.paddingRight);
     const rootChrome = root.offsetWidth - root.clientWidth + parseFloat(rootStyle.paddingLeft) + parseFloat(rootStyle.paddingRight);
     const gridW = GRID_COLS * cell + (GRID_COLS - 1) * gap;
-    root.style.width = `${Math.min(maxW, Math.ceil(gridW + shellChrome + rootChrome))}px`;
+    root.style.width = `${Math.min(maxW, Math.max(360, Math.ceil(gridW + shellChrome + rootChrome)))}px`;
   }
 
   function fitPanel() {
-    const margin = 16;
-    const maxW = Math.min(Math.floor(window.innerWidth * 0.45), window.innerWidth - margin * 2);
-    // Leave the life globe, the mana globe, and the bar uncovered.
-    const foot = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hud-foot"));
+    const margin = 28;
+    const styles = getComputedStyle(document.documentElement);
+    const mapSideValue = Number.parseFloat(styles.getPropertyValue("--map-side"));
+    const mapSide = Number.isFinite(mapSideValue) ? mapSideValue : 196;
+    const maxW = Math.min(Math.floor(window.innerWidth * 0.42), window.innerWidth - mapSide - margin);
+    // Leave the minimap, life globe, mana globe, and the bar uncovered.
+    const foot = Number.parseFloat(styles.getPropertyValue("--hud-foot"));
     const reserved = Number.isFinite(foot) ? foot : 0;
-    const maxBottom = window.innerHeight - margin - reserved;
+    const maxBottom = window.innerHeight - reserved;
     const wasHidden = root.classList.contains("hidden");
     if (wasHidden) {
       root.style.visibility = "hidden";
       root.classList.remove("hidden");
     }
     root.style.top = `${margin}px`;
-    root.style.right = `${margin}px`;
+    root.style.right = `${mapSide}px`;
     root.style.height = "auto";
     root.style.width = `${maxW}px`;
     cell = 32;
@@ -322,9 +325,11 @@ export function attachInventory({ hud, send, getYou, getCatalog, onOpenChange })
     place(size);
     const fits = () => {
       const rect = root.getBoundingClientRect();
+      const frame = root.querySelector(".grim-inv-frame");
+      const frameRect = frame ? frame.getBoundingClientRect() : rect;
       return rect.top >= margin - 1
-        && rect.right <= window.innerWidth - margin + 1
-        && rect.bottom <= maxBottom + 0.5
+        && frameRect.right <= window.innerWidth - mapSide + 8
+        && frameRect.bottom <= maxBottom + 0.5
         && cellsInsideFrame();
     };
     while (size > 16 && !fits()) {

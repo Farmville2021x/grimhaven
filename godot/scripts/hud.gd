@@ -28,6 +28,7 @@ var _notice_left := 0.0
 var _death: Control
 var _death_text: Label
 var _chat: LineEdit
+var _vol_label: Label
 var _volume: HSlider
 var _skill_buttons: Array[Button] = []
 var _flask_buttons: Array[Button] = []
@@ -59,26 +60,19 @@ func _ready() -> void:
 	GameData.apply_theme(_root)
 
 	_fps = _label(_root, "", 13, Color(0.89, 0.84, 0.72, 0.72))
-	_fps.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_fps.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_fps.position = Vector2(-168, 68)
 	_fps.custom_minimum_size = Vector2(148, 18)
 	set_process(true)
 
-	var vol_label := _label(_root, "Music", 14, Color("#e4c56a"))
-	vol_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	vol_label.position = Vector2(-220, 18)
-	vol_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_vol_label = _label(_root, "Music", 13, Color("#e4c56a"))
+	_vol_label.custom_minimum_size = Vector2(52, 20)
 	_volume = HSlider.new()
 	_volume.min_value = 0
 	_volume.max_value = 100
 	_volume.step = 1
 	_volume.value = AudioManager.volume * 100.0
-	_volume.custom_minimum_size = Vector2(160, 24)
-	_volume.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_volume.position = Vector2(-190, 42)
-	_volume.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_volume.custom_minimum_size = Vector2(120, 22)
+	_volume.tooltip_text = "Music volume"
 	_volume.value_changed.connect(func(v): AudioManager.set_volume(float(v) / 100.0))
 	_root.add_child(_volume)
 
@@ -96,16 +90,21 @@ func _ready() -> void:
 	_notice.visible = false
 
 	_life_read = _label(_root, "Life", 14, Color("#f7f1e6"))
+	_life_read.z_index = 8
+	_life_read.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_mana_read = _label(_root, "Mana", 14, Color("#f7f1e6"))
+	_mana_read.z_index = 8
 	_mana_read.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 	_life = GrimOrb.new()
 	_life.caption = "Life"
 	_life.fill = Color("#a83228")
+	_life.z_index = 3
 	_root.add_child(_life)
 	_mana = GrimOrb.new()
 	_mana.caption = "Mana"
 	_mana.fill = Color("#2f5fb5")
+	_mana.z_index = 3
 	_root.add_child(_mana)
 
 	_life_tray = _tray()
@@ -349,6 +348,16 @@ func minimap_visible() -> bool:
 	return _minimap != null and _minimap.visible
 
 
+func minimap_rect() -> Rect2:
+	if _minimap == null or not _minimap.visible or _minimap.overlay():
+		return Rect2()
+	return Rect2(_minimap.position, _minimap.size)
+
+
+func mana_orb_top() -> float:
+	return _mana.position.y if _mana else 0.0
+
+
 func town_portal_button() -> Button:
 	return _town_portal
 
@@ -380,6 +389,7 @@ func toggle_inventory() -> void:
 	if inventory.visible:
 		inventory.hide_panel()
 	else:
+		_layout_hud()
 		inventory.show_panel(_you)
 
 
@@ -658,10 +668,11 @@ func _layout_hud() -> void:
 		dock = clampf(view.y * 0.074, 52.0, 70.0)
 	var dragon := glass / 0.45
 	var pad := dragon * 0.34
+	var orb_inset := pad * 0.55 + 12.0
 	_life.size = Vector2(dragon, dragon)
 	_mana.size = Vector2(dragon, dragon)
-	_life.position = Vector2(pad * 0.35, view.y - dragon - pad * 0.2)
-	_mana.position = Vector2(view.x - dragon - pad * 0.35, view.y - dragon - pad * 0.2)
+	_life.position = Vector2(orb_inset, view.y - dragon - pad * 0.28)
+	_mana.position = Vector2(view.x - dragon - orb_inset, view.y - dragon - pad * 0.28)
 	var tray_h := dock + (28.0 if view.x <= 1100.0 else 44.0)
 	var flask_w := 34.0 if view.x <= 1100.0 else 42.0
 	var flask_h := 40.0 if view.x <= 1100.0 else 48.0
@@ -673,28 +684,56 @@ func _layout_hud() -> void:
 	_life_tray.position = Vector2(_life.position.x + dragon * 0.72, view.y - tray_h - 18.0)
 	_mana_tray.size = Vector2(tray_w + mana_extra, tray_h)
 	_mana_tray.position = Vector2(_mana.position.x - _mana_tray.size.x + dragon * 0.28, view.y - tray_h - 18.0)
-	_life_read.position = Vector2(_life_tray.position.x + 12.0, _life_tray.position.y - 22.0)
-	_mana_read.position = Vector2(_mana_tray.position.x + _mana_tray.size.x - 140.0, _mana_tray.position.y - 22.0)
-	_mana_read.custom_minimum_size = Vector2(128, 20)
+	var read_w := 148.0
+	var read_y := _life.position.y + dragon * 0.46
+	_life_read.custom_minimum_size = Vector2(read_w, 22)
+	_life_read.size = Vector2(read_w, 22)
+	_life_read.position = Vector2(_life.position.x + dragon + 8.0, read_y)
+	_mana_read.custom_minimum_size = Vector2(read_w, 22)
+	_mana_read.size = Vector2(read_w, 22)
+	_mana_read.position = Vector2(_mana.position.x - read_w - 8.0, read_y)
+	_life_read.move_to_front()
+	_mana_read.move_to_front()
 	if _log:
 		_log.position = Vector2(24, view.y - dragon - 92.0)
 		_log.custom_minimum_size = Vector2(minf(460.0, view.x * 0.36), 70)
 	if _chat:
 		_chat.position = Vector2(24, view.y - dragon - 28.0)
 		_chat.custom_minimum_size = Vector2(minf(420.0, view.x * 0.34), 32)
+	if _minimap:
+		_minimap.layout_for(view)
+		_minimap.visible = _minimap_on
+	_layout_music(view)
 	if inventory:
-		inventory.fit_to_view(view, _mana.position.y)
+		inventory.fit_to_view(view, _mana.position.y, minimap_rect())
 	if vendor:
 		vendor.fit_to_view(view, _mana.position.y)
 	if gems:
 		gems.fit_to_view(view, _mana.position.y)
 	if tree:
 		tree.fit_to_view(view)
-	if _minimap:
-		_minimap.layout_for(view)
-		_minimap.visible = _minimap_on
 	if _town_portal:
 		_town_portal.custom_minimum_size = Vector2(44.0 if view.x <= 1100.0 else 52.0, 40.0 if view.x <= 1100.0 else 52.0)
+
+
+func _layout_music(view: Vector2) -> void:
+	var map_width := 176.0
+	if _minimap:
+		map_width = _minimap.size.x
+	var cluster_w := maxf(map_width, 176.0)
+	var cluster_left := view.x - cluster_w - 12.0
+	if _vol_label:
+		_vol_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		_vol_label.position = Vector2(cluster_left, 12)
+		_vol_label.size = Vector2(52, 20)
+	if _volume:
+		_volume.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		_volume.position = Vector2(cluster_left + 54.0, 12)
+		_volume.size = Vector2(maxf(110.0, cluster_w - 54.0), 22)
+	if _fps:
+		_fps.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		_fps.position = Vector2(view.x - 160.0, 40)
+		_fps.size = Vector2(148, 18)
 
 
 func _tray() -> PanelContainer:

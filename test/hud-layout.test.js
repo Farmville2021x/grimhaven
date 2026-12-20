@@ -52,3 +52,38 @@ test("the bottom HUD is two corner clusters with an open middle", () => {
   assert.match(hudCss, /border-image:[^;]*108 fill/);
   assert.match(hudCss, /max-width:\s*1100px/);
 });
+
+test("browser inventory clears the minimap and the top-left stays empty", () => {
+  const inventoryCss = readFileSync(path.join(root, "client/inventory.css"), "utf8");
+  const inventoryJs = readFileSync(path.join(root, "client/inventory.js"), "utf8");
+  const html = readFileSync(path.join(root, "client/index.html"), "utf8");
+  assert.match(hudCss, /#stats\s*\{[^}]*display:\s*none\s*!important/);
+  assert.match(html, /id="stats"/);
+  assert.match(hudCss, /--map-clear:\s*248px/);
+  assert.match(hudCss, /--map-side:\s*196px/);
+  assert.match(hudCss, /--map-side:\s*162px/);
+  assert.match(hudCss, /--orb-inset:/);
+  assert.match(hudCss, /#grim-inventory\s*\{[^}]*right:\s*var\(--map-side\)\s*!important/);
+  assert.match(inventoryJs, /--map-side/);
+  assert.match(inventoryCss, /\.grim-inv-banner\s*\{[^}]*display:\s*flex/);
+  assert.match(inventoryCss, /letter-spacing:\s*0\.16em/);
+  assert.match(hudCss, /--orb-inset:\s*calc\(var\(--orb\) \* 1\.28 \+ 28px\)/);
+});
+
+test("godot HUD keeps life and mana labels clear of the dragon frames", () => {
+  const hud = readFileSync(path.join(root, "godot/scripts/hud.gd"), "utf8");
+  const inventory = readFileSync(path.join(root, "godot/scripts/inventory_panel.gd"), "utf8");
+  const tree = readFileSync(path.join(root, "godot/scripts/tree_panel.gd"), "utf8");
+  const book = readFileSync(path.join(root, "godot/scripts/character_select.gd"), "utf8");
+  assert.match(hud, /_life_read\.z_index = 8/);
+  assert.match(hud, /_mana_read\.z_index = 8/);
+  assert.match(hud, /_life\.position\.x \+ dragon \+ 8\.0/);
+  assert.match(hud, /_vol_label = _label\(_root, "Music"/);
+  assert.match(inventory, /minimap_rect/);
+  assert.match(inventory, /view\.x - map_rect\.position\.x \+ 22\.0/);
+  assert.match(tree, /get_string_size\(label/);
+  assert.match(book, /LEVEL %d/);
+  assert.match(book, /_list\.select\(pick\)/);
+  assert.match(book, /Choose a name in the book first/);
+  assert.match(book, /_play_hint/);
+});

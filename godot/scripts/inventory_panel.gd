@@ -40,6 +40,7 @@ var _drop_marks: Array = []
 var _press_data: Dictionary = {}
 var _press_size := Vector2(32, 32)
 var _pinned_tip_uid := ""
+var _fitting := false
 
 
 func _ready() -> void:
@@ -180,30 +181,56 @@ func _ready() -> void:
 
 func show_panel(you: Dictionary) -> void:
 	visible = true
-	fit_to_view(get_viewport().get_visible_rect().size, 0.0)
+	_fit_from_hud()
 	refresh(you)
 
 
-func fit_to_view(view: Vector2, mana_top: float) -> void:
+func _hud_node() -> Node:
+	var node := get_parent()
+	while node:
+		if node.has_method("minimap_rect") and node.has_method("mana_orb_top"):
+			return node
+		node = node.get_parent()
+	return null
+
+
+func _fit_from_hud() -> void:
+	var view := get_viewport().get_visible_rect().size
+	var mana_top := 0.0
+	var map_rect := Rect2()
+	var hud := _hud_node()
+	if hud:
+		mana_top = float(hud.mana_orb_top())
+		map_rect = hud.minimap_rect()
+	fit_to_view(view, mana_top, map_rect)
+
+
+func fit_to_view(view: Vector2, mana_top: float, map_rect: Rect2 = Rect2()) -> void:
+	_fitting = true
+	var top := 28.0
+	var right := 16.0
+	if map_rect.size.x > 1.0:
+		right = maxf(16.0, view.x - map_rect.position.x + 22.0)
 	var limit := view.y - 16.0
 	if mana_top > 0.0:
 		limit = minf(limit, mana_top - 16.0)
+	var avail_w := maxf(220.0, view.x - right - 16.0)
 	var next := 32.0
 	while next > 14.0:
 		cell = next
 		gap = maxf(2.0, roundf(next * 3.0 / 32.0))
-		var width := minf(view.x * 0.46, view.x - 32.0)
+		var width := minf(view.x * 0.46, avail_w)
 		var height := _panel_height()
-		if height + 48.0 <= limit - 8.0 and width >= _panel_width():
+		if height + 28.0 <= limit - top and width >= _panel_width():
 			break
 		next -= 1.0
 	_apply_scale()
 	_painted_sig = ""
-	var panel := Vector2(_panel_width(), _panel_height())
+	var panel := Vector2(minf(_panel_width(), avail_w), _panel_height())
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	custom_minimum_size = panel
 	size = panel
-	position = Vector2(view.x - panel.x - 16.0, 16.0)
+	position = Vector2(maxf(8.0, view.x - panel.x - right), top)
 	_shell.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_shell.custom_minimum_size = panel
 	_shell.position = Vector2.ZERO
@@ -215,6 +242,7 @@ func fit_to_view(view: Vector2, mana_top: float) -> void:
 	_layout_flasks()
 	if not _you.is_empty():
 		_paint_pack()
+	_fitting = false
 
 
 func _panel_width() -> float:
@@ -1313,8 +1341,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_RESIZED and visible:
-		fit_to_view(get_viewport().get_visible_rect().size, 0.0)
+	if what == NOTIFICATION_RESIZED and visible and not _fitting:
+		_fit_from_hud()
 	elif what == NOTIFICATION_DRAG_END:
 		end_drag()
 
