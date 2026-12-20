@@ -46,6 +46,20 @@
       "gem": "fan_of_knives",
       "idle": "Idle_dual"
     },
+    "Skill_dual_razor_gale": {
+      "frames": 40,
+      "duration": 1.333,
+      "loop": false,
+      "impact": 0.25,
+      "impactTime": 0.333,
+      "hitWindow": [
+        0.2,
+        0.65
+      ],
+      "style": "dual",
+      "gem": "razor_gale",
+      "idle": "Idle_dual"
+    },
     "Skill_dual_rending_strike": {
       "frames": 30,
       "duration": 1.0,
@@ -86,6 +100,34 @@
       ],
       "style": "dual",
       "gem": "shadow_step",
+      "idle": "Idle_dual"
+    },
+    "Skill_dual_throat_cut": {
+      "frames": 30,
+      "duration": 1.0,
+      "loop": false,
+      "impact": 0.4,
+      "impactTime": 0.4,
+      "hitWindow": [
+        0.367,
+        0.467
+      ],
+      "style": "dual",
+      "gem": "throat_cut",
+      "idle": "Idle_dual"
+    },
+    "Skill_dual_venom_edge": {
+      "frames": 34,
+      "duration": 1.133,
+      "loop": false,
+      "impact": 0.441,
+      "impactTime": 0.5,
+      "hitWindow": [
+        0.382,
+        0.5
+      ],
+      "style": "dual",
+      "gem": "venom_edge",
       "idle": "Idle_dual"
     },
     "Skill_dual_whirling_reap": {

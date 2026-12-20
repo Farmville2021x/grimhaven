@@ -1,11 +1,14 @@
 // Basic Swing, Heavy Cleave, Whirling Reap, Ram Charge, Rending Strike, Riposte,
-// Dread Shout, Pyre Brand, Judgment Leap, Shadow Step, Fan of Knives, and Serrated Dance.
+// Dread Shout, Pyre Brand, Judgment Leap, Shadow Step, Fan of Knives, Serrated Dance,
+// Venom Edge, Razor Gale, and Throat Cut.
 // The clip names and times match client/models/blade_skills.anim.json.
 // Play the whole clip. The swing is not cut down to the impact window.
 
-export const BLADE_GEMS = ["basic_swing", "heavy_cleave", "whirling_reap", "ram_charge", "rending_strike", "riposte", "dread_shout", "pyre_brand", "judgment_leap", "shadow_step", "fan_of_knives", "serrated_dance"];
+export const BLADE_GEMS = ["basic_swing", "heavy_cleave", "whirling_reap", "ram_charge", "rending_strike", "riposte", "dread_shout", "pyre_brand", "judgment_leap", "shadow_step", "fan_of_knives", "serrated_dance", "venom_edge", "razor_gale", "throat_cut"];
 
 const CAST_FX = new Set(["swing", "cleave", "spin", "fire", "dash", "cut", "guard", "shout", "brand", "leap", "step", "knives"]);
+
+const DUAL_ONLY = new Set(["shadow_step", "fan_of_knives", "venom_edge", "razor_gale", "throat_cut"]);
 
 const CLIPS = {
   Skill_sword_basic_swing: {
@@ -127,6 +130,27 @@ const CLIPS = {
     impactTime: 0.4,
     hitWindow: [0.2, 0.55],
   },
+  Skill_dual_venom_edge: {
+    gem: "venom_edge",
+    style: "dual",
+    duration: 1.133,
+    impactTime: 0.5,
+    hitWindow: [0.382, 0.5],
+  },
+  Skill_dual_razor_gale: {
+    gem: "razor_gale",
+    style: "dual",
+    duration: 1.333,
+    impactTime: 0.333,
+    hitWindow: [0.2, 0.65],
+  },
+  Skill_dual_throat_cut: {
+    gem: "throat_cut",
+    style: "dual",
+    duration: 1.0,
+    impactTime: 0.4,
+    hitWindow: [0.367, 0.467],
+  },
 };
 
 const ORC_MARKERS = ["root", "pelvis", "spine1", "hand_R", "hand_L"];
@@ -138,6 +162,9 @@ export function isBladeGem(gemId) {
 // The cast itself, not a later chain or beam that borrowed the same gem.
 export function isBladeCast(event) {
   if (!event || event.kind !== "skill" || !isBladeGem(event.gemId)) return false;
+  // Razor Gale's later barrage ticks reuse the spin fx and would restart the clip.
+  if (event.gemId === "razor_gale" && event.radius != null) return false;
+  if (event.gemId === "venom_edge") return (event.fx || "buff") === "buff";
   return CAST_FX.has(event.fx || "swing");
 }
 
@@ -146,6 +173,10 @@ export function bladeClipName(gemId, style) {
   if (gemId === "heavy_cleave") return "Skill_sword_heavy_cleave";
   if (gemId === "shadow_step") return "Skill_dual_shadow_step";
   if (gemId === "fan_of_knives") return "Skill_dual_fan_of_knives";
+  // Venom Edge also works on a bow. That weapon keeps its own draw.
+  if (gemId === "venom_edge") return style === "bow" ? null : "Skill_dual_venom_edge";
+  if (gemId === "razor_gale") return "Skill_dual_razor_gale";
+  if (gemId === "throat_cut") return "Skill_dual_throat_cut";
   const hand = style === "dual" ? "dual" : "sword";
   const named = `Skill_${hand}_${gemId}`;
   if (CLIPS[named]) return named;
@@ -174,11 +205,11 @@ function findAction(actions, name) {
 }
 
 // Sword clip when the style clip was not bound. Heavy Cleave is sword only.
-// Shadow Step and Fan of Knives are dual only.
+// Shadow Step, Fan of Knives, Venom Edge, Razor Gale, and Throat Cut are dual only.
 export function resolveBladeClip(actions, gemId, style) {
   const primary = bladeClipName(gemId, style);
   if (primary && findAction(actions, primary)) return primary;
-  if (gemId === "shadow_step" || gemId === "fan_of_knives") return null;
+  if (DUAL_ONLY.has(gemId)) return null;
   const sword = gemId === "heavy_cleave" ? primary : `Skill_sword_${gemId}`;
   if (sword && sword !== primary && findAction(actions, sword)) return sword;
   return null;
