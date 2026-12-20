@@ -225,16 +225,84 @@ function nova(plan, api, x, y, radius, extra) {
   api.event(boom);
 }
 
+function chargeHits(plan) {
+  return (plan.shape.radius || 0) > 0 && (plan.shape.damage || 0) > 0 && !plan.shape.back;
+}
+
+function chargeReach(api, enemy) {
+  return (api.player.radius || 10) + (enemy.radius || 0);
+}
+
+function overlappingEnemy(api, ux, uy) {
+  for (const enemy of api.enemies()) {
+    if (!enemy || enemy.dead) continue;
+    const along = (enemy.x - api.player.x) * ux + (enemy.y - api.player.y) * uy;
+    if (along < -1e-3) continue;
+    if (Math.hypot(enemy.x - api.player.x, enemy.y - api.player.y) <= chargeReach(api, enemy) + 1e-6) {
+      return enemy;
+    }
+  }
+  return null;
+}
+
+// First body contact along a charge step. The warrior stops at the near
+// edge of that circle so the dash does not sail through the foe.
+function firstChargeContact(api, x0, y0, x1, y1) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len = Math.hypot(dx, dy);
+  if (!(len > 0)) return null;
+  const ux = dx / len;
+  const uy = dy / len;
+  let best = null;
+  for (const enemy of api.enemies()) {
+    if (!enemy || enemy.dead) continue;
+    const reach = chargeReach(api, enemy);
+    const ex = enemy.x - x0;
+    const ey = enemy.y - y0;
+    const along = ex * ux + ey * uy;
+    const perp = -ex * uy + ey * ux;
+    if (along < -1e-3) continue;
+    if (Math.abs(perp) >= reach) continue;
+    const half = Math.sqrt(Math.max(0, reach * reach - perp * perp));
+    let t = along - half;
+    if (Math.hypot(ex, ey) <= reach + 1e-6) t = 0;
+    if (t < -1e-6 || t > len + 1e-6) continue;
+    if (!best || t < best.t) best = { enemy, t, x: x0 + ux * t, y: y0 + uy * t };
+  }
+  return best;
+}
+
+function settleCharge(api, x, y, ux, uy) {
+  if (api.move(x, y)) return true;
+  for (let back = 0.5; back <= 16; back += 0.5) {
+    if (api.move(x - ux * back, y - uy * back)) return true;
+  }
+  return false;
+}
+
 function dash(plan, api, angle) {
   const back = plan.shape.back ? angle + Math.PI : angle;
   const step = 12;
   const distance = plan.shape.distance || 120;
+  const ux = Math.cos(back);
+  const uy = Math.sin(back);
+  const stopOnHit = chargeHits(plan);
   let moved = 0;
-  while (moved < distance) {
-    const nx = api.player.x + Math.cos(back) * step;
-    const ny = api.player.y + Math.sin(back) * step;
-    if (!api.move(nx, ny)) break;
-    moved += step;
+  if (!(stopOnHit && overlappingEnemy(api, ux, uy))) {
+    while (moved < distance) {
+      const nx = api.player.x + ux * step;
+      const ny = api.player.y + uy * step;
+      if (stopOnHit) {
+        const hit = firstChargeContact(api, api.player.x, api.player.y, nx, ny);
+        if (hit) {
+          settleCharge(api, hit.x, hit.y, ux, uy);
+          break;
+        }
+      }
+      if (!api.move(nx, ny)) break;
+      moved += step;
+    }
   }
   if (plan.shape.invuln) api.player.tumbleUntil = api.clock + plan.shape.invuln;
   if ((plan.shape.radius || 0) > 0 && (plan.shape.damage || 0) > 0) {

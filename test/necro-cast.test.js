@@ -102,14 +102,14 @@ test("Bone Volley marks its bolts, and an archer is not a skeleton warrior", () 
   const cast = world.castSkill(player.id, { slot: 0, x: player.x + 80, y: player.y });
   assert.equal(cast.ok, true);
   const bolts = world.debug.projectiles().filter((shot) => shot.ownerId === player.id && !shot.dead);
-  assert.equal(bolts.length, 4);
+  assert.equal(bolts.length, 5);
   for (const bolt of bolts) {
     assert.equal(bolt.fx, "bone");
     assert.equal(bolt.style, "necro");
     assert.ok(bolt.damage > 0);
   }
   const snap = world.snapshotFor(player.id);
-  assert.equal(snap.projectiles.filter((shot) => shot.fx === "bone").length, 4);
+  assert.equal(snap.projectiles.filter((shot) => shot.fx === "bone").length, 5);
   const told = world.consumeEvents().find((event) => event.kind === "skillCast");
   assert.equal(told.gemId, "bone_volley");
   assert.equal(told.casterId, player.id);

@@ -79,6 +79,7 @@ const keptUniques = copyUniquesIntoProject();
 const paintedIcons = await exportItemIcons();
 const music = copyTree("client/assets/music", "music");
 const data = copyTree("data", "data");
+await dumpNorthRoadMap();
 
 const fontFrom = path.join(repo, "client/fonts");
 const fontTo = path.join(assets, "fonts");
@@ -138,6 +139,20 @@ if (existsSync(musicDir)) {
 }
 
 console.log("Done. Open godot/ in Godot 4.4, or run the desktop export workflow.");
+
+async function dumpNorthRoadMap() {
+  const { loadDefs } = await import("../server/defs.js");
+  const { buildZoneMap } = await import("../server/zoneMap.js");
+  const defs = loadDefs(repo);
+  const spec = defs.zones.find((zone) => zone.id === "north_road");
+  if (!spec) {
+    console.error("North Road zone is missing from the defs.");
+    process.exit(1);
+  }
+  const map = buildZoneMap(spec);
+  writeFileSync(path.join(assets, "north_road_map.json"), JSON.stringify(map));
+  console.log("  north road map dumped for the Godot MultiMesh budget check");
+}
 
 function copyUniquesIntoProject() {
   const from = path.join(repo, "client/icons/uniques");

@@ -6,7 +6,12 @@ const Sim = preload("res://scripts/sim.gd")
 
 
 func _init() -> void:
+	_boot.call_deferred()
+
+
+func _boot() -> void:
 	var failed := _run()
+	failed += await _notice_layout_checks()
 	if failed == 0:
 		print("GRIMHAVEN_GODOT_OK")
 	else:
@@ -71,6 +76,7 @@ func _run() -> int:
 	failed += _mouse_filter_checks()
 	failed += _theme_checks()
 	failed += _updater_checks()
+	failed += _north_road_multimesh_checks()
 	return failed
 
 
@@ -670,6 +676,9 @@ func _hud_playtest_checks() -> int:
 	failed += _expect(not hud_src.contains("var _who") and not hud_src.contains("var _zone"), "top-left character and zone labels are gone")
 	failed += _expect(hud_src.contains("func top_left_blank"), "hud reports a blank top-left")
 	failed += _expect(hud_src.contains("func show_notice"), "hud can show pickup and socket notices")
+	failed += _expect(hud_src.contains("func layout_notice_for") and hud_src.contains("func notice_rect"), "hud exposes the skill hint toast bounds")
+	failed += _expect(hud_src.contains("AUTOWRAP_WORD_SMART") and hud_src.contains("SkillHintToast"), "skill hint toast wraps instead of clipping")
+	failed += _expect(not hud_src.contains("_notice.position = Vector2(-280, 68)"), "skill hint toast is not parked off the left edge")
 	var world_src := FileAccess.get_file_as_string("res://scripts/world.gd")
 	failed += _expect(world_src.contains("useFlask") and world_src.contains("KEY_1, KEY_2, KEY_3, KEY_4, KEY_5"), "keys 1-5 drink flasks")
 	failed += _expect(world_src.contains("KEY_B") and world_src.contains("townPortal"), "B opens a Town Portal")
@@ -989,6 +998,84 @@ func _icon_tex(path: String) -> Texture2D:
 		if image.load(path) == OK:
 			return ImageTexture.create_from_image(image)
 	return null
+
+
+func _notice_layout_checks() -> int:
+	var failed := 0
+	var packed = load("res://scenes/hud.tscn")
+	failed += _expect(packed != null, "hud scene loads for the skill hint toast")
+	if packed == null:
+		return failed
+	var hud: Node = packed.instantiate()
+	root.add_child(hud)
+	await process_frame
+	await process_frame
+	var hint := "That skill slot is empty. Socket a skill, then put it on Q, R, T, G, or the right mouse button."
+	failed += _expect(hud.has_method("show_notice"), "hud can show the empty skill-slot hint")
+	if hud.has_method("show_notice"):
+		hud.show_notice(hint)
+	await process_frame
+	var sizes := [Vector2(1024, 768), Vector2(1280, 800), Vector2(1366, 768), Vector2(1600, 900), Vector2(1920, 1080)]
+	for view in sizes:
+		if hud.has_method("layout_notice_for"):
+			hud.layout_notice_for(view)
+		var rect := Rect2()
+		if hud.has_method("notice_rect"):
+			rect = hud.notice_rect()
+		var label := "skill hint toast stays on screen at %dx%d" % [int(view.x), int(view.y)]
+		failed += _expect(rect.size.x > 0.0 and rect.size.y > 0.0, label + " with a visible toast")
+		failed += _expect(rect.position.x >= 0.0, label + " (x >= 0)")
+		failed += _expect(rect.position.x + rect.size.x <= view.x + 0.5, label + " (right <= viewport width)")
+		failed += _expect(rect.position.y >= 100.0 or rect.position.x >= 220.0, label + " and clear of the top-left corner")
+		failed += _expect(rect.position.y + rect.size.y <= view.y + 0.5, label + " (bottom <= viewport height)")
+		var mid := rect.position.x + rect.size.x * 0.5
+		failed += _expect(absf(mid - view.x * 0.5) <= 2.0, label + " and stays horizontally centered")
+	hud.queue_free()
+	await process_frame
+	return failed
+
+
+func _north_road_map() -> Dictionary:
+	var raw := ""
+	if FileAccess.file_exists("res://assets/north_road_map.json"):
+		raw = FileAccess.get_file_as_string("res://assets/north_road_map.json")
+	elif FileAccess.file_exists("/tmp/north-road-map.json"):
+		raw = FileAccess.get_file_as_string("/tmp/north-road-map.json")
+	if raw == "":
+		return {}
+	var parsed: Variant = JSON.parse_string(raw)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {}
+	return parsed
+
+
+func _count_multimesh(node: Node, counts: Dictionary) -> void:
+	if node is MultiMeshInstance3D:
+		counts["nodes"] = int(counts.get("nodes", 0)) + 1
+		var inst := node as MultiMeshInstance3D
+		if inst.multimesh:
+			counts["instances"] = int(counts.get("instances", 0)) + inst.multimesh.instance_count
+	for child in node.get_children():
+		_count_multimesh(child, counts)
+
+
+func _north_road_multimesh_checks() -> int:
+	var failed := 0
+	var map := _north_road_map()
+	failed += _expect(not map.is_empty() and str(map.get("art", "")) == "road", "north road map is available for the MultiMesh budget check")
+	if map.is_empty():
+		return failed
+	var built := GrimMapBuilder.new().build(map)
+	var counts := {"nodes": 0, "instances": 0}
+	_count_multimesh(built, counts)
+	var nodes := int(counts["nodes"])
+	var instances := int(counts["instances"])
+	print("NORTH_ROAD_MULTIMESH_NODES ", nodes)
+	print("NORTH_ROAD_MULTIMESH_INSTANCES ", instances)
+	failed += _expect(nodes <= 150, "North Road MultiMesh nodes stay <= 150 (got %s)" % nodes)
+	failed += _expect(instances <= 30000, "North Road MultiMesh instances stay <= 30000 (got %s)" % instances)
+	built.free()
+	return failed
 
 
 func _expect(ok: bool, label: String) -> int:
