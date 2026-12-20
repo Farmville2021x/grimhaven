@@ -76,6 +76,7 @@ func _run() -> int:
 	failed += _mouse_filter_checks()
 	failed += _theme_checks()
 	failed += _updater_checks()
+	failed += _north_road_multimesh_checks()
 	return failed
 
 
@@ -1031,6 +1032,49 @@ func _notice_layout_checks() -> int:
 		failed += _expect(absf(mid - view.x * 0.5) <= 2.0, label + " and stays horizontally centered")
 	hud.queue_free()
 	await process_frame
+	return failed
+
+
+func _north_road_map() -> Dictionary:
+	var raw := ""
+	if FileAccess.file_exists("res://assets/north_road_map.json"):
+		raw = FileAccess.get_file_as_string("res://assets/north_road_map.json")
+	elif FileAccess.file_exists("/tmp/north-road-map.json"):
+		raw = FileAccess.get_file_as_string("/tmp/north-road-map.json")
+	if raw == "":
+		return {}
+	var parsed: Variant = JSON.parse_string(raw)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {}
+	return parsed
+
+
+func _count_multimesh(node: Node, counts: Dictionary) -> void:
+	if node is MultiMeshInstance3D:
+		counts["nodes"] = int(counts.get("nodes", 0)) + 1
+		var inst := node as MultiMeshInstance3D
+		if inst.multimesh:
+			counts["instances"] = int(counts.get("instances", 0)) + inst.multimesh.instance_count
+	for child in node.get_children():
+		_count_multimesh(child, counts)
+
+
+func _north_road_multimesh_checks() -> int:
+	var failed := 0
+	var map := _north_road_map()
+	failed += _expect(not map.is_empty() and str(map.get("art", "")) == "road", "north road map is available for the MultiMesh budget check")
+	if map.is_empty():
+		return failed
+	var built := GrimMapBuilder.new().build(map)
+	var counts := {"nodes": 0, "instances": 0}
+	_count_multimesh(built, counts)
+	var nodes := int(counts["nodes"])
+	var instances := int(counts["instances"])
+	print("NORTH_ROAD_MULTIMESH_NODES ", nodes)
+	print("NORTH_ROAD_MULTIMESH_INSTANCES ", instances)
+	failed += _expect(nodes <= 150, "North Road MultiMesh nodes stay <= 150 (got %s)" % nodes)
+	failed += _expect(instances <= 30000, "North Road MultiMesh instances stay <= 30000 (got %s)" % instances)
+	built.free()
 	return failed
 
 

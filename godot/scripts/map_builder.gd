@@ -66,11 +66,11 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 			if tile == GrimSim.T_WATER:
 				y = -2.5
 			elif (tile == GrimSim.T_WALL or tile == GrimSim.T_WELL) and not modeled:
-				_box(st, x0, z0, x1, z1, 0.0, 10.0, GameData.tile_tint(tile))
+				_box(st, x0, z0, x1, z1, 0.0, 10.0, _tile_tint(tile))
 				continue
-			var tint := GameData.tile_tint(tile)
+			var tint := _tile_tint(tile)
 			if art == "kit" and (tile == GrimSim.T_WALL or tile == GrimSim.T_WELL):
-				tint = GameData.tile_tint(GrimSim.T_STONE)
+				tint = _tile_tint(GrimSim.T_STONE)
 			if art == "graveyard":
 				_quad_yard(st, tiles, cols, rows, col, row, x0, z0, x1, z1, y)
 			else:
@@ -90,7 +90,7 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 		mat.roughness = 0.92
 		mat.metallic = 0.0
 		mat.vertex_color_use_as_albedo = true
-		var tex_path := GameData.ground_texture(GrimSim.T_GRASS, art)
+		var tex_path := _ground_texture(GrimSim.T_GRASS, art)
 		var tex := _load_tex(tex_path)
 		if tex:
 			mat.albedo_texture = tex
@@ -103,7 +103,7 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 
 func _town_ground_material() -> Material:
 	var shader := load("res://shaders/town_ground.gdshader")
-	var albedo := _load_tex(GameData.ground_texture(GrimSim.T_STONE, "kit"))
+	var albedo := _load_tex(_ground_texture(GrimSim.T_STONE, "kit"))
 	var nrm := _load_tex("res://assets/textures/town_cobble_normal.png")
 	var rough := _load_tex("res://assets/textures/town_cobble_rough.png")
 	if shader is Shader and albedo:
@@ -429,13 +429,37 @@ func _road_anchor(model_name: String) -> bool:
 	return model_name.begins_with("road_rock") or model_name.begins_with("road_dead") or model_name == "road_snag" or model_name == "road_alder" or model_name == "road_beech" or model_name == "road_cart" or model_name == "road_wheel"
 
 
-func _road_near_anchor(anchors: Array, x: float, z: float, radius: float) -> bool:
-	var r2 := radius * radius
+func _road_anchor_bins(anchors: Array, cell: float) -> Dictionary:
+	var bins := {}
 	for point in anchors:
-		var dx: float = x - float(point.x)
-		var dz: float = z - float(point.y)
-		if dx * dx + dz * dz <= r2:
-			return true
+		var key := "%d:%d" % [int(floor(float(point.x) / cell)), int(floor(float(point.y) / cell))]
+		var bucket: Array = bins.get(key, [])
+		bucket.append(point)
+		bins[key] = bucket
+	return bins
+
+
+func _road_near_anchor_bin(bins: Dictionary, cell: float, x: float, z: float, radius: float) -> bool:
+	var r2 := radius * radius
+	var cx := int(floor(x / cell))
+	var cz := int(floor(z / cell))
+	var reach := int(ceil(radius / cell))
+	for dz in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var bucket: Array = bins.get("%d:%d" % [cx + dx, cz + dz], [])
+			for point in bucket:
+				var ddx: float = x - float(point.x)
+				var ddz: float = z - float(point.y)
+				if ddx * ddx + ddz * ddz <= r2:
+					return true
+	return false
+
+
+func _road_near_walkable(map: Dictionary, col: int, row: int, radius: int) -> bool:
+	for dz in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			if not GrimSim.is_solid(_road_tile(map, col + dx, row + dz)):
+				return true
 	return false
 
 
@@ -473,7 +497,10 @@ func _road_scatter(map: Dictionary) -> Node3D:
 	var ferns: Array[Transform3D] = []
 	var reeds: Array[Transform3D] = []
 	var sedges: Array[Transform3D] = []
-	var step := 13.0
+	var anchor_cell := 48.0
+	var anchor_bins := _road_anchor_bins(anchors, anchor_cell)
+	# Wider spacing keeps roadside clumps organic and inside the GPU budget.
+	var step := 20.0
 	var x := step
 	while x < float(cols - 1) * ts:
 		var z := step
@@ -484,6 +511,13 @@ func _road_scatter(map: Dictionary) -> Node3D:
 			if tile == GrimSim.T_WATER or tile == GrimSim.T_BRIDGE:
 				z += step
 				continue
+			var border := col <= 1 or row <= 1 or col >= cols - 2 or row >= rows - 2
+			if border and GrimSim.is_solid(tile):
+				z += step
+				continue
+			if GrimSim.is_solid(tile) and not _road_near_walkable(map, col, row, 1):
+				z += step
+				continue
 			var y := road_height_at(map, x, z)
 			if y < -0.4:
 				z += step
@@ -492,7 +526,8 @@ func _road_scatter(map: Dictionary) -> Node3D:
 			var drift := _road_fbm(x / 31.0 + 8.0, z / 31.0 - 3.0)
 			var near_water := _road_near_tile(map, x, z, GrimSim.T_WATER, 2)
 			var near_path := _road_near_tile(map, x, z, GrimSim.T_PATH, 1)
-			var near_anchor := _road_near_anchor(anchors, x, z, 46.0)
+			var near_wall := _road_near_tile(map, x, z, GrimSim.T_WALL, 1) or _road_near_tile(map, x, z, GrimSim.T_TREE, 1)
+			var near_anchor := _road_near_anchor_bin(anchor_bins, anchor_cell, x, z, 46.0)
 			var verge := tile == GrimSim.T_PATH
 			var cover := patch * 0.62 + drift * 0.38
 			if near_anchor:
@@ -513,38 +548,41 @@ func _road_scatter(map: Dictionary) -> Node3D:
 				var lx := fposmod(px, ts) / ts
 				var lz := fposmod(pz, ts) / ts
 				var edge := lx < 0.22 or lx > 0.78 or lz < 0.22 or lz > 0.78
-				if edge and hx > 0.62:
+				if edge and hx > 0.64:
 					var ps := 1.05 + hz * 0.7
 					pebbles.append(_scatter_xform(px, y, pz, hx * TAU, ps, ps * 0.42, ps * 0.75, 0.0))
-				if edge and hz > 0.92:
+				if edge and hz > 0.9:
 					clumps[0].append(_scatter_xform(px, y, pz, hz * TAU, 0.42, 0.28, 0.42, (hx - 0.5) * 0.12))
 				z += step
 				continue
-			var accent := near_anchor or near_water or (near_path and cover > 0.58)
-			var sparse := cover > 0.76 and hx > 0.7
-			if (accent and cover > 0.5 and hx > 0.28) or sparse:
+			var feature := near_anchor or near_water or near_path or near_wall
+			if not feature:
+				z += step
+				continue
+			var accent := near_anchor or near_water or near_wall or (near_path and cover > 0.52)
+			if accent and cover > 0.52 and hx > 0.36:
 				var kind := 0 if drift < 0.42 else (2 if drift > 0.68 else 1)
 				var sc := 0.95 + hx * 0.75
 				var tall := sc * (0.95 + hz * 0.3) * 0.72
 				var tilt := (hz - 0.5) * 0.16
 				clumps[kind].append(_scatter_xform(px, y, pz, hx * TAU, sc, tall, sc, tilt))
 				clump_colors[kind].append(Color(0.9 + hx * 0.12, 0.92 + hz * 0.1, 0.78 + hx * 0.12))
-			if cover > 0.46 and near_anchor and hz > 0.55:
+			if cover > 0.5 and near_anchor and hz > 0.74:
 				ferns.append(_scatter_xform(px + 8.0, y, pz - 6.0, hz * TAU, 0.42 + hx * 0.18, 0.42 + hx * 0.18, 0.42 + hx * 0.18, 0.0))
-			if cover <= 0.46 and hx > 0.78:
+			if cover <= 0.5 and hx > 0.86:
 				moss.append(_scatter_xform(px, y + 0.15, pz, hz * TAU, 1.1 + hx, 1.0, 0.9 + hz, 0.0))
-			if (near_path or near_anchor or hz > 0.55) and hx > 0.48:
+			if (near_path or near_anchor or near_wall) and hx > 0.6:
 				var ps2 := 1.7 + hz * 1.1
 				pebbles.append(_scatter_xform(px + 4.0, y, pz - 3.0, hz * TAU, ps2, ps2 * 0.4, ps2 * 0.8, 0.0))
-			if near_path and drift > 0.62 and hz > 0.45:
+			if near_path and drift > 0.66 and hz > 0.58:
 				stones.append(_scatter_xform(px - 5.0, y, pz + 4.0, hx * TAU, 1.3 + hz, 0.45, 1.0 + hx * 0.4, 0.0))
-			if hx > 0.62 and not near_water:
+			if hx > 0.76 and not near_water:
 				twigs.append(_scatter_xform(px, y + 0.35, pz, hz * TAU, 1.15 + hx * 0.6, 1.1, 1.3 + hz * 0.7, 1.25))
-			if near_anchor and hz > 0.72:
+			if near_anchor and hz > 0.82:
 				chips.append(_scatter_xform(px + 3.0, y + 0.2, pz + 2.0, hx * TAU, 0.9 + hz, 0.7, 1.1, 0.15))
-			if hz > 0.42:
+			if hz > 0.66:
 				leaves.append(_scatter_xform(px - 2.0, y + 0.12, pz + 3.0, hx * TAU, 1.5 + hx * 0.7, 1.0, 1.4 + hz * 0.5, 0.05))
-			if near_water and cover > 0.52 and hx > 0.42:
+			if near_water and cover > 0.52 and hx > 0.52:
 				reeds.append(_scatter_xform(px, y, pz, hx * TAU, 0.55 + hz * 0.25, 0.7 + hx * 0.3, 0.55 + hz * 0.25, 0.0))
 				sedges.append(_scatter_xform(px + 5.0, y, pz + 4.0, hz * TAU, 0.8 + hx * 0.4, (1.0 + hz * 0.45) * 0.72, 0.8, (hx - 0.5) * 0.1))
 			z += step
@@ -828,6 +866,55 @@ func _road_water(map: Dictionary) -> MeshInstance3D:
 	return inst
 
 
+func _autoload_game_data() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return null
+	return tree.root.get_node_or_null("GameData")
+
+
+func _tile_tint(tile: int) -> Color:
+	var data := _autoload_game_data()
+	if data and data.has_method("tile_tint"):
+		return data.tile_tint(tile)
+	match tile:
+		GrimSim.T_GRASS:
+			return Color("#3d4a32")
+		GrimSim.T_PATH:
+			return Color("#6a5340")
+		GrimSim.T_STONE:
+			return Color("#7a7368")
+		GrimSim.T_WALL, GrimSim.T_WELL:
+			return Color("#3a3530")
+		GrimSim.T_WATER:
+			return Color("#1c3a44")
+		GrimSim.T_TREE:
+			return Color("#2a3324")
+		GrimSim.T_GRAVE:
+			return Color("#4a463c")
+		GrimSim.T_CRYPT:
+			return Color("#3a4048")
+		GrimSim.T_BRIDGE:
+			return Color("#c4a15a")
+		_:
+			return Color("#333028")
+
+
+func _ground_texture(tile: int, art: String) -> String:
+	var data := _autoload_game_data()
+	if data and data.has_method("ground_texture"):
+		return str(data.ground_texture(tile, art))
+	var file := "grass.png"
+	if tile == GrimSim.T_STONE:
+		file = "cobble.png"
+	elif tile == GrimSim.T_PATH or tile == GrimSim.T_BRIDGE:
+		file = "dirt.png"
+	var path := "res://assets/textures/" + file
+	if ResourceLoader.exists(path) or FileAccess.file_exists(path):
+		return path
+	return ""
+
+
 func _load_tex(path: String) -> Texture2D:
 	if path == "":
 		return null
@@ -852,10 +939,10 @@ func _yard_corner_tint(tiles: Array, cols: int, rows: int, col: int, row: int) -
 			if c < 0 or r < 0 or c >= cols or r >= rows:
 				continue
 			var tile := int(tiles[r * cols + c])
-			acc += GameData.tile_tint(tile)
+			acc += _tile_tint(tile)
 			n += 1
 	if n == 0:
-		return GameData.tile_tint(GrimSim.T_GRASS)
+		return _tile_tint(GrimSim.T_GRASS)
 	return acc / float(n)
 
 
@@ -1077,11 +1164,16 @@ func _spawn_batches(root: Node3D, path: String, list: Array) -> void:
 			_spawn_single(root, prop)
 		return
 	var chunks := {}
-	for prop in list:
-		var key := _chunk_key(float(prop.get("x", 0.0)), float(prop.get("y", 0.0)))
-		var bucket: Array = chunks.get(key, [])
-		bucket.append(prop)
-		chunks[key] = bucket
+	if _art == "road":
+		# North Road batches each mesh across the zone so fern, rock, and tree
+		# buckets stay few instead of splitting into hundreds of chunk nodes.
+		chunks["zone"] = list
+	else:
+		for prop in list:
+			var key := _chunk_key(float(prop.get("x", 0.0)), float(prop.get("y", 0.0)))
+			var bucket: Array = chunks.get(key, [])
+			bucket.append(prop)
+			chunks[key] = bucket
 	var model_name := str(list[0].get("model", ""))
 	var shadows := _casts_shadow(model_name)
 	var small := _is_small(model_name)
@@ -1586,8 +1678,9 @@ func _caption(text: String, y: float) -> Label3D:
 	label.modulate = Color("#f0d78a")
 	label.outline_size = 6
 	label.position = Vector3(0, y, 0)
-	if GameData.font:
-		label.font = GameData.font
+	var data := _autoload_game_data()
+	if data and data.font:
+		label.font = data.font
 	return label
 
 
