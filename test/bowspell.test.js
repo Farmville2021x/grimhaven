@@ -302,6 +302,92 @@ test("rime ring names the caster, the gem, and the nova", () => {
   assert.equal(boom.radius, 74);
 });
 
+test("wyrmgall arrow names the caster, the gem, and the hit", () => {
+  const { world, player } = worldOf();
+  world.debug.setLevel(player.id, 30);
+  const gem = giveGem(player, "wyrmgall_arrow", "wyrm");
+  hold(world, player, "hunters_bow", [gem]);
+  const rat = quietRat(world);
+  world.debug.place(player.id, rat.x - 80, rat.y);
+  world.consumeEvents();
+  assert.equal(world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y }).ok, true);
+
+  const cast = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "wyrmgall_arrow");
+  assert.ok(cast);
+  assert.equal(cast.casterId, player.id);
+  assert.equal(cast.id, player.id);
+
+  const shot = world.snapshotFor(player.id).projectiles.find((pr) => pr.gemId === "wyrmgall_arrow");
+  assert.ok(shot);
+  assert.equal(shot.style, "bow");
+  assert.equal(shot.ownerId, player.id);
+
+  for (let i = 0; i < 20; i++) world.step(0.05);
+  const hit = world.consumeEvents().find((event) => event.kind === "hit" && event.gemId === "wyrmgall_arrow");
+  assert.ok(hit, "the venom hit should carry gemId");
+  assert.equal(hit.casterId, player.id);
+  assert.equal(hit.id, player.id);
+  assert.equal(typeof hit.angle, "number");
+});
+
+test("ricochet shot names the bounce after the first hit", () => {
+  const { world, player } = worldOf();
+  world.debug.setLevel(player.id, 36);
+  const gem = giveGem(player, "ricochet_shot", "bounce");
+  hold(world, player, "hunters_bow", [gem]);
+  const rats = world.debug.zone("graveyard").enemies().filter((enemy) => enemy.kind === "grave_rat" && !enemy.dead);
+  assert.ok(rats.length >= 2, "two grave rats");
+  const first = rats[0];
+  const second = rats[1];
+  first.speed = 0;
+  first.attackCd = 30;
+  second.speed = 0;
+  second.attackCd = 30;
+  world.debug.place(player.id, first.x - 80, first.y);
+  second.x = first.x + 40;
+  second.y = first.y;
+  world.consumeEvents();
+  assert.equal(world.castSkill(player.id, { slot: 0, x: first.x, y: first.y }).ok, true);
+
+  const cast = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "ricochet_shot" && event.x2 == null);
+  assert.ok(cast);
+  assert.equal(cast.casterId, player.id);
+
+  const shot = world.snapshotFor(player.id).projectiles.find((pr) => pr.gemId === "ricochet_shot");
+  assert.ok(shot);
+  assert.equal(shot.style, "bow");
+  assert.equal(shot.ownerId, player.id);
+
+  let bounce = null;
+  for (let i = 0; i < 30 && !bounce; i++) {
+    world.step(0.05);
+    bounce = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "ricochet_shot" && event.x2 != null);
+  }
+  assert.ok(bounce, "the bounce should name the next foe");
+  assert.equal(bounce.casterId, player.id);
+  assert.equal(bounce.fx, "chain");
+});
+
+test("storm chain names the caster and each jump", () => {
+  const { world, player } = worldOf();
+  world.debug.setLevel(player.id, 10);
+  const gem = giveGem(player, "storm_chain", "storm");
+  hold(world, player, "ash_staff", [gem]);
+  const rat = quietRat(world);
+  world.debug.place(player.id, rat.x - 70, rat.y);
+  world.consumeEvents();
+  assert.equal(world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y }).ok, true);
+
+  const events = world.consumeEvents();
+  const cast = events.find((event) => event.kind === "skill" && event.gemId === "storm_chain");
+  assert.ok(cast);
+  assert.equal(cast.casterId, player.id);
+  assert.equal(cast.id, player.id);
+  assert.equal(cast.fx, "chain");
+  assert.ok(cast.x2 != null);
+  assert.ok(cast.y2 != null);
+});
+
 test("a plain bow shot still omits gemId", () => {
   const { world, player } = worldOf();
   world.debug.equipItem(player.id, "hunters_bow");
@@ -345,6 +431,9 @@ test("the bow and bolt files are served", async () => {
       "/models/fx/fx_pitch_arrow.glb",
       "/models/fx/fx_hoarfrost_shot.glb",
       "/models/fx/fx_rime_ring.glb",
+      "/models/fx/fx_wyrmgall_arrow.glb",
+      "/models/fx/fx_ricochet_shot.glb",
+      "/models/fx/fx_storm_chain.glb",
     ]) {
       const redirect = await get(server.port, urlPath);
       assert.equal(redirect.status, 302, urlPath);

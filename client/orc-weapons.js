@@ -158,6 +158,8 @@ const SKILL_BOW_CLIPS = new Set([
   "Skill_bow_arrow_rain",
   "Skill_bow_pitch_arrow",
   "Skill_bow_hoarfrost_shot",
+  "Skill_bow_wyrmgall_arrow",
+  "Skill_bow_ricochet_shot",
 ]);
 
 export function isBowDrivenClip(name) {

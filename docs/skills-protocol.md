@@ -64,3 +64,9 @@ Arrow Rain is a ground skill. The cast sends a `skill` event at the archer, with
 Pitch Arrow splashes where it lands. The explosion carries `gemId`, `casterId`, `radius` (splash 30), and `burnGround` (4). A `burn` event at that same point repeats the position, radius, duration, and `gemId` so the pitch pool can stay lit for the burn window. Later burn ticks send `skill` events with `radius` and `burnGround`; those ticks do not replay the draw.
 
 Rime Ring is a nova around the caster. The `skill` event carries the caster position, `radius` 74, `id`, `casterId`, and `gemId`. The matching `explosion` repeats those fields.
+
+Wyrmgall Arrow is a poison shot. The hit carries `gemId`, `casterId`, and the shot `angle` so the venom splash can land where the arrow struck.
+
+Ricochet Shot flies as one arrow. Each bounce sends a `skill` event with `fx` `chain`, the hit point in `x`/`y`, and the next foe in `x2`/`y2`. Those bounce events do not replay the draw.
+
+Storm Chain is a wand skill. The opening `skill` event carries `fx` `chain` from the caster to the first foe. Later jumps repeat that event from one foe to the next. The jumps do not replay the cast.

@@ -73,6 +73,27 @@ export const SKILL_CLIPS = {
     duration: 0.933333,
     impact: 0.4643,
   },
+  wyrmgall_arrow: {
+    clip: "Skill_bow_wyrmgall_arrow",
+    gem: "wyrmgall_arrow",
+    style: "bow",
+    duration: 0.933333,
+    impact: 0.5357,
+  },
+  ricochet_shot: {
+    clip: "Skill_bow_ricochet_shot",
+    gem: "ricochet_shot",
+    style: "bow",
+    duration: 0.8,
+    impact: 0.5,
+  },
+  storm_chain: {
+    clip: "Skill_magic_storm_chain",
+    gem: "storm_chain",
+    style: "magic",
+    duration: 0.833333,
+    impact: 0.44,
+  },
   call_skeleton: {
     clip: "Skill_necro_call_skeleton",
     gem: "call_skeleton",
@@ -296,6 +317,17 @@ export function armSkillCast(state, event) {
   // not another draw of the bow. Pitch Arrow's burning ground ticks the same way.
   if (gemId === "arrow_rain" && Number(event.radius) > 0) return false;
   if (gemId === "pitch_arrow" && Number(event.radius) > 0) return false;
+  // Ricochet bounces send a later skill event with the next foe in x2/y2.
+  // That arc is the shot, not another draw of the bow.
+  if (gemId === "ricochet_shot" && event.x2 != null) return false;
+  // Storm Chain jumps repeat the skill event. The opening cast already
+  // started the clip, so a jump must not draw the wand again.
+  if (gemId === "storm_chain") {
+    const playing = state.players && casterId != null ? state.players.get(casterId) : null;
+    if (playing && playing.skillGem === "storm_chain" && playing.skillLeft > 0) return false;
+    if (state.localSkillGem === "storm_chain" && state.localSkillLeft > 0 && casterId === state.selfId) return false;
+    if (state.pendingSkills && state.pendingSkills.some((row) => row.id === casterId && row.gemId === "storm_chain")) return false;
+  }
   const ent = state.players && state.players.get(casterId);
   if (!ent) {
     if (!state.pendingSkills) state.pendingSkills = [];

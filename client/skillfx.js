@@ -12,9 +12,13 @@ export const FX_EMBER_URL = "/models/fx/fx_emberburst.glb";
 export const FX_PITCH_URL = "/models/fx/fx_pitch_arrow.glb";
 export const FX_FROST_URL = "/models/fx/fx_hoarfrost_shot.glb";
 export const FX_RIME_URL = "/models/fx/fx_rime_ring.glb";
+export const FX_WYRM_URL = "/models/fx/fx_wyrmgall_arrow.glb";
+export const FX_RICOCHET_URL = "/models/fx/fx_ricochet_shot.glb";
+export const FX_STORM_URL = "/models/fx/fx_storm_chain.glb";
 export const FX_URLS = [
   FX_ARROW_URL, FX_BOLT_URL, FX_SKEWER_URL, FX_RAIN_URL, FX_EMBER_URL,
   FX_PITCH_URL, FX_FROST_URL, FX_RIME_URL,
+  FX_WYRM_URL, FX_RICOCHET_URL, FX_STORM_URL,
 ];
 
 // Skull tip of Weapon_Wand, in that node's glTF space (metres).
@@ -28,29 +32,35 @@ const SHOT_PARTS = {
   emberburst: ["EmberCore", "EmberFlameHalo", "EmberSwirl", "EmberTrail"],
   pitch_arrow: ["PitchArrow", "PitchTipFlame", "PitchSmokeTrail"],
   hoarfrost_shot: ["FrostArrow", "FrostTipGlimmer", "FrostMistTrail"],
+  wyrmgall_arrow: ["WyrmgallArrow", "WyrmgallTipGlow", "WyrmgallTrail"],
+  ricochet_shot: ["RicochetArrow", "RicochetTrail"],
 };
 
-const SPELL_GEMS = new Set([...Object.keys(SHOT_PARTS), "arrow_rain", "rime_ring"]);
-const WAND_GEMS = new Set(["basic_bolt", "emberburst", "rime_ring"]);
-const BOW_GEMS = new Set(["basic_shot", "split_shot", "skewer_shot", "arrow_rain", "pitch_arrow", "hoarfrost_shot"]);
+const SPELL_GEMS = new Set([...Object.keys(SHOT_PARTS), "arrow_rain", "rime_ring", "storm_chain"]);
+const WAND_GEMS = new Set(["basic_bolt", "emberburst", "rime_ring", "storm_chain"]);
+const BOW_GEMS = new Set(["basic_shot", "split_shot", "skewer_shot", "arrow_rain", "pitch_arrow", "hoarfrost_shot", "wyrmgall_arrow", "ricochet_shot"]);
 
 const FLY_Y = {
   basic_shot: 18, split_shot: 18, basic_bolt: 20, skewer_shot: 18, emberburst: 20,
-  pitch_arrow: 18, hoarfrost_shot: 18,
+  pitch_arrow: 18, hoarfrost_shot: 18, wyrmgall_arrow: 18, ricochet_shot: 18,
 };
 const LAUNCH = 0.1;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const NEG_Z = new THREE.Vector3(0, 0, -1);
-// Batch 2 and Batch 3 arrows and trails are authored pointing down -Z. Batch 1 points +Z.
-const NEG_Z_GEMS = new Set(["skewer_shot", "emberburst", "pitch_arrow", "hoarfrost_shot"]);
+// Batch 2, Batch 3, and Batch 4 arrows and trails are authored pointing down -Z. Batch 1 points +Z.
+const NEG_Z_GEMS = new Set(["skewer_shot", "emberburst", "pitch_arrow", "hoarfrost_shot", "wyrmgall_arrow", "ricochet_shot"]);
 
 const RAIN_RING_RADIUS = 58;
 const EMBER_RING_RADIUS = 40;
 const PITCH_POOL_RADIUS = 30;
 const FROST_PATCH_RADIUS = 24;
 const RIME_RING_RADIUS = 74;
+const WYRM_SPLASH_RADIUS = 28;
+const STORM_RING_RADIUS = 26;
 const PITCH_BURN = 4;
 const RIME_CHARGE = 0.36;
+const STORM_CHARGE = 0.32;
+const BOLT_LENGTH = 100;
 const RAIN_COUNT = 8;
 const RAIN_FALL = 0.3;
 const RAIN_STAGGER = 0.055;
@@ -65,6 +75,9 @@ let emberReady = false;
 let pitchReady = false;
 let frostReady = false;
 let rimeReady = false;
+let wyrmReady = false;
+let ricochetReady = false;
+let stormReady = false;
 
 const shotPool = new Map();
 const liveShots = new Map();
@@ -73,6 +86,7 @@ const liveBursts = [];
 const liveRains = [];
 const livePools = [];
 const liveRimes = [];
+const liveStorms = [];
 const madeShots = new Map();
 const madeBursts = new Map();
 const SHOT_CAP = 16;
@@ -80,12 +94,15 @@ const BURST_CAP = 16;
 const RAIN_CAP = 4;
 const POOL_CAP = 4;
 const RIME_CAP = 4;
+const STORM_CAP = 6;
 
 const castQueue = [];
 const impactQueue = [];
 const rainQueue = [];
 const poolQueue = [];
 const rimeQueue = [];
+const chainQueue = [];
+const stormQueue = [];
 
 export function spellGem(gemId) {
   return SPELL_GEMS.has(gemId);
@@ -100,6 +117,9 @@ export function fxReady(gemId) {
   if (gemId === "pitch_arrow") return pitchReady;
   if (gemId === "hoarfrost_shot") return frostReady;
   if (gemId === "rime_ring") return rimeReady;
+  if (gemId === "wyrmgall_arrow") return wyrmReady;
+  if (gemId === "ricochet_shot") return ricochetReady;
+  if (gemId === "storm_chain") return stormReady;
   return false;
 }
 
@@ -130,7 +150,7 @@ function tunePart(obj) {
     const mats = Array.isArray(child.material) ? child.material : [child.material];
     for (const mat of mats) {
       tuneFxMaterial(mat, child.geometry);
-      if ((child.name === "EmberFlamePetals" || child.name === "PitchPoolFlames" || child.name === "RimeFrostMist" || child.name === "FrostImpactBurst") && mat) {
+      if ((child.name === "EmberFlamePetals" || child.name === "PitchPoolFlames" || child.name === "RimeFrostMist" || child.name === "FrostImpactBurst" || child.name === "WyrmgallBurst" || child.name === "WyrmgallDroplets" || child.name === "StormChargeArcs" || child.name === "StormHitBurst") && mat) {
         mat.blending = THREE.AdditiveBlending;
         mat.transparent = true;
         mat.depthWrite = false;
@@ -165,6 +185,11 @@ export function adoptFxScene(scene) {
   frostReady = SHOT_PARTS.hoarfrost_shot.every((name) => parts.has(name))
     && ["FrostReleaseFlash", "FrostImpactBurst", "FrostShatterShards", "FrostGroundPatch"].every((name) => parts.has(name));
   rimeReady = ["RimeChargeCore", "RimeChargeSwirl", "RimeRuneRing", "RimeShockwave", "RimeIceSpikes", "RimeFrostMist"].every((name) => parts.has(name));
+  wyrmReady = SHOT_PARTS.wyrmgall_arrow.every((name) => parts.has(name))
+    && ["WyrmgallReleaseFlash", "WyrmgallSplashDecal", "WyrmgallBurst", "WyrmgallDroplets"].every((name) => parts.has(name));
+  ricochetReady = SHOT_PARTS.ricochet_shot.every((name) => parts.has(name))
+    && ["RicochetReleaseFlash", "RicochetBounceSpark", "RicochetArcTrail"].every((name) => parts.has(name));
+  stormReady = ["StormChargeCore", "StormChargeArcs", "StormBoltMain", "StormBoltFork", "StormHitBurst", "StormGroundRing"].every((name) => parts.has(name));
   return n;
 }
 
@@ -216,6 +241,16 @@ export function queueSpellFx(event) {
     }
     // Burn ticks keep the pool lit. They are not another draw of the bow.
     if (event.gemId === "pitch_arrow" && Number(event.radius) > 0) return true;
+    if (event.gemId === "ricochet_shot" && event.x2 != null) {
+      chainQueue.push(event);
+      if (chainQueue.length > 12) chainQueue.shift();
+      return true;
+    }
+    if (event.gemId === "storm_chain") {
+      stormQueue.push(event);
+      if (stormQueue.length > 12) stormQueue.shift();
+      return true;
+    }
     castQueue.push(event);
     if (castQueue.length > 24) castQueue.shift();
     if (event.gemId === "rime_ring") {
@@ -229,7 +264,7 @@ export function queueSpellFx(event) {
     if (rainQueue.length > 12) rainQueue.shift();
     return true;
   }
-  if (event.kind === "hit" && (event.gemId === "basic_shot" || event.gemId === "split_shot" || event.gemId === "skewer_shot" || event.gemId === "hoarfrost_shot")) {
+  if (event.kind === "hit" && (event.gemId === "basic_shot" || event.gemId === "split_shot" || event.gemId === "skewer_shot" || event.gemId === "hoarfrost_shot" || event.gemId === "wyrmgall_arrow" || event.gemId === "ricochet_shot")) {
     impactQueue.push(event);
     if (impactQueue.length > 24) impactQueue.shift();
     return true;
@@ -447,7 +482,7 @@ export function syncSpellShots(projectiles, group, actorById, now) {
     orient(obj, _dir.set(pr.vx || 0, 0, pr.vy || 0), pr.gemId);
     const swirl = obj.getObjectByName("BoltSwirl") || obj.getObjectByName("EmberSwirl");
     if (swirl) swirl.rotation.z += 0.15;
-    const flame = obj.getObjectByName("PitchTipFlame") || obj.getObjectByName("FrostTipGlimmer");
+    const flame = obj.getObjectByName("PitchTipFlame") || obj.getObjectByName("FrostTipGlimmer") || obj.getObjectByName("WyrmgallTipGlow");
     if (flame) {
       const pulse = 0.85 + Math.sin((now || 0) * 0.02) * 0.18;
       flame.scale.setScalar(pulse);
@@ -478,7 +513,11 @@ function spawnCast(event, parent, actor) {
             ? ["PitchReleaseFlash"]
             : event.gemId === "hoarfrost_shot"
               ? ["FrostReleaseFlash"]
-              : ["ArrowHitFlash"];
+              : event.gemId === "wyrmgall_arrow"
+                ? ["WyrmgallReleaseFlash"]
+                : event.gemId === "ricochet_shot"
+                  ? ["RicochetReleaseFlash"]
+                  : ["ArrowHitFlash"];
   const key = event.gemId === "rime_ring"
     ? "rime-charge"
     : wand
@@ -489,7 +528,11 @@ function spawnCast(event, parent, actor) {
           ? "pitch-flash"
           : event.gemId === "hoarfrost_shot"
             ? "frost-flash"
-            : "flash";
+            : event.gemId === "wyrmgall_arrow"
+              ? "wyrm-flash"
+              : event.gemId === "ricochet_shot"
+                ? "ricochet-flash"
+                : "flash";
   const group = takeBurst(key, names);
   if (!group) return null;
   placeCast(group, event, actor);
@@ -532,6 +575,20 @@ const _up = new THREE.Vector3(0, 1, 0);
 const _down = new THREE.Vector3(0, -1, 0);
 
 function spawnImpact(event, parent) {
+  if (event.gemId === "wyrmgall_arrow") {
+    const group = takeBurst("wyrm-splash", ["WyrmgallSplashDecal", "WyrmgallBurst", "WyrmgallDroplets"]);
+    if (!group) return null;
+    group.position.set(Number(event.x) || 0, 0, Number(event.y) || 0);
+    parent.add(group);
+    return { group, kind: "wyrm-splash", life: 0.62, age: 0, event };
+  }
+  if (event.gemId === "ricochet_shot") {
+    const group = takeBurst("ricochet-spark", ["RicochetBounceSpark"]);
+    if (!group) return null;
+    group.position.set(Number(event.x) || 0, 16, Number(event.y) || 0);
+    parent.add(group);
+    return { group, kind: "spark", life: 0.26, age: 0, event };
+  }
   if (event.gemId === "hoarfrost_shot") {
     const group = takeBurst("frost-shatter", ["FrostImpactBurst", "FrostShatterShards", "FrostGroundPatch"]);
     if (!group) return null;
@@ -702,7 +759,7 @@ function stepBurst(burst, dt, actorById) {
     placeCast(burst.group, burst.event, actor);
     burst.group.scale.setScalar(burst.kind === "charge" ? 0.55 + t * 0.9 : 0.4 + t * 1.1);
     fadeMeshes(burst.group, fade);
-    const swirl = burst.group.getObjectByName("BoltSwirl") || burst.group.getObjectByName("EmberSwirl") || burst.group.getObjectByName("RimeChargeSwirl");
+    const swirl = burst.group.getObjectByName("BoltSwirl") || burst.group.getObjectByName("EmberSwirl") || burst.group.getObjectByName("RimeChargeSwirl") || burst.group.getObjectByName("StormChargeArcs");
     if (swirl) swirl.rotation.z += dt * 9;
     if (burst.extras) {
       for (const extra of burst.extras) {
@@ -717,6 +774,44 @@ function stepBurst(burst, dt, actorById) {
   if (burst.kind === "spark" || burst.kind === "rain-puff") {
     burst.group.scale.setScalar(0.45 + t * 1.15);
     fadeMeshes(burst.group, fade);
+    return true;
+  }
+  if (burst.kind === "chain-arc") {
+    fadeMeshes(burst.group, fade);
+    return true;
+  }
+  if (burst.kind === "storm-hit") {
+    const boom = burst.group.getObjectByName("StormHitBurst");
+    const ring = burst.group.getObjectByName("StormGroundRing");
+    if (boom) {
+      boom.scale.setScalar(0.4 + t * 1.15);
+      fadeMeshes(boom, Math.max(0, 1 - t * 1.2));
+    }
+    if (ring) {
+      ring.scale.setScalar(0.3 + Math.min(1, t * 1.4) * 0.7);
+      fadeMeshes(ring, fade * 0.95);
+    }
+    return true;
+  }
+  if (burst.kind === "wyrm-splash") {
+    const decal = burst.group.getObjectByName("WyrmgallSplashDecal");
+    const boom = burst.group.getObjectByName("WyrmgallBurst");
+    const drops = burst.group.getObjectByName("WyrmgallDroplets");
+    if (decal) {
+      const s = 0.3 + Math.min(1, t * 1.4) * 0.7;
+      decal.scale.setScalar(s);
+      fadeMeshes(decal, fade * 0.95);
+    }
+    if (boom) {
+      boom.scale.setScalar(0.35 + t * 1.15);
+      boom.position.y = (boom.userData.rest ? boom.userData.rest.y : 0) + t * 10;
+      fadeMeshes(boom, fade);
+    }
+    if (drops) {
+      drops.scale.setScalar(0.4 + t * 0.95);
+      drops.rotation.y += dt * 2.2;
+      fadeMeshes(drops, fade);
+    }
     return true;
   }
   if (burst.kind === "frost-shatter") {
@@ -941,6 +1036,81 @@ function stepRime(rime, dt, actorById) {
   return true;
 }
 
+function stretchBolt(group, from, to, plusZ) {
+  const dir = _dir.set(to.x - from.x, to.y - from.y, to.z - from.z);
+  const dist = Math.max(8, dir.length());
+  group.position.copy(from);
+  if (dir.lengthSq() > 1) {
+    dir.normalize();
+    group.quaternion.setFromUnitVectors(plusZ ? Z_AXIS : NEG_Z, dir);
+  }
+  group.scale.set(1, 1, dist / BOLT_LENGTH);
+}
+
+function spawnChainArc(event, parent) {
+  const spark = takeBurst("ricochet-spark", ["RicochetBounceSpark"]);
+  if (spark) {
+    spark.position.set(Number(event.x) || 0, 16, Number(event.y) || 0);
+    parent.add(spark);
+    liveBursts.push({ group: spark, kind: "spark", life: 0.26, age: 0, event });
+  }
+  const trail = takeBurst("ricochet-arc", ["RicochetArcTrail"]);
+  if (!trail) return;
+  const from = new THREE.Vector3(Number(event.x) || 0, 16, Number(event.y) || 0);
+  const to = new THREE.Vector3(Number(event.x2) || 0, 16, Number(event.y2) || 0);
+  stretchBolt(trail, from, to, true);
+  parent.add(trail);
+  liveBursts.push({ group: trail, kind: "chain-arc", life: 0.28, age: 0, event });
+}
+
+function stormKey(event) {
+  return `${casterOf(event) || "?"}:${Math.round(Number(event.x) || 0)}:${Math.round(Number(event.y) || 0)}:${Math.round(Number(event.x2) || 0)}:${Math.round(Number(event.y2) || 0)}`;
+}
+
+function startStorm(event, parent, actorById) {
+  const casterId = casterOf(event);
+  const recent = liveStorms.find((row) => row.casterId === casterId && row.age < 0.2);
+  if (!recent) {
+    const actor = actorById && casterId != null ? actorById(casterId) : null;
+    const charge = takeBurst("storm-charge", ["StormChargeCore", "StormChargeArcs"]);
+    if (charge) {
+      placeCast(charge, event, actor);
+      parent.add(charge);
+      liveBursts.push({
+        group: charge,
+        kind: "charge",
+        life: STORM_CHARGE,
+        age: 0,
+        event,
+      });
+    }
+  }
+  const actor = actorById && casterId != null ? actorById(casterId) : null;
+  const tip = wandTip(actor);
+  const from = recent
+    ? new THREE.Vector3(Number(event.x) || 0, 16, Number(event.y) || 0)
+    : (tip ? tip.clone() : new THREE.Vector3(Number(event.x) || 0, 20, Number(event.y) || 0));
+  const to = new THREE.Vector3(
+    Number(event.x2 != null ? event.x2 : event.x) || 0,
+    16,
+    Number(event.y2 != null ? event.y2 : event.y) || 0,
+  );
+  const bolt = takeBurst("storm-bolt", ["StormBoltMain", "StormBoltFork"]);
+  if (bolt) {
+    stretchBolt(bolt, from, to, true);
+    parent.add(bolt);
+    liveBursts.push({ group: bolt, kind: "chain-arc", life: 0.3, age: 0, event });
+  }
+  const hit = takeBurst("storm-hit", ["StormHitBurst", "StormGroundRing"]);
+  if (hit) {
+    hit.position.set(to.x, 0, to.z);
+    parent.add(hit);
+    liveBursts.push({ group: hit, kind: "storm-hit", life: 0.42, age: 0, event });
+  }
+  liveStorms.push({ key: stormKey(event), casterId, age: 0 });
+  if (liveStorms.length > STORM_CAP) liveStorms.shift();
+}
+
 export function tickSpellFx(dt, parent, actorById) {
   if (!parent) return;
   while (castQueue.length) {
@@ -958,10 +1128,20 @@ export function tickSpellFx(dt, parent, actorById) {
   while (rimeQueue.length) {
     startRime(rimeQueue.shift(), parent, actorById);
   }
+  while (chainQueue.length) {
+    spawnChainArc(chainQueue.shift(), parent);
+  }
+  while (stormQueue.length) {
+    startStorm(stormQueue.shift(), parent, actorById);
+  }
   while (impactQueue.length) {
     const event = impactQueue.shift();
     const burst = spawnImpact(event, parent);
     if (burst) liveBursts.push(burst);
+  }
+  for (let i = liveStorms.length - 1; i >= 0; i--) {
+    liveStorms[i].age += dt;
+    if (liveStorms[i].age > 1.2) liveStorms.splice(i, 1);
   }
   for (let i = liveRains.length - 1; i >= 0; i--) {
     const rain = liveRains[i];
@@ -1005,9 +1185,12 @@ export function resetSpellFx() {
   livePools.length = 0;
   for (const rime of liveRimes) retireRime(rime);
   liveRimes.length = 0;
+  liveStorms.length = 0;
   castQueue.length = 0;
   impactQueue.length = 0;
   rainQueue.length = 0;
   poolQueue.length = 0;
   rimeQueue.length = 0;
+  chainQueue.length = 0;
+  stormQueue.length = 0;
 }

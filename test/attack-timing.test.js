@@ -161,6 +161,16 @@ test("batch 3 bow and spell skills and batch 5 blades keep their authored clip l
   assert.ok(rime.cooldown + 1e-9 >= rime.duration / ATTACK_RATE_MAX);
 });
 
+test("batch 4 bow and spell skills keep their authored clip lengths", () => {
+  assert.equal(skillAttackDuration("wyrmgall_arrow", "bow", "ranger"), 0.9333);
+  assert.equal(skillAttackDuration("ricochet_shot", "bow", "ranger"), 0.8);
+  assert.equal(skillAttackDuration("storm_chain", "magic", "mage"), 0.8333);
+  const wyrm = skillPlayback("wyrmgall_arrow", "bow", "ranger", 0.5);
+  assert.ok(wyrm.cooldown + 1e-9 >= wyrm.duration / ATTACK_RATE_MAX);
+  const storm = skillPlayback("storm_chain", "magic", "mage", 0.367);
+  assert.ok(storm.cooldown + 1e-9 >= storm.duration / ATTACK_RATE_MAX);
+});
+
 test("skill cooldowns cannot beat the skill clip", () => {
   const swing = skillPlayback("basic_swing", "sword", "knight", 0.45);
   assert.ok(swing.cooldown + 1e-9 >= swing.duration / ATTACK_RATE_MAX);

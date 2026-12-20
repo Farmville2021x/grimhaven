@@ -744,12 +744,18 @@ static func skill_clip_duration(gem_id: String, style: String, class_id: String 
 			return 0.9333
 		"hoarfrost_shot":
 			return 0.8333
+		"wyrmgall_arrow":
+			return 0.9333
+		"ricochet_shot":
+			return 0.8
 		"basic_bolt":
 			return 0.7333
 		"emberburst":
 			return 0.8667
 		"rime_ring":
 			return 0.9333
+		"storm_chain":
+			return 0.8333
 		"call_skeleton":
 			return 1.0
 		"bone_volley":
