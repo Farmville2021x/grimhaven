@@ -3696,8 +3696,10 @@ function keepPbrMaps(mat, prev) {
 function standardFrom(prev, mesh) {
   const hasColor = !!(mesh && mesh.geometry && mesh.geometry.getAttribute("color"));
   const pbr = !!(prev && (prev.normalMap || (prev.metalness != null && prev.metalness > 0.12) || (prev.name && String(prev.name).startsWith("town_")) || (prev.name && String(prev.name).startsWith("warden_"))));
+  const cutout = !!(prev && (prev.alphaTest > 0.01 || prev.alphaMap));
+  const foliage = cutout && /fern|leaf|grass|frond/.test(String(prev && prev.name ? prev.name : ""));
   const mat = new THREE.MeshStandardMaterial({
-    color: prev && prev.color ? prev.color.clone() : new THREE.Color(0xffffff),
+    color: foliage ? new THREE.Color(0.40, 0.48, 0.32) : (prev && prev.color ? prev.color.clone() : new THREE.Color(0xffffff)),
     map: prev && prev.map ? prev.map : null,
     vertexColors: hasColor || !!(prev && prev.vertexColors),
     roughness: pbr
@@ -3709,7 +3711,7 @@ function standardFrom(prev, mesh) {
     side: THREE.DoubleSide,
     transparent: false,
     opacity: 1,
-    alphaTest: 0,
+    alphaTest: cutout ? Math.max(prev.alphaTest || 0, 0.45) : 0,
     depthWrite: true,
     emissive: prev && prev.emissive ? prev.emissive.clone() : new THREE.Color(0x000000),
     emissiveMap: prev && prev.emissiveMap ? prev.emissiveMap : null,

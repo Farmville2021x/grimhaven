@@ -984,11 +984,18 @@ func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 		var mat := mesh_node.get_active_material(i)
 		if mat is BaseMaterial3D:
 			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
-			copy.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-			copy.albedo_color.a = 1.0
+			var mat_name := str(copy.resource_name).to_lower()
+			var cutout := _art == "road" and (mat_name.contains("fern") or mat_name.contains("leaf") or mat_name.contains("grass"))
+			if cutout:
+				copy.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				copy.alpha_scissor_threshold = 0.45
+				copy.cull_mode = BaseMaterial3D.CULL_DISABLED
+				copy.albedo_color = Color(0.40, 0.48, 0.32)
+			else:
+				copy.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+				copy.albedo_color.a = 1.0
 			if _art == "kit":
 				copy.cull_mode = BaseMaterial3D.CULL_DISABLED
-			var mat_name := str(copy.resource_name).to_lower()
 			if mat_name.contains("ember") or (copy.emission_enabled and copy.emission.r > 0.6):
 				copy.emission_enabled = true
 				copy.emission = Color("#ff6a18")

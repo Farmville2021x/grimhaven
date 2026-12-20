@@ -361,7 +361,7 @@ def paint_uv(obj, scale=0.55):
 def add_arch_ring(name, span, rise, depth, loc, mat, thick=0.28):
     # Semicircular masonry ring. The opening stays empty so the river shows through.
     hw = span * 0.5
-    steps = 12
+    steps = 48
     verts = []
     faces = []
     outer = []
@@ -400,6 +400,10 @@ def add_arch_ring(name, span, rise, depth, loc, mat, thick=0.28):
     bpy.context.scene.collection.objects.link(obj)
     obj.location = loc
     obj.data.materials.append(mat)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bevel_mesh(obj, 0.025, 3)
+    bpy.ops.object.shade_smooth()
     paint_uv(obj, 0.62)
     return obj
 
@@ -475,14 +479,9 @@ def build_bridge():
     # Two clean arches and piers drop into the open river.
     for x in (-BRIDGE_LEN * 0.22, BRIDGE_LEN * 0.22):
         # Crown stays below the deck so no arch hump breaks the road plane.
-        add_arch_ring("bridge_arch", 4.4, 2.15, DECK_WID + 0.7, (x, 0, -2.42), ashlar, thick=0.36)
-        for k in range(11):
-            t = k / 10
-            ang = math.pi * (1.0 - t)
-            vx = x + math.cos(ang) * 2.05
-            vz = -2.42 + math.sin(ang) * 2.05
-            add_block("bridge_voussoir", (vx, DECK_WID * 0.52, vz), (0.38, 0.16, 0.26), ashlar, yaw=ang - math.pi * 0.5, bevel=0.02)
-            add_block("bridge_voussoir_b", (vx, -DECK_WID * 0.52, vz), (0.38, 0.16, 0.26), ashlar, yaw=ang - math.pi * 0.5, bevel=0.02)
+        # One continuous arch ring. Separate wedge blocks read as saw teeth.
+        # Span reaches into the pier and abutment so the ring ends stay buried.
+        add_arch_ring("bridge_arch", 5.3, 2.15, DECK_WID, (x, 0, -2.42), ashlar, thick=0.32)
     pier = add_cube("bridge_pier", (0, 0, -1.45), (0.7, DECK_WID + 0.4, 2.7), ashlar)
     bevel_mesh(pier, 0.04, 2)
     paint_uv(pier, 0.55)
@@ -515,32 +514,49 @@ def build_gnarled_tree(name, height, seed):
         roughness=0.9,
     )
     leaf = image_mat(name + "_leaf", None, None, None, color=(0.08, 0.11, 0.06, 1), roughness=0.86)
-    # Bent trunk from stacked tapered sections.
-    z = 0.0
-    x = 0.0
-    y = 0.0
-    for i in range(7):
-        h = height / 7.0
-        rad = 0.28 * (1.0 - i * 0.09)
-        bpy.ops.mesh.primitive_cylinder_add(vertices=14, radius=rad, depth=h * 1.08, location=(x, y, z + h * 0.5))
-        seg = bpy.context.active_object
-        seg.name = name + "_trunk"
-        seg.rotation_euler.x = math.sin(seed + i) * 0.08
-        seg.rotation_euler.y = math.cos(seed * 0.7 + i) * 0.07
-        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-        seg.data.materials.append(bark)
-        x += math.sin(seed + i * 1.3) * 0.12
-        y += math.cos(seed + i) * 0.08
-        z += h
-    for i in range(6):
-        ang = seed + i * 1.05
-        bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.16, radius2=0.03, depth=1.3, location=(math.cos(ang) * 0.45, math.sin(ang) * 0.45, 0.18))
-        root = bpy.context.active_object
-        root.name = name + "_root"
-        root.rotation_euler.x = math.radians(72)
-        root.rotation_euler.z = ang
-        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-        root.data.materials.append(bark)
+    # Metaballs fuse the trunk and five curved roots into one continuous surface.
+    meta = bpy.data.metaballs.new(name + "_meta")
+    meta.resolution = 0.065
+    meta.render_resolution = 0.065
+    trunk = bpy.data.objects.new(name + "_trunk", meta)
+    bpy.context.scene.collection.objects.link(trunk)
+
+    def ball(co, radius):
+        element = meta.elements.new()
+        element.co = co
+        element.radius = radius
+        element.stiffness = 2.2
+
+    for i in range(16):
+        t = i / 15.0
+        z = height * t
+        ball(
+            (math.sin(seed + z * 0.35) * 0.04 * z, math.cos(seed * 0.8 + z * 0.28) * 0.03 * z, z),
+            0.27 * (1.0 - 0.38 * t),
+        )
+    for i in range(5):
+        ang = seed + i * (math.tau / 5.0)
+        reach = 1.02 + 0.1 * math.sin(seed + i)
+        for step in range(6):
+            t = step / 5.0
+            dist = 0.06 + t * reach
+            z = 0.50 * (1.0 - t) + 0.06
+            ball((math.cos(ang) * dist, math.sin(ang) * dist, z), 0.16 * (1.0 - t) + 0.04)
+    bpy.context.view_layer.objects.active = trunk
+    trunk.select_set(True)
+    bpy.ops.object.convert(target="MESH")
+    trunk = bpy.context.active_object
+    trunk.name = name + "_trunk"
+    bark_tex = bpy.data.textures.new(name + "_bark_disp", "CLOUDS")
+    bark_tex.noise_scale = 0.22
+    disp = trunk.modifiers.new("bark", "DISPLACE")
+    disp.texture = bark_tex
+    disp.strength = 0.01
+    disp.mid_level = 0.5
+    bpy.ops.object.modifier_apply(modifier=disp.name)
+    trunk.data.materials.append(bark)
+    paint_uv(trunk, 0.7)
+    bpy.ops.object.shade_smooth()
     for i in range(8):
         ang = seed + i * 0.8
         bz = height * (0.45 + (i % 4) * 0.1)
@@ -968,10 +984,14 @@ def main():
     finish_prop("road_rock_c", max_x=1.5, max_y=1.2, tris=12000, yaw=18)
     load_ph("dead_tree_trunk_02")
     finish_prop("road_log", max_x=3.8, max_y=0.85, max_z=0.7, tris=5000)
-    build_fern_clump("road_bush_a", 2.1)
-    build_fern_clump("road_bush_b", 2.8)
-    build_fern_clump("road_fern", 0.3)
-    build_fern_clump("road_fern_b", 1.4)
+    load_ph("fern_02")
+    finish_prop("road_bush_a", max_x=1.55, max_y=1.4, tris=9000, keep_clip=True)
+    load_ph("fern_02")
+    finish_prop("road_bush_b", max_x=1.4, max_y=1.3, tris=9000, keep_clip=True, yaw=48)
+    load_ph("fern_02")
+    finish_prop("road_fern", max_x=1.7, max_y=1.55, tris=9000, keep_clip=True)
+    load_ph("fern_02")
+    finish_prop("road_fern_b", max_x=1.5, max_y=1.35, tris=9000, keep_clip=True, yaw=36)
     load_unpacked("common-reed")
     finish_prop("road_reed", max_x=1.6, max_y=1.4, max_z=2.1, tris=1800, keep_clip=True)
     build_grass_tuft("road_grass")
