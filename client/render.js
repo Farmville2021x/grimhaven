@@ -990,46 +990,108 @@ function buildRoadTerrain(map) {
     water.frustumCulled = false;
     terrainGroup.add(water);
   }
-  // Scatter blades read as pale spikes from the gameplay camera. Ferns carry the bank cover.
+  scatterRoadGrass(map);
+}
+
+function roadBladeGeometry(weed) {
+  const positions = [];
+  const blades = weed ? 6 : 5;
+  for (let i = 0; i < blades; i++) {
+    const yaw = i * 1.15;
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    let prev = null;
+    for (let step = 0; step < 5; step++) {
+      const t = step / 4;
+      const w = (weed ? 1.25 : 0.95) * (1 - t * 0.86);
+      const bend = t * t * (weed ? 3.6 : 2.8);
+      const h = t * (weed ? 7.8 : 6.6);
+      const mid = [c * bend, h, s * bend];
+      const left = [mid[0] - s * w, mid[1], mid[2] + c * w];
+      const right = [mid[0] + s * w, mid[1], mid[2] - c * w];
+      if (prev) {
+        positions.push(...prev[0], ...prev[1], ...right, ...prev[0], ...right, ...left);
+      }
+      prev = [left, right];
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+  return geo;
 }
 
 function scatterRoadGrass(map) {
-  const blade = new THREE.BufferGeometry();
-  blade.setAttribute("position", new THREE.Float32BufferAttribute([
-    -0.45, 0, 0, 0.45, 0, 0, 0.1, 3.6, 0,
-    0, 0, -0.45, 0, 0, 0.45, 0, 4.1, 0.1,
-  ], 3));
-  blade.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ color: 0x1a2412, roughness: 0.88, side: THREE.DoubleSide });
-  const spots = [];
+  const grass = [];
+  const weeds = [];
+  const pebbles = [];
+  const twigs = [];
   const ts = map.tileSize;
   for (let row = 1; row < map.rows - 1; row++) {
     for (let col = 1; col < map.cols - 1; col++) {
       const tile = map.tiles[row * map.cols + col];
-      if (tile === T.WATER || tile === T.PATH || tile === T.BRIDGE) continue;
-      const count = roadWalkTile(tile) ? 2 : 3;
+      if (tile === T.WATER || tile === T.BRIDGE) continue;
+      const verge = tile === T.PATH;
+      const count = verge ? 2 : 11;
       for (let n = 0; n < count; n++) {
         const hx = roadHash(col * 3.1 + n, row * 1.7);
-        const hz = roadHash(row * 2.3 + n, col * 4.4);
-        const x = (col + 0.12 + hx * 0.76) * ts;
-        const z = (row + 0.12 + hz * 0.76) * ts;
-        spots.push([x, roadHeightAt(map, x, z), z, hx * Math.PI * 2, 0.7 + hz * 0.45]);
+        const hz = roadHash(row * 2.3 + n * 1.4, col * 4.4);
+        const lx = 0.08 + hx * 0.84;
+        const lz = 0.08 + hz * 0.84;
+        if (verge && lx > 0.22 && lx < 0.78 && lz > 0.22 && lz < 0.78) continue;
+        const x = (col + lx) * ts;
+        const z = (row + lz) * ts;
+        const y = roadHeightAt(map, x, z);
+        if (y < -0.4) continue;
+        const tall = (0.9 + hz * 0.85) * (verge ? 0.38 : 1);
+        const spot = [x, y, z, hx * Math.PI * 2, tall, 0.82 + hx * 0.28];
+        if (n % 3 === 0 && !verge) weeds.push(spot);
+        else grass.push(spot);
+      }
+      if (verge || roadHash(col, row) > 0.62) {
+        let px = (col + 0.2 + roadHash(col, row + 2.2) * 0.6) * ts;
+        const pz = (row + 0.2 + roadHash(row, col + 1.4) * 0.6) * ts;
+        if (verge) {
+          const edge = roadHash(col + 0.4, row + 0.8);
+          px = (col + (edge > 0.5 ? 0.08 + edge * 0.12 : 0.8 + edge * 0.12)) * ts;
+        }
+        const py = roadHeightAt(map, px, pz);
+        if (py >= -0.4) pebbles.push([px, py, pz, roadHash(col + 0.2, row + 0.6) * Math.PI * 2, 1.15 + roadHash(col + 8, row) * 0.8]);
+      }
+      if (!verge && roadHash(col + 3.3, row + 1.1) > 0.78) {
+        const tx = (col + 0.3 + roadHash(col, row) * 0.4) * ts;
+        const tz = (row + 0.3 + roadHash(row, col) * 0.4) * ts;
+        const ty = roadHeightAt(map, tx, tz);
+        if (ty >= -0.4) twigs.push([tx, ty + 0.4, tz, roadHash(col, row) * Math.PI * 2]);
       }
     }
   }
-  const inst = new THREE.InstancedMesh(blade, mat, spots.length);
-  const dummy = new THREE.Object3D();
-  spots.forEach((spot, i) => {
-    dummy.position.set(spot[0], spot[1], spot[2]);
-    dummy.rotation.set(0, spot[3], 0);
-    dummy.scale.setScalar(spot[4]);
-    dummy.updateMatrix();
-    inst.setMatrixAt(i, dummy.matrix);
-  });
-  inst.castShadow = true;
-  inst.receiveShadow = true;
-  inst.frustumCulled = false;
-  terrainGroup.add(inst);
+  const add = (geo, mat, spots, kind) => {
+    if (!spots.length) return;
+    const inst = new THREE.InstancedMesh(geo, mat, spots.length);
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    spots.forEach((spot, i) => {
+      dummy.position.set(spot[0], spot[1], spot[2]);
+      dummy.rotation.set(kind === "twig" ? 1.35 : 0, spot[3], 0);
+      if (kind === "blade") dummy.scale.set(1, spot[4], 1);
+      else dummy.scale.setScalar(spot[4] || 1);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+      if (kind === "blade") {
+        color.setRGB(spot[5], spot[5], spot[5] * 0.85);
+        inst.setColorAt(i, color);
+      }
+    });
+    inst.castShadow = false;
+    inst.receiveShadow = true;
+    inst.frustumCulled = false;
+    terrainGroup.add(inst);
+  };
+  add(roadBladeGeometry(false), new THREE.MeshStandardMaterial({ color: 0x3a4520, roughness: 0.9, side: THREE.DoubleSide }), grass, "blade");
+  add(roadBladeGeometry(true), new THREE.MeshStandardMaterial({ color: 0x3d3820, roughness: 0.9, side: THREE.DoubleSide }), weeds, "blade");
+  add(new THREE.SphereGeometry(1.6, 6, 4), new THREE.MeshStandardMaterial({ color: 0x756a5c, roughness: 0.92 }), pebbles, "pebble");
+  add(new THREE.CylinderGeometry(0.07, 0.18, 4.8, 5), new THREE.MeshStandardMaterial({ color: 0x473220, roughness: 0.88 }), twigs, "twig");
 }
 
 function buildTerrain(map) {

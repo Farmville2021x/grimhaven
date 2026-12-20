@@ -513,67 +513,91 @@ def build_gnarled_tree(name, height, seed):
         color=(0.16, 0.13, 0.10, 1),
         roughness=0.9,
     )
-    leaf = image_mat(name + "_leaf", None, None, None, color=(0.08, 0.11, 0.06, 1), roughness=0.86)
-    # Metaballs fuse the trunk and five curved roots into one continuous surface.
-    meta = bpy.data.metaballs.new(name + "_meta")
-    meta.resolution = 0.065
-    meta.render_resolution = 0.065
-    trunk = bpy.data.objects.new(name + "_trunk", meta)
-    bpy.context.scene.collection.objects.link(trunk)
-
-    def ball(co, radius):
-        element = meta.elements.new()
-        element.co = co
-        element.radius = radius
-        element.stiffness = 2.2
-
-    for i in range(16):
-        t = i / 15.0
+    # One solid trunk. Root buttresses are the same rings, flared and tapered into the soil.
+    rings = 22
+    segs = 18
+    verts = []
+    faces = []
+    for i in range(rings):
+        t = i / (rings - 1)
         z = height * t
-        ball(
-            (math.sin(seed + z * 0.35) * 0.04 * z, math.cos(seed * 0.8 + z * 0.28) * 0.03 * z, z),
-            0.27 * (1.0 - 0.38 * t),
-        )
-    for i in range(5):
-        ang = seed + i * (math.tau / 5.0)
-        reach = 1.02 + 0.1 * math.sin(seed + i)
-        for step in range(6):
-            t = step / 5.0
-            dist = 0.06 + t * reach
-            z = 0.50 * (1.0 - t) + 0.06
-            ball((math.cos(ang) * dist, math.sin(ang) * dist, z), 0.16 * (1.0 - t) + 0.04)
+        rad = 0.32 * (1.0 - 0.58 * t)
+        cx = math.sin(seed + z * 0.33) * 0.045 * z
+        cy = math.cos(seed * 0.7 + z * 0.27) * 0.035 * z
+        for s in range(segs):
+            ang = math.tau * s / segs
+            flare = 0.0
+            if t < 0.18:
+                lobe = 0.0
+                for k in range(5):
+                    root_ang = seed + k * (math.tau / 5.0)
+                    delta = abs((ang - root_ang + math.pi) % math.tau - math.pi)
+                    lobe = max(lobe, max(0.0, math.cos(min(delta, 1.15) / 1.15 * math.pi * 0.5)) ** 1.2)
+                flare = lobe * ((1.0 - t / 0.18) ** 1.15) * 0.62
+            r = rad + flare
+            zz = max(0.0, z - flare * 0.22)
+            verts.append((cx + math.cos(ang) * r, cy + math.sin(ang) * r, zz))
+    for i in range(rings - 1):
+        for s in range(segs):
+            a = i * segs + s
+            b = i * segs + (s + 1) % segs
+            c = (i + 1) * segs + (s + 1) % segs
+            d = (i + 1) * segs + s
+            faces.append((a, b, c, d))
+    bottom = len(verts)
+    verts.append((0.0, 0.0, 0.0))
+    top = len(verts)
+    tip_z = height
+    verts.append((math.sin(seed + tip_z * 0.33) * 0.045 * tip_z, math.cos(seed * 0.7 + tip_z * 0.27) * 0.035 * tip_z, tip_z))
+    for s in range(segs):
+        faces.append((bottom, (s + 1) % segs, s))
+        a = (rings - 1) * segs + s
+        b = (rings - 1) * segs + (s + 1) % segs
+        faces.append((top, a, b))
+    mesh = bpy.data.meshes.new(name + "_trunk")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    trunk = bpy.data.objects.new(name + "_trunk", mesh)
+    bpy.context.scene.collection.objects.link(trunk)
+    trunk.data.materials.append(bark)
     bpy.context.view_layer.objects.active = trunk
     trunk.select_set(True)
-    bpy.ops.object.convert(target="MESH")
-    trunk = bpy.context.active_object
-    trunk.name = name + "_trunk"
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.normals_make_consistent(inside=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    sub = trunk.modifiers.new("smooth", "SUBSURF")
+    sub.levels = 1
+    sub.render_levels = 1
+    bpy.ops.object.modifier_apply(modifier=sub.name)
     bark_tex = bpy.data.textures.new(name + "_bark_disp", "CLOUDS")
-    bark_tex.noise_scale = 0.22
+    bark_tex.noise_scale = 0.28
     disp = trunk.modifiers.new("bark", "DISPLACE")
     disp.texture = bark_tex
-    disp.strength = 0.01
+    disp.strength = 0.012
     disp.mid_level = 0.5
     bpy.ops.object.modifier_apply(modifier=disp.name)
-    trunk.data.materials.append(bark)
-    paint_uv(trunk, 0.7)
+    paint_uv(trunk, 0.65)
     bpy.ops.object.shade_smooth()
     for i in range(8):
-        ang = seed + i * 0.8
-        bz = height * (0.45 + (i % 4) * 0.1)
-        bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.06, depth=1.6, location=(math.cos(ang) * 0.7, math.sin(ang) * 0.7, bz))
+        ang = seed + i * 0.78
+        bz = height * (0.22 + (i % 4) * 0.10)
+        length = 2.6 + (i % 3) * 0.4
+        bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.14, radius2=0.04, depth=length, location=(math.cos(ang) * 0.18, math.sin(ang) * 0.18, bz))
         branch = bpy.context.active_object
         branch.name = name + "_branch"
-        branch.rotation_euler.x = math.radians(58)
+        branch.rotation_euler.x = math.radians(74)
         branch.rotation_euler.z = ang
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
         branch.data.materials.append(bark)
-        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=0.55, location=(math.cos(ang) * 1.3, math.sin(ang) * 1.3, bz + 0.35))
-        crown = bpy.context.active_object
-        crown.name = name + "_leaf"
-        crown.scale = (1.1, 0.8, 0.55)
-        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-        crown.data.materials.append(leaf)
+        paint_uv(branch, 0.65)
     join_named(name)
+    joined = bpy.context.active_object
+    bpy.context.view_layer.objects.active = joined
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.normals_make_consistent(inside=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
     ground_and_center()
     export_glb(name)
 

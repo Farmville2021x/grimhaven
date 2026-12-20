@@ -29,7 +29,7 @@ func build(map: Dictionary) -> Node3D:
 	root.add_child(_terrain(map, _art))
 	if _art == "road":
 		root.add_child(_road_water(map))
-		pass
+		root.add_child(_road_scatter(map))
 	root.add_child(_props(map))
 	return root
 
@@ -403,63 +403,186 @@ func _road_scatter(map: Dictionary) -> Node3D:
 	var cols := int(map.get("cols", 0))
 	var rows := int(map.get("rows", 0))
 	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
-	var blade := _grass_blade_mesh()
-	var spots: Array[Transform3D] = []
+	var grass: Array[Transform3D] = []
+	var grass_colors: Array[Color] = []
+	var weeds: Array[Transform3D] = []
+	var weed_colors: Array[Color] = []
+	var pebbles: Array[Transform3D] = []
+	var twigs: Array[Transform3D] = []
 	for row in range(1, rows - 1):
 		for col in range(1, cols - 1):
 			var tile := _road_tile(map, col, row)
-			if tile == GrimSim.T_WATER or tile == GrimSim.T_PATH or tile == GrimSim.T_BRIDGE:
+			if tile == GrimSim.T_WATER or tile == GrimSim.T_BRIDGE:
 				continue
-			var near_water := false
-			for dz in range(-2, 3):
-				for dx in range(-2, 3):
-					if _road_tile(map, col + dx, row + dz) == GrimSim.T_WATER:
-						near_water = true
-			var count := 3 if near_water or not _road_walk_tile(tile) else 2
+			var verge := tile == GrimSim.T_PATH
+			var count := 2 if verge else 11
 			for n in count:
 				var hx := _road_hash(col * 3.1 + n, row * 1.7)
-				var hz := _road_hash(row * 2.3 + n, col * 4.4)
-				var x := (col + 0.12 + hx * 0.76) * ts
-				var z := (row + 0.12 + hz * 0.76) * ts
+				var hz := _road_hash(row * 2.3 + n * 1.4, col * 4.4)
+				var lx := 0.08 + hx * 0.84
+				var lz := 0.08 + hz * 0.84
+				if verge and lx > 0.22 and lx < 0.78 and lz > 0.22 and lz < 0.78:
+					continue
+				var x := (col + lx) * ts
+				var z := (row + lz) * ts
 				var y := road_height_at(map, x, z)
+				if y < -0.4:
+					continue
 				var yaw := hx * TAU
-				var sc := 0.7 + hz * 0.45
-				var basis := Basis.from_euler(Vector3(0, yaw, 0)).scaled(Vector3(sc, sc, sc))
-				spots.append(Transform3D(basis, Vector3(x, y, z)))
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.mesh = blade
-	multi.instance_count = spots.size()
-	for i in spots.size():
-		multi.set_instance_transform(i, spots[i])
-	var inst := MultiMeshInstance3D.new()
-	inst.multimesh = multi
-	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	root.add_child(inst)
+				var tall := 0.9 + hz * 0.85
+				if verge:
+					tall *= 0.38
+				var tilt := (hx - 0.5) * 0.35
+				var basis := Basis.from_euler(Vector3(tilt, yaw, tilt * 0.4)).scaled(Vector3(0.85 + hz * 0.3, tall, 0.85 + hx * 0.25))
+				var xf := Transform3D(basis, Vector3(x, y, z))
+				var shade := 0.82 + hx * 0.28
+				if n % 3 == 0 and not verge:
+					weeds.append(xf)
+					weed_colors.append(Color(0.92 * shade, 0.88 * shade, 0.72 * shade))
+				else:
+					grass.append(xf)
+					grass_colors.append(Color(0.86 * shade, 0.94 * shade, 0.70 * shade))
+			if verge or _road_hash(col, row) > 0.62:
+				var px := (col + 0.2 + _road_hash(col, row + 2.2) * 0.6) * ts
+				var pz := (row + 0.2 + _road_hash(row, col + 1.4) * 0.6) * ts
+				if verge:
+					var edge := _road_hash(col + 0.4, row + 0.8)
+					if edge > 0.5:
+						px = (col + 0.08 + edge * 0.12) * ts
+					else:
+						px = (col + 0.80 + edge * 0.12) * ts
+				var py := road_height_at(map, px, pz)
+				if py >= -0.4:
+					var ps := 1.15 + _road_hash(col + 8.0, row) * 0.8
+					pebbles.append(Transform3D(Basis.from_euler(Vector3(0, edge_yaw(col, row), 0)).scaled(Vector3(ps, ps * 0.45, ps * 0.8)), Vector3(px, py, pz)))
+			if not verge and _road_hash(col + 3.3, row + 1.1) > 0.78:
+				var tx := (col + 0.3 + _road_hash(col, row) * 0.4) * ts
+				var tz := (row + 0.3 + _road_hash(row, col) * 0.4) * ts
+				var ty := road_height_at(map, tx, tz)
+				if ty >= -0.4:
+					twigs.append(Transform3D(Basis.from_euler(Vector3(1.35, _road_hash(col, row) * TAU, 0.2)).scaled(Vector3(0.7, 0.7, 1.1)), Vector3(tx, ty + 0.4, tz)))
+	_add_scatter_mesh(root, _grass_blade_mesh(false), grass, grass_colors)
+	_add_scatter_mesh(root, _grass_blade_mesh(true), weeds, weed_colors)
+	_add_scatter_mesh(root, _pebble_mesh(), pebbles, [])
+	_add_scatter_mesh(root, _twig_mesh(), twigs, [])
 	return root
 
 
-func _grass_blade_mesh() -> ArrayMesh:
+func edge_yaw(col: int, row: int) -> float:
+	return _road_hash(col + 0.2, row + 0.6) * TAU
+
+
+func _add_scatter_mesh(root: Node3D, mesh: ArrayMesh, spots: Array[Transform3D], colors: Array[Color]) -> void:
+	if spots.is_empty():
+		return
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = colors.size() == spots.size()
+	multi.mesh = mesh
+	multi.instance_count = spots.size()
+	for i in spots.size():
+		multi.set_instance_transform(i, spots[i])
+		if multi.use_colors:
+			multi.set_instance_color(i, colors[i])
+	var inst := MultiMeshInstance3D.new()
+	inst.multimesh = multi
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(inst)
+
+
+func _grass_blade_mesh(weed: bool) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.07, 0.09, 0.05)
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	mat.roughness = 0.86
+	mat.albedo_color = Color(0.22, 0.26, 0.12) if not weed else Color(0.24, 0.22, 0.12)
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.9
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	st.set_material(mat)
-	for yaw in [0.0, 1.2, 2.3]:
+	var blades := 6 if weed else 5
+	for i in blades:
+		var yaw := float(i) * 1.15
 		var c: float = cos(yaw)
 		var s: float = sin(yaw)
-		var w := 0.45
-		var h: float = 3.4 + float(yaw)
-		var a := Vector3(-w * c, 0, -w * s)
-		var b := Vector3(w * c, 0, w * s)
-		var tip := Vector3(0.4 * c, h, 0.4 * s)
-		st.set_normal(Vector3(s, 0.2, -c))
-		st.add_vertex(a)
-		st.add_vertex(b)
-		st.add_vertex(tip)
+		var prev_l := Vector3.ZERO
+		var prev_r := Vector3.ZERO
+		for step in 5:
+			var t := float(step) / 4.0
+			var w := (1.25 if weed else 0.95) * (1.0 - t * 0.86)
+			var bend := t * t * (3.6 if weed else 2.8)
+			var h := t * (7.8 if weed else 6.6)
+			var mid := Vector3(c * bend, h, s * bend)
+			var left := mid + Vector3(-s * w, 0, c * w)
+			var right := mid + Vector3(s * w, 0, -c * w)
+			if step > 0:
+				st.set_normal(Vector3(s, 0.25, -c))
+				st.add_vertex(prev_l)
+				st.add_vertex(prev_r)
+				st.add_vertex(right)
+				st.add_vertex(prev_l)
+				st.add_vertex(right)
+				st.add_vertex(left)
+			prev_l = left
+			prev_r = right
+	return st.commit()
+
+
+func _pebble_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.46, 0.42, 0.36)
+	mat.roughness = 0.92
+	st.set_material(mat)
+	var rings := 4
+	var segs := 6
+	for i in rings:
+		var v0 := float(i) / float(rings)
+		var v1 := float(i + 1) / float(rings)
+		for s in segs:
+			var a0 := TAU * float(s) / float(segs)
+			var a1 := TAU * float(s + 1) / float(segs)
+			var p := func(v: float, a: float) -> Vector3:
+				var rr := sin(v * PI) * 1.6
+				return Vector3(cos(a) * rr, cos(v * PI) * 0.7, sin(a) * rr)
+			var p00: Vector3 = p.call(v0, a0)
+			var p10: Vector3 = p.call(v0, a1)
+			var p01: Vector3 = p.call(v1, a0)
+			var p11: Vector3 = p.call(v1, a1)
+			st.add_vertex(p00)
+			st.add_vertex(p10)
+			st.add_vertex(p11)
+			st.add_vertex(p00)
+			st.add_vertex(p11)
+			st.add_vertex(p01)
+	st.generate_normals()
+	return st.commit()
+
+
+func _twig_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.28, 0.20, 0.12)
+	mat.roughness = 0.88
+	st.set_material(mat)
+	for s in 5:
+		var a0 := TAU * float(s) / 5.0
+		var a1 := TAU * float(s + 1) / 5.0
+		var r := 0.18
+		var z0 := -2.4
+		var z1 := 2.4
+		var p00 := Vector3(cos(a0) * r, sin(a0) * r, z0)
+		var p10 := Vector3(cos(a1) * r, sin(a1) * r, z0)
+		var p01 := Vector3(cos(a0) * r * 0.4, sin(a0) * r * 0.4, z1)
+		var p11 := Vector3(cos(a1) * r * 0.4, sin(a1) * r * 0.4, z1)
+		st.add_vertex(p00)
+		st.add_vertex(p10)
+		st.add_vertex(p11)
+		st.add_vertex(p00)
+		st.add_vertex(p11)
+		st.add_vertex(p01)
+	st.generate_normals()
 	return st.commit()
 
 
