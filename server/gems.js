@@ -8,6 +8,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { getLinkedGems, linkGroup } from "./sockets.js";
 import { skillPlayback } from "../shared/attackTiming.js";
+import { maxManaFor } from "../shared/balance.js";
 
 const DATA_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data");
 
@@ -793,7 +794,7 @@ export function validateGems() {
   }
   for (const id of [...ACT1, ...TIER1]) if (!byId.get(id)) errors.push(`Missing Act 1 skill gem "${id}".`);
   for (const id of GALLOWS) if (!byId.get(id)) errors.push(`Missing support gem "${id}".`);
-  const pool = 36;
+  const pool = maxManaFor(1);
   for (const id of TIER1) {
     const skill = byId.get(id);
     if (!skill) continue;

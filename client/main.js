@@ -2,6 +2,7 @@
 // The server (server/world.js) decides movement results, hits, and loot.
 
 import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange, enemyIsTrivial, enemyNameplate, inAttackRange } from "/shared/balance.js";
+import { isTownPortalHotkey } from "/shared/townPortal.js";
 import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS } from "/shared/codex.js";
 import { isSafePosition } from "/shared/move.js";
 import { createPredictMemory, noteServerSample, reconcileActionLock, resetPredictMemory, stepCamera, stepPrediction } from "./predict.js";
@@ -282,6 +283,12 @@ function pickDrop(sp) {
 
 function sendTownPortal() {
   if (!state.ws || state.ws.readyState !== 1 || !state.welcomed) return;
+  if (state.you?.dead) return;
+  // Drop a click-move and a pending "step into that portal" so arriving in
+  // town does not immediately walk back through the return portal.
+  state.portalEdge = null;
+  state.moveTo = null;
+  state.focusId = null;
   state.ws.send(JSON.stringify({ type: "townPortal" }));
 }
 
@@ -387,7 +394,8 @@ window.addEventListener("keydown", (ev) => {
     return;
   }
   if (isTyping()) return;
-  const key = ev.key.toLowerCase();
+  if (isTownPortalHotkey(ev)) sendTownPortal();
+  const key = String(ev.key || "").toLowerCase();
   if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
     state.keys[key] = true;
     state.focusId = null;
@@ -430,7 +438,6 @@ window.addEventListener("keydown", (ev) => {
   }
   if (key === "i") toggleBag();
   if (key === "m") state.showMinimap = !state.showMinimap;
-  if (key === "b") sendTownPortal();
   if (ev.key === "Tab") {
     ev.preventDefault();
     state.minimapOverlay = !state.minimapOverlay;

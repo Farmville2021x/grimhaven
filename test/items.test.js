@@ -31,6 +31,22 @@ function weaponIds(player) {
   return ids;
 }
 
+test("an existing pack is not handed starter flasks", () => {
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada", {
+    name: "Ada",
+    level: 3,
+    inventory: {
+      grid: [{ itemId: "gold", qty: 3, x: 0, y: 0 }],
+      equipment: {},
+    },
+  });
+  assert.equal(player.equipment.flask1, null);
+  assert.equal(player.equipment.flask2, null);
+  assert.equal(player.inventory.find((item) => item.itemId === "gold").qty, 3);
+  assert.equal(player.level, 3);
+});
+
 test("each class starts with only its own weapon", () => {
   const world = createWorld(loadDefs(root));
   for (const [classId, weaponId] of Object.entries(STARTERS)) {
@@ -42,6 +58,14 @@ test("each class starts with only its own weapon", () => {
     assert.deepEqual(weaponIds(player), [weaponId]);
     const gold = player.inventory.find((item) => item.itemId === "gold");
     assert.equal(gold.qty, 24);
+    assert.equal(player.equipment.flask1?.itemId, "life_flask");
+    assert.equal(player.equipment.flask2?.itemId, "mana_flask");
+    assert.equal(player.equipment.flask1.charges, player.equipment.flask1.maxCharges);
+    assert.ok(player.equipment.flask1.flaskLife > 0);
+    assert.ok(player.equipment.flask2.flaskMana > 0);
+    assert.equal(player.equipment.flask3, null);
+    assert.equal(player.equipment.flask4, null);
+    assert.equal(player.equipment.flask5, null);
   }
 });
 

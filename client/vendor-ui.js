@@ -42,6 +42,11 @@ export function mountVendor({ getState, send, onClose } = {}) {
 
   let open = false;
   let painted = "";
+  // True once this visit has actually drawn her stock. A vendor-less snapshot
+  // before that is the open event racing the next state, not "she walked off".
+  let revealed = false;
+  // How many empty snapshots to ignore after an open that has not drawn yet.
+  let hold = 0;
 
   function paint() {
     const vendor = getState()?.you?.vendor;
@@ -53,15 +58,17 @@ export function mountVendor({ getState, send, onClose } = {}) {
     }
     // The open event can arrive a moment before the snapshot that carries her stock.
     if (!vendor) return;
+    revealed = true;
+    hold = 0;
     const next = JSON.stringify({
       name: vendor.name,
       gold: vendor.gold,
       offers: (vendor.offers || []).map((offer) => [offer.offerId, offer.price, offer.item?.name]),
       sell: (vendor.sell || []).map((row) => [row.uid, row.qty, row.price]),
     });
-    if (next === painted && !root.classList.contains("vendor-hidden")) return;
-    painted = next;
     root.classList.remove("vendor-hidden");
+    if (next === painted) return;
+    painted = next;
     root.replaceChildren();
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
@@ -210,15 +217,32 @@ export function mountVendor({ getState, send, onClose } = {}) {
   function close() {
     const wasOpen = open;
     open = false;
+    revealed = false;
+    hold = 0;
     paint();
     if (wasOpen) onClose?.();
   }
 
   return {
     onMessage(msg) {
-      if (msg?.type === "events" && msg.events?.some((event) => event.kind === "vendor" && event.open)) open = true;
-      if (msg?.type === "state" && open && !getState()?.you?.vendor) close();
-      else if (msg?.type === "state" || msg?.type === "events") paint();
+      const opening = msg?.type === "events" && msg.events?.some((event) => event.kind === "vendor" && event.open);
+      if (opening) {
+        open = true;
+        painted = "";
+        revealed = false;
+        // Stock already on the client draws in paint(). An open that races
+        // ahead of her stock ignores a couple of empty snapshots instead of closing.
+        hold = getState()?.you?.vendor ? 0 : 2;
+      }
+      if (msg?.type === "state" && open && !getState()?.you?.vendor) {
+        if (hold > 0) {
+          hold -= 1;
+          return;
+        }
+        close();
+        return;
+      }
+      if (msg?.type === "state" || msg?.type === "events") paint();
     },
     close,
     isOpen: () => open && !root.classList.contains("vendor-hidden"),

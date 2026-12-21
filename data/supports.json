@@ -32,7 +32,7 @@
       "Projectile"
     ],
     "excludes": [],
-    "manaMultiplier": 1.18,
+    "manaMultiplier": 1.1,
     "description": "Projectiles bounce to 2 more enemies.",
     "downside": "Each bounce hits a little lighter.",
     "color": "#f0e090",
@@ -56,7 +56,7 @@
       "Projectile"
     ],
     "excludes": [],
-    "manaMultiplier": 1.15,
+    "manaMultiplier": 1.1,
     "description": "Projectiles pierce 2 extra enemies.",
     "downside": "Piercing shots deal 10% less damage.",
     "color": "#d8c8a0",
@@ -82,7 +82,7 @@
     "excludes": [
       "Chain"
     ],
-    "manaMultiplier": 1.2,
+    "manaMultiplier": 1.12,
     "description": "A projectile splits in two when it hits.",
     "downside": "The split shots deal less, and it cannot support bouncing skills.",
     "color": "#e8d080",
@@ -110,7 +110,7 @@
     "excludes": [
       "Minion"
     ],
-    "manaMultiplier": 1.18,
+    "manaMultiplier": 1.1,
     "description": "Hits jump to 2 nearby enemies.",
     "downside": "Jumps deal less, and it does not help minions.",
     "color": "#f4e27a",
@@ -212,7 +212,7 @@
     "excludes": [
       "Minion"
     ],
-    "manaMultiplier": 1.15,
+    "manaMultiplier": 1.1,
     "description": "Adds cold damage and a chance to slow.",
     "downside": "Does not help minions.",
     "color": "#9fd4ff",
@@ -240,7 +240,7 @@
     "excludes": [
       "Minion"
     ],
-    "manaMultiplier": 1.18,
+    "manaMultiplier": 1.1,
     "description": "Adds lightning damage and a chance to shock. Shocked foes take more damage.",
     "downside": "Does not help minions.",
     "color": "#f4e27a",
@@ -268,7 +268,7 @@
     "excludes": [
       "Minion"
     ],
-    "manaMultiplier": 1.18,
+    "manaMultiplier": 1.1,
     "description": "Adds poison damage over time.",
     "downside": "Does not help minions.",
     "color": "#7dcc4a",
@@ -396,7 +396,7 @@
       "Minion"
     ],
     "excludes": [],
-    "manaMultiplier": 1.15,
+    "manaMultiplier": 1.1,
     "description": "Minions explode when they die or are sacrificed.",
     "downside": "You give up a support that would make them stronger while they live.",
     "color": "#9dffa8",
@@ -419,7 +419,7 @@
       "Summon"
     ],
     "excludes": [],
-    "manaMultiplier": 1.2,
+    "manaMultiplier": 1.12,
     "description": "Summon 1 extra minion, but each minion is weaker.",
     "downside": "Each minion has less life and damage.",
     "color": "#c8d8b0",

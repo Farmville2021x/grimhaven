@@ -54,7 +54,7 @@ test("gem data loads and a level-1 3-link stays payable", () => {
   }
   assert.equal(book.supports.length, 20);
   const pool = maxManaFor(1);
-  assert.equal(pool, 36);
+  assert.equal(pool, 70);
   const tier1 = ["heavy_cleave", "shadow_step", "split_shot", "emberburst", "bone_volley"];
   const gallows = ["splintering_volley", "widening_blight", "ember_touch", "bone_tithe", "ragged_edge"];
   for (const id of tier1) {
