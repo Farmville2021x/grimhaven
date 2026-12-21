@@ -4,7 +4,7 @@
 import { gemArtMarkup } from "./inventory-icons.js";
 import { gemPresentation } from "./inventory-model.js";
 
-export function mountVendor({ getState, send }) {
+export function mountVendor({ getState, send, onClose } = {}) {
   const style = document.createElement("style");
   style.textContent = `
     .vendor-panel { position: fixed; top: 72px; right: 16px; width: 380px; max-height: calc(100vh - 96px); overflow: auto;
@@ -63,14 +63,11 @@ export function mountVendor({ getState, send }) {
     painted = next;
     root.classList.remove("vendor-hidden");
     root.replaceChildren();
-    const close = document.createElement("button");
-    close.type = "button";
-    close.className = "vendor-close";
-    close.textContent = "Close";
-    close.addEventListener("click", () => {
-      open = false;
-      paint();
-    });
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "vendor-close";
+    closeBtn.textContent = "Close";
+    closeBtn.addEventListener("click", () => close());
     const title = document.createElement("h2");
     title.textContent = vendor.name || "Vendor";
     const sub = document.createElement("p");
@@ -78,7 +75,7 @@ export function mountVendor({ getState, send }) {
     sub.textContent = `${vendor.title || "Shop"} · ${vendor.gold || 0} gold`;
     const head = document.createElement("div");
     head.className = "vendor-head";
-    head.append(title, close);
+    head.append(title, closeBtn);
     root.append(head, sub);
 
     const buyHead = document.createElement("p");
@@ -210,12 +207,20 @@ export function mountVendor({ getState, send }) {
     tip.style.display = "none";
   }
 
+  function close() {
+    const wasOpen = open;
+    open = false;
+    paint();
+    if (wasOpen) onClose?.();
+  }
+
   return {
     onMessage(msg) {
       if (msg?.type === "events" && msg.events?.some((event) => event.kind === "vendor" && event.open)) open = true;
-      if (msg?.type === "state" && open && !getState()?.you?.vendor) open = false;
-      if (msg?.type === "state" || msg?.type === "events") paint();
+      if (msg?.type === "state" && open && !getState()?.you?.vendor) close();
+      else if (msg?.type === "state" || msg?.type === "events") paint();
     },
+    close,
     isOpen: () => open && !root.classList.contains("vendor-hidden"),
   };
 }

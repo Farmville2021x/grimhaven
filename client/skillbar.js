@@ -4,6 +4,24 @@
 
 const SKILL_KEYS = ["Q", "R", "T", "G", "RMB"];
 
+// Godot sends slot, x, y, and the aimed angle. clampAim uses that angle when it is present.
+export function skillCastPacket(slot, aim = {}, origin = null) {
+  const x = Number(aim?.x);
+  const y = Number(aim?.y);
+  let angle = Number(aim?.angle);
+  if (!Number.isFinite(angle) && origin && Number.isFinite(x) && Number.isFinite(y)) {
+    angle = Math.atan2(y - Number(origin.y), x - Number(origin.x));
+  }
+  if (!Number.isFinite(angle)) angle = 0;
+  return {
+    type: "castSkill",
+    slot,
+    x: Number.isFinite(x) ? x : 0,
+    y: Number.isFinite(y) ? y : 0,
+    angle,
+  };
+}
+
 export function renderSkillBar(buttons, skillBar, { onCast } = {}) {
   const rows = Array.isArray(skillBar) ? skillBar : [];
   buttons.forEach((btn, index) => {
@@ -52,8 +70,10 @@ export function mountSkillBar({ getState, getAim, send, onCast }) {
       border: 1px solid #6a5a40; padding: 3px 6px; cursor: pointer; margin: 2px; }
     #gem-panel .sock.linked { box-shadow: inset 0 0 0 1px #e0b040; }
     #gem-panel .sock.filled { color: #f4d78a; }
-    #gem-panel h2 { margin: 0 0 6px; font-size: 16px; }
+    #gem-panel h2 { margin: 0; font-size: 16px; }
     #gem-panel p { margin: 6px 0; color: #c8bba6; }
+    #gem-panel .gem-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
+    #gem-panel .gem-close { flex: 0 0 auto; }
   `;
   document.head.appendChild(style);
 
@@ -101,10 +121,10 @@ export function mountSkillBar({ getState, getAim, send, onCast }) {
   }
 
   function cast(slot) {
-    const aim = getAim();
+    const aim = getAim() || {};
     const row = (getState()?.you?.skillBar || [])[slot];
     onCast?.(row);
-    send({ type: "castSkill", slot, x: aim.x, y: aim.y });
+    send(skillCastPacket(slot, aim, getState()?.you));
   }
 
   function showTip(ev, slot) {
@@ -181,9 +201,18 @@ export function mountSkillBar({ getState, getAim, send, onCast }) {
     panel.replaceChildren();
     const title = document.createElement("h2");
     title.textContent = "Gems";
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "gem-close";
+    close.textContent = "Close";
+    close.setAttribute("aria-label", "Close gems");
+    close.addEventListener("click", () => closePanel());
+    const head = document.createElement("div");
+    head.className = "gem-head";
+    head.append(title, close);
     const help = document.createElement("p");
     help.textContent = "Click a gem, then a linked socket (gold edge). Q, R, T, G, and the right mouse button cast the skill bar. Keys 1–5 drink flasks. Space swings your weapon.";
-    panel.append(title, help);
+    panel.append(head, help);
 
     const packHead = document.createElement("p");
     packHead.textContent = picked ? `Selected: ${picked.name}` : "Gems in your pack";
@@ -310,6 +339,14 @@ export function mountSkillBar({ getState, getAim, send, onCast }) {
     moveTip(ev);
   }
 
+  function closePanel() {
+    open = false;
+    picked = null;
+    painted = "";
+    hideTip();
+    paint();
+  }
+
   function sync() {
     renderSkillBar(buttons, getState()?.you?.skillBar, { onCast: cast });
     if (open) paint();
@@ -319,10 +356,15 @@ export function mountSkillBar({ getState, getAim, send, onCast }) {
   return {
     sync,
     cast,
+    isOpen: () => open && !panel.classList.contains("gem-hidden"),
+    close: closePanel,
     toggle() {
-      open = !open;
-      painted = "";
-      paint();
+      if (open) closePanel();
+      else {
+        open = true;
+        painted = "";
+        paint();
+      }
     },
     openShop() {
       open = true;
