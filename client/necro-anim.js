@@ -40,7 +40,7 @@ export const SKILL_RETURN_FADE = 0.18;
 export const SPAWN_BURST = { start: 0.07, end: 0.73, frames: 16, cols: 4, rows: 4 };
 export const IMPACT_SHEET = { frames: 16, cols: 4, rows: 4, duration: 0.4 };
 
-const SKILL_GEMS = new Set(["call_skeleton", "bone_volley", "raise_archer", "charnel_detonation", "bone_cage", "soul_drain"]);
+const SKILL_GEMS = new Set(["call_skeleton", "bone_volley", "raise_archer", "charnel_detonation", "bone_cage", "soul_drain", "curse_of_rot", "grave_command", "bone_golem"]);
 
 export function skillClipName(gemId) {
   if (!SKILL_GEMS.has(gemId)) return "";

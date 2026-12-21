@@ -531,7 +531,7 @@ function summon(plan, api) {
       kind,
     });
   }
-  api.event({ kind: "summon", x: api.player.x, y: api.player.y, ownerId: api.ownerId });
+  api.event({ kind: "summon", x: api.player.x, y: api.player.y, ownerId: api.ownerId, minionKind: kind });
   skillEvent(api, plan, { fx: "summon", x: api.player.x, y: api.player.y, color: plan.color });
 }
 
@@ -593,14 +593,17 @@ function buff(plan, api) {
     for (const minion of api.minions()) minion.commandUntil = api.clock + duration;
   }
   const painted = plan.def?.id === "pyre_brand" || plan.def?.id === "venom_edge";
-  skillEvent(api, plan, {
+  const buffEvent = {
     fx: plan.fx || "buff",
     x: api.player.x,
     y: api.player.y,
     radius: 32,
     color: painted ? effectColor(plan, plan.color) : plan.color,
     ...(painted ? { angle: api.player.facing } : {}),
-  });
+  };
+  // Grave Command stays up for the same window as the minion frenzy.
+  if (plan.def?.id === "grave_command") buffEvent.duration = duration;
+  skillEvent(api, plan, buffEvent);
 }
 
 function shout(plan, api) {
@@ -631,8 +634,15 @@ function curse(plan, api, angle) {
     return;
   }
   const dps = Math.max(1, Math.round(api.baseDamage() * (plan.shape.damage || 0.4) * plan.damageMul / 3));
-  api.dot(best, { kind: "rot", dps, duration: (plan.shape.duration || 6) * (plan.durationScale || 1), ownerId: api.ownerId, spread: plan.mods.curseSpread ? (plan.shape.radius || 70) : 0 });
-  skillEvent(api, plan, { fx: "curse", x: best.x, y: best.y, radius: 26, color: plan.color });
+  const duration = (plan.shape.duration || 6) * (plan.durationScale || 1);
+  api.dot(best, { kind: "rot", dps, duration, ownerId: api.ownerId, spread: plan.mods.curseSpread ? (plan.shape.radius || 70) : 0 });
+  const curseEvent = { fx: "curse", x: best.x, y: best.y, radius: 26, color: plan.color };
+  // Curse of Rot follows the cursed foe for the same window as the DoT.
+  if (plan.def?.id === "curse_of_rot") {
+    curseEvent.targetId = best.id;
+    curseEvent.duration = duration;
+  }
+  skillEvent(api, plan, curseEvent);
 }
 
 export function tickGemEffects(player, dt, api) {

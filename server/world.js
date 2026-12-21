@@ -1916,7 +1916,7 @@ export function createWorld(defs) {
       kind,
     };
     minions.push(body);
-    pushEvent({ kind: "summon", x, y, ownerId: p.id, minionId: body.id });
+    pushEvent({ kind: "summon", x, y, ownerId: p.id, minionId: body.id, minionKind: kind });
     return body;
   }
 
@@ -2877,7 +2877,7 @@ export function createWorld(defs) {
       const chance = owner?.mods?.minionRattle || 0;
       if (chance && Math.random() < chance) {
         m.hp = m.maxHp;
-        pushEvent({ kind: "summon", x: m.x, y: m.y, ownerId: m.ownerId });
+        pushEvent({ kind: "summon", x: m.x, y: m.y, ownerId: m.ownerId, minionKind: m.kind });
         return;
       }
       finishMinion(m, false);
@@ -3559,6 +3559,7 @@ export function createWorld(defs) {
           speed: r(m.dead ? 0 : m.speed || 0),
           swing: r(Math.max(0, m.swing || 0)),
           spawning: m.spawnUntil > clock ? 1 : 0,
+          command: m.commandUntil > clock ? 1 : 0,
         })),
       projectiles: projectiles
         .filter((pr) => !pr.dead)

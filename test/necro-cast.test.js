@@ -204,6 +204,50 @@ test("Bone Cage names the guard window, and Soul Drain names the channel", () =>
   assert.ok(Number.isFinite(tick.x2) && Number.isFinite(tick.y2));
 });
 
+test("Curse of Rot names the cursed foe, and Grave Command names the buff window", () => {
+  const { world, player } = necro();
+  socket(world, player, "curse_of_rot", "curse", 0);
+  socket(world, player, "grave_command", "command", 1);
+  const foes = world.debug.zone("graveyard").enemies();
+  const rat = foes.find((enemy) => enemy.kind === "grave_rat") || foes[0];
+  rat.dead = false;
+  rat.hp = rat.maxHp;
+  rat.speed = 0;
+  rat.attackCd = 999;
+  rat.respawnIn = 0;
+  rat.x = player.x;
+  rat.y = player.y + 40;
+  world.consumeEvents();
+
+  const cursed = world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y, angle: Math.PI / 2 });
+  assert.equal(cursed.ok, true, cursed.error);
+  const curseEvents = world.consumeEvents();
+  const curseTold = curseEvents.find((event) => event.kind === "skillCast");
+  assert.equal(curseTold.gemId, "curse_of_rot");
+  const hex = curseEvents.find((event) => event.kind === "skill" && event.gemId === "curse_of_rot");
+  assert.ok(hex, "the curse needs a skill event");
+  assert.equal(hex.fx, "curse");
+  assert.equal(hex.targetId, rat.id);
+  assert.equal(hex.duration, 6);
+
+  world.handleInput(player.id, { attack: true, aim: 0, up: false, down: false, left: false, right: false });
+  world.step(0.05);
+  const raised = world.debug.minions().filter((minion) => minion.ownerId === player.id && !minion.dead);
+  assert.ok(raised.length >= 1);
+  player.skillReady = {};
+  const rallied = world.castSkill(player.id, { slot: 1, x: player.x, y: player.y });
+  assert.equal(rallied.ok, true, rallied.error);
+  const commandEvents = world.consumeEvents();
+  const commandTold = commandEvents.find((event) => event.kind === "skillCast");
+  assert.equal(commandTold.gemId, "grave_command");
+  const pulse = commandEvents.find((event) => event.kind === "skill" && event.gemId === "grave_command");
+  assert.ok(pulse, "the rally needs a skill event");
+  assert.equal(pulse.fx, "buff");
+  assert.equal(pulse.duration, 8);
+  const shown = world.snapshotFor(player.id).minions.find((minion) => minion.id === raised[0].id);
+  assert.equal(shown.command, 1);
+});
+
 test("a charm's own summon is a skeleton, and a golem is marked as a golem", () => {
   const { world, player } = necro();
   world.handleInput(player.id, { attack: true, aim: 0, up: false, down: false, left: false, right: false });

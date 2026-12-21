@@ -302,6 +302,9 @@ func _skill_checks() -> int:
 	failed += _expect(GrimSkillFx.clip_for("charnel_detonation", "necro").has("Skill_necro_charnel_detonation"), "charnel detonation clip")
 	failed += _expect(GrimSkillFx.clip_for("bone_cage", "necro").has("Skill_necro_bone_cage"), "bone cage clip")
 	failed += _expect(GrimSkillFx.clip_for("soul_drain", "necro").has("Skill_necro_soul_drain"), "soul drain clip")
+	failed += _expect(GrimSkillFx.clip_for("curse_of_rot", "necro").has("Skill_necro_curse_of_rot"), "curse of rot clip")
+	failed += _expect(GrimSkillFx.clip_for("grave_command", "necro").has("Skill_necro_grave_command"), "grave command clip")
+	failed += _expect(GrimSkillFx.clip_for("bone_golem", "necro").has("Skill_necro_bone_golem"), "bone golem clip")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("shadow_step", "dual", "reaver"), 1.067), "shadow step duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("fan_of_knives", "dual", "reaver"), 1.0), "fan of knives duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("serrated_dance", "sword", "knight"), 1.333), "serrated dance sword duration")
@@ -324,6 +327,9 @@ func _skill_checks() -> int:
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("charnel_detonation", "necro", "necromancer"), 0.8667), "charnel detonation duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("bone_cage", "necro", "necromancer"), 0.9), "bone cage duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("soul_drain", "necro", "necromancer"), 1.0), "soul drain duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("curse_of_rot", "necro", "necromancer"), 0.9), "curse of rot duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("grave_command", "necro", "necromancer"), 0.9667), "grave command duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("bone_golem", "necro", "necromancer"), 1.0667), "bone golem duration")
 	failed += _expect(GrimSkillFx.color_for("pyre_brand") == Color("#ff6a28"), "pyre brand colour")
 	failed += _expect(Sim.is_movement_skill(["Attack", "Melee", "Area", "Movement", "Physical"]), "leap tags from the gem")
 	return failed
@@ -378,6 +384,8 @@ func _skill_fx_checks() -> int:
 	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "raise_archer", "x": 0, "y": 0}, origin, aim)
 	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "bone_cage", "x": 0, "y": 0, "radius": 28}, origin, aim)
 	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "soul_drain", "x": 0, "y": 0, "x2": 80, "y2": 0}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "curse_of_rot", "x": 12, "y": 4, "radius": 28}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "grave_command", "x": 0, "y": 0, "radius": 32}, origin, aim)
 	failed += _expect(GrimSkillFx.missing_materials(parent) == 0, "custom skill VFX have no null materials")
 	failed += _expect(FileAccess.file_exists("res://assets/models/fx/fx_skewer_shot.glb"), "skewer shot GLB synced")
 	failed += _expect(FileAccess.file_exists("res://assets/models/fx/fx_arrow_rain.glb"), "arrow rain GLB synced")
@@ -452,12 +460,30 @@ func _skill_fx_checks() -> int:
 		parent.add_child(drain)
 		GrimSkillFx.prepare_fx(drain)
 		failed += _expect(GrimSkillFx.missing_materials(drain) == 0, "soul drain GLB has no null materials")
+	var curse := models.instantiate("res://assets/models/fx_curse_of_rot.glb")
+	failed += _expect(curse != null, "curse of rot GLB instantiates")
+	if curse:
+		parent.add_child(curse)
+		GrimSkillFx.prepare_fx(curse)
+		failed += _expect(GrimSkillFx.missing_materials(curse) == 0, "curse of rot GLB has no null materials")
+	var command := models.instantiate("res://assets/models/fx_grave_command.glb")
+	failed += _expect(command != null, "grave command GLB instantiates")
+	if command:
+		parent.add_child(command)
+		GrimSkillFx.prepare_fx(command)
+		failed += _expect(GrimSkillFx.missing_materials(command) == 0, "grave command GLB has no null materials")
 	var spawn_fx := models.instantiate("res://assets/models/fx_skeleton_spawn.glb")
 	failed += _expect(spawn_fx != null, "skeleton spawn GLB instantiates")
 	if spawn_fx:
 		parent.add_child(spawn_fx)
 		GrimSkillFx.prepare_fx(spawn_fx)
 		failed += _expect(GrimSkillFx.missing_materials(spawn_fx) == 0, "skeleton spawn GLB has no null materials")
+	var golem_fx := models.instantiate("res://assets/models/fx_bone_golem_spawn.glb")
+	failed += _expect(golem_fx != null, "bone golem spawn GLB instantiates")
+	if golem_fx:
+		parent.add_child(golem_fx)
+		GrimSkillFx.prepare_fx(golem_fx)
+		failed += _expect(GrimSkillFx.missing_materials(golem_fx) == 0, "bone golem spawn GLB has no null materials")
 	var charnel_rings := 0
 	for child in parent.get_children():
 		if child is MeshInstance3D and (child as MeshInstance3D).mesh is TorusMesh:
@@ -563,6 +589,17 @@ func _model_checks() -> int:
 			for want in ["Spawn", "Idle", "Walk", "Attack", "Death"]:
 				failed += _expect(GrimActor.find_clip(archer_clips, want) != "", "skeleton archer has %s" % want)
 		GrimModels.release_visual(archer)
+	var golem := models.spawn_look({"path": "res://assets/models/bone_golem.glb", "fallback": "", "height": 57.0, "yaw": 0.0, "hide": []})
+	failed += _expect(golem != null, "bone golem spawned")
+	if golem:
+		var golem_anim := GrimActor.find_anim(golem)
+		failed += _expect(golem_anim != null, "bone golem has an AnimationPlayer")
+		if golem_anim:
+			GrimActor.prepare_player(golem_anim)
+			var golem_clips := GrimActor.collect_anims(golem_anim)
+			for want in ["Spawn", "Idle", "Walk", "Attack", "Death"]:
+				failed += _expect(GrimActor.find_clip(golem_clips, want) != "", "bone golem has %s" % want)
+		GrimModels.release_visual(golem)
 	var necro_actor := GrimActor.new()
 	root.add_child(necro_actor)
 	necro_actor.setup(_class_look("necromancer"), "Nyx", models)
@@ -583,6 +620,16 @@ func _model_checks() -> int:
 	failed += _expect(str(risen.get("_clip")).contains("Death"), "a fallen skeleton plays Death")
 	GrimModels.clear_overrides(risen)
 	risen.queue_free()
+	var risen_golem := GrimActor.new()
+	root.add_child(risen_golem)
+	risen_golem.setup({"path": "res://assets/models/bone_golem.glb", "fallback": "res://assets/models/skeleton.glb", "height": 57.0, "yaw": 0.0, "hide": []}, "Golem", models)
+	risen_golem.set_kind("minion")
+	risen_golem.play_spawn()
+	failed += _expect(str(risen_golem.get("_clip")).contains("Spawn"), "a newly raised bone golem plays Spawn")
+	risen_golem.play_minion(false, false, true)
+	failed += _expect(str(risen_golem.get("_clip")).contains("Death"), "a fallen bone golem plays Death")
+	GrimModels.clear_overrides(risen_golem)
+	risen_golem.queue_free()
 	return failed
 
 
@@ -617,6 +664,9 @@ func _skill_track_checks() -> int:
 		"Skill_necro_charnel_detonation",
 		"Skill_necro_bone_cage",
 		"Skill_necro_soul_drain",
+		"Skill_necro_curse_of_rot",
+		"Skill_necro_grave_command",
+		"Skill_necro_bone_golem",
 		"Skill_dual_shadow_step",
 		"Skill_dual_fan_of_knives",
 		"Skill_dual_serrated_dance",

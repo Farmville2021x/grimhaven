@@ -290,7 +290,12 @@ func play_minion(moving: bool, attacking: bool, dead: bool, restart: bool = fals
 			return
 		_spawning = false
 	if attacking:
-		_minion_attack_hold = 0.55
+		var hold := 0.55
+		if _clip_attack != "" and _anim:
+			var clip := _anim.get_animation(_clip_attack)
+			if clip:
+				hold = maxf(hold, clip.length)
+		_minion_attack_hold = hold
 	play_pose(moving, attacking or _minion_attack_hold > 0.0, false, restart)
 
 
@@ -548,8 +553,8 @@ func _detect_rig() -> void:
 		_walk_units = 1.6
 		_run_units = 3.2
 	elif find_clip(_anims, "Walk") != "" and find_clip(_anims, "Spawn") != "":
-		_walk_units = 3.0
-		_run_units = 3.0
+		_walk_units = 2.4 if height >= 54.0 else 3.0
+		_run_units = _walk_units
 	else:
 		_walk_units = 1.25
 		_run_units = 2.8

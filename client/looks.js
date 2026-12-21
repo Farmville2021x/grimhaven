@@ -7,14 +7,18 @@ export const REAVER_URL = "/models/reaver_hooded.glb";
 export const PLATE_URL = "/models/kaykit_knight.glb";
 export const SKELETON_WARRIOR_URL = "/models/skeleton_warrior.glb";
 export const SKELETON_ARCHER_URL = "/models/skeleton_archer.glb";
+export const BONE_GOLEM_URL = "/models/bone_golem.glb";
 export const NECRO_CLIPS_URL = "/models/necro_skill_clips.glb";
 export const SPAWN_FX_URL = "/models/fx_skeleton_spawn.glb";
+export const GOLEM_SPAWN_FX_URL = "/models/fx_bone_golem_spawn.glb";
 export const BONE_VOLLEY_URL = "/models/fx_bone_volley.glb";
 export const SKELETON_ARROW_URL = "/models/fx_skeleton_arrow.glb";
 export const CHARNEL_FX_URL = "/models/fx_charnel_detonation.glb";
 export const BONE_CAGE_FX_URL = "/models/fx_bone_cage.glb";
 export const SOUL_DRAIN_FX_URL = "/models/fx_soul_drain.glb";
-export const NECRO_FX_URLS = [NECRO_CLIPS_URL, SPAWN_FX_URL, BONE_VOLLEY_URL, SKELETON_ARROW_URL, CHARNEL_FX_URL, BONE_CAGE_FX_URL, SOUL_DRAIN_FX_URL];
+export const CURSE_ROT_FX_URL = "/models/fx_curse_of_rot.glb";
+export const GRAVE_COMMAND_FX_URL = "/models/fx_grave_command.glb";
+export const NECRO_FX_URLS = [NECRO_CLIPS_URL, SPAWN_FX_URL, GOLEM_SPAWN_FX_URL, BONE_VOLLEY_URL, SKELETON_ARROW_URL, CHARNEL_FX_URL, BONE_CAGE_FX_URL, SOUL_DRAIN_FX_URL, CURSE_ROT_FX_URL, GRAVE_COMMAND_FX_URL];
 const FIGHTER_HEIGHT = 42;
 // The orc is broad, so 0.9 puts the top of his helm a little under the plate knight.
 export const MODEL_SIZE = { orc: 0.9 };
@@ -70,6 +74,8 @@ export const ACTORS = {
   skeleton: { url: "/models/skeleton.glb", rig: "skeleton", height: 40 },
   skeletonWarrior: { url: SKELETON_WARRIOR_URL, rig: "skeletonWarrior", height: 40, kind: "skeletonWarrior" },
   skeletonArcher: { url: SKELETON_ARCHER_URL, rig: "skeletonArcher", height: 40, kind: "skeletonArcher" },
+  // Bind pose is 2.61 m. The warrior is 1.82 m at 40 units, so the golem stands at 57.
+  boneGolem: { url: BONE_GOLEM_URL, rig: "boneGolem", height: 57, kind: "boneGolem" },
   // Old Tom. The player reaver is CLASS_LOOKS.reaver, not this barbarian.
   reaver: {
     url: "/models/reaver.glb",
@@ -194,16 +200,16 @@ export function modelUrls() {
   return [...urls];
 }
 
-// Summoned skeleton warriors and archers use their own rigs. Golems stay on
-// the KayKit skeleton until they have a model of their own. kind tells them apart.
+// Summoned skeleton warriors, archers, and bone golems use their own rigs.
+// kind tells them apart.
 export function lookForMinion(kind) {
   if (kind === "archer") return { ...ACTORS.skeletonArcher, key: SKELETON_ARCHER_URL };
-  if (kind === "golem") return { ...ACTORS.skeleton, key: `${ACTORS.skeleton.url}:golem` };
+  if (kind === "golem") return { ...ACTORS.boneGolem, key: BONE_GOLEM_URL };
   return { ...ACTORS.skeletonWarrior, key: SKELETON_WARRIOR_URL };
 }
 
 export function risenMinionRig(rig) {
-  return rig === "skeletonWarrior" || rig === "skeletonArcher";
+  return rig === "skeletonWarrior" || rig === "skeletonArcher" || rig === "boneGolem";
 }
 
 // A weapon already in the hand wins. When there is none, a look can name
