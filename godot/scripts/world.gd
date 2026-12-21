@@ -346,12 +346,13 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 			continue
 		seen[id] = true
 		var born := not _actors.has(id)
-		var actor := _touch_actor(id, GameData.minion_look(str(minion.get("kind", ""))), "Skeleton", false)
+		var minion_kind := str(minion.get("kind", ""))
+		var actor := _touch_actor(id, GameData.minion_look(minion_kind), "Skeleton", false)
 		actor.set_kind("minion")
 		actor.push_server(float(minion.get("x", 0)), float(minion.get("y", 0)), float(minion.get("facing", 0)))
 		if born and not dead:
 			actor.play_spawn()
-			_rise_fx(Vector3(float(minion.get("x", 0)), 0.0, float(minion.get("y", 0))), id)
+			_rise_fx(Vector3(float(minion.get("x", 0)), 0.0, float(minion.get("y", 0))), id, minion_kind)
 		var swinging := float(minion.get("swing", 0.0)) > 0.0 or float(_minion_swing.get(id, 0.0)) > 0.0
 		var minion_moving := float(minion.get("speed", 0.0)) > 18.0
 		actor.play_minion(minion_moving, swinging, dead, swinging and float(_minion_swing.get(id, 0.0)) > 0.4)
@@ -579,7 +580,7 @@ func _on_events(events) -> void:
 				if str(event.get("minionId", "")) != "":
 					_minion_swing["m:" + str(event.get("minionId", ""))] = 0.55
 			"summon":
-				_rise_fx(Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))), "m:" + str(event.get("minionId", event.get("ownerId", ""))))
+				_rise_fx(Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))), "m:" + str(event.get("minionId", event.get("ownerId", ""))), str(event.get("minionKind", "")))
 			"death":
 				if str(event.get("id", "")) == Network.self_id:
 					_hud.show_banner("You fell.")
@@ -1251,26 +1252,29 @@ func _charnel_fx(at: Vector3, radius: float) -> void:
 	)
 
 
-func _rise_fx(at: Vector3, key: String) -> void:
+func _rise_fx(at: Vector3, key: String, minion_kind: String = "") -> void:
 	if key != "" and _risen.has(key):
 		return
 	if key != "":
 		_risen[key] = true
-	var node := _models.instantiate("res://assets/models/fx_skeleton_spawn.glb")
+	var golem := minion_kind == "golem"
+	var path := "res://assets/models/fx_bone_golem_spawn.glb" if golem else "res://assets/models/fx_skeleton_spawn.glb"
+	var node := _models.instantiate(path)
 	if node == null:
 		GrimSkillFx.spawn_rise(_fx_root, at)
 		return
 	_fx_root.add_child(node)
 	node.position = at
-	node.scale = Vector3.ONE * 18.0
+	node.scale = Vector3.ONE * (22.0 if golem else 18.0)
 	GrimSkillFx.prepare_fx(node)
 	var anim := GrimActor.find_anim(node)
 	if anim:
 		GrimActor.prepare_player(anim)
-		var clip := GrimActor.find_clip(GrimActor.collect_anims(anim), "Spawn_FX")
+		var clip := GrimActor.find_clip(GrimActor.collect_anims(anim), "Spawn" if golem else "Spawn_FX")
 		if clip != "":
 			anim.play(clip)
-	get_tree().create_timer(1.35).timeout.connect(func():
+	var hold := 1.45 if golem else 1.35
+	get_tree().create_timer(hold).timeout.connect(func():
 		if is_instance_valid(node):
 			node.queue_free()
 		if key != "":

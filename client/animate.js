@@ -1,7 +1,7 @@
 // Plays the clips that already live on a figure, and gives the rat and the
 // fallback skeleton a gait when they have no bones in a file. Turning is
 // smoothed here so nothing snaps to a new heading. Necromancy casts and the
-// skeleton warrior and archer spawn, attack, and death play once, then blend back.
+// skeleton warrior, archer, and bone golem spawn, attack, and death play once, then blend back.
 
 import * as THREE from "three";
 import {
@@ -23,6 +23,7 @@ import { bladeClipInfo, resolveBladeClip } from "./blade-skills.js";
 import { basicAttackClip } from "../shared/attackTiming.js";
 import { resolveSkillPlayback } from "./skill-clips.js";
 import { syncUniqueDraw } from "./uniques.js";
+import { risenMinionRig } from "./looks.js";
 import { SKILL_RETURN_FADE, bindOrcSkillClips } from "./necro-anim.js";
 
 const TURN = 8.4;
@@ -82,7 +83,7 @@ export function stepActor(obj, spec, dt) {
   }
 
   const style = obj.userData.weaponStyle;
-  const warrior = obj.userData.rig === "skeletonWarrior" || obj.userData.rig === "skeletonArcher";
+  const warrior = risenMinionRig(obj.userData.rig);
   if (spec.skillClips) bindOrcSkillClips(obj, spec.skillClips);
 
   if (spec.dead) {

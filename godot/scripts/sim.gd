@@ -778,6 +778,8 @@ static func skill_clip_duration(gem_id: String, style: String, class_id: String 
 			return 0.9
 		"grave_command":
 			return 0.9667
+		"bone_golem":
+			return 1.0667
 		_:
 			return basic_attack_duration(style, class_id)
 

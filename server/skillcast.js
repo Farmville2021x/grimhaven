@@ -536,7 +536,7 @@ function summon(plan, api) {
       kind,
     });
   }
-  api.event({ kind: "summon", x: api.player.x, y: api.player.y, ownerId: api.ownerId });
+  api.event({ kind: "summon", x: api.player.x, y: api.player.y, ownerId: api.ownerId, minionKind: kind });
   skillEvent(api, plan, { fx: "summon", x: api.player.x, y: api.player.y, color: plan.color });
 }
 
