@@ -107,6 +107,9 @@ test("skill clip lookup falls back when the rig is not the orc skeleton", () => 
   assert.equal(skillClipName("wyrmgall_arrow"), "Skill_bow_wyrmgall_arrow");
   assert.equal(skillClipName("ricochet_shot"), "Skill_bow_ricochet_shot");
   assert.equal(skillClipName("storm_chain"), "Skill_magic_storm_chain");
+  assert.equal(skillClipName("falling_star"), "Skill_magic_falling_star");
+  assert.equal(skillClipName("veil_step"), "Skill_magic_veil_step");
+  assert.equal(skillClipName("scorching_beam"), "Skill_magic_scorching_beam");
   assert.equal(skillClipName("raise_archer"), "Skill_necro_raise_archer");
   assert.equal(skillClipName("charnel_detonation"), "Skill_necro_charnel_detonation");
   assert.equal(skillClipName("bone_cage"), "Skill_necro_bone_cage");
@@ -127,6 +130,9 @@ test("skill clip lookup falls back when the rig is not the orc skeleton", () => 
   assert.equal(shouldResetBowDraw("Skill_magic_emberburst"), true);
   assert.equal(shouldResetBowDraw("Skill_magic_rime_ring"), true);
   assert.equal(shouldResetBowDraw("Skill_magic_storm_chain"), true);
+  assert.equal(shouldResetBowDraw("Skill_magic_falling_star"), true);
+  assert.equal(shouldResetBowDraw("Skill_magic_veil_step"), true);
+  assert.equal(shouldResetBowDraw("Skill_magic_scorching_beam"), true);
 
   const kaykit = new THREE.Group();
   kaykit.userData.actions = {};
@@ -172,6 +178,20 @@ test("ricochet bounces and storm chain jumps do not restart the clip", () => {
   const stormGen = ent.skillGen;
   assert.equal(armSkillCast(state, { kind: "skill", gemId: "storm_chain", casterId: 4, fx: "chain", x: 18, y: 6, x2: 30, y2: 8 }), false);
   assert.equal(ent.skillGen, stormGen);
+});
+
+test("falling star landings and scorching beam ticks do not restart the clip", () => {
+  const state = { selfId: 4, players: new Map(), pendingSkills: [] };
+  const ent = { id: 4 };
+  state.players.set(4, ent);
+  assert.equal(armSkillCast(state, { kind: "skill", gemId: "falling_star", casterId: 4, fx: "meteor", x: 3, y: 5, x2: 40, y2: 8, delay: 1 }), true);
+  const starGen = ent.skillGen;
+  assert.equal(armSkillCast(state, { kind: "skill", gemId: "falling_star", casterId: 4, fx: "meteor", x: 40, y: 8, radius: 52, delay: 0 }), false);
+  assert.equal(ent.skillGen, starGen);
+  assert.equal(armSkillCast(state, { kind: "skill", gemId: "scorching_beam", casterId: 4, fx: "beam", x: 3, y: 5, angle: 0 }), true);
+  const beamGen = ent.skillGen;
+  assert.equal(armSkillCast(state, { kind: "skill", gemId: "scorching_beam", casterId: 4, fx: "beam", x: 3, y: 5, x2: 80, y2: 5 }), false);
+  assert.equal(ent.skillGen, beamGen);
 });
 
 test("a KayKit figure plays its own attack while the orc plays the skill clip", async () => {
@@ -225,6 +245,9 @@ test("a KayKit figure plays its own attack while the orc plays the skill clip", 
     assert.ok(Math.abs(skillImpactTime("wyrmgall_arrow") - 0.5) < 0.02);
     assert.ok(Math.abs(skillImpactTime("ricochet_shot") - 0.4) < 0.02);
     assert.ok(Math.abs(skillImpactTime("storm_chain") - 0.367) < 0.02);
+    assert.ok(Math.abs(skillImpactTime("falling_star") - 0.567) < 0.02);
+    assert.ok(Math.abs(skillImpactTime("veil_step") - 0.333) < 0.02);
+    assert.ok(Math.abs(skillImpactTime("scorching_beam") - 0.3) < 0.02);
 
     const model = orcFile.scene;
     model.animations = orcFile.animations;
@@ -255,7 +278,7 @@ test("a KayKit figure plays its own attack while the orc plays the skill clip", 
     }, 1 / 60);
     assert.equal(wrap.userData.clip, "Attack_bow");
 
-    assert.equal(bindSkillClips(model, clipFile.animations), 12);
+    assert.equal(bindSkillClips(model, clipFile.animations), 15);
     assert.equal(actions.Skill_bow_basic_shot.getClip().userData.impact, 0.5);
     assert.equal(actions.Skill_bow_split_shot.getClip().userData.impact, 0.52);
     assert.equal(actions.Skill_magic_basic_bolt.getClip().userData.impact, 0.4545);
@@ -268,6 +291,9 @@ test("a KayKit figure plays its own attack while the orc plays the skill clip", 
     assert.equal(actions.Skill_bow_wyrmgall_arrow.getClip().userData.impact, 0.5357);
     assert.equal(actions.Skill_bow_ricochet_shot.getClip().userData.impact, 0.5);
     assert.equal(actions.Skill_magic_storm_chain.getClip().userData.impact, 0.44);
+    assert.equal(actions.Skill_magic_falling_star.getClip().userData.impact, 0.4857);
+    assert.equal(actions.Skill_magic_veil_step.getClip().userData.impact, 0.4167);
+    assert.equal(actions.Skill_magic_scorching_beam.getClip().userData.impact, 0.25);
 
     const hand = model.getObjectByName("hand_R");
     const idleHand = hand.quaternion.clone();
@@ -341,6 +367,9 @@ test("arrow and bolt meshes face their velocity and the splash fades", async () 
   const wyrm = await loadGlb(path.join(root, "client/models/fx/fx_wyrmgall_arrow.glb"));
   const ricochet = await loadGlb(path.join(root, "client/models/fx/fx_ricochet_shot.glb"));
   const storm = await loadGlb(path.join(root, "client/models/fx/fx_storm_chain.glb"));
+  const star = await loadGlb(path.join(root, "client/models/fx/fx_falling_star.glb"));
+  const veil = await loadGlb(path.join(root, "client/models/fx/fx_veil_step.glb"));
+  const beam = await loadGlb(path.join(root, "client/models/fx/fx_scorching_beam.glb"));
   adoptFxScene(arrow.scene);
   adoptFxScene(bolt.scene);
   adoptFxScene(skewer.scene);
@@ -352,6 +381,9 @@ test("arrow and bolt meshes face their velocity and the splash fades", async () 
   adoptFxScene(wyrm.scene);
   adoptFxScene(ricochet.scene);
   adoptFxScene(storm.scene);
+  adoptFxScene(star.scene);
+  adoptFxScene(veil.scene);
+  adoptFxScene(beam.scene);
   assert.equal(fxReady("basic_shot"), true);
   assert.equal(fxReady("split_shot"), true);
   assert.equal(fxReady("basic_bolt"), true);
@@ -364,6 +396,9 @@ test("arrow and bolt meshes face their velocity and the splash fades", async () 
   assert.equal(fxReady("wyrmgall_arrow"), true);
   assert.equal(fxReady("ricochet_shot"), true);
   assert.equal(fxReady("storm_chain"), true);
+  assert.equal(fxReady("falling_star"), true);
+  assert.equal(fxReady("veil_step"), true);
+  assert.equal(fxReady("scorching_beam"), true);
 
   const trail = arrow.scene.getObjectByName("ArrowTrail_split_shot").material;
   assert.equal(trail.blending, THREE.AdditiveBlending);
@@ -466,6 +501,12 @@ test("arrow and bolt meshes face their velocity and the splash fades", async () 
   assert.equal(queueSpellFx({ kind: "skill", gemId: "ricochet_shot", casterId: 7, fx: "chain", x: 18, y: 4, x2: 30, y2: 8 }), true);
   assert.equal(queueSpellFx({ kind: "skill", gemId: "storm_chain", casterId: 7, fx: "chain", x: 3, y: 5, x2: 22, y2: 6 }), true);
   assert.equal(queueSpellFx({ kind: "skill", gemId: "storm_chain", casterId: 7, fx: "chain", x: 22, y: 6, x2: 34, y2: 10 }), true);
+  assert.equal(queueSpellFx({ kind: "skill", gemId: "falling_star", casterId: 7, fx: "meteor", x: 3, y: 5, x2: 40, y2: 8, delay: 0.05 }), true);
+  assert.equal(queueSpellFx({ kind: "mark", gemId: "falling_star", casterId: 7, x: 40, y: 8, radius: 52, delay: 0.05 }), true);
+  assert.equal(queueSpellFx({ kind: "skill", gemId: "falling_star", casterId: 7, fx: "meteor", x: 40, y: 8, radius: 52, delay: 0 }), true);
+  assert.equal(queueSpellFx({ kind: "skill", gemId: "veil_step", casterId: 7, fx: "step", x: 28, y: 4, x2: 3, y2: 5, radius: 36 }), true);
+  assert.equal(queueSpellFx({ kind: "skill", gemId: "scorching_beam", casterId: 7, fx: "beam", x: 3, y: 5, angle: 0 }), true);
+  assert.equal(queueSpellFx({ kind: "skill", gemId: "scorching_beam", casterId: 7, fx: "beam", x: 3, y: 5, x2: 80, y2: 5 }), true);
   assert.equal(queueSpellFx({ kind: "hit", gemId: "heavy_cleave", x: 0, y: 0 }), false);
   tickSpellFx(1 / 60, parent, () => null);
   const spark = parent.getObjectByName("spark");
@@ -503,6 +544,24 @@ test("arrow and bolt meshes face their velocity and the splash fades", async () 
   assert.ok(stormHit);
   assert.ok(stormHit.getObjectByName("StormHitBurst"));
   assert.ok(stormHit.getObjectByName("StormGroundRing"));
+  assert.ok(parent.getObjectByName("star-flare"));
+  const starRing = parent.getObjectByName("star-ring");
+  assert.ok(starRing);
+  assert.ok(starRing.getObjectByName("StarTargetRing"));
+  const veilDepart = parent.getObjectByName("veil-depart");
+  assert.ok(veilDepart);
+  assert.ok(veilDepart.getObjectByName("VeilDepartRing"));
+  assert.ok(veilDepart.getObjectByName("VeilSmokeCloud"));
+  assert.ok(parent.getObjectByName("veil-streak"));
+  const veilArrive = parent.getObjectByName("veil-arrive");
+  assert.ok(veilArrive);
+  assert.ok(veilArrive.getObjectByName("VeilArriveRing"));
+  assert.ok(veilArrive.getObjectByName("VeilArriveWisps"));
+  assert.ok(parent.getObjectByName("beam-muzzle"));
+  assert.ok(parent.getObjectByName("beam-core"));
+  assert.ok(parent.getObjectByName("beam-flame"));
+  assert.ok(parent.getObjectByName("beam-scorch"));
+  assert.ok(parent.getObjectByName("beam-hit"));
   const pitchPool = parent.getObjectByName("pitch-pool");
   assert.ok(pitchPool);
   assert.ok(pitchPool.getObjectByName("PitchPoolDecal"));
@@ -520,8 +579,15 @@ test("arrow and bolt meshes face their velocity and the splash fades", async () 
   assert.ok(decal.scale.x > start);
   assert.ok(decal.material.opacity < 0.95);
   assert.ok(splash.getObjectByName("SplashShards").position.y > 0);
+  assert.ok(parent.getObjectByName("star-meteor"), "the meteor should drop after the telegraph");
   tickSpellFx(0.6, parent, () => null);
   assert.ok(parent.getObjectByName("rain-arrow"), "the volley should start after the delay");
+  const starImpact = parent.getObjectByName("star-impact");
+  assert.ok(starImpact, "the meteor should burst on impact");
+  assert.ok(starImpact.getObjectByName("StarShockwave"));
+  assert.ok(starImpact.getObjectByName("StarCraterDecal"));
+  assert.ok(starImpact.getObjectByName("StarImpactBurst"));
+  assert.ok(starImpact.getObjectByName("StarEmbers"));
   const rimeNova = parent.getObjectByName("rime-nova");
   assert.ok(rimeNova, "the rune ring should erupt after the wand charge");
   assert.equal(rimeNova.visible, true);

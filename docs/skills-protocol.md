@@ -70,3 +70,9 @@ Wyrmgall Arrow is a poison shot. The hit carries `gemId`, `casterId`, and the sh
 Ricochet Shot flies as one arrow. Each bounce sends a `skill` event with `fx` `chain`, the hit point in `x`/`y`, and the next foe in `x2`/`y2`. Those bounce events do not replay the draw.
 
 Storm Chain is a wand skill. The opening `skill` event carries `fx` `chain` from the caster to the first foe. Later jumps repeat that event from one foe to the next. The jumps do not replay the cast.
+
+Falling Star is a ground skill. The cast sends a `skill` event at the caster, with `x2`, `y2`, `delay` 1, and `fx` `meteor`, and a `mark` event at the target patch with `radius` 52. After the delay the landing sends another `skill` event at the patch, with `radius` and `delay` 0. The landing does not replay the cast.
+
+Veil Step is a blink. The `skill` event carries the arrival in `x`/`y`, the departure in `x2`/`y2`, `radius` 36 for the smoke, and `fx` `step`.
+
+Scorching Beam is a wand barrage. The opening `skill` event carries `fx` `beam`. Later ticks repeat that event with the beam end in `x2`/`y2`. Those ticks do not replay the cast.

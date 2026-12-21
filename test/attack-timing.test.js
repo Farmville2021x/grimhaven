@@ -172,6 +172,17 @@ test("batch 4 bow and spell skills keep their authored clip lengths", () => {
   assert.ok(storm.cooldown + 1e-9 >= storm.duration / ATTACK_RATE_MAX);
 });
 
+test("batch 5 spell skills keep their authored clip lengths", () => {
+  assert.equal(skillAttackDuration("falling_star", "magic", "mage"), 1.1667);
+  assert.equal(skillAttackDuration("veil_step", "magic", "mage"), 0.8);
+  assert.equal(skillAttackDuration("veil_step", "necro", "necromancer"), 0.8);
+  assert.equal(skillAttackDuration("scorching_beam", "magic", "mage"), 1.2);
+  const star = skillPlayback("falling_star", "magic", "mage", 0.567);
+  assert.ok(star.cooldown + 1e-9 >= star.duration / ATTACK_RATE_MAX);
+  const beam = skillPlayback("scorching_beam", "magic", "mage", 0.3);
+  assert.ok(beam.cooldown + 1e-9 >= beam.duration / ATTACK_RATE_MAX);
+});
+
 test("skill cooldowns cannot beat the skill clip", () => {
   const swing = skillPlayback("basic_swing", "sword", "knight", 0.45);
   assert.ok(swing.cooldown + 1e-9 >= swing.duration / ATTACK_RATE_MAX);

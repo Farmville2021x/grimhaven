@@ -355,8 +355,13 @@ function blink(plan, api, angle) {
   } else {
     api.move(api.player.x + Math.cos(angle) * Math.min(80, plan.shape.range || 80), api.player.y + Math.sin(angle) * Math.min(80, plan.shape.range || 80));
   }
-  if (plan.shape.smoke) nova({ ...plan, shape: { ...plan.shape, damage: 0.2 } }, api, api.player.x, api.player.y, plan.shape.smoke);
-  else skillEvent(api, plan, {
+  if (plan.shape.smoke) {
+    nova({ ...plan, shape: { ...plan.shape, damage: 0.2 } }, api, api.player.x, api.player.y, plan.shape.smoke, {
+      x2: fromX,
+      y2: fromY,
+      angle,
+    });
+  } else skillEvent(api, plan, {
     fx: plan.fx,
     x: api.player.x,
     y: api.player.y,
@@ -434,8 +439,8 @@ export function performSkill(plan, angle, api) {
     const delay = plan.shape.delay || 0.4;
     const id = casterId(api);
     const gemId = gemIdOf(plan);
-    // Arrow Rain needs the telegraph on the client as soon as the bow lifts.
-    if (gemId === "arrow_rain") {
+    // Arrow Rain and Falling Star need the telegraph as soon as the cast starts.
+    if (gemId === "arrow_rain" || gemId === "falling_star") {
       skillEvent(api, plan, {
         fx: plan.fx,
         x: api.player.x,

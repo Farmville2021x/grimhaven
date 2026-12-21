@@ -573,7 +573,7 @@ func _on_events(events) -> void:
 				if str(event.get("kind", "")) == "skill" and str(event.get("gemId", "")) == "grave_command":
 					_grave_command_fx(event)
 			"mark":
-				if str(event.get("gemId", "")) == "arrow_rain":
+				if str(event.get("gemId", "")) == "arrow_rain" or str(event.get("gemId", "")) == "falling_star":
 					GrimSkillFx.spawn(_fx_root, event, Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))), Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))))
 			"slash", "hit", "explosion", "cast", "burn":
 				_play_skill_event(event)
@@ -1298,7 +1298,9 @@ func _play_skill_event(event: Dictionary) -> void:
 			var gale_tick := (gem == "razor_gale" or gem == "thousand_cuts") and event.has("radius")
 			var pitch_tick := gem == "pitch_arrow" and float(event.get("radius", 0.0)) > 0.0
 			var bounce_tick := gem == "ricochet_shot" and event.has("x2")
-			if not rain_land and not gale_tick and not pitch_tick and not bounce_tick:
+			var star_land := gem == "falling_star" and float(event.get("radius", 0.0)) > 0.0
+			var beam_tick := gem == "scorching_beam" and event.has("x2")
+			if not rain_land and not gale_tick and not pitch_tick and not bounce_tick and not star_land and not beam_tick:
 				actor.play_skill(gem, str(event.get("style", Network.you.get("style", "sword"))), float(event.get("attackRate", 1.0)))
 	if str(event.get("kind", "")) == "skill" and str(event.get("gemId", "")) == "ram_charge" and event.has("x") and event.has("y"):
 		if caster == "" or caster == Network.self_id:
@@ -1310,7 +1312,7 @@ func _play_skill_event(event: Dictionary) -> void:
 	var aim := _aim_point if _aim_point != Vector2.ZERO else Vector2(origin.x, origin.z)
 	if event.has("x") and event.has("y"):
 		aim = Vector2(float(event.get("x", aim.x)), float(event.get("y", aim.y)))
-	GrimSkillFx.spawn(_fx_root, event, origin, Vector3(aim.x, 0.0, aim.y))
+	GrimSkillFx.spawn(_fx_root, event, origin, Vector3(aim.x, 0.0, aim.y), actor)
 
 
 func _enemy(id: String) -> Dictionary:
