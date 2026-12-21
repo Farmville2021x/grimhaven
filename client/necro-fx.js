@@ -1,11 +1,11 @@
 // Spawn cracks, spinning bone shards, skeleton arrows, corpse bursts, impact puffs,
-// Bone Cage, and Soul Drain. A few clones are reused. Nothing here changes damage
-// or timing on the server.
+// Bone Cage, Soul Drain, Curse of Rot, and Grave Command. A few clones are reused.
+// Nothing here changes damage or timing on the server.
 
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { assetUrl } from "./asset-url.js";
-import { BONE_CAGE_FX_URL, BONE_VOLLEY_URL, CHARNEL_FX_URL, SKELETON_ARROW_URL, SOUL_DRAIN_FX_URL, SPAWN_FX_URL } from "./looks.js";
+import { BONE_CAGE_FX_URL, BONE_VOLLEY_URL, CHARNEL_FX_URL, CURSE_ROT_FX_URL, GRAVE_COMMAND_FX_URL, SKELETON_ARROW_URL, SOUL_DRAIN_FX_URL, SPAWN_FX_URL } from "./looks.js";
 import {
   IMPACT_SHEET,
   SPAWN_BURST,
@@ -27,6 +27,12 @@ export const CAGE_GAME_RADIUS = 28;
 export const DRAIN_AUTHORED_LENGTH = 4;
 export const DRAIN_CHANNEL = 1.2;
 export const CAGE_GUARD = 5;
+export const CURSE_AUTHORED_RADIUS = 1;
+export const CURSE_GAME_RADIUS = 28;
+export const CURSE_DOT = 6;
+export const COMMAND_AUTHORED_RADIUS = 1;
+export const COMMAND_GAME_RADIUS = 32;
+export const COMMAND_BUFF = 8;
 const UNIT = CAGE_GAME_RADIUS / CAGE_AUTHORED_RADIUS;
 const POOL_SPAWN = 8;
 const POOL_BONE = 24;
@@ -34,6 +40,8 @@ const POOL_ARROW = 16;
 const POOL_CHARNEL = 6;
 const POOL_CAGE = 4;
 const POOL_DRAIN = 4;
+const POOL_CURSE = 8;
+const POOL_COMMAND = 4;
 const POOL_IMPACT = 16;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
@@ -50,6 +58,11 @@ const TEX = {
   soulRibbon: "/textures/fx_soul_ribbon.png",
   soulOrb: "/textures/fx_soul_orb.png",
   soulVortex: "/textures/fx_soul_vortex.png",
+  curseHex: "/textures/fx_curse_rot_hex.png",
+  curseSkull: "/textures/fx_curse_skull.png",
+  rotWisp: "/textures/fx_rot_wisp.png",
+  commandRing: "/textures/fx_grave_command_ring.png",
+  commandChevron: "/textures/fx_grave_chevron.png",
 };
 
 // First foe on the drain line, otherwise the beam endpoint.
@@ -87,6 +100,12 @@ export function casterPoint(view, id, fallbackX, fallbackZ) {
   return { x: fallbackX, z: fallbackZ };
 }
 
+export function targetPoint(view, id, fallbackX, fallbackZ) {
+  const foe = view && id != null && view.enemies && typeof view.enemies.get === "function" ? view.enemies.get(id) : null;
+  if (foe && !foe.dead) return { x: foe.rx ?? foe.x, z: foe.ry ?? foe.y, live: true };
+  return { x: fallbackX, z: fallbackZ, live: false };
+}
+
 export function createNecroFx(parent) {
   const textures = {};
   const loader = new THREE.TextureLoader();
@@ -107,17 +126,23 @@ export function createNecroFx(parent) {
   const charnels = [];
   const cages = [];
   const drains = [];
+  const curses = [];
+  const commands = [];
   const impacts = [];
   const boneById = new Map();
   const arrowById = new Map();
   const cageByCaster = new Map();
   const drainByCaster = new Map();
+  const curseByTarget = new Map();
+  const commandByCaster = new Map();
   let spawnReady = null;
   let boneReady = null;
   let arrowReady = null;
   let charnelReady = null;
   let cageReady = null;
   let drainReady = null;
+  let curseReady = null;
+  let commandReady = null;
 
   function fxLabel(obj) {
     let current = obj;
@@ -130,6 +155,8 @@ export function createNecroFx(parent) {
       if (name.startsWith("Mist_") || name.startsWith("Splinter_")) return name;
       if (name === "CageRing" || name === "CageGlow" || name.startsWith("CageChains") || name.startsWith("Rib_")) return name;
       if (name.startsWith("Soul")) return name;
+      if (name.startsWith("Curse")) return name;
+      if (name.startsWith("Command")) return name;
       current = current.parent;
     }
     return "";
@@ -213,6 +240,16 @@ export function createNecroFx(parent) {
     drainReady = src;
   }
 
+  function prepareCurse(src) {
+    if (curseReady || !src) return;
+    curseReady = src;
+  }
+
+  function prepareCommand(src) {
+    if (commandReady || !src) return;
+    commandReady = src;
+  }
+
   function paintCage(root) {
     root.traverse((obj) => {
       if (!obj.isMesh || !obj.material) return;
@@ -233,6 +270,31 @@ export function createNecroFx(parent) {
       if ((label === "SoulAbsorb_Caster" || label.startsWith("SoulMote_")) && textures.soulOrb) obj.material.map = textures.soulOrb;
       if (label === "SoulVortex_Target" && textures.soulVortex) obj.material.map = textures.soulVortex;
       if (label === "SoulShadowWisp" && textures.smoke) obj.material.map = textures.smoke;
+      obj.material.needsUpdate = true;
+    });
+  }
+
+  function paintCurse(root) {
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const label = fxLabel(obj);
+      if (label === "CurseHex" && textures.curseHex) obj.material.map = textures.curseHex;
+      if (label === "CurseSigil" && textures.curseSkull) obj.material.map = textures.curseSkull;
+      if (label === "CurseWisps" && textures.rotWisp) obj.material.map = textures.rotWisp;
+      if (label === "CurseGlow" && textures.glow) obj.material.map = textures.glow;
+      if (label === "CurseSpiral" && textures.soulRibbon) obj.material.map = textures.soulRibbon;
+      obj.material.needsUpdate = true;
+    });
+  }
+
+  function paintCommand(root) {
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const label = fxLabel(obj);
+      if (label === "CommandRing" && textures.commandRing) obj.material.map = textures.commandRing;
+      if (label === "CommandChevrons" && textures.commandChevron) obj.material.map = textures.commandChevron;
+      if ((label === "CommandGlow" || label === "CommandWisps" || label === "CommandBurst") && textures.glow) obj.material.map = textures.glow;
+      if (label === "CommandWave" && textures.soulRibbon) obj.material.map = textures.soulRibbon;
       obj.material.needsUpdate = true;
     });
   }
@@ -376,6 +438,57 @@ export function createNecroFx(parent) {
       z2: 0,
       beamX: 0,
       beamZ: 0,
+    };
+  }
+
+  function makeCurse(src) {
+    prepareCurse(src);
+    const root = cloneGraphic(src, true);
+    paintCurse(root);
+    const rig = playClip(root, src.animations, "Apply", true);
+    const group = new THREE.Group();
+    group.add(root);
+    group.visible = false;
+    group.userData.fx = "curse_of_rot";
+    parent.add(group);
+    return {
+      group,
+      root,
+      rig,
+      clips: src.animations || [],
+      clipName: "Apply",
+      age: 0,
+      hold: CURSE_DOT,
+      targetId: null,
+      key: null,
+      x: 0,
+      z: 0,
+      phase: "apply",
+    };
+  }
+
+  function makeCommand(src) {
+    prepareCommand(src);
+    const root = cloneGraphic(src, true);
+    paintCommand(root);
+    const rig = playClip(root, src.animations, "Command", true);
+    const group = new THREE.Group();
+    group.add(root);
+    group.visible = false;
+    group.userData.fx = "grave_command";
+    parent.add(group);
+    return {
+      group,
+      root,
+      rig,
+      clips: src.animations || [],
+      clipName: "Command",
+      age: 0,
+      hold: COMMAND_BUFF,
+      casterId: null,
+      x: 0,
+      z: 0,
+      phase: "command",
     };
   }
 
@@ -669,6 +782,26 @@ export function createNecroFx(parent) {
     item.z2 = z2;
   }
 
+  function placeCurse(item, x, z, radius) {
+    const reach = Number.isFinite(radius) && radius > 0 ? radius : CURSE_GAME_RADIUS;
+    item.root.scale.setScalar(reach / CURSE_AUTHORED_RADIUS);
+    item.root.position.set(0, 0, 0);
+    item.group.position.set(x, 0.2, z);
+    item.group.rotation.set(0, 0, 0);
+    item.x = x;
+    item.z = z;
+  }
+
+  function placeCommand(item, x, z, radius) {
+    const reach = Number.isFinite(radius) && radius > 0 ? radius : COMMAND_GAME_RADIUS;
+    item.root.scale.setScalar(reach / COMMAND_AUTHORED_RADIUS);
+    item.root.position.set(0, 0, 0);
+    item.group.position.set(x, 0.2, z);
+    item.group.rotation.set(0, 0, 0);
+    item.x = x;
+    item.z = z;
+  }
+
   function takePool(list, poolMax, make, template) {
     let item = take(list, null);
     if (!item) {
@@ -736,6 +869,64 @@ export function createNecroFx(parent) {
     drains.push(item);
   }
 
+  function curseKey(spec) {
+    if (spec.targetId != null) return `t:${spec.targetId}`;
+    return `p:${Math.round(spec.x)}:${Math.round(spec.z)}`;
+  }
+
+  function curse(spec, template) {
+    if (!template || !spec || !Number.isFinite(spec.x) || !Number.isFinite(spec.z)) return;
+    prepareCurse(template);
+    const key = curseKey(spec);
+    let item = curseByTarget.get(key);
+    if (!item) {
+      item = takePool(curses, POOL_CURSE, makeCurse, template);
+      if (!item) return;
+      if (item.key) curseByTarget.delete(item.key);
+    }
+    paintCurse(item.root);
+    item.key = key;
+    item.targetId = spec.targetId ?? null;
+    item.hold = Number(spec.duration) > 0 ? Number(spec.duration) : CURSE_DOT;
+    item.age = 0;
+    item.phase = "apply";
+    placeCurse(item, spec.x, spec.z, spec.radius);
+    item.group.visible = true;
+    switchClip(item, "Apply", true);
+    curseByTarget.set(key, item);
+    curses.splice(curses.indexOf(item), 1);
+    curses.push(item);
+  }
+
+  function command(spec, template) {
+    if (!template || !spec || !Number.isFinite(spec.x) || !Number.isFinite(spec.z)) return;
+    prepareCommand(template);
+    const casterId = spec.casterId != null ? spec.casterId : spec.id;
+    let item = casterId != null ? commandByCaster.get(casterId) : null;
+    if (!item) {
+      item = takePool(commands, POOL_COMMAND, makeCommand, template);
+      if (!item) return;
+      if (item.casterId != null) commandByCaster.delete(item.casterId);
+    }
+    paintCommand(item.root);
+    item.casterId = casterId;
+    item.hold = Number(spec.duration) > 0 ? Number(spec.duration) : COMMAND_BUFF;
+    item.age = 0;
+    item.phase = "command";
+    placeCommand(item, spec.x, spec.z, spec.radius);
+    item.group.visible = true;
+    switchClip(item, "Command", true);
+    if (casterId != null) commandByCaster.set(casterId, item);
+    commands.splice(commands.indexOf(item), 1);
+    commands.push(item);
+  }
+
+  function commanded(casterId) {
+    if (casterId == null) return false;
+    const item = commandByCaster.get(casterId);
+    return !!(item && item.group.visible && item.phase !== "done");
+  }
+
   function follow(view) {
     for (const item of cages) {
       if (!item.group.visible) continue;
@@ -761,6 +952,27 @@ export function createNecroFx(parent) {
         item.targetId = aim.id;
       }
       placeDrain(item, at.x, at.z, x2, z2);
+    }
+    for (const item of curses) {
+      if (!item.group.visible) continue;
+      const at = targetPoint(view, item.targetId, item.x, item.z);
+      item.group.position.x = at.x;
+      item.group.position.z = at.z;
+      item.x = at.x;
+      item.z = at.z;
+      if (item.targetId != null && !at.live && item.phase !== "fade") {
+        item.phase = "fade";
+        switchClip(item, "Fade", true);
+        item.fadeAt = item.age;
+      }
+    }
+    for (const item of commands) {
+      if (!item.group.visible) continue;
+      const at = casterPoint(view, item.casterId, item.x, item.z);
+      item.group.position.x = at.x;
+      item.group.position.z = at.z;
+      item.x = at.x;
+      item.z = at.z;
     }
   }
 
@@ -795,6 +1007,44 @@ export function createNecroFx(parent) {
     }
   }
 
+  function stepCurse(item, dt) {
+    item.age += dt;
+    if (item.rig) item.rig.mixer.update(dt);
+    const apply = item.clips.find((clip) => clip.name === "Apply");
+    const fade = item.clips.find((clip) => clip.name === "Fade");
+    const applyDur = apply && apply.duration ? apply.duration : 0.467;
+    const fadeDur = fade && fade.duration ? fade.duration : 0.4;
+    if (item.phase === "apply" && item.age >= applyDur - 0.001) {
+      item.phase = "loop";
+      switchClip(item, "Loop", false);
+    }
+    if (item.phase !== "fade" && item.age >= item.hold) {
+      item.phase = "fade";
+      item.fadeAt = item.age;
+      switchClip(item, "Fade", true);
+    }
+    if (item.phase === "fade" && item.age >= (item.fadeAt ?? item.hold) + fadeDur - 0.001) {
+      item.group.visible = false;
+      if (item.key) curseByTarget.delete(item.key);
+    }
+  }
+
+  function stepCommand(item, dt) {
+    item.age += dt;
+    if (item.rig) item.rig.mixer.update(dt);
+    const pulse = item.clips.find((clip) => clip.name === "Command");
+    const pulseDur = pulse && pulse.duration ? pulse.duration : 0.933;
+    if (item.phase === "command" && item.age >= pulseDur - 0.001) {
+      item.phase = "loop";
+      switchClip(item, "Loop", false);
+    }
+    if (item.age >= item.hold) {
+      item.group.visible = false;
+      item.phase = "done";
+      if (item.casterId != null) commandByCaster.delete(item.casterId);
+    }
+  }
+
   function clear() {
     for (const item of cages) {
       item.group.visible = false;
@@ -802,8 +1052,16 @@ export function createNecroFx(parent) {
     for (const item of drains) {
       item.group.visible = false;
     }
+    for (const item of curses) {
+      item.group.visible = false;
+    }
+    for (const item of commands) {
+      item.group.visible = false;
+    }
     cageByCaster.clear();
     drainByCaster.clear();
+    curseByTarget.clear();
+    commandByCaster.clear();
   }
 
   function update(dt, camera, templates, view) {
@@ -813,23 +1071,29 @@ export function createNecroFx(parent) {
     const charnelSrc = templates(CHARNEL_FX_URL);
     const cageSrc = templates(BONE_CAGE_FX_URL);
     const drainSrc = templates(SOUL_DRAIN_FX_URL);
+    const curseSrc = templates(CURSE_ROT_FX_URL);
+    const commandSrc = templates(GRAVE_COMMAND_FX_URL);
     if (spawnSrc) prepareSpawn(spawnSrc);
     if (boneSrc) prepareBone(boneSrc);
     if (arrowSrc) prepareArrow(arrowSrc);
     if (charnelSrc) prepareCharnel(charnelSrc);
     if (cageSrc) prepareCage(cageSrc);
     if (drainSrc) prepareDrain(drainSrc);
+    if (curseSrc) prepareCurse(curseSrc);
+    if (commandSrc) prepareCommand(commandSrc);
     if (view) follow(view);
     for (const item of spawns) if (item.group.visible) stepSpawn(item, dt);
     for (const item of charnels) if (item.group.visible) stepCharnel(item, dt, camera);
     for (const item of cages) if (item.group.visible) stepCage(item, dt);
     for (const item of drains) if (item.group.visible) stepDrain(item, dt);
+    for (const item of curses) if (item.group.visible) stepCurse(item, dt);
+    for (const item of commands) if (item.group.visible) stepCommand(item, dt);
     stepFlight(bones, dt, camera, "Glow");
     stepFlight(arrows, dt, camera, "ArrowGlow");
     for (const item of impacts) if (item.sprite.visible) stepImpact(item, dt);
   }
 
-  return { burst, detonate, cage, drain, follow, clear, syncBones, syncArrows, update, puff };
+  return { burst, detonate, cage, drain, curse, command, commanded, follow, clear, syncBones, syncArrows, update, puff };
 }
 
 const _drainDir = new THREE.Vector3();

@@ -34,7 +34,7 @@ import {
   markMapsDirty,
   readGpuInfo,
 } from "./tex-budget.js";
-import { ACTORS, BONE_CAGE_FX_URL, BONE_VOLLEY_URL, CHARNEL_FX_URL, NECRO_CLIPS_URL, PROP_URLS, SKELETON_ARROW_URL, SOUL_DRAIN_FX_URL, SPAWN_FX_URL, lookForEnemy, lookForMinion, lookForNpc, modelUrls, resolveClassLook, risenMinionRig, styleForLook, titleModelUrls } from "./looks.js";
+import { ACTORS, BONE_CAGE_FX_URL, BONE_VOLLEY_URL, CHARNEL_FX_URL, CURSE_ROT_FX_URL, GRAVE_COMMAND_FX_URL, NECRO_CLIPS_URL, PROP_URLS, SKELETON_ARROW_URL, SOUL_DRAIN_FX_URL, SPAWN_FX_URL, lookForEnemy, lookForMinion, lookForNpc, modelUrls, resolveClassLook, risenMinionRig, styleForLook, titleModelUrls } from "./looks.js";
 import { createNecroFx } from "./necro-fx.js";
 import { measureStep } from "./motion.js";
 import { stepTownNpc, townNpcAim } from "./npc-anim.js";
@@ -430,6 +430,8 @@ export function drawWorld(view) {
   syncCharnelFx(view);
   syncBoneCageFx(view);
   syncSoulDrainFx(view);
+  syncCurseRotFx(view);
+  syncGraveCommandFx(view);
   syncDrops(view, dt);
   syncPortals(view, dt);
   pulseUniqueGlow(view.time);
@@ -3510,6 +3512,9 @@ function syncActors(view, dt) {
       flash: 0,
     });
     const born = actors.get(key);
+    if (born && !minion.dead && (minion.command || necroEffects().commanded(minion.ownerId))) {
+      rallyMinion(born, view.time || 0);
+    }
     if (born && risenMinionRig(born.userData.rig) && !born.userData.spawnMarked && !minion.dead) {
       const fx = templates.get(SPAWN_FX_URL);
       if (fx) {
@@ -3654,6 +3659,36 @@ function syncSoulDrainFx(view) {
   const fx = necroEffects();
   for (const spec of queue) fx.drain(spec, template);
   queue.length = 0;
+}
+
+function syncCurseRotFx(view) {
+  const queue = view.curseRotFx;
+  if (!queue || !queue.length) return;
+  const template = templates.get(CURSE_ROT_FX_URL) || null;
+  if (!template) return;
+  const fx = necroEffects();
+  for (const spec of queue) fx.curse(spec, template);
+  queue.length = 0;
+}
+
+function syncGraveCommandFx(view) {
+  const queue = view.graveCommandFx;
+  if (!queue || !queue.length) return;
+  const template = templates.get(GRAVE_COMMAND_FX_URL) || null;
+  if (!template) return;
+  const fx = necroEffects();
+  for (const spec of queue) fx.command(spec, template);
+  queue.length = 0;
+}
+
+function rallyMinion(obj, time) {
+  const mats = obj.userData.mats || [];
+  const pulse = 0.22 + Math.sin((time || 0) * 6) * 0.1;
+  for (const mat of mats) {
+    if (!mat || !mat.emissive) continue;
+    mat.emissive.setHex(0x6a9848);
+    mat.emissiveIntensity = Math.max(mat.emissiveIntensity || 0, pulse);
+  }
 }
 
 export function clearWorldFx() {

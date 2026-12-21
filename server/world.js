@@ -3559,6 +3559,7 @@ export function createWorld(defs) {
           speed: r(m.dead ? 0 : m.speed || 0),
           swing: r(Math.max(0, m.swing || 0)),
           spawning: m.spawnUntil > clock ? 1 : 0,
+          command: m.commandUntil > clock ? 1 : 0,
         })),
       projectiles: projectiles
         .filter((pr) => !pr.dead)

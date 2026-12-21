@@ -302,6 +302,8 @@ func _skill_checks() -> int:
 	failed += _expect(GrimSkillFx.clip_for("charnel_detonation", "necro").has("Skill_necro_charnel_detonation"), "charnel detonation clip")
 	failed += _expect(GrimSkillFx.clip_for("bone_cage", "necro").has("Skill_necro_bone_cage"), "bone cage clip")
 	failed += _expect(GrimSkillFx.clip_for("soul_drain", "necro").has("Skill_necro_soul_drain"), "soul drain clip")
+	failed += _expect(GrimSkillFx.clip_for("curse_of_rot", "necro").has("Skill_necro_curse_of_rot"), "curse of rot clip")
+	failed += _expect(GrimSkillFx.clip_for("grave_command", "necro").has("Skill_necro_grave_command"), "grave command clip")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("shadow_step", "dual", "reaver"), 1.067), "shadow step duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("fan_of_knives", "dual", "reaver"), 1.0), "fan of knives duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("serrated_dance", "sword", "knight"), 1.333), "serrated dance sword duration")
@@ -324,6 +326,8 @@ func _skill_checks() -> int:
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("charnel_detonation", "necro", "necromancer"), 0.8667), "charnel detonation duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("bone_cage", "necro", "necromancer"), 0.9), "bone cage duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("soul_drain", "necro", "necromancer"), 1.0), "soul drain duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("curse_of_rot", "necro", "necromancer"), 0.9), "curse of rot duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("grave_command", "necro", "necromancer"), 0.9667), "grave command duration")
 	failed += _expect(GrimSkillFx.color_for("pyre_brand") == Color("#ff6a28"), "pyre brand colour")
 	failed += _expect(Sim.is_movement_skill(["Attack", "Melee", "Area", "Movement", "Physical"]), "leap tags from the gem")
 	return failed
@@ -378,6 +382,8 @@ func _skill_fx_checks() -> int:
 	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "raise_archer", "x": 0, "y": 0}, origin, aim)
 	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "bone_cage", "x": 0, "y": 0, "radius": 28}, origin, aim)
 	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "soul_drain", "x": 0, "y": 0, "x2": 80, "y2": 0}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "curse_of_rot", "x": 12, "y": 4, "radius": 28}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "grave_command", "x": 0, "y": 0, "radius": 32}, origin, aim)
 	failed += _expect(GrimSkillFx.missing_materials(parent) == 0, "custom skill VFX have no null materials")
 	failed += _expect(FileAccess.file_exists("res://assets/models/fx/fx_skewer_shot.glb"), "skewer shot GLB synced")
 	failed += _expect(FileAccess.file_exists("res://assets/models/fx/fx_arrow_rain.glb"), "arrow rain GLB synced")
@@ -452,6 +458,18 @@ func _skill_fx_checks() -> int:
 		parent.add_child(drain)
 		GrimSkillFx.prepare_fx(drain)
 		failed += _expect(GrimSkillFx.missing_materials(drain) == 0, "soul drain GLB has no null materials")
+	var curse := models.instantiate("res://assets/models/fx_curse_of_rot.glb")
+	failed += _expect(curse != null, "curse of rot GLB instantiates")
+	if curse:
+		parent.add_child(curse)
+		GrimSkillFx.prepare_fx(curse)
+		failed += _expect(GrimSkillFx.missing_materials(curse) == 0, "curse of rot GLB has no null materials")
+	var command := models.instantiate("res://assets/models/fx_grave_command.glb")
+	failed += _expect(command != null, "grave command GLB instantiates")
+	if command:
+		parent.add_child(command)
+		GrimSkillFx.prepare_fx(command)
+		failed += _expect(GrimSkillFx.missing_materials(command) == 0, "grave command GLB has no null materials")
 	var spawn_fx := models.instantiate("res://assets/models/fx_skeleton_spawn.glb")
 	failed += _expect(spawn_fx != null, "skeleton spawn GLB instantiates")
 	if spawn_fx:
@@ -617,6 +635,8 @@ func _skill_track_checks() -> int:
 		"Skill_necro_charnel_detonation",
 		"Skill_necro_bone_cage",
 		"Skill_necro_soul_drain",
+		"Skill_necro_curse_of_rot",
+		"Skill_necro_grave_command",
 		"Skill_dual_shadow_step",
 		"Skill_dual_fan_of_knives",
 		"Skill_dual_serrated_dance",

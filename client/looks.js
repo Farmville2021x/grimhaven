@@ -14,7 +14,9 @@ export const SKELETON_ARROW_URL = "/models/fx_skeleton_arrow.glb";
 export const CHARNEL_FX_URL = "/models/fx_charnel_detonation.glb";
 export const BONE_CAGE_FX_URL = "/models/fx_bone_cage.glb";
 export const SOUL_DRAIN_FX_URL = "/models/fx_soul_drain.glb";
-export const NECRO_FX_URLS = [NECRO_CLIPS_URL, SPAWN_FX_URL, BONE_VOLLEY_URL, SKELETON_ARROW_URL, CHARNEL_FX_URL, BONE_CAGE_FX_URL, SOUL_DRAIN_FX_URL];
+export const CURSE_ROT_FX_URL = "/models/fx_curse_of_rot.glb";
+export const GRAVE_COMMAND_FX_URL = "/models/fx_grave_command.glb";
+export const NECRO_FX_URLS = [NECRO_CLIPS_URL, SPAWN_FX_URL, BONE_VOLLEY_URL, SKELETON_ARROW_URL, CHARNEL_FX_URL, BONE_CAGE_FX_URL, SOUL_DRAIN_FX_URL, CURSE_ROT_FX_URL, GRAVE_COMMAND_FX_URL];
 const FIGHTER_HEIGHT = 42;
 // The orc is broad, so 0.9 puts the top of his helm a little under the plate knight.
 export const MODEL_SIZE = { orc: 0.9 };

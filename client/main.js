@@ -121,6 +121,8 @@ const state = {
   charnelFx: [],
   boneCageFx: [],
   soulDrainFx: [],
+  curseRotFx: [],
+  graveCommandFx: [],
   hazards: [],
   keys: {},
   aim: Math.PI / 2,
@@ -653,6 +655,8 @@ function leaveWorldView() {
   state.charnelFx = [];
   state.boneCageFx = [];
   state.soulDrainFx = [];
+  state.curseRotFx = [];
+  state.graveCommandFx = [];
   clearWorldFx();
   state.hazards = [];
   state.focusId = null;
@@ -697,6 +701,8 @@ function onMessage(msg) {
     state.charnelFx = [];
     state.boneCageFx = [];
     state.soulDrainFx = [];
+    state.curseRotFx = [];
+    state.graveCommandFx = [];
     clearWorldFx();
     state.hazards = [];
     state.you = null;
@@ -750,6 +756,8 @@ function applyState(msg) {
     state.charnelFx = [];
     state.boneCageFx = [];
     state.soulDrainFx = [];
+    state.curseRotFx = [];
+    state.graveCommandFx = [];
     clearWorldFx();
     state.minions.clear();
     state.focusId = null;
@@ -917,7 +925,29 @@ function applyEvent(event) {
       duration: Number(event.duration) > 0 ? Number(event.duration) : 1.2,
     });
   }
-  if (!spellFx && !charnel && !boneCage && !soulDrain && playSkill(state, event)) {
+  const curseRot = event.kind === "skill" && event.gemId === "curse_of_rot";
+  if (curseRot) {
+    if (!state.curseRotFx) state.curseRotFx = [];
+    state.curseRotFx.push({
+      targetId: event.targetId ?? null,
+      x: event.x,
+      z: event.y,
+      radius: event.radius || 28,
+      duration: Number(event.duration) > 0 ? Number(event.duration) : 6,
+    });
+  }
+  const graveCommand = event.kind === "skill" && event.gemId === "grave_command";
+  if (graveCommand) {
+    if (!state.graveCommandFx) state.graveCommandFx = [];
+    state.graveCommandFx.push({
+      casterId: event.casterId != null ? event.casterId : event.id,
+      x: event.x,
+      z: event.y,
+      radius: event.radius || 32,
+      duration: Number(event.duration) > 0 ? Number(event.duration) : 8,
+    });
+  }
+  if (!spellFx && !charnel && !boneCage && !soulDrain && !curseRot && !graveCommand && playSkill(state, event)) {
     /* skill flashes are drawn with the other particles */
   }
   if (event.kind === "vendor" && event.open) skillHud.openShop();
@@ -1398,6 +1428,8 @@ function frame(now) {
       charnelFx: state.charnelFx,
       boneCageFx: state.boneCageFx,
       soulDrainFx: state.soulDrainFx,
+      curseRotFx: state.curseRotFx,
+      graveCommandFx: state.graveCommandFx,
       itemsById: state.itemsById,
       enemyDefs: state.enemyDefs,
       focusId: state.focusId,

@@ -768,6 +768,10 @@ static func skill_clip_duration(gem_id: String, style: String, class_id: String 
 			return 0.9
 		"soul_drain":
 			return 1.0
+		"curse_of_rot":
+			return 0.9
+		"grave_command":
+			return 0.9667
 		_:
 			return basic_attack_duration(style, class_id)
 
