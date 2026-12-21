@@ -36,6 +36,8 @@ func build(map: Dictionary) -> Node3D:
 		root.add_child(_yard_scatter(map))
 	elif _art == "barrow":
 		root.add_child(_barrow_scatter(map))
+	elif _art == "mill":
+		root.add_child(_mill_scatter(map))
 	if _art == "kit":
 		root.add_child(_town_scatter(map))
 	if _art == "crypt":
@@ -87,6 +89,8 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 				tint = _tile_tint(GrimSim.T_STONE)
 			if art == "graveyard" or art == "barrow":
 				_quad_yard(st, tiles, cols, rows, col, row, x0, z0, x1, z1, y)
+			elif art == "mill":
+				_quad_mill(st, map, tiles, cols, rows, col, row, x0, z0, x1, z1, 0.0)
 			else:
 				_quad(st, x0, z0, x1, z1, y, tint)
 	var mesh := st.commit()
@@ -103,6 +107,8 @@ func _terrain(map: Dictionary, art: String) -> MeshInstance3D:
 		inst.material_override = _road_ground_material()
 	elif art == "crypt":
 		inst.material_override = _crypt_ground_material()
+	elif art == "mill":
+		inst.material_override = _mill_ground_material()
 	else:
 		var mat := StandardMaterial3D.new()
 		mat.roughness = 0.92
@@ -438,6 +444,51 @@ func _barrow_ground_material() -> Material:
 	if earth:
 		fallback.albedo_texture = earth
 		fallback.uv1_scale = Vector3(1.0 / 92.0, 1.0 / 92.0, 1.0)
+		fallback.texture_repeat = true
+	return fallback
+
+
+func _mill_ground_material() -> Material:
+	var shader := load("res://shaders/mill_ground.gdshader")
+	var mud := _load_tex("res://assets/textures/mill_mud_albedo.jpg")
+	var moss := _load_tex("res://assets/textures/mill_moss_albedo.jpg")
+	var plank := _load_tex("res://assets/textures/mill_plank_albedo.jpg")
+	var water := _load_tex("res://assets/textures/mill_water_albedo.jpg")
+	if shader is Shader and mud and moss and plank and water:
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("mud_tex", mud)
+		mat.set_shader_parameter("moss_tex", moss)
+		mat.set_shader_parameter("plank_tex", plank)
+		mat.set_shader_parameter("water_tex", water)
+		var pairs := {
+			"mud_n": "mill_mud_normal.jpg",
+			"moss_n": "mill_moss_normal.jpg",
+			"plank_n": "mill_plank_normal.jpg",
+			"water_n": "mill_water_normal.jpg",
+			"mud_h": "mill_mud_height.png",
+			"moss_h": "mill_moss_height.png",
+			"plank_h": "mill_plank_height.png",
+			"water_h": "mill_water_height.png",
+			"mud_r": "mill_mud_rough.png",
+			"moss_r": "mill_moss_rough.png",
+			"plank_r": "mill_plank_rough.png",
+			"water_r": "mill_water_rough.png",
+			"mud_ao": "mill_mud_ao.png",
+			"moss_ao": "mill_moss_ao.png",
+		}
+		for key in pairs.keys():
+			var tex := _load_tex("res://assets/textures/" + str(pairs[key]))
+			if tex:
+				mat.set_shader_parameter(key, tex)
+		mat.set_shader_parameter("normal_depth", 1.35)
+		return mat
+	var fallback := StandardMaterial3D.new()
+	fallback.roughness = 0.78
+	fallback.metallic = 0.0
+	if mud:
+		fallback.albedo_texture = mud
+		fallback.uv1_scale = Vector3(1.0 / 86.0, 1.0 / 86.0, 1.0)
 		fallback.texture_repeat = true
 	return fallback
 
@@ -1288,6 +1339,191 @@ func _barrow_hill_height(lx: float, lz: float) -> float:
 	return maxf(0.0, crest)
 
 
+func _mill_hash(ix: int, iy: int) -> float:
+	var n := (ix * 374761393 + iy * 668265263) & 0x7fffffff
+	n = (n ^ (n >> 13)) * 1274126177
+	return float((n ^ (n >> 16)) & 0x7fffffff) / 2147483647.0
+
+
+func _mill_value(x: float, y: float) -> float:
+	var x0 := int(floor(x))
+	var y0 := int(floor(y))
+	var fx := x - float(x0)
+	var fy := y - float(y0)
+	var sx := fx * fx * (3.0 - 2.0 * fx)
+	var sy := fy * fy * (3.0 - 2.0 * fy)
+	var a := _mill_hash(x0, y0)
+	var b := _mill_hash(x0 + 1, y0)
+	var c := _mill_hash(x0, y0 + 1)
+	var d := _mill_hash(x0 + 1, y0 + 1)
+	return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy
+
+
+func _mill_race(c: float, r: float) -> float:
+	var pond := Vector2((c - 80.5) / 7.4, (r - 43.2) / 5.6).length()
+	var pond_t := 0.0 if pond >= 1.35 else clampf((1.35 - pond) / 1.35, 0.0, 1.0)
+	pond_t = pond_t * pond_t * (3.0 - 2.0 * pond_t)
+	if c < 66.0 or c > 94.0:
+		return pond_t
+	var mid := 43.05 + sin((c - 77.0) * 0.07) * 0.9 + sin(c * 0.14 + 0.4) * 0.38
+	var half := 3.25 + sin(c * 0.19 + 0.2) * 0.4
+	var wobble := (_mill_value(c * 0.33 + 1.7, r * 0.19) - 0.5) * 0.75
+	var edge := absf(r - mid) - (half + wobble)
+	var race := 0.0
+	if edge <= 2.7:
+		var t := clampf((2.7 - edge) / 2.7, 0.0, 1.0)
+		race = t * t * (3.0 - 2.0 * t)
+	return maxf(race, pond_t)
+
+
+func _mill_corner_tint(map: Dictionary, tiles: Array, cols: int, rows: int, col: int, row: int) -> Color:
+	var path := 0.0
+	var moss := 0.0
+	var flood := 0.0
+	var n := 0.0
+	for dz in [-1, 0]:
+		for dx in [-1, 0]:
+			var c: int = col + dx
+			var r: int = row + dz
+			if c < 0 or r < 0 or c >= cols or r >= rows:
+				continue
+			var tile := int(tiles[r * cols + c])
+			if tile == GrimSim.T_PATH or tile == GrimSim.T_BRIDGE:
+				path += 1.0
+			elif tile == GrimSim.T_CRYPT:
+				moss += 0.22
+			flood += _mill_race(float(c), float(r))
+			n += 1.0
+	if n <= 0.0:
+		return Color(0.12, 0.42, 0.16)
+	return Color(path / n, moss / n, flood / n)
+
+
+func _quad_mill(st: SurfaceTool, map: Dictionary, tiles: Array, cols: int, rows: int, col: int, row: int, x0: float, z0: float, x1: float, z1: float, y: float) -> void:
+	var c00 := _mill_corner_tint(map, tiles, cols, rows, col, row)
+	var c10 := _mill_corner_tint(map, tiles, cols, rows, col + 1, row)
+	var c11 := _mill_corner_tint(map, tiles, cols, rows, col + 1, row + 1)
+	var c01 := _mill_corner_tint(map, tiles, cols, rows, col, row + 1)
+	st.set_color(c00)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0, z0))
+	st.add_vertex(Vector3(x0, y, z0))
+	st.set_color(c10)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x1, z0))
+	st.add_vertex(Vector3(x1, y, z0))
+	st.set_color(c11)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x1, z1))
+	st.add_vertex(Vector3(x1, y, z1))
+	st.set_color(c00)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0, z0))
+	st.add_vertex(Vector3(x0, y, z0))
+	st.set_color(c11)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x1, z1))
+	st.add_vertex(Vector3(x1, y, z1))
+	st.set_color(c01)
+	st.set_normal(Vector3.UP)
+	st.set_uv(Vector2(x0, z1))
+	st.add_vertex(Vector3(x0, y, z1))
+
+
+func _mill_scatter(map: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = "MillScatter"
+	var cols := int(map.get("cols", 0))
+	var rows := int(map.get("rows", 0))
+	var ts := float(map.get("tileSize", GrimSim.TILE_SIZE))
+	var clumps: Array = [[], [], []]
+	var clump_colors: Array = [[], [], []]
+	var pebbles: Array[Transform3D] = []
+	var stones: Array[Transform3D] = []
+	var twigs: Array[Transform3D] = []
+	var chips: Array[Transform3D] = []
+	var moss: Array[Transform3D] = []
+	var ferns: Array[Transform3D] = []
+	var reeds: Array[Transform3D] = []
+	var step := 11.0
+	var x := step
+	while x < float(cols - 1) * ts:
+		var z := step
+		while z < float(rows - 1) * ts:
+			var col := int(floor(x / ts))
+			var row := int(floor(z / ts))
+			var tile := _yard_tile(map, col, row)
+			if GrimSim.is_solid(tile):
+				z += step
+				continue
+			var patch := _road_fbm(x / 86.0, z / 86.0)
+			var drift := _road_fbm(x / 31.0 + 8.0, z / 31.0 - 3.0)
+			var on_path := tile == GrimSim.T_PATH or tile == GrimSim.T_BRIDGE
+			var path_border := (not on_path) and (_road_near_tile(map, x, z, GrimSim.T_PATH, 1) or _road_near_tile(map, x, z, GrimSim.T_BRIDGE, 1))
+			var near_wall := _road_near_tile(map, x, z, GrimSim.T_WALL, 1)
+			var flood := _mill_race(float(col), float(row))
+			var cover := patch * 0.62 + drift * 0.38
+			if near_wall:
+				cover += 0.16
+			if path_border:
+				cover += 0.10
+			var hx := _road_hash(x * 0.17, z * 0.13)
+			var hz := _road_hash(z * 0.19, x * 0.11)
+			var px := x + (hx - 0.5) * step * 0.85
+			var pz := z + (hz - 0.5) * step * 0.85
+			var placed := _yard_tile(map, int(floor(px / ts)), int(floor(pz / ts)))
+			if GrimSim.is_solid(placed):
+				z += step
+				continue
+			var placed_path := placed == GrimSim.T_PATH or placed == GrimSim.T_BRIDGE
+			if placed_path and not path_border and hx < 0.72:
+				z += step
+				continue
+			if placed_path and path_border:
+				if hx > 0.24:
+					var edge_pebble := 2.2 + hz * 0.8
+					pebbles.append(_scatter_xform(px, 0.0, pz, hx * TAU, edge_pebble, edge_pebble * 0.36, edge_pebble * 0.76, 0.0))
+				if hz > 0.42:
+					chips.append(_scatter_xform(px + 3.0, 0.02, pz - 2.0, hz * TAU, 1.35 + hx * 0.4, 1.0, 1.15, 0.08))
+				if hx > 0.58:
+					twigs.append(_scatter_xform(px, 0.26, pz, hz * TAU, 1.35 + hx * 0.4, 1.15, 1.45, 1.25))
+				z += step
+				continue
+			var verge := path_border or near_wall
+			if (verge or (drift > 0.52 and drift < 0.64 and cover > 0.62)) and hx > (0.84 if verge else 0.94):
+				var kind := 0 if drift < 0.42 else (2 if drift > 0.68 else 1)
+				var sc := 0.52 + hx * 0.28
+				clumps[kind].append(_scatter_xform(px, 0.0, pz, hx * TAU, sc, sc * 0.48, sc, (hz - 0.5) * 0.16))
+				clump_colors[kind].append(Color(0.42 + hx * 0.06, 0.48 + hz * 0.05, 0.30 + hx * 0.04))
+			if (verge or flood > 0.12) and hz > (0.78 if verge else 0.92):
+				var fern_scale := 0.32 + hx * 0.10
+				ferns.append(_scatter_xform(px + 7.0, 0.0, pz - 5.0, hz * TAU, fern_scale, fern_scale, fern_scale, 0.0))
+			if flood > 0.16 and hx > 0.58:
+				var reed_scale := 0.48 + hz * 0.18
+				reeds.append(_scatter_xform(px, 0.0, pz, hx * TAU, reed_scale, reed_scale, reed_scale, 0.0))
+			if cover <= 0.48 and hx > 0.74:
+				moss.append(_scatter_xform(px, 0.10, pz, hz * TAU, 1.1 + hx, 1.0, 0.95, 0.0))
+			if hx > (0.34 if verge else 0.76):
+				var ps2 := 2.05 + hz * 0.9
+				pebbles.append(_scatter_xform(px + 4.0, 0.0, pz - 3.0, hz * TAU, ps2, ps2 * 0.34, ps2 * 0.76, 0.0))
+			if (verge or drift > 0.60) and hz > (0.48 if verge else 0.80):
+				stones.append(_scatter_xform(px - 5.0, 0.0, pz + 4.0, hx * TAU, 1.6 + hz * 0.5, 0.32, 1.3, 0.0))
+			if hx > (0.48 if verge else 0.84):
+				twigs.append(_scatter_xform(px, 0.28, pz, hz * TAU, 1.35 + hx * 0.4, 1.15, 1.45, 1.25))
+			z += step
+		x += step
+	for kind in 3:
+		_add_scatter_mesh(root, _grass_clump_mesh(kind, true), clumps[kind], clump_colors[kind])
+	_add_scatter_mesh(root, _yard_pebble_mesh(), pebbles, [])
+	_add_scatter_mesh(root, _yard_stone_mesh(), stones, [])
+	_add_scatter_mesh(root, _yard_twig_mesh(), twigs, [])
+	_add_scatter_mesh(root, _yard_stone_chip_mesh(), chips, [])
+	_add_scatter_mesh(root, _moss_patch_mesh(), moss, [])
+	_add_model_scatter(root, "yard_fern", ferns)
+	_add_model_scatter(root, "road_reed", reeds)
+	return root
+
+
 func _barrow_mound_growth(root: Node3D, map: Dictionary) -> void:
 	var clumps: Array = [[], [], []]
 	var colors: Array = [[], [], []]
@@ -2036,6 +2272,10 @@ func _drawn_prop(prop: Dictionary) -> Dictionary:
 		drawn["model"] = _barrow_mesh(source, prop)
 		drawn["scale"] = _barrow_draw_scale(source, float(prop.get("scale", 1.0)))
 		return drawn
+	if _art == "mill":
+		var drawn := prop.duplicate()
+		drawn["model"] = _mill_mesh(str(prop.get("model", "")), prop)
+		return drawn
 	return prop
 
 
@@ -2077,6 +2317,38 @@ func _barrow_mesh(model_name: String, prop: Dictionary = {}) -> String:
 			return "yard_rock_a"
 		"cliff_end":
 			return "road_rock_b"
+		"torch_post":
+			return "yard_brazier"
+		"lantern_post":
+			return "yard_lantern"
+		_:
+			return model_name
+
+
+func _mill_mesh(model_name: String, prop: Dictionary = {}) -> String:
+	var hx := int(round(float(prop.get("x", 0.0))))
+	var hy := int(round(float(prop.get("y", 0.0))))
+	if model_name == "tree_dead" and ((hx + hy) & 1) == 1:
+		return "road_dead"
+	if model_name == "rock_b" and ((int(round(float(prop.get("x", 0.0)) * 0.1)) + int(round(float(prop.get("y", 0.0)) * 0.1))) & 1) == 1:
+		return "road_rock_b"
+	if model_name == "rock_c" and ((int(round(float(prop.get("x", 0.0)) * 0.07)) + int(round(float(prop.get("y", 0.0)) * 0.13))) & 1) == 1:
+		return "yard_rock_c"
+	match model_name:
+		"tree_pine":
+			return "road_dead_b"
+		"tree_dead":
+			return "yard_dead"
+		"rock_a":
+			return "road_rock_a"
+		"rock_b":
+			return "yard_rock_b"
+		"rock_c":
+			return "road_rock_c"
+		"barrel":
+			return "road_barrel"
+		"crate":
+			return "road_crate"
 		"torch_post":
 			return "yard_brazier"
 		"lantern_post":
@@ -2228,10 +2500,10 @@ func _mesh_parts(path: String) -> Array:
 	if node:
 		_collect_mesh_parts(node, Transform3D.IDENTITY, parts)
 		GrimModels.release_visual(node)
-	if ((_art == "road" or _art == "kit" or _art == "barrow") and (path.contains("road_dead") or path.contains("road_snag") or path.contains("road_alder") or path.contains("road_beech"))) or ((_art == "graveyard" or _art == "barrow") and path.contains("yard_dead")):
+	if ((_art == "road" or _art == "kit" or _art == "barrow" or _art == "mill") and (path.contains("road_dead") or path.contains("road_snag") or path.contains("road_alder") or path.contains("road_beech"))) or ((_art == "graveyard" or _art == "barrow" or _art == "mill") and path.contains("yard_dead")):
 		for part in parts:
 			_tint_bark_mesh(part["mesh"])
-	if ((_art == "road" or _art == "kit" or _art == "barrow") and (path.contains("road_rock_") or path.contains("road_lantern"))) or ((_art == "graveyard" or _art == "barrow") and (path.contains("yard_rock_") or path.contains("yard_lantern"))):
+	if ((_art == "road" or _art == "kit" or _art == "barrow" or _art == "mill") and (path.contains("road_rock_") or path.contains("road_lantern"))) or ((_art == "graveyard" or _art == "barrow" or _art == "mill") and (path.contains("yard_rock_") or path.contains("yard_lantern"))):
 		for part in parts:
 			_matte_road_mesh(part["mesh"], path.contains("lantern"))
 			if _art == "barrow" and not path.contains("lantern"):
@@ -2500,7 +2772,7 @@ func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 		if mat is BaseMaterial3D:
 			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
 			var mat_name := str(copy.resource_name).to_lower()
-			var cutout := (_art == "road" or _art == "graveyard" or _art == "kit" or _art == "barrow") and (mat_name.contains("fern") or mat_name.contains("leaf") or mat_name.contains("grass"))
+			var cutout := (_art == "road" or _art == "graveyard" or _art == "kit" or _art == "barrow" or _art == "mill") and (mat_name.contains("fern") or mat_name.contains("leaf") or mat_name.contains("grass") or mat_name.contains("reed"))
 			if cutout:
 				copy.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 				copy.alpha_scissor_threshold = 0.45
@@ -2516,12 +2788,17 @@ func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 				copy.emission = Color("#ff6a18")
 				copy.emission_energy_multiplier = 5.5
 				copy.albedo_color = Color("#ff8a28")
-			elif (_art == "road" or _art == "graveyard" or _art == "kit" or _art == "barrow") and (mat_name.contains("bark") or mat_name.contains("trunk") or mat_name.contains("dead_bark")):
+			elif (_art == "road" or _art == "graveyard" or _art == "kit" or _art == "barrow" or _art == "mill") and (mat_name.contains("bark") or mat_name.contains("trunk") or mat_name.contains("dead_bark")):
 				copy.albedo_color = Color(0.62, 0.56, 0.48) if _art == "barrow" else Color(0.40, 0.34, 0.28)
-			elif (_art == "road" or _art == "graveyard" or _art == "barrow") and (mat_name.contains("lantern") or mat_name.contains("iron")):
+			elif (_art == "road" or _art == "graveyard" or _art == "barrow" or _art == "mill") and (mat_name.contains("lantern") or mat_name.contains("iron")):
 				copy.albedo_color = Color("#26282b")
 				copy.metallic = 0.7
 				copy.roughness = 0.45
+			elif _art == "mill" and (mat_name.contains("void") or mat_name.contains("dark")):
+				copy.albedo_color = Color(0.02, 0.018, 0.016)
+				copy.roughness = 1.0
+				copy.metallic = 0.0
+				copy.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 			elif _art == "graveyard" and (mat_name.contains("thorn") or mat_name.contains("dead_bush") or mat_name.contains("grass")):
 				copy.albedo_color = Color(0.22, 0.28, 0.16)
 				copy.roughness = 0.94
@@ -2593,7 +2870,7 @@ func _apply_prop_draw(root: Node, model_name: String) -> void:
 	var shadows := _casts_shadow(model_name)
 	var small := _is_small(model_name)
 	_paint_draw(root, shadows, small)
-	if ((_art == "road" or _art == "kit" or _art == "barrow") and (model_name.begins_with("road_dead") or model_name == "road_snag" or model_name == "road_alder" or model_name == "road_beech")) or ((_art == "graveyard" or _art == "barrow") and model_name.begins_with("yard_dead")):
+	if ((_art == "road" or _art == "kit" or _art == "barrow" or _art == "mill") and (model_name.begins_with("road_dead") or model_name == "road_snag" or model_name == "road_alder" or model_name == "road_beech")) or ((_art == "graveyard" or _art == "barrow" or _art == "mill") and model_name.begins_with("yard_dead")):
 		_darken_bark(root)
 	if _art == "barrow" and (model_name.begins_with("road_rock") or model_name.begins_with("yard_rock")):
 		_darken_barrow_rock_node(root)
@@ -2633,7 +2910,7 @@ func _paint_draw(node: Node, shadows: bool, small: bool) -> void:
 
 
 func _maybe_light(node: Node3D, prop: Dictionary) -> bool:
-	if _lights >= (40 if _art == "crypt" else (28 if _art == "road" or _art == "barrow" else 16)):
+	if _lights >= (40 if _art == "crypt" else (28 if _art == "road" or _art == "barrow" or _art == "mill" else 16)):
 		return false
 	var light := str(prop.get("light", ""))
 	var kind := str(prop.get("kind", ""))
@@ -2645,23 +2922,24 @@ func _maybe_light(node: Node3D, prop: Dictionary) -> bool:
 	var yard := _art == "graveyard"
 	var road := _art == "road"
 	var barrow := _art == "barrow"
+	var mill := _art == "mill"
 	var crypt := _art == "crypt"
 	var omni := OmniLight3D.new()
-	omni.light_color = Color("#ff7820") if town or yard or road or barrow or crypt else (Color("#ffc090") if light != "lantern" else Color("#ffd8a8"))
-	# Grimhaven tiles are 32 world units. Town, graveyard, North Road, Barrow Downs, and crypt fires need a wide, hot pool
+	omni.light_color = Color("#ff7820") if town or yard or road or barrow or mill or crypt else (Color("#ffc090") if light != "lantern" else Color("#ffd8a8"))
+	# Grimhaven tiles are 32 world units. Town, graveyard, North Road, Barrow Downs, the mill, and crypt fires need a wide, hot pool
 	# so the orange fire reads across several tiles against the cool rain ambient.
-	omni.light_energy = 18.0 if town or yard or road or barrow else (20.0 if crypt else 1.6)
-	omni.omni_range = 280.0 if town or yard or road or barrow or crypt else 96.0
-	omni.omni_attenuation = 1.15 if town or yard or road or barrow or crypt else 1.0
-	omni.light_specular = 0.85 if town or yard or road or barrow or crypt else 0.5
+	omni.light_energy = 18.0 if town or yard or road or barrow or mill else (20.0 if crypt else 1.6)
+	omni.omni_range = 280.0 if town or yard or road or barrow or mill or crypt else 96.0
+	omni.omni_attenuation = 1.15 if town or yard or road or barrow or mill or crypt else 1.0
+	omni.light_specular = 0.85 if town or yard or road or barrow or mill or crypt else 0.5
 	omni.shadow_enabled = road
-	var lantern := (yard or road or barrow) and (light == "lantern" or model_name == "yard_lantern" or model_name == "road_lantern")
+	var lantern := (yard or road or barrow or mill) and (light == "lantern" or model_name == "yard_lantern" or model_name == "road_lantern" or model_name == "lantern_post")
 	# Lantern cage hangs off the curved arm. Braziers keep the coal bed.
-	omni.position = Vector3(9.0 if lantern else 0.0, 40.0 if lantern else (28.0 if town or yard or road or barrow or crypt else 16.0), 0)
+	omni.position = Vector3(9.0 if lantern else 0.0, 40.0 if lantern else (28.0 if town or yard or road or barrow or mill or crypt else 16.0), 0)
 	node.add_child(omni)
 	if lantern:
 		node.add_child(_lantern_glow())
-	elif town or yard or road or barrow or crypt:
+	elif town or yard or road or barrow or mill or crypt:
 		node.add_child(_flame_glow())
 	_lights += 1
 	return true

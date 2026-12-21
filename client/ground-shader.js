@@ -11,7 +11,7 @@ export const GROUND_SAMPLERS = {
   kit: ["uTownCobble", "uTownDirt", "uTownEarth", "uTownCobbleH", "uTownDirtH", "uTownEarthH", "uTownCobbleAO", "uTownDirtAO", "uTownEarthAO"],
   road: ["uRoadGrass", "uRoadMud", "uRoadBank", "uRoadStone", "uRoadGrassH", "uRoadMudH", "uRoadBankH", "uRoadStoneH", "uRoadWaterN"],
   barrow: ["uBarrowEarth", "uBarrowPath", "uBarrowMoss", "uBarrowStone"],
-  mill: ["uMud", "uMillFlood", "uCryptFloor", "uMoss", "uWood"],
+  mill: ["uMillMud", "uMillMoss", "uMillPlank", "uMillWater", "uMillMudH", "uMillMossH", "uMillPlankH", "uMillWaterN"],
   gallows: ["uMoss", "uGrave", "uMud", "uDirt"],
   "": ["uGrass", "uDirt", "uStone", "uCrypt", "uWood"],
 };
@@ -62,6 +62,12 @@ roughnessFactor = mix(roughnessFactor, 0.08, max(wetPatch, roadPuddle) * 0.9);`;
     return `#include <roughnessmap_fragment>
 float wetPatch = smoothstep(0.32, 0.72, yardNoise(vWorld / 64.0));
 roughnessFactor = mix(roughnessFactor, 0.24, wetPatch * 0.72);`;
+  }
+  if (mode === "mill") {
+    return `#include <roughnessmap_fragment>
+float wetPatch = smoothstep(0.32, 0.72, yardNoise(vWorld / 58.0));
+float pond = smoothstep(0.28, 0.78, vFlood);
+roughnessFactor = mix(roughnessFactor, 0.07, max(wetPatch * 0.72, pond));`;
   }
   return "#include <roughnessmap_fragment>";
 }
@@ -275,51 +281,50 @@ col = mix(col, col * vec3(0.42, 0.48, 0.52), puddle);
 col *= mix(0.84, 1.0, mix(eh, ph, pathT));
 diffuseColor.rgb = col;`;
 
-const MILL_COLOR = `float nWide = yardNoise(vWorld / 260.0);
-float nMid = yardNoise(mat2(0.7, -0.72, 0.72, 0.7) * (vWorld / 92.0));
-vec2 mA = vWorld / 96.0;
-vec2 mB = mat2(0.8, -0.6, 0.6, 0.8) * (vWorld / 230.0);
-vec3 mud = texture2D(uMud, mA).rgb * 0.62 + texture2D(uMillFlood, mB).rgb * 0.38;
-mud *= mix(vec3(1.2, 0.9, 0.62), vec3(0.95, 0.82, 0.66), smoothstep(0.3, 0.72, nWide));
-mud *= 0.82 + (nMid - 0.5) * 0.08;
-vec2 sA = vWorld / 170.0;
-vec2 sB = mat2(0.82, -0.57, 0.57, 0.82) * (vWorld / 320.0);
-vec3 flagM = texture2D(uCryptFloor, sA).rgb * 0.58 + texture2D(uMoss, sB).rgb * 0.42;
-flagM *= vec3(0.78, 0.84, 0.72);
-float stones = yardNoise(mat2(0.66, -0.75, 0.75, 0.66) * (vWorld / 54.0));
-vec3 earth = mix(mud, flagM, smoothstep(0.42, 0.72, stones) * 0.72);
-vec2 warp = vWorld + vec2(yardNoise(vWorld / 140.0) - 0.5, yardNoise(vWorld.yx / 120.0) - 0.5) * 48.0;
-float along = warp.x * 0.55 + warp.y * 0.84;
-float across = -warp.x * 0.84 + warp.y * 0.55;
-vec3 plank = texture2D(uWood, vec2(along / 46.0, across / 20.0)).rgb;
-plank *= vec3(1.05, 0.78, 0.5);
-float board = yardNoise(vec2(along / 70.0, across / 18.0));
-float plankMask = smoothstep(0.25, 0.75, vBlend.x) * smoothstep(0.34, 0.68, board);
-earth = mix(earth, plank, plankMask * 0.85);
-earth *= vec3(0.78, 0.7, 0.6);
-float race = clamp(vFlood, 0.0, 1.0);
-vec2 bedA = vWorld / 78.0;
-vec2 bedB = mat2(0.84, -0.54, 0.54, 0.84) * (vWorld / 36.0);
-vec3 silt = texture2D(uMud, bedA).rgb * 0.7 + texture2D(uMillFlood, bedB).rgb * 0.3;
-silt *= vec3(1.45, 1.18, 0.78);
-float crack = yardNoise(vWorld / 13.0);
-float crackB = yardNoise(mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 8.5));
-float fissure = smoothstep(0.47, 0.53, crack) * smoothstep(0.42, 0.58, crackB);
-silt = mix(silt, silt * vec3(0.42, 0.36, 0.3), fissure * 0.7);
-float peb = yardNoise(vWorld / 6.8 + vec2(2.0, 5.0));
-float pebB = yardNoise(vWorld / 3.6);
-float cobble = smoothstep(0.64, 0.8, peb) * smoothstep(0.35, 0.7, pebB);
-vec3 cob = texture2D(uCryptFloor, vWorld / 34.0).rgb * vec3(0.9, 0.84, 0.72);
-silt = mix(silt, cob, cobble * race * 0.6);
-vec3 mossBed = texture2D(uMoss, vWorld / 52.0).rgb * vec3(0.62, 0.78, 0.52);
-float bankMoss = smoothstep(0.12, 0.42, race) * (1.0 - smoothstep(0.58, 0.9, race));
-vec3 bed = mix(silt, mossBed, bankMoss * 0.5);
-bed *= 0.78 + (nMid - 0.5) * 0.06;
-vec3 bankMud = earth * vec3(0.88, 0.92, 0.84);
-float bank = smoothstep(0.04, 0.36, race);
-float channel = smoothstep(0.28, 0.72, race);
-vec3 col = mix(earth, mix(bankMud, bed, channel), bank);
-col *= 0.96;
+const MILL_COLOR = `vec2 mA = vWorld / 86.0;
+vec2 mB = mat2(0.80, -0.60, 0.60, 0.80) * (vWorld / 188.0);
+vec2 mC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
+vec3 mud = texture2D(uMillMud, mA).rgb * 0.58
+  + texture2D(uMillMud, mB).rgb * 0.28
+  + texture2D(uMillMud, mC).rgb * 0.14;
+mud *= vec3(0.78, 0.64, 0.46);
+vec2 oA = vWorld / 92.0;
+vec2 oB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 176.0);
+vec3 moss = texture2D(uMillMoss, oA).rgb * 0.64 + texture2D(uMillMoss, oB).rgb * 0.36;
+moss *= vec3(0.52, 0.58, 0.42);
+vec2 pA = vWorld / 74.0;
+vec2 pB = mat2(0.82, -0.57, 0.57, 0.82) * (vWorld / 156.0);
+vec3 plank = texture2D(uMillPlank, pA).rgb * 0.64 + texture2D(uMillPlank, pB).rgb * 0.36;
+plank *= vec3(0.92, 0.74, 0.50);
+vec2 wA = vWorld / 68.0;
+vec3 water = texture2D(uMillWater, wA).rgb * vec3(0.28, 0.42, 0.48);
+vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 64.0) - 0.5) * 150.0;
+float fbm = yardNoise(warp / 22.0) * 0.52 + yardNoise(warp / 11.0) * 0.30 + yardNoise(warp / 6.0) * 0.18;
+float pathMask = clamp(vBlend.x + (fbm - 0.5) * 1.45, 0.0, 1.0);
+float mossT = smoothstep(0.36, 0.64, yardNoise(vWorld / 48.0)) * (1.0 - pathMask);
+float mh = texture2D(uMillMudH, vWorld / 86.0).r;
+float oh = texture2D(uMillMossH, vWorld / 92.0).r;
+float ph = texture2D(uMillPlankH, vWorld / 74.0).r;
+float mossBlend = smoothstep(0.18, 0.82, mossT);
+vec3 col = mix(mud, moss, mossBlend);
+float pathT = smoothstep(0.16, 0.84, pathMask);
+float wa = mix(mh, oh, mossBlend) + (1.0 - pathT);
+float wb = ph + pathT;
+float hm = max(wa, wb) - 0.18;
+pathT = max(wb - hm, 0.0) / max(max(wa - hm, 0.0) + max(wb - hm, 0.0), 1e-4);
+col = mix(col, plank, pathT);
+float flood = clamp(vFlood + (yardNoise(warp / 28.0) - 0.5) * 0.45, 0.0, 1.0);
+float shore = smoothstep(0.04, 0.28, flood);
+float pond = smoothstep(0.22, 0.68, flood);
+col = mix(col, mud * vec3(0.62, 0.70, 0.68), shore * (1.0 - pond));
+vec3 nWater = texture2D(uMillWaterN, vWorld / 68.0).rgb;
+vec3 deep = vec3(0.045, 0.095, 0.115) + water * vec3(0.55, 0.78, 0.86) + vec3(0.02, 0.04, 0.045) * (nWater.r - 0.5);
+col = mix(col, deep, pond);
+float wet = yardNoise(vWorld / 54.0);
+col *= mix(vec3(1.0), vec3(0.58, 0.66, 0.72), smoothstep(0.34, 0.74, wet) * 0.52);
+float puddle = smoothstep(0.56, 0.78, yardNoise(vWorld / 50.0)) * (1.0 - pathT) * (1.0 - pond);
+puddle *= smoothstep(0.30, 0.62, 1.0 - mh);
+col = mix(col, col * vec3(0.36, 0.44, 0.50), puddle);
 diffuseColor.rgb = col;`;
 
 const GALLOWS_COLOR = `vec2 fA = vWorld / 168.0;
