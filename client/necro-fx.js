@@ -1,11 +1,11 @@
-// Spawn cracks, spinning bone shards, skeleton arrows, corpse bursts, impact puffs,
-// Bone Cage, Soul Drain, Curse of Rot, and Grave Command. A few clones are reused.
-// Nothing here changes damage or timing on the server.
+// Spawn cracks, bone golem summoning circles, spinning bone shards, skeleton arrows,
+// corpse bursts, impact puffs, Bone Cage, Soul Drain, Curse of Rot, and Grave Command.
+// A few clones are reused. Nothing here changes damage or timing on the server.
 
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { assetUrl } from "./asset-url.js";
-import { BONE_CAGE_FX_URL, BONE_VOLLEY_URL, CHARNEL_FX_URL, CURSE_ROT_FX_URL, GRAVE_COMMAND_FX_URL, SKELETON_ARROW_URL, SOUL_DRAIN_FX_URL, SPAWN_FX_URL } from "./looks.js";
+import { BONE_CAGE_FX_URL, BONE_VOLLEY_URL, CHARNEL_FX_URL, CURSE_ROT_FX_URL, GOLEM_SPAWN_FX_URL, GRAVE_COMMAND_FX_URL, SKELETON_ARROW_URL, SOUL_DRAIN_FX_URL, SPAWN_FX_URL } from "./looks.js";
 import {
   IMPACT_SHEET,
   SPAWN_BURST,
@@ -35,6 +35,7 @@ export const COMMAND_GAME_RADIUS = 32;
 export const COMMAND_BUFF = 8;
 const UNIT = CAGE_GAME_RADIUS / CAGE_AUTHORED_RADIUS;
 const POOL_SPAWN = 8;
+const POOL_GOLEM_SPAWN = 4;
 const POOL_BONE = 24;
 const POOL_ARROW = 16;
 const POOL_CHARNEL = 6;
@@ -63,6 +64,9 @@ const TEX = {
   rotWisp: "/textures/fx_rot_wisp.png",
   commandRing: "/textures/fx_grave_command_ring.png",
   commandChevron: "/textures/fx_grave_chevron.png",
+  golemRune: "/textures/fx_bone_golem_rune.png",
+  golemVortex: "/textures/fx_bone_golem_vortex.png",
+  golemShard: "/textures/fx_bone_golem_shard.png",
 };
 
 // First foe on the drain line, otherwise the beam endpoint.
@@ -121,6 +125,7 @@ export function createNecroFx(parent) {
   }
 
   const spawns = [];
+  const golemSpawns = [];
   const bones = [];
   const arrows = [];
   const charnels = [];
@@ -136,6 +141,7 @@ export function createNecroFx(parent) {
   const curseByTarget = new Map();
   const commandByCaster = new Map();
   let spawnReady = null;
+  let golemSpawnReady = null;
   let boneReady = null;
   let arrowReady = null;
   let charnelReady = null;
@@ -157,6 +163,7 @@ export function createNecroFx(parent) {
       if (name.startsWith("Soul")) return name;
       if (name.startsWith("Curse")) return name;
       if (name.startsWith("Command")) return name;
+      if (name === "RuneCircle" || name === "RunePulse" || name.startsWith("VortexRibbon") || name.startsWith("BoneShard")) return name;
       current = current.parent;
     }
     return "";
@@ -204,6 +211,22 @@ export function createNecroFx(parent) {
       if (uv) remapCellToUnit(uv);
     });
     spawnReady = src;
+  }
+
+  function prepareGolemSpawn(src) {
+    if (golemSpawnReady || !src) return;
+    golemSpawnReady = src;
+  }
+
+  function paintGolemSpawn(root) {
+    root.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const label = fxLabel(obj);
+      if ((label === "RuneCircle" || label === "RunePulse") && textures.golemRune) obj.material.map = textures.golemRune;
+      if (label.startsWith("VortexRibbon") && textures.golemVortex) obj.material.map = textures.golemVortex;
+      if (label.startsWith("BoneShard") && textures.golemShard) obj.material.map = textures.golemShard;
+      obj.material.needsUpdate = true;
+    });
   }
 
   function fitLength(src, length) {
@@ -338,6 +361,19 @@ export function createNecroFx(parent) {
     group.add(root);
     group.visible = false;
     group.userData.fx = "spawn";
+    parent.add(group);
+    return { group, root, rig, age: 0 };
+  }
+
+  function makeGolemSpawn(src) {
+    prepareGolemSpawn(src);
+    const root = cloneGraphic(src);
+    paintGolemSpawn(root);
+    const rig = playClip(root, src.animations, "Spawn", true);
+    const group = new THREE.Group();
+    group.add(root);
+    group.visible = false;
+    group.userData.fx = "golem_spawn";
     parent.add(group);
     return { group, root, rig, age: 0 };
   }
@@ -560,6 +596,32 @@ export function createNecroFx(parent) {
     spawns.push(item);
   }
 
+  function golemBurst(x, z, scale, template) {
+    if (!template) return;
+    prepareGolemSpawn(template);
+    let item = take(golemSpawns, null);
+    if (!item) {
+      if (golemSpawns.length >= POOL_GOLEM_SPAWN) item = golemSpawns[0];
+      else item = take(golemSpawns, () => makeGolemSpawn(template));
+    }
+    if (!item) return;
+    paintGolemSpawn(item.root);
+    const fit = Number.isFinite(scale) && scale > 0 ? scale : 22;
+    item.root.scale.setScalar(fit);
+    item.root.position.set(0, 0, 0);
+    item.group.position.set(x, 0.2, z);
+    item.group.visible = true;
+    item.age = 0;
+    if (item.rig) {
+      item.rig.action.reset();
+      item.rig.action.setLoop(THREE.LoopOnce, 1);
+      item.rig.action.clampWhenFinished = true;
+      item.rig.action.play();
+    }
+    golemSpawns.splice(golemSpawns.indexOf(item), 1);
+    golemSpawns.push(item);
+  }
+
   function detonate(x, z, radius, template) {
     if (!template || !Number.isFinite(x) || !Number.isFinite(z)) return;
     prepareCharnel(template);
@@ -615,6 +677,15 @@ export function createNecroFx(parent) {
       }
     });
     const dur = clip && clip.duration ? clip.duration : 1.2;
+    if (time >= dur - 0.001 || item.age > dur + 0.05) item.group.visible = false;
+  }
+
+  function stepGolemSpawn(item, dt) {
+    item.age += dt;
+    if (item.rig) item.rig.mixer.update(dt);
+    const time = item.rig ? item.rig.action.time : item.age;
+    const clip = item.rig && item.rig.action.getClip();
+    const dur = clip && clip.duration ? clip.duration : 1.333;
     if (time >= dur - 0.001 || item.age > dur + 0.05) item.group.visible = false;
   }
 
@@ -1066,6 +1137,7 @@ export function createNecroFx(parent) {
 
   function update(dt, camera, templates, view) {
     const spawnSrc = templates(SPAWN_FX_URL);
+    const golemSpawnSrc = templates(GOLEM_SPAWN_FX_URL);
     const boneSrc = templates(BONE_VOLLEY_URL);
     const arrowSrc = templates(SKELETON_ARROW_URL);
     const charnelSrc = templates(CHARNEL_FX_URL);
@@ -1074,6 +1146,7 @@ export function createNecroFx(parent) {
     const curseSrc = templates(CURSE_ROT_FX_URL);
     const commandSrc = templates(GRAVE_COMMAND_FX_URL);
     if (spawnSrc) prepareSpawn(spawnSrc);
+    if (golemSpawnSrc) prepareGolemSpawn(golemSpawnSrc);
     if (boneSrc) prepareBone(boneSrc);
     if (arrowSrc) prepareArrow(arrowSrc);
     if (charnelSrc) prepareCharnel(charnelSrc);
@@ -1083,6 +1156,7 @@ export function createNecroFx(parent) {
     if (commandSrc) prepareCommand(commandSrc);
     if (view) follow(view);
     for (const item of spawns) if (item.group.visible) stepSpawn(item, dt);
+    for (const item of golemSpawns) if (item.group.visible) stepGolemSpawn(item, dt);
     for (const item of charnels) if (item.group.visible) stepCharnel(item, dt, camera);
     for (const item of cages) if (item.group.visible) stepCage(item, dt);
     for (const item of drains) if (item.group.visible) stepDrain(item, dt);
@@ -1093,7 +1167,7 @@ export function createNecroFx(parent) {
     for (const item of impacts) if (item.sprite.visible) stepImpact(item, dt);
   }
 
-  return { burst, detonate, cage, drain, curse, command, commanded, follow, clear, syncBones, syncArrows, update, puff };
+  return { burst, golemBurst, detonate, cage, drain, curse, command, commanded, follow, clear, syncBones, syncArrows, update, puff };
 }
 
 const _drainDir = new THREE.Vector3();

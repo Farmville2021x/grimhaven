@@ -150,6 +150,13 @@ export const SKILL_CLIPS = {
     duration: 0.966667,
     impact: 0.552,
   },
+  bone_golem: {
+    clip: "Skill_necro_bone_golem",
+    gem: "bone_golem",
+    style: "necro",
+    duration: 1.066667,
+    impact: 0.5,
+  },
 };
 
 // The 25 bones the skill clips animate, in the orc rig's names.

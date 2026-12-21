@@ -84,6 +84,15 @@ export const RIGS = {
     runClip: "Walk",
     attack: { clip: "Attack", from: 0, to: 0.8 },
   },
+  // Walk extras.groundSpeed_mps is 2.4. Attack is 1.2 s.
+  boneGolem: {
+    walk: 2.4,
+    run: 2.4,
+    idle: "Idle",
+    walkClip: "Walk",
+    runClip: "Walk",
+    attack: { clip: "Attack", from: 0, to: 1.2 },
+  },
   rat: {
     walk: 1.6,
     run: 3.2,

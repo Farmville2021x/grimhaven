@@ -34,7 +34,7 @@ import {
   markMapsDirty,
   readGpuInfo,
 } from "./tex-budget.js";
-import { ACTORS, BONE_CAGE_FX_URL, BONE_VOLLEY_URL, CHARNEL_FX_URL, CURSE_ROT_FX_URL, GRAVE_COMMAND_FX_URL, NECRO_CLIPS_URL, PROP_URLS, SKELETON_ARROW_URL, SOUL_DRAIN_FX_URL, SPAWN_FX_URL, lookForEnemy, lookForMinion, lookForNpc, modelUrls, resolveClassLook, risenMinionRig, styleForLook, titleModelUrls } from "./looks.js";
+import { ACTORS, BONE_CAGE_FX_URL, BONE_VOLLEY_URL, CHARNEL_FX_URL, CURSE_ROT_FX_URL, GOLEM_SPAWN_FX_URL, GRAVE_COMMAND_FX_URL, NECRO_CLIPS_URL, PROP_URLS, SKELETON_ARROW_URL, SOUL_DRAIN_FX_URL, SPAWN_FX_URL, lookForEnemy, lookForMinion, lookForNpc, modelUrls, resolveClassLook, risenMinionRig, styleForLook, titleModelUrls } from "./looks.js";
 import { createNecroFx } from "./necro-fx.js";
 import { measureStep } from "./motion.js";
 import { stepTownNpc, townNpcAim } from "./npc-anim.js";
@@ -3516,11 +3516,14 @@ function syncActors(view, dt) {
       rallyMinion(born, view.time || 0);
     }
     if (born && risenMinionRig(born.userData.rig) && !born.userData.spawnMarked && !minion.dead) {
-      const fx = templates.get(SPAWN_FX_URL);
+      const golem = born.userData.rig === "boneGolem";
+      const fxUrl = golem ? GOLEM_SPAWN_FX_URL : SPAWN_FX_URL;
+      const fx = templates.get(fxUrl);
       if (fx) {
         born.userData.spawnMarked = true;
-        necroEffects().burst(x, z, born.userData.modelScale, fx);
-      } else if (modelState(SPAWN_FX_URL) === "missing") {
+        if (golem) necroEffects().golemBurst(x, z, born.userData.modelScale, fx);
+        else necroEffects().burst(x, z, born.userData.modelScale, fx);
+      } else if (modelState(fxUrl) === "missing") {
         born.userData.spawnMarked = true;
       }
     }

@@ -65,6 +65,7 @@ export const ATTACK_CLIPS = {
     soul_drain: { necro: 1 },
     curse_of_rot: { necro: 0.9 },
     grave_command: { necro: 0.9667 },
+    bone_golem: { necro: 1.0667 },
   },
 };
 

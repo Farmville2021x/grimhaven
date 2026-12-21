@@ -165,6 +165,7 @@ test("batch 4 bow and spell skills keep their authored clip lengths", () => {
   assert.equal(skillAttackDuration("wyrmgall_arrow", "bow", "ranger"), 0.9333);
   assert.equal(skillAttackDuration("ricochet_shot", "bow", "ranger"), 0.8);
   assert.equal(skillAttackDuration("storm_chain", "magic", "mage"), 0.8333);
+  assert.equal(skillAttackDuration("bone_golem", "necro", "necromancer"), 1.0667);
   const wyrm = skillPlayback("wyrmgall_arrow", "bow", "ranger", 0.5);
   assert.ok(wyrm.cooldown + 1e-9 >= wyrm.duration / ATTACK_RATE_MAX);
   const storm = skillPlayback("storm_chain", "magic", "mage", 0.367);
