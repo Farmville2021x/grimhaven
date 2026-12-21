@@ -1462,6 +1462,9 @@ func _mill_scatter(map: Dictionary) -> Node3D:
 			var path_border := (not on_path) and (_road_near_tile(map, x, z, GrimSim.T_PATH, 1) or _road_near_tile(map, x, z, GrimSim.T_BRIDGE, 1))
 			var near_wall := _road_near_tile(map, x, z, GrimSim.T_WALL, 1)
 			var flood := _mill_race(float(col), float(row))
+			if flood > 0.42:
+				z += step
+				continue
 			var cover := patch * 0.62 + drift * 0.38
 			if near_wall:
 				cover += 0.16
@@ -1490,19 +1493,17 @@ func _mill_scatter(map: Dictionary) -> Node3D:
 				z += step
 				continue
 			var verge := path_border or near_wall
-			if (verge or (drift > 0.52 and drift < 0.64 and cover > 0.62)) and hx > (0.84 if verge else 0.94):
+			if (verge or (drift > 0.46 and drift < 0.7 and cover > 0.5)) and hx > (0.62 if verge else 0.78) and flood < 0.2:
 				var kind := 0 if drift < 0.42 else (2 if drift > 0.68 else 1)
 				var sc := 0.52 + hx * 0.28
 				clumps[kind].append(_scatter_xform(px, 0.0, pz, hx * TAU, sc, sc * 0.48, sc, (hz - 0.5) * 0.16))
 				clump_colors[kind].append(Color(0.42 + hx * 0.06, 0.48 + hz * 0.05, 0.30 + hx * 0.04))
-			if (verge or flood > 0.12) and hz > (0.78 if verge else 0.92):
+			if verge and flood < 0.2 and hz > 0.82:
 				var fern_scale := 0.32 + hx * 0.10
 				ferns.append(_scatter_xform(px + 7.0, 0.0, pz - 5.0, hz * TAU, fern_scale, fern_scale, fern_scale, 0.0))
-			if flood > 0.16 and hx > 0.58:
-				var reed_scale := 0.48 + hz * 0.18
+			if flood > 0.08 and flood < 0.42 and hx > 0.55:
+				var reed_scale := 0.62 + hz * 0.28
 				reeds.append(_scatter_xform(px, 0.0, pz, hx * TAU, reed_scale, reed_scale, reed_scale, 0.0))
-			if cover <= 0.48 and hx > 0.74:
-				moss.append(_scatter_xform(px, 0.10, pz, hz * TAU, 1.1 + hx, 1.0, 0.95, 0.0))
 			if hx > (0.34 if verge else 0.76):
 				var ps2 := 2.05 + hz * 0.9
 				pebbles.append(_scatter_xform(px + 4.0, 0.0, pz - 3.0, hz * TAU, ps2, ps2 * 0.34, ps2 * 0.76, 0.0))
@@ -1518,7 +1519,6 @@ func _mill_scatter(map: Dictionary) -> Node3D:
 	_add_scatter_mesh(root, _yard_stone_mesh(), stones, [])
 	_add_scatter_mesh(root, _mill_twig_mesh(), twigs, [])
 	_add_scatter_mesh(root, _yard_stone_chip_mesh(), chips, [])
-	_add_scatter_mesh(root, _moss_patch_mesh(), moss, [])
 	_add_model_scatter(root, "yard_fern", ferns)
 	_add_model_scatter(root, "road_reed", reeds)
 	return root

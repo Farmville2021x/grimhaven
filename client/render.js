@@ -569,20 +569,20 @@ function tuneMood(view) {
   // The drowned mill is a damp marsh under overcast twilight. Lanterns keep the warm notes.
   // Gallows Road is dusk-wood: cool fog, a dark lane, warm lanterns.
   // Town is an overcast sanctuary: cool sky, grounded shadows, warm firelight, still readable.
-  const fog = gallows ? 0x1c2630 : mill ? 0x1c282c : barrow ? 0x243444 : cryptZone ? 0x141c26 : road ? 0x243848 : yard ? 0x243444 : crypt ? 0x1a1824 : town ? 0x243140 : 0x243848;
-  hemi.intensity = gallows ? 0.92 : mill ? 1.02 : barrow ? 0.92 : cryptZone ? 0.58 : road ? 0.96 : yard ? 0.94 : crypt ? 0.45 : town ? 0.78 : 0.85;
-  hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xa8bcc4 : barrow ? 0x9aadc0 : cryptZone ? 0xb7c4dc : road ? 0xb4c8dc : yard ? 0x8aa0b4 : crypt ? 0x8a84b0 : town ? 0x6a7e96 : 0xa4c4ec);
+  const fog = gallows ? 0x1c2630 : mill ? 0x243848 : barrow ? 0x243444 : cryptZone ? 0x141c26 : road ? 0x243848 : yard ? 0x243444 : crypt ? 0x1a1824 : town ? 0x243140 : 0x243848;
+  hemi.intensity = gallows ? 0.92 : mill ? 1.08 : barrow ? 0.92 : cryptZone ? 0.58 : road ? 0.96 : yard ? 0.94 : crypt ? 0.45 : town ? 0.78 : 0.85;
+  hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xb4c8dc : barrow ? 0x9aadc0 : cryptZone ? 0xb7c4dc : road ? 0xb4c8dc : yard ? 0x8aa0b4 : crypt ? 0x8a84b0 : town ? 0x6a7e96 : 0xa4c4ec);
   hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x2a2820 : barrow ? 0x2a241c : cryptZone ? 0x3a3024 : road ? 0x2c2822 : yard ? 0x3a3228 : town ? 0x3a3228 : crypt ? 0x2c261e : 0x3a3026);
-  keyLight.intensity = gallows ? 1.05 : mill ? 1.12 : barrow ? 1.10 : cryptZone ? 0.68 : road ? 1.22 : yard ? 1.12 : crypt ? 0.5 : town ? 1.08 : 1.05;
+  keyLight.intensity = gallows ? 1.05 : mill ? 1.32 : barrow ? 1.10 : cryptZone ? 0.68 : road ? 1.22 : yard ? 1.12 : crypt ? 0.5 : town ? 1.08 : 1.05;
   if (rimLight) {
     rimLight.intensity = cryptZone ? 0.42 : town ? 0.22 : 0.15;
     rimLight.position.set(view.camera.x + 80, 110, view.camera.y + 70);
     rimLight.target.position.set(view.camera.x, 0, view.camera.y);
     rimLight.target.updateMatrixWorld();
   }
-  keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xc9d6de : barrow ? 0xd0dae6 : cryptZone ? 0xe4eaf6 : road ? 0xd0deee : yard ? 0xc5d4e6 : crypt ? 0xd0c4e8 : town ? 0xc5d4e6 : 0xb7d4f4);
+  keyLight.color.set(gallows ? 0xc3d0de : mill ? 0xd8e4ee : barrow ? 0xd0dae6 : cryptZone ? 0xe4eaf6 : road ? 0xd0deee : yard ? 0xc5d4e6 : crypt ? 0xd0c4e8 : town ? 0xc5d4e6 : 0xb7d4f4);
   if (renderer) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  scene.fog.density = gallows ? 0.00132 : mill ? 0.00118 : barrow ? 0.00135 : cryptZone ? 0.00092 : road ? 0.00098 : yard ? 0.00105 : crypt ? 0.0024 : town ? 0.00118 : 0.00105;
+  scene.fog.density = gallows ? 0.00132 : mill ? 0.00092 : barrow ? 0.00135 : cryptZone ? 0.00092 : road ? 0.00098 : yard ? 0.00105 : crypt ? 0.0024 : town ? 0.00118 : 0.00105;
   if (renderer) {
     renderer.toneMapping = town || cryptZone || yard || road || barrow ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
     renderer.toneMappingExposure = town ? 1.18 : cryptZone ? 1.08 : yard ? 1.16 : road ? 1.12 : barrow ? 1.08 : 1;
@@ -1795,6 +1795,7 @@ function scatterMillGrass(map) {
       const nearWall = roadNearTile(map, x, z, T.WALL, 1);
       const anchored = nearAnchor(x, z, 78);
       const flood = millRace(col, row);
+      if (flood > 0.42) continue;
       let cover = patch * 0.62 + drift * 0.38;
       if (anchored || nearWall) cover += 0.16;
       if (pathBorder) cover += 0.10;
@@ -1813,14 +1814,13 @@ function scatterMillGrass(map) {
         continue;
       }
       const verge = pathBorder || nearWall || anchored;
-      if ((verge || (drift > 0.52 && drift < 0.64 && cover > 0.62)) && hx > (verge ? 0.84 : 0.94)) {
+      if ((verge || (drift > 0.46 && drift < 0.7 && cover > 0.5)) && hx > (verge ? 0.62 : 0.78) && flood < 0.2) {
         const kind = drift < 0.42 ? 0 : drift > 0.68 ? 2 : 1;
         const sc = 0.52 + hx * 0.28;
         clumps[kind].push([px, 0, pz, hx * Math.PI * 2, sc, sc * 0.48, 0.58 + hx * 0.06]);
       }
-      if ((verge || flood > 0.12) && hz > (verge ? 0.78 : 0.92)) ferns.push([px + 7, 0, pz - 5, hz * Math.PI * 2, 0.32 + hx * 0.10]);
-      if (flood > 0.16 && hx > 0.58) reeds.push([px, 0, pz, hx * Math.PI * 2, 0.48 + hz * 0.18]);
-      if (cover <= 0.48 && hx > 0.74) moss.push([px, 0.10, pz, hz * Math.PI * 2, 1.1 + hx]);
+      if (verge && flood < 0.2 && hz > 0.82) ferns.push([px + 7, 0, pz - 5, hz * Math.PI * 2, 0.32 + hx * 0.10]);
+      if (flood > 0.08 && flood < 0.42 && hx > 0.55) reeds.push([px, 0, pz, hx * Math.PI * 2, 0.62 + hz * 0.28]);
       if (hx > (verge ? 0.34 : 0.76)) pebbles.push([px + 4, 0, pz - 3, hz * Math.PI * 2, 2.05 + hz * 0.9]);
       if ((verge || drift > 0.60) && hz > (verge ? 0.48 : 0.80)) stones.push([px - 5, 0, pz + 4, hx * Math.PI * 2, 1.6 + hz * 0.5]);
       if (hx > (verge ? 0.48 : 0.84)) twigs.push([px, 0.05, pz, hz * Math.PI * 2, 0.72 + hx * 0.28, 0.55 + hz * 0.22]);
@@ -1859,7 +1859,6 @@ function scatterMillGrass(map) {
   add(new THREE.SphereGeometry(1.8, 6, 4), new THREE.MeshStandardMaterial({ color: 0x45483e, roughness: 0.94 }), stones, "stone");
   add(new THREE.CylinderGeometry(0.05, 0.11, 4.6, 5), new THREE.MeshStandardMaterial({ color: 0x2a1c12, roughness: 0.94 }), twigs, "twig");
   add(new THREE.CircleGeometry(1.15, 5), new THREE.MeshStandardMaterial({ color: 0x4a463e, roughness: 0.96, side: THREE.DoubleSide }), chips, "chip");
-  add(new THREE.CircleGeometry(1.45, 6), new THREE.MeshStandardMaterial({ color: 0x1a2412, roughness: 0.96, side: THREE.DoubleSide }), moss, "moss");
   terrainGroup.userData.millFerns = ferns;
   terrainGroup.userData.millReeds = reeds;
   placeMillPlantScatter(map);

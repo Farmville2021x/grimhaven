@@ -36,16 +36,16 @@ func _ready() -> void:
 	var mood := GameData.zone_mood("drowned_mill", "mill")
 	environment.background_color = mood["fog"]
 	environment.fog_light_color = mood["fog"]
-	environment.fog_density = float(mood["density"]) * 1.12
+	environment.fog_density = float(mood["density"]) * 0.85
 	environment.ambient_light_color = mood["sky"]
-	environment.ambient_light_energy = float(mood["fill"]) * 0.88
+	environment.ambient_light_energy = float(mood["fill"]) * 1.05
 	env.environment = environment
 	world.add_child(env)
 
 	var sun := DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.light_color = mood["sun"]
-	sun.light_energy = float(mood["sun_energy"])
+	sun.light_energy = float(mood["sun_energy"]) * 1.15
 	sun.rotation_degrees = Vector3(-28, 40, 0)
 	sun.shadow_blur = 0.26
 	sun.directional_shadow_max_distance = 980.0
@@ -53,7 +53,7 @@ func _ready() -> void:
 	world.add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.light_color = mood["ground"]
-	fill.light_energy = float(mood["fill"]) * 0.26
+	fill.light_energy = float(mood["fill"]) * 0.48
 	fill.rotation_degrees = Vector3(-30, 210, 0)
 	world.add_child(fill)
 
@@ -84,7 +84,13 @@ func _ready() -> void:
 			world.add_child(omni)
 
 	# Muddy marsh trail through a timber walkway, with trees and bank clutter.
-	path_focus = Vector2(368.0, 1688.0)
+	path_focus = Vector2(1456.0, 1248.0)
+	var door := OmniLight3D.new()
+	door.light_color = Color("#ff9a3c")
+	door.light_energy = 28.0
+	door.omni_range = 320.0
+	door.position = Vector3(mill_focus.x, 42.0, mill_focus.y + 78.0)
+	world.add_child(door)
 
 	var camera := Camera3D.new()
 	camera.fov = GameData.CAM_FOV
@@ -100,10 +106,10 @@ func _ready() -> void:
 func _hero_shot(camera: Camera3D, focus: Vector2, path: String) -> void:
 	# Diagonal ARPG view of the watermill: 35 deg azimuth, 48 deg pitch, 38 deg FOV.
 	camera.fov = 38.0
-	var look := Vector3(focus.x + 28.0, 16.0, focus.y + 4.0)
-	var pitch := deg_to_rad(48.0)
-	var azimuth := deg_to_rad(35.0)
-	var dist := 360.0
+	var look := Vector3(focus.x + 10.0, 28.0, focus.y + 20.0)
+	var pitch := deg_to_rad(42.0)
+	var azimuth := deg_to_rad(48.0)
+	var dist := 430.0
 	camera.global_position = look + Vector3(sin(azimuth) * cos(pitch), sin(pitch), cos(azimuth) * cos(pitch)) * dist
 	camera.look_at(look, Vector3.UP)
 	for _i in 8:
@@ -119,7 +125,7 @@ func _path_shot(camera: Camera3D, focus: Vector2, path: String) -> void:
 	var look := Vector3(focus.x, 8.0, focus.y)
 	var pitch := deg_to_rad(48.0)
 	var azimuth := deg_to_rad(35.0)
-	var dist := 210.0
+	var dist := 260.0
 	camera.global_position = look + Vector3(sin(azimuth) * cos(pitch), sin(pitch), cos(azimuth) * cos(pitch)) * dist
 	camera.look_at(look, Vector3.UP)
 	for _i in 8:

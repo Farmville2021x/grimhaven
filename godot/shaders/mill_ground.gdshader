@@ -74,7 +74,7 @@ void vertex() {
 
 void fragment() {
 	vec2 w = world_pos.xz;
-	vec3 mud = sample_photo(mud_tex, w, 86.0) * vec3(0.78, 0.64, 0.46);
+	vec3 mud = sample_photo(mud_tex, w, 86.0) * vec3(0.95, 0.78, 0.55);
 	vec3 moss = sample_photo(moss_tex, w, 92.0) * vec3(0.52, 0.58, 0.42);
 	vec3 plank = sample_photo(plank_tex, w, 74.0) * vec3(0.92, 0.74, 0.50);
 	vec3 water = sample_photo(water_tex, w, 68.0) * vec3(0.22, 0.38, 0.46);
@@ -98,7 +98,7 @@ void fragment() {
 	float shore = smoothstep(0.04, 0.28, flood);
 	float pond = smoothstep(0.22, 0.68, flood);
 	col = mix(col, mud * vec3(0.62, 0.70, 0.68), shore * (1.0 - pond));
-	vec3 deep = vec3(0.045, 0.095, 0.115) + water * vec3(0.55, 0.78, 0.86);
+	vec3 deep = vec3(0.03, 0.055, 0.05) + water * vec3(0.28, 0.42, 0.36);
 	col = mix(col, deep, pond);
 
 	float wet = fbm(w / 54.0);
@@ -124,8 +124,8 @@ void fragment() {
 	float rough = mix(texture(mud_r, w / 86.0).r, texture(moss_r, w / 92.0).r, mossT);
 	rough = mix(rough, texture(plank_r, w / 74.0).r, pathT);
 	rough = mix(rough, texture(water_r, w / 68.0).r, pond);
-	rough = mix(rough, 0.06, max(puddle, pond));
-	ROUGHNESS = clamp(rough, 0.05, 0.95);
+	rough = mix(rough, 0.12, pond);
+	ROUGHNESS = clamp(rough, 0.08, 0.95);
 	METALLIC = 0.0;
 	SPECULAR = mix(0.48, 0.94, max(puddle, pond));
 }

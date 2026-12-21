@@ -66,8 +66,8 @@ roughnessFactor = mix(roughnessFactor, 0.24, wetPatch * 0.72);`;
   if (mode === "mill") {
     return `#include <roughnessmap_fragment>
 float wetPatch = smoothstep(0.32, 0.72, yardNoise(vWorld / 58.0));
-float pond = smoothstep(0.28, 0.78, vFlood);
-roughnessFactor = mix(roughnessFactor, 0.07, max(wetPatch * 0.72, pond));`;
+float pond = smoothstep(0.22, 0.62, vFlood);
+roughnessFactor = mix(roughnessFactor, 0.12, pond);`;
   }
   return "#include <roughnessmap_fragment>";
 }
@@ -287,7 +287,7 @@ vec2 mC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
 vec3 mud = texture2D(uMillMud, mA).rgb * 0.58
   + texture2D(uMillMud, mB).rgb * 0.28
   + texture2D(uMillMud, mC).rgb * 0.14;
-mud *= vec3(0.78, 0.64, 0.46);
+mud *= vec3(0.95, 0.78, 0.55);
 vec2 oA = vWorld / 92.0;
 vec2 oB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 176.0);
 vec3 moss = texture2D(uMillMoss, oA).rgb * 0.64 + texture2D(uMillMoss, oB).rgb * 0.36;
@@ -318,7 +318,7 @@ float shore = smoothstep(0.04, 0.28, flood);
 float pond = smoothstep(0.22, 0.68, flood);
 col = mix(col, mud * vec3(0.62, 0.70, 0.68), shore * (1.0 - pond));
 vec3 nWater = texture2D(uMillWaterN, vWorld / 68.0).rgb;
-vec3 deep = vec3(0.045, 0.095, 0.115) + water * vec3(0.55, 0.78, 0.86) + vec3(0.02, 0.04, 0.045) * (nWater.r - 0.5);
+vec3 deep = vec3(0.03, 0.055, 0.05) + water * vec3(0.28, 0.42, 0.36) + vec3(0.02, 0.03, 0.025) * (nWater.r - 0.5);
 col = mix(col, deep, pond);
 float wet = yardNoise(vWorld / 54.0);
 col *= mix(vec3(1.0), vec3(0.58, 0.66, 0.72), smoothstep(0.34, 0.74, wet) * 0.52);
