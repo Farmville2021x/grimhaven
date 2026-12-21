@@ -199,3 +199,19 @@ test("Curse of Rot follows the foe, and Grave Command stays on the caster", asyn
   assert.equal(rally.visible, false);
   assert.equal(fx.commanded("ada"), false);
 });
+
+test("Bone Golem summon VFX plays Spawn at the golem", async () => {
+  stubImages();
+  const golemGltf = await loadGlb(path.join(root, "client/models/fx_bone_golem_spawn.glb"));
+  const parent = new THREE.Group();
+  const fx = createNecroFx(parent);
+  fx.golemBurst(14, 22, 22, golemGltf.scene);
+  const circle = parent.children.find((child) => child.userData.fx === "golem_spawn" && child.visible);
+  assert.ok(circle, "the golem summoning circle should appear");
+  assert.ok(Math.abs(circle.position.x - 14) < 0.01);
+  assert.ok(Math.abs(circle.position.z - 22) < 0.01);
+  fx.update(0.4, null, (url) => (url === "/models/fx_bone_golem_spawn.glb" ? golemGltf.scene : null), null);
+  assert.equal(circle.visible, true);
+  fx.update(1.1, null, () => null, null);
+  assert.equal(circle.visible, false);
+});

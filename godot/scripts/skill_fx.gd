@@ -112,7 +112,11 @@ static func clip_for(gem_id: String, style: String) -> PackedStringArray:
 			wants.append("Skill_magic_rime_ring")
 			wants.append("Skill_magic_basic_bolt")
 			wants.append("Cast_magic")
-		"call_skeleton", "bone_golem":
+		"call_skeleton":
+			wants.append("Skill_necro_call_skeleton")
+			wants.append("Summon_necro")
+		"bone_golem":
+			wants.append("Skill_necro_bone_golem")
 			wants.append("Skill_necro_call_skeleton")
 			wants.append("Summon_necro")
 		"grave_command":
@@ -419,9 +423,11 @@ static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vecto
 		"falling_star":
 			_puff(parent, aim + Vector3(0, 22, 0), color, 20.0)
 			_ring(parent, aim, 24.0, color, 0.4)
-		"call_skeleton", "bone_golem":
+		"call_skeleton":
 			_ring(parent, origin + dir * 20.0, 18.0, color, 0.55)
 			_puff(parent, origin + dir * 20.0 + Vector3(0, 10, 0), color, 16.0)
+		"bone_golem":
+			pass
 		"grave_command":
 			pass
 		"raise_archer":
