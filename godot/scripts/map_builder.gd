@@ -1486,7 +1486,7 @@ func _mill_scatter(map: Dictionary) -> Node3D:
 				if hz > 0.42:
 					chips.append(_scatter_xform(px + 3.0, 0.02, pz - 2.0, hz * TAU, 1.35 + hx * 0.4, 1.0, 1.15, 0.08))
 				if hx > 0.58:
-					twigs.append(_scatter_xform(px, 0.26, pz, hz * TAU, 1.35 + hx * 0.4, 1.15, 1.45, 1.25))
+					twigs.append(_scatter_xform(px, 0.05, pz, hz * TAU, 0.72 + hx * 0.28, 0.55 + hz * 0.22, 0.78 + hx * 0.18, PI * 0.5 + (hz - 0.5) * 0.16))
 				z += step
 				continue
 			var verge := path_border or near_wall
@@ -1509,14 +1509,14 @@ func _mill_scatter(map: Dictionary) -> Node3D:
 			if (verge or drift > 0.60) and hz > (0.48 if verge else 0.80):
 				stones.append(_scatter_xform(px - 5.0, 0.0, pz + 4.0, hx * TAU, 1.6 + hz * 0.5, 0.32, 1.3, 0.0))
 			if hx > (0.48 if verge else 0.84):
-				twigs.append(_scatter_xform(px, 0.28, pz, hz * TAU, 1.35 + hx * 0.4, 1.15, 1.45, 1.25))
+				twigs.append(_scatter_xform(px, 0.05, pz, hz * TAU, 0.72 + hx * 0.28, 0.55 + hz * 0.22, 0.78 + hx * 0.18, PI * 0.5 + (hz - 0.5) * 0.16))
 			z += step
 		x += step
 	for kind in 3:
 		_add_scatter_mesh(root, _grass_clump_mesh(kind, true), clumps[kind], clump_colors[kind])
 	_add_scatter_mesh(root, _yard_pebble_mesh(), pebbles, [])
 	_add_scatter_mesh(root, _yard_stone_mesh(), stones, [])
-	_add_scatter_mesh(root, _yard_twig_mesh(), twigs, [])
+	_add_scatter_mesh(root, _mill_twig_mesh(), twigs, [])
 	_add_scatter_mesh(root, _yard_stone_chip_mesh(), chips, [])
 	_add_scatter_mesh(root, _moss_patch_mesh(), moss, [])
 	_add_model_scatter(root, "yard_fern", ferns)
@@ -1862,6 +1862,27 @@ func _rock_mesh(color: Color, rx: float, ry: float, rz: float) -> ArrayMesh:
 			st.add_vertex(p00)
 			st.add_vertex(p11)
 			st.add_vertex(p01)
+	st.generate_normals()
+	return st.commit()
+
+
+func _mill_twig_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.16, 0.11, 0.07)
+	mat.roughness = 0.94
+	st.set_material(mat)
+	for s in 5:
+		var a0 := TAU * float(s) / 5.0
+		var a1 := TAU * float(s + 1) / 5.0
+		var r := 0.12
+		st.add_vertex(Vector3(cos(a0) * r, sin(a0) * r, -2.2))
+		st.add_vertex(Vector3(cos(a1) * r, sin(a1) * r, -2.2))
+		st.add_vertex(Vector3(cos(a1) * r * 0.4, sin(a1) * r * 0.4, 2.4))
+		st.add_vertex(Vector3(cos(a0) * r, sin(a0) * r, -2.2))
+		st.add_vertex(Vector3(cos(a1) * r * 0.4, sin(a1) * r * 0.4, 2.4))
+		st.add_vertex(Vector3(cos(a0) * r * 0.4, sin(a0) * r * 0.4, 2.4))
 	st.generate_normals()
 	return st.commit()
 
@@ -2329,16 +2350,16 @@ func _mill_mesh(model_name: String, prop: Dictionary = {}) -> String:
 	var hx := int(round(float(prop.get("x", 0.0))))
 	var hy := int(round(float(prop.get("y", 0.0))))
 	if model_name == "tree_dead" and ((hx + hy) & 1) == 1:
-		return "road_dead"
+		return "mill_dead_b"
 	if model_name == "rock_b" and ((int(round(float(prop.get("x", 0.0)) * 0.1)) + int(round(float(prop.get("y", 0.0)) * 0.1))) & 1) == 1:
 		return "road_rock_b"
 	if model_name == "rock_c" and ((int(round(float(prop.get("x", 0.0)) * 0.07)) + int(round(float(prop.get("y", 0.0)) * 0.13))) & 1) == 1:
 		return "yard_rock_c"
 	match model_name:
 		"tree_pine":
-			return "road_dead_b"
+			return "mill_dead_b"
 		"tree_dead":
-			return "yard_dead"
+			return "mill_dead"
 		"rock_a":
 			return "road_rock_a"
 		"rock_b":
@@ -2437,6 +2458,8 @@ func _spawn_batches(root: Node3D, path: String, list: Array) -> void:
 			_bind_multimesh_material(inst, mesh)
 			if _art == "crypt" and (model_name.begins_with("crypt_face") or model_name.begins_with("crypt_cap") or model_name == "crypt_corner"):
 				inst.material_override = _crypt_wall_material(model_name.contains("moss"), model_name.begins_with("crypt_cap"))
+			if _art == "mill" and (model_name.begins_with("mill_face") or model_name.begins_with("mill_cap") or model_name == "mill_corner"):
+				_darken_mill_wall_mesh(mesh)
 			if _art == "crypt" and model_name == "iron_grate":
 				inst.material_override = _crypt_grate_material()
 			inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -2500,7 +2523,7 @@ func _mesh_parts(path: String) -> Array:
 	if node:
 		_collect_mesh_parts(node, Transform3D.IDENTITY, parts)
 		GrimModels.release_visual(node)
-	if ((_art == "road" or _art == "kit" or _art == "barrow" or _art == "mill") and (path.contains("road_dead") or path.contains("road_snag") or path.contains("road_alder") or path.contains("road_beech"))) or ((_art == "graveyard" or _art == "barrow" or _art == "mill") and path.contains("yard_dead")):
+	if ((_art == "road" or _art == "kit" or _art == "barrow" or _art == "mill") and (path.contains("road_dead") or path.contains("road_snag") or path.contains("road_alder") or path.contains("road_beech"))) or ((_art == "graveyard" or _art == "barrow" or _art == "mill") and path.contains("yard_dead")) or (_art == "mill" and path.contains("mill_dead")):
 		for part in parts:
 			_tint_bark_mesh(part["mesh"])
 	if ((_art == "road" or _art == "kit" or _art == "barrow" or _art == "mill") and (path.contains("road_rock_") or path.contains("road_lantern"))) or ((_art == "graveyard" or _art == "barrow" or _art == "mill") and (path.contains("yard_rock_") or path.contains("yard_lantern"))):
@@ -2810,6 +2833,27 @@ func _opaque_mesh(mesh_node: MeshInstance3D) -> void:
 		mesh_node.set_surface_override_material(i, null)
 
 
+func _darken_mill_wall_mesh(mesh: Mesh) -> void:
+	if mesh == null:
+		return
+	for i in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(i)
+		if mat is BaseMaterial3D:
+			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+			copy.albedo_color = Color(0.62, 0.60, 0.56)
+			copy.roughness = 0.92
+			mesh.surface_set_material(i, copy)
+
+
+func _darken_mill_wall_node(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh:
+			_darken_mill_wall_mesh(mesh_node.mesh)
+	for child in node.get_children():
+		_darken_mill_wall_node(child)
+
+
 func _crypt_wall_material(moss: bool, cap: bool = false) -> Material:
 	var mat := StandardMaterial3D.new()
 	var albedo := _load_tex("res://assets/textures/" + ("crypt_moss_albedo.jpg" if moss else "crypt_wall_albedo.jpg"))
@@ -2870,8 +2914,10 @@ func _apply_prop_draw(root: Node, model_name: String) -> void:
 	var shadows := _casts_shadow(model_name)
 	var small := _is_small(model_name)
 	_paint_draw(root, shadows, small)
-	if ((_art == "road" or _art == "kit" or _art == "barrow" or _art == "mill") and (model_name.begins_with("road_dead") or model_name == "road_snag" or model_name == "road_alder" or model_name == "road_beech")) or ((_art == "graveyard" or _art == "barrow" or _art == "mill") and model_name.begins_with("yard_dead")):
+	if ((_art == "road" or _art == "kit" or _art == "barrow" or _art == "mill") and (model_name.begins_with("road_dead") or model_name == "road_snag" or model_name == "road_alder" or model_name == "road_beech")) or ((_art == "graveyard" or _art == "barrow" or _art == "mill") and model_name.begins_with("yard_dead")) or (_art == "mill" and model_name.begins_with("mill_dead")):
 		_darken_bark(root)
+	if _art == "mill" and (model_name.begins_with("mill_face") or model_name.begins_with("mill_cap") or model_name == "mill_corner"):
+		_darken_mill_wall_node(root)
 	if _art == "barrow" and (model_name.begins_with("road_rock") or model_name.begins_with("yard_rock")):
 		_darken_barrow_rock_node(root)
 	if _art == "crypt" and (model_name.begins_with("crypt_face") or model_name.begins_with("crypt_cap") or model_name == "crypt_corner"):

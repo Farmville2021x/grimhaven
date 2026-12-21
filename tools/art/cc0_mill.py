@@ -165,6 +165,132 @@ def displace_mesh(obj, strength, scale, seed):
     mesh.update()
 
 
+def mesh_object(name, verts, faces, mat):
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    assign(obj, mat)
+    return obj
+
+
+def gable_triangle(name, y, timber):
+    # Closed gable under the pitched roof. No vertical parapet above the eaves.
+    peak = 5.18
+    eave = 3.62
+    half = 2.22
+    thick = 0.08
+    y0 = y - thick * 0.5
+    y1 = y + thick * 0.5
+    verts = [
+        (-0.35 - half, y0, eave),
+        (-0.35 + half, y0, eave),
+        (-0.35, y0, peak),
+        (-0.35 - half, y1, eave),
+        (-0.35 + half, y1, eave),
+        (-0.35, y1, peak),
+    ]
+    faces = [
+        (0, 1, 2),
+        (3, 5, 4),
+        (0, 3, 4, 1),
+        (1, 4, 5, 2),
+        (2, 5, 3, 0),
+    ]
+    return mesh_object(name, verts, faces, timber)
+
+
+def bark_mat():
+    return pbr_material(
+        "mill_bark",
+        os.path.join(PH, "bark_willow_02_diff_2k.jpg"),
+        os.path.join(PH, "bark_willow_02_nor_gl_2k.jpg"),
+        os.path.join(PH, "bark_willow_02_rough_2k.jpg"),
+        tint=(0.34, 0.28, 0.22),
+        scale=1.4,
+    )
+
+
+def add_root(name, bark, moss, ang, length, seed):
+    # Curving root that leaves the flared trunk and settles into the mud.
+    rings = 7
+    segs = 7
+    verts = []
+    faces = []
+    for i in range(rings):
+        t = i / (rings - 1)
+        reach = length * t
+        bend = 0.18 * math.sin(t * math.pi) + 0.08 * math.sin(seed + t * 4.0)
+        z = 0.16 * (1.0 - t) ** 1.35 + 0.015
+        rad = 0.11 * (1.0 - 0.72 * t) + 0.018
+        cx = math.cos(ang) * reach + math.cos(ang + 1.2) * bend
+        cy = math.sin(ang) * reach + math.sin(ang + 1.2) * bend
+        for s in range(segs):
+            a = math.tau * s / segs
+            verts.append((cx + math.cos(a) * rad, cy + math.sin(a) * rad * 0.72, z + math.sin(a) * rad * 0.35))
+    for i in range(rings - 1):
+        for s in range(segs):
+            a = i * segs + s
+            b = i * segs + (s + 1) % segs
+            c = (i + 1) * segs + (s + 1) % segs
+            d = (i + 1) * segs + s
+            faces.append((a, b, c, d))
+    root = mesh_object(name, verts, faces, bark)
+    if seed > 1.2:
+        patch = cube(name + "_moss", (0.16, 0.10, 0.04), (math.cos(ang) * length * 0.42, math.sin(ang) * length * 0.42, 0.05))
+        assign(patch, moss)
+    return root
+
+
+def build_mill_tree(name, height, seed):
+    reset()
+    bark = bark_mat()
+    moss = moss_mat()
+    rings = 18
+    segs = 14
+    verts = []
+    faces = []
+    for i in range(rings):
+        t = i / (rings - 1)
+        z = height * t
+        rad = 0.28 * (1.0 - 0.55 * t)
+        cx = math.sin(seed + z * 0.31) * 0.04 * z
+        cy = math.cos(seed * 0.8 + z * 0.24) * 0.03 * z
+        flare = 0.0
+        if t < 0.22:
+            flare = ((1.0 - t / 0.22) ** 1.2) * 0.22
+        r = rad + flare
+        for s in range(segs):
+            ang = math.tau * s / segs
+            verts.append((cx + math.cos(ang) * r, cy + math.sin(ang) * r, z))
+    for i in range(rings - 1):
+        for s in range(segs):
+            a = i * segs + s
+            b = i * segs + (s + 1) % segs
+            c = (i + 1) * segs + (s + 1) % segs
+            d = (i + 1) * segs + s
+            faces.append((a, b, c, d))
+    mesh_object(name + "_trunk", verts, faces, bark)
+    for i in range(6):
+        ang = seed + i * (math.tau / 6.0) + 0.18 * math.sin(seed + i)
+        add_root(f"{name}_root_{i}", bark, moss, ang, 0.72 + (i % 3) * 0.12, seed + i)
+    for i in range(6):
+        ang = seed + i * 0.9
+        bz = height * (0.38 + (i % 3) * 0.12)
+        length = 1.8 + (i % 3) * 0.35
+        bpy.ops.mesh.primitive_cone_add(vertices=7, radius1=0.09, radius2=0.025, depth=length, location=(math.cos(ang) * 0.16, math.sin(ang) * 0.16, bz))
+        branch = bpy.context.active_object
+        branch.name = f"{name}_branch_{i}"
+        branch.rotation_euler.x = math.radians(62 + (i % 3) * 6)
+        branch.rotation_euler.z = ang
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        assign(branch, bark)
+    join_all(name)
+    ground_and_center()
+    export_glb(name)
+
+
 def cube(name, size, loc, rot=(0, 0, 0)):
     bpy.ops.mesh.primitive_cube_add(size=1, location=loc, rotation=rot)
     obj = bpy.context.active_object
@@ -319,7 +445,7 @@ def build_face(name, shift, mossy):
     stone = stone_mat()
     timber = timber_mat()
     moss = moss_mat()
-    span = HALF * 2
+    span = HALF * 2 + 0.04
     body = cube("face_body", (span, 0.92, H), (0, -0.08, H * 0.5))
     displace_mesh(body, 0.018, 2.4, 11 + shift)
     assign(body, stone)
@@ -370,7 +496,7 @@ def build_cap(name, tiles):
     stone = block_mat()
     slate = slate_mat()
     moss = moss_mat()
-    span = tiles * TILE
+    span = tiles * TILE + 0.06
     body = cube("cap_body", (span, span, H - 0.28), (0, 0, (H - 0.28) * 0.5))
     displace_mesh(body, 0.012, 1.6, 40 + tiles)
     assign(body, stone)
@@ -512,21 +638,24 @@ def build_mill():
     recess("mill_win_b", (0.48, 0.28, 0.54), (1.15, -2.00, 2.55))
     recess("mill_win_side", (0.28, 0.48, 0.50), (2.48, 0.35, 2.48))
 
-    roof_l = cube("roof_l", (6.7, 2.85, 0.16), (-0.35, -1.15, 4.55), (math.radians(34), 0, 0))
-    roof_r = cube("roof_r", (6.7, 2.85, 0.16), (-0.35, 1.25, 4.55), (math.radians(-34), 0, 0))
+    roof_l = cube("roof_l", (6.85, 2.95, 0.16), (-0.35, -1.18, 4.52), (math.radians(34), 0, 0))
+    roof_r = cube("roof_r", (6.85, 2.95, 0.16), (-0.35, 1.28, 4.52), (math.radians(-34), 0, 0))
     assign(roof_l, slate)
     assign(roof_r, slate)
-    ridge = cube("roof_ridge", (6.85, 0.22, 0.14), (-0.35, 0.05, 5.32))
+    ridge = cube("roof_ridge", (6.95, 0.22, 0.14), (-0.35, 0.05, 5.30))
     assign(ridge, slate)
-    gable_f = cube("gable_f", (6.15, 0.14, 1.55), (-0.35, -2.18, 4.35))
-    gable_b = cube("gable_b", (6.15, 0.14, 1.55), (-0.35, 2.28, 4.35))
-    assign(gable_f, timber)
-    assign(gable_b, timber)
-    # Close the gable triangles with solid slate so the 48-degree camera never sees through.
-    cap_f = cube("gable_fill_f", (6.05, 0.10, 1.35), (-0.35, -2.05, 4.28))
-    cap_b = cube("gable_fill_b", (6.05, 0.10, 1.35), (-0.35, 2.15, 4.28))
-    assign(cap_f, slate)
-    assign(cap_b, slate)
+    # Gable ends follow the roof pitch. No tall vertical boards above the eaves.
+    gable_triangle("gable_f", -2.16, timber)
+    gable_triangle("gable_b", 2.26, timber)
+    for i, x in enumerate((-2.8, -1.6, -0.4, 0.8, 2.0, 3.1)):
+        rafter_f = cube(f"rafter_f_{i}", (0.08, 0.42, 0.08), (x - 0.35, -2.28, 3.58), (math.radians(34), 0, 0))
+        rafter_b = cube(f"rafter_b_{i}", (0.08, 0.42, 0.08), (x - 0.35, 2.38, 3.58), (math.radians(-34), 0, 0))
+        assign(rafter_f, timber)
+        assign(rafter_b, timber)
+    eave_f = cube("eave_f", (6.9, 0.10, 0.08), (-0.35, -2.42, 3.52))
+    eave_b = cube("eave_b", (6.9, 0.10, 0.08), (-0.35, 2.52, 3.52))
+    assign(eave_f, timber)
+    assign(eave_b, timber)
 
     add_wheel(timber, iron, plank)
 
@@ -592,3 +721,5 @@ if __name__ == "__main__":
     build_sack()
     build_beam()
     build_mill()
+    build_mill_tree("mill_dead", 6.4, 0.55)
+    build_mill_tree("mill_dead_b", 5.8, 1.85)

@@ -1809,7 +1809,7 @@ function scatterMillGrass(map) {
       if (pathRim) {
         if (hx > 0.24) pebbles.push([px, 0, pz, hx * Math.PI * 2, 2.2 + hz * 0.8]);
         if (hz > 0.42) chips.push([px + 3, 0.02, pz - 2, hz * Math.PI * 2, 1.35 + hx * 0.4]);
-        if (hx > 0.58) twigs.push([px, 0.26, pz, hz * Math.PI * 2, 1.35 + hx * 0.4]);
+        if (hx > 0.58) twigs.push([px, 0.05, pz, hz * Math.PI * 2, 0.72 + hx * 0.28, 0.55 + hz * 0.22]);
         continue;
       }
       const verge = pathBorder || nearWall || anchored;
@@ -1823,7 +1823,7 @@ function scatterMillGrass(map) {
       if (cover <= 0.48 && hx > 0.74) moss.push([px, 0.10, pz, hz * Math.PI * 2, 1.1 + hx]);
       if (hx > (verge ? 0.34 : 0.76)) pebbles.push([px + 4, 0, pz - 3, hz * Math.PI * 2, 2.05 + hz * 0.9]);
       if ((verge || drift > 0.60) && hz > (verge ? 0.48 : 0.80)) stones.push([px - 5, 0, pz + 4, hx * Math.PI * 2, 1.6 + hz * 0.5]);
-      if (hx > (verge ? 0.48 : 0.84)) twigs.push([px, 0.28, pz, hz * Math.PI * 2, 1.35 + hx * 0.4]);
+      if (hx > (verge ? 0.48 : 0.84)) twigs.push([px, 0.05, pz, hz * Math.PI * 2, 0.72 + hx * 0.28, 0.55 + hz * 0.22]);
     }
   }
   const add = (geo, mat, spots, mode) => {
@@ -1834,9 +1834,10 @@ function scatterMillGrass(map) {
     spots.forEach((spot, i) => {
       dummy.position.set(spot[0], spot[1], spot[2]);
       const flat = mode === "chip" || mode === "moss";
-      dummy.rotation.set(mode === "twig" ? 1.25 : flat ? -Math.PI / 2 : 0, spot[3], 0);
+      dummy.rotation.set(mode === "twig" ? Math.PI / 2 + ((spot[5] || 0.6) - 0.6) * 0.18 : flat ? -Math.PI / 2 : 0, spot[3], mode === "twig" ? ((spot[5] || 0.6) - 0.55) * 0.4 : 0);
       if (mode === "clump") dummy.scale.set(spot[4], spot[5], spot[4]);
       else if (mode === "pebble" || mode === "stone") dummy.scale.set(spot[4], spot[4] * 0.36, spot[4] * 0.78);
+      else if (mode === "twig") dummy.scale.set(spot[4] || 1, (spot[4] || 1) * (spot[5] || 0.7), spot[4] || 1);
       else dummy.scale.setScalar(spot[4] || 1);
       dummy.updateMatrix();
       inst.setMatrixAt(i, dummy.matrix);
@@ -1856,7 +1857,7 @@ function scatterMillGrass(map) {
   add(roadGrassClumpGeometry(2, true), grassMat(), clumps[2], "clump");
   add(new THREE.SphereGeometry(1.3, 6, 4), new THREE.MeshStandardMaterial({ color: 0x4e4a42, roughness: 0.94 }), pebbles, "pebble");
   add(new THREE.SphereGeometry(1.8, 6, 4), new THREE.MeshStandardMaterial({ color: 0x45483e, roughness: 0.94 }), stones, "stone");
-  add(new THREE.CylinderGeometry(0.07, 0.18, 5.4, 5), new THREE.MeshStandardMaterial({ color: 0x3d2c1c, roughness: 0.9 }), twigs, "twig");
+  add(new THREE.CylinderGeometry(0.05, 0.11, 4.6, 5), new THREE.MeshStandardMaterial({ color: 0x2a1c12, roughness: 0.94 }), twigs, "twig");
   add(new THREE.CircleGeometry(1.15, 5), new THREE.MeshStandardMaterial({ color: 0x4a463e, roughness: 0.96, side: THREE.DoubleSide }), chips, "chip");
   add(new THREE.CircleGeometry(1.45, 6), new THREE.MeshStandardMaterial({ color: 0x1a2412, roughness: 0.96, side: THREE.DoubleSide }), moss, "moss");
   terrainGroup.userData.millFerns = ferns;
@@ -2856,6 +2857,7 @@ function instanceKit(src, list, town, yard) {
     const cryptGrate = mapRef && mapRef.art === "crypt" && modelName === "iron_grate";
     const mat = town ? townKitMaterial(prev, mesh) : cryptWall ? cryptWallMaterial(modelName.startsWith("crypt_cap")) : cryptGrate ? cryptGrateMaterial() : (barrowVoidMaterial(prev) || standardFrom(prev, mesh));
     if (mapRef && mapRef.art === "barrow" && /rock_|cliff_|outcrop/.test(modelName) && mat.color) mat.color.setRGB(0.40, 0.44, 0.36);
+    if (mapRef && mapRef.art === "mill" && /mill_(face|corner|cap)/.test(modelName) && mat.color) mat.color.setRGB(0.62, 0.60, 0.56);
     const inst = new THREE.InstancedMesh(mesh.geometry, mat, list.length);
     const fireBowl = (town || yard) && /bowl|ember|brazier|torch|lantern/.test(mesh.name || "");
     inst.castShadow = !fireBowl;
@@ -2962,12 +2964,12 @@ const MILL_MESH = {
   rock_a: "road_rock_a",
   rock_b: "yard_rock_b",
   rock_c: "road_rock_c",
-  tree_dead: "yard_dead",
-  tree_pine: "road_dead_b",
+  tree_dead: "mill_dead",
+  tree_pine: "mill_dead_b",
 };
 
 function millMesh(model, prop) {
-  if (model === "tree_dead" && prop && ((Math.round(prop.x) + Math.round(prop.y)) & 1)) return "road_dead";
+  if (model === "tree_dead" && prop && ((Math.round(prop.x) + Math.round(prop.y)) & 1)) return "mill_dead_b";
   if (model === "rock_b" && prop && ((Math.round(prop.x * 0.1) + Math.round(prop.y * 0.1)) & 1)) return "road_rock_b";
   if (model === "rock_c" && prop && ((Math.round(prop.x * 0.07) + Math.round(prop.y * 0.13)) & 1)) return "yard_rock_c";
   return MILL_MESH[model] || model;
