@@ -42,6 +42,9 @@ var _minion_swing: Dictionary = {}
 var _risen: Dictionary = {}
 var _bone_cages: Dictionary = {}
 var _soul_drains: Dictionary = {}
+var _curses: Dictionary = {}
+var _grave_commands: Dictionary = {}
+var _rally_rings: Dictionary = {}
 var _ghost := {"x": 0.0, "y": 0.0, "speed": 0.0, "angle": 0.0}
 var _memory := GrimSim.create_memory()
 var _ghost_ready := false
@@ -354,8 +357,13 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 		actor.play_minion(minion_moving, swinging, dead, swinging and float(_minion_swing.get(id, 0.0)) > 0.4)
 		if dead:
 			actor.hide_life()
+			_drop_rally(id)
 		else:
 			actor.set_bar(float(minion.get("hp", 0)) / maxf(1.0, float(minion.get("maxHp", 1))), Color("#d7d2c4"))
+			if int(minion.get("command", 0)) == 1:
+				_rally_minion(id, actor)
+			else:
+				_drop_rally(id)
 
 	var stale: Array = []
 	for id in _actors.keys():
@@ -366,6 +374,7 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 	for id in stale:
 		var node: Node = _actors[id]
 		_actors.erase(id)
+		_drop_rally(str(id))
 		node.queue_free()
 
 
@@ -558,6 +567,10 @@ func _on_events(events) -> void:
 					_bone_cage_fx(event)
 				if str(event.get("kind", "")) == "skill" and str(event.get("gemId", "")) == "soul_drain":
 					_soul_drain_fx(event)
+				if str(event.get("kind", "")) == "skill" and str(event.get("gemId", "")) == "curse_of_rot":
+					_curse_rot_fx(event)
+				if str(event.get("kind", "")) == "skill" and str(event.get("gemId", "")) == "grave_command":
+					_grave_command_fx(event)
 			"mark":
 				if str(event.get("gemId", "")) == "arrow_rain":
 					GrimSkillFx.spawn(_fx_root, event, Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))), Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))))
@@ -921,6 +934,12 @@ func _caster_feet(caster: String, fallback: Vector3) -> Vector3:
 	return fallback
 
 
+func _enemy_feet(target_id: String, fallback: Vector3) -> Vector3:
+	if target_id != "" and _actors.has("e:" + target_id):
+		return (_actors["e:" + target_id] as Node3D).global_position
+	return fallback
+
+
 func _drain_aim(from: Vector3, to: Vector3) -> Vector3:
 	var delta := to - from
 	delta.y = 0.0
@@ -1055,6 +1074,158 @@ func _tick_necro_fx(dt: float) -> void:
 			_soul_drains[caster] = row
 	for caster in gone_drains:
 		_soul_drains.erase(caster)
+	var gone_curses: Array = []
+	for key in _curses.keys():
+		var row: Dictionary = _curses[key]
+		var node: Node3D = row.get("node")
+		if node == null or not is_instance_valid(node):
+			gone_curses.append(key)
+			continue
+		row["age"] = float(row.get("age", 0.0)) + dt
+		node.position = _enemy_feet(str(row.get("target", "")), node.position)
+		var phase := str(row.get("phase", "apply"))
+		if phase == "apply" and float(row["age"]) >= 0.467:
+			_fx_clip(node, "Loop", true)
+			row["phase"] = "loop"
+			phase = "loop"
+		if phase != "fade" and float(row["age"]) >= float(row.get("hold", 6.0)):
+			_fx_clip(node, "Fade", false)
+			row["phase"] = "fade"
+			row["fade_at"] = float(row["age"])
+			phase = "fade"
+		if phase == "fade" and float(row["age"]) >= float(row.get("fade_at", row.get("hold", 6.0))) + 0.4:
+			node.queue_free()
+			gone_curses.append(key)
+		else:
+			_curses[key] = row
+	for key in gone_curses:
+		_curses.erase(key)
+	var gone_commands: Array = []
+	for caster in _grave_commands.keys():
+		var row: Dictionary = _grave_commands[caster]
+		var node: Node3D = row.get("node")
+		if node == null or not is_instance_valid(node):
+			gone_commands.append(caster)
+			continue
+		row["age"] = float(row.get("age", 0.0)) + dt
+		node.position = _caster_feet(str(row.get("caster", caster)), node.position)
+		var phase := str(row.get("phase", "command"))
+		if phase == "command" and float(row["age"]) >= 0.933:
+			_fx_clip(node, "Loop", true)
+			row["phase"] = "loop"
+			phase = "loop"
+		if float(row["age"]) >= float(row.get("hold", 8.0)):
+			node.queue_free()
+			gone_commands.append(caster)
+		else:
+			_grave_commands[caster] = row
+	for caster in gone_commands:
+		_grave_commands.erase(caster)
+	_tick_rally()
+
+
+func _curse_rot_fx(event: Dictionary) -> void:
+	var target := str(event.get("targetId", ""))
+	var fallback := Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0)))
+	var at := _enemy_feet(target, fallback)
+	var key := target if target != "" else "p:%d:%d" % [int(round(fallback.x)), int(round(fallback.z))]
+	if _curses.has(key) and is_instance_valid(_curses[key].get("node")):
+		(_curses[key]["node"] as Node).queue_free()
+		_curses.erase(key)
+	var node := _models.instantiate("res://assets/models/fx_curse_of_rot.glb")
+	if node == null:
+		GrimSkillFx.spawn(_fx_root, {"kind": "skill", "gemId": "bone_volley", "x": at.x, "y": at.z}, at, at)
+		return
+	_fx_root.add_child(node)
+	var radius := float(event.get("radius", 28.0))
+	node.scale = Vector3.ONE * (radius / 1.0)
+	node.position = at
+	GrimSkillFx.prepare_fx(node)
+	_fx_clip(node, "Apply", false)
+	_curses[key] = {
+		"node": node,
+		"age": 0.0,
+		"hold": float(event.get("duration", 6.0)),
+		"phase": "apply",
+		"target": target,
+	}
+
+
+func _grave_command_fx(event: Dictionary) -> void:
+	var caster := str(event.get("casterId", event.get("id", "")))
+	var at := _caster_feet(caster, Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))))
+	if _grave_commands.has(caster) and is_instance_valid(_grave_commands[caster].get("node")):
+		(_grave_commands[caster]["node"] as Node).queue_free()
+		_grave_commands.erase(caster)
+	var node := _models.instantiate("res://assets/models/fx_grave_command.glb")
+	if node == null:
+		GrimSkillFx.spawn(_fx_root, {"kind": "skill", "gemId": "call_skeleton", "x": at.x, "y": at.z}, at, at)
+		return
+	_fx_root.add_child(node)
+	var radius := float(event.get("radius", 32.0))
+	node.scale = Vector3.ONE * (radius / 1.0)
+	node.position = at
+	GrimSkillFx.prepare_fx(node)
+	_fx_clip(node, "Command", false)
+	_grave_commands[caster] = {
+		"node": node,
+		"age": 0.0,
+		"hold": float(event.get("duration", 8.0)),
+		"phase": "command",
+		"caster": caster,
+	}
+
+
+func _rally_minion(id: String, actor: Node3D) -> void:
+	if actor == null:
+		return
+	var ring: MeshInstance3D = _rally_rings.get(id)
+	if ring == null or not is_instance_valid(ring):
+		ring = MeshInstance3D.new()
+		var mesh := TorusMesh.new()
+		mesh.inner_radius = 8.0
+		mesh.outer_radius = 11.0
+		ring.mesh = mesh
+		var glow := StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow.albedo_color = Color(0.42, 0.72, 0.38, 0.55)
+		glow.emission_enabled = true
+		glow.emission = Color("#6a9848")
+		glow.emission_energy_multiplier = 1.4
+		glow.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		ring.material_override = glow
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring.rotation.x = PI * 0.5
+		_fx_root.add_child(ring)
+		_rally_rings[id] = ring
+	ring.position = actor.global_position + Vector3(0, 0.4, 0)
+	ring.visible = true
+
+
+func _drop_rally(id: String) -> void:
+	if not _rally_rings.has(id):
+		return
+	var ring = _rally_rings[id]
+	if is_instance_valid(ring):
+		ring.queue_free()
+	_rally_rings.erase(id)
+
+
+func _tick_rally() -> void:
+	var gone: Array = []
+	for id in _rally_rings.keys():
+		var ring: MeshInstance3D = _rally_rings[id]
+		if ring == null or not is_instance_valid(ring):
+			gone.append(id)
+			continue
+		if _actors.has(id) and is_instance_valid(_actors[id]):
+			ring.position = (_actors[id] as Node3D).global_position + Vector3(0, 0.4, 0)
+		else:
+			ring.queue_free()
+			gone.append(id)
+	for id in gone:
+		_rally_rings.erase(id)
 
 
 func _charnel_fx(at: Vector3, radius: float) -> void:

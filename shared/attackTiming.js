@@ -63,6 +63,8 @@ export const ATTACK_CLIPS = {
     charnel_detonation: { necro: 0.8667 },
     bone_cage: { necro: 0.9 },
     soul_drain: { necro: 1 },
+    curse_of_rot: { necro: 0.9 },
+    grave_command: { necro: 0.9667 },
   },
 };
 

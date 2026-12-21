@@ -136,6 +136,20 @@ export const SKILL_CLIPS = {
     duration: 1,
     impact: 0.333,
   },
+  curse_of_rot: {
+    clip: "Skill_necro_curse_of_rot",
+    gem: "curse_of_rot",
+    style: "necro",
+    duration: 0.9,
+    impact: 0.407,
+  },
+  grave_command: {
+    clip: "Skill_necro_grave_command",
+    gem: "grave_command",
+    style: "necro",
+    duration: 0.966667,
+    impact: 0.552,
+  },
 };
 
 // The 25 bones the skill clips animate, in the orc rig's names.
