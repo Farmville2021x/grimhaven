@@ -756,6 +756,12 @@ static func skill_clip_duration(gem_id: String, style: String, class_id: String 
 			return 0.9333
 		"storm_chain":
 			return 0.8333
+		"falling_star":
+			return 1.1667
+		"veil_step":
+			return 0.8
+		"scorching_beam":
+			return 1.2
 		"call_skeleton":
 			return 1.0
 		"bone_volley":

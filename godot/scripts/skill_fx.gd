@@ -23,6 +23,9 @@ const FX_RIME := "res://assets/models/fx/fx_rime_ring.glb"
 const FX_WYRM := "res://assets/models/fx/fx_wyrmgall_arrow.glb"
 const FX_RICOCHET := "res://assets/models/fx/fx_ricochet_shot.glb"
 const FX_STORM := "res://assets/models/fx/fx_storm_chain.glb"
+const FX_STAR := "res://assets/models/fx/fx_falling_star.glb"
+const FX_VEIL := "res://assets/models/fx/fx_veil_step.glb"
+const FX_BEAM := "res://assets/models/fx/fx_scorching_beam.glb"
 const RAIN_RING_RADIUS := 58.0
 const EMBER_RING_RADIUS := 40.0
 const PITCH_POOL_RADIUS := 30.0
@@ -30,10 +33,19 @@ const FROST_PATCH_RADIUS := 24.0
 const RIME_RING_RADIUS := 74.0
 const WYRM_SPLASH_RADIUS := 28.0
 const STORM_RING_RADIUS := 26.0
+const STAR_RING_RADIUS := 52.0
+const STAR_DELAY := 1.0
+const STAR_HEIGHT := 96.0
+const STAR_FALL := 0.38
+const VEIL_SMOKE_RADIUS := 36.0
+const BEAM_LINE := 220.0
+const BEAM_LIFE := 1.1
 const PITCH_BURN := 4.0
 const RIME_CHARGE := 0.36
 const STORM_CHARGE := 0.32
+const STAR_FLARE := 0.36
 const BOLT_LENGTH := 100.0
+const WAND_TIP := Vector3(0.0, 0.0, -0.5537)
 const RAIN_COUNT := 8
 const RAIN_FALL := 0.3
 const RAIN_STAGGER := 0.055
@@ -43,6 +55,8 @@ static var _fx_cache: Dictionary = {}
 static var _live_rains: Dictionary = {}
 static var _live_pools: Dictionary = {}
 static var _live_rimes: Dictionary = {}
+static var _live_stars: Dictionary = {}
+static var _live_beams: Dictionary = {}
 
 
 static func is_blade(gem_id: String) -> bool:
@@ -101,7 +115,20 @@ static func clip_for(gem_id: String, style: String) -> PackedStringArray:
 			wants.append("Skill_magic_storm_chain")
 			wants.append("Skill_magic_basic_bolt")
 			wants.append("Cast_magic")
-		"basic_bolt", "falling_star", "scorching_beam", "icicle_lance", "blight_cloud":
+		"falling_star":
+			wants.append("Skill_magic_falling_star")
+			wants.append("Skill_magic_basic_bolt")
+			wants.append("Cast_magic")
+		"veil_step":
+			wants.append("Skill_magic_veil_step")
+			wants.append("Skill_magic_basic_bolt")
+			wants.append("Cast_magic")
+			wants.append("Cast_necro")
+		"scorching_beam":
+			wants.append("Skill_magic_scorching_beam")
+			wants.append("Skill_magic_basic_bolt")
+			wants.append("Cast_magic")
+		"basic_bolt", "icicle_lance", "blight_cloud":
 			wants.append("Skill_magic_basic_bolt")
 			wants.append("Cast_magic")
 		"emberburst":
@@ -165,8 +192,14 @@ static func color_for(gem_id: String, tags = []) -> Color:
 	match gem_id:
 		"dread_shout":
 			return Color("#c8a060")
-		"pyre_brand", "emberburst", "scorching_beam", "falling_star", "pitch_arrow":
+		"pyre_brand", "emberburst", "pitch_arrow":
 			return Color("#ff6a28")
+		"falling_star":
+			return Color("#ffb050")
+		"scorching_beam":
+			return Color("#ff7030")
+		"veil_step":
+			return Color("#c8b8e8")
 		"judgment_leap":
 			return Color("#f0d080")
 		"rime_ring", "icicle_lance", "hoarfrost_shot":
@@ -201,7 +234,7 @@ static func color_for(gem_id: String, tags = []) -> Color:
 			return Color("#f0e2c8")
 
 
-static func spawn(parent: Node3D, event: Dictionary, origin: Vector3, aim: Vector3) -> void:
+static func spawn(parent: Node3D, event: Dictionary, origin: Vector3, aim: Vector3, actor: Node3D = null) -> void:
 	if parent == null:
 		return
 	var gem := str(event.get("gemId", ""))
@@ -219,11 +252,22 @@ static func spawn(parent: Node3D, event: Dictionary, origin: Vector3, aim: Vecto
 		if gem == "storm_chain" and kind == "skill":
 			_storm_chain(parent, event, origin, aim)
 			return
-		if kind == "skillCast" and (gem == "storm_chain" or gem == "wyrmgall_arrow" or gem == "ricochet_shot"):
+		if gem == "falling_star" and kind == "skill":
+			_falling_star(parent, event, origin, aim, actor)
+			return
+		if gem == "veil_step" and kind == "skill":
+			_veil_step(parent, event, origin, aim)
+			return
+		if gem == "scorching_beam" and kind == "skill":
+			_scorching_beam(parent, event, origin, aim, actor)
+			return
+		if kind == "skillCast" and (gem == "storm_chain" or gem == "wyrmgall_arrow" or gem == "ricochet_shot" or gem == "falling_star" or gem == "veil_step" or gem == "scorching_beam"):
 			return
 		_cast_burst(parent, gem, origin, aim, color, at, kind, event)
 	elif kind == "mark" and gem == "arrow_rain":
 		_start_rain(parent, event, true)
+	elif kind == "mark" and gem == "falling_star":
+		_start_star(parent, event, true)
 	elif kind == "slash" or kind == "hit":
 		if gem == "skewer_shot":
 			_skewer_spark(parent, at, float(event.get("angle", 0.0)))
@@ -386,8 +430,7 @@ static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vecto
 		"thousand_cuts":
 			_thousand_cuts(parent, origin, dir, color)
 		"veil_step":
-			_puff(parent, origin + Vector3(0, 8, 0), color, 14.0)
-			_slash(parent, origin + dir * 28.0, atan2(dir.z, dir.x), color, gem)
+			_veil_step(parent, event, origin, aim)
 		"skewer_shot":
 			_skewer_flash(parent, origin + Vector3(0, 18, 0), aim + Vector3(0, 14, 0))
 		"arrow_rain":
@@ -408,8 +451,10 @@ static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vecto
 			_frost_flash(parent, origin + Vector3(0, 18, 0), aim + Vector3(0, 14, 0))
 		"emberburst":
 			_ember_charge(parent, origin + Vector3(0, 20, 0), aim + Vector3(0, 14, 0))
-		"basic_bolt", "icicle_lance", "scorching_beam":
+		"basic_bolt", "icicle_lance":
 			_bolt(parent, origin + Vector3(0, 20, 0), aim + Vector3(0, 14, 0), color, 0.32)
+		"scorching_beam":
+			_scorching_beam(parent, event, origin, aim, null)
 		"rime_ring":
 			_rime_cast(parent, origin, aim, event)
 		"blight_cloud":
@@ -417,8 +462,7 @@ static func _cast_burst(parent: Node3D, gem: String, origin: Vector3, aim: Vecto
 		"bone_cage":
 			pass
 		"falling_star":
-			_puff(parent, aim + Vector3(0, 22, 0), color, 20.0)
-			_ring(parent, aim, 24.0, color, 0.4)
+			_falling_star(parent, event, origin, aim, null)
 		"call_skeleton", "bone_golem":
 			_ring(parent, origin + dir * 20.0, 18.0, color, 0.55)
 			_puff(parent, origin + dir * 20.0 + Vector3(0, 10, 0), color, 16.0)
@@ -675,6 +719,229 @@ static func _stretch_fx(parent: Node3D, path: String, names: PackedStringArray, 
 		bolt.look_at(to, aim_up_for(from, to), plus_z)
 	bolt.scale = Vector3(1.0, 1.0, dist / BOLT_LENGTH)
 	_hold_free(bolt, life)
+
+
+static func wand_tip_of(actor: Node3D, fallback: Vector3) -> Vector3:
+	if actor == null or not is_instance_valid(actor):
+		return fallback
+	var node := actor.find_child("Weapon_Wand", true, false)
+	if node == null:
+		node = actor.find_child("hand_R_socket", true, false)
+	if node is Node3D:
+		return (node as Node3D).to_global(WAND_TIP)
+	return fallback
+
+
+static func _falling_star(parent: Node3D, event: Dictionary, origin: Vector3, aim: Vector3, actor: Node3D) -> void:
+	var land := float(event.get("radius", 0.0)) > 0.0
+	if not land:
+		var tip := wand_tip_of(actor, origin + Vector3(0, 22, 0))
+		var flare := _clone_parts(FX_STAR, PackedStringArray(["StarWandFlare"]))
+		if flare:
+			parent.add_child(flare)
+			flare.position = tip
+			_fade(flare, STAR_FLARE, Vector3(1.45, 1.45, 1.45))
+		else:
+			_puff(parent, tip, Color("#ffb050"), 14.0)
+	_start_star(parent, event, land)
+
+
+static func _start_star(parent: Node3D, event: Dictionary, impact: bool) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var x := float(event.get("x2", event.get("x", 0.0))) if not impact else float(event.get("x", 0.0))
+	var z := float(event.get("y2", event.get("y", 0.0))) if not impact else float(event.get("y", 0.0))
+	if impact or str(event.get("kind", "")) == "mark":
+		x = float(event.get("x", x))
+		z = float(event.get("y", z))
+	var radius := float(event.get("radius", STAR_RING_RADIUS))
+	if radius <= 0.0:
+		radius = STAR_RING_RADIUS
+	var delay := 0.0 if impact else maxf(0.0, float(event.get("delay", STAR_DELAY)))
+	var key := "%s:%d:%d" % [str(event.get("casterId", event.get("id", "?"))), int(round(x)), int(round(z))]
+	if _live_stars.has(key) and is_instance_valid(_live_stars[key]):
+		var live := _live_stars[key] as Node3D
+		if impact and live and not bool(live.get_meta("dropping", false)):
+			live.set_meta("dropping", true)
+			_plunge_star(parent, x, z, radius)
+		return
+	var ring := _clone_parts(FX_STAR, PackedStringArray(["StarTargetRing"]))
+	if ring == null:
+		_ring(parent, Vector3(x, 0.0, z), radius, Color("#ffb050"), delay + 0.8)
+		return
+	parent.add_child(ring)
+	ring.position = Vector3(x, 0.4, z)
+	ring.scale = Vector3.ONE * (radius / STAR_RING_RADIUS)
+	ring.set_meta("dropping", delay <= 0.0)
+	_live_stars[key] = ring
+	_drop_star(parent, ring, x, z, radius, delay)
+
+
+static func _drop_star(parent: Node3D, ring: Node3D, x: float, z: float, radius: float, delay: float) -> void:
+	if ring == null or not ring.is_inside_tree():
+		return
+	var life := delay + STAR_FALL + 0.55
+	var tween := ring.create_tween()
+	tween.tween_interval(life)
+	tween.tween_callback(func():
+		if is_instance_valid(ring):
+			ring.queue_free()
+	)
+	var wait := ring.create_tween()
+	wait.tween_interval(delay)
+	wait.tween_callback(func():
+		if is_instance_valid(ring):
+			ring.set_meta("dropping", true)
+		_plunge_star(parent, x, z, radius)
+	)
+
+
+static func _plunge_star(parent: Node3D, x: float, z: float, radius: float) -> void:
+	if parent == null or not is_instance_valid(parent) or not parent.is_inside_tree():
+		return
+	var meteor := _clone_parts(FX_STAR, PackedStringArray(["StarMeteor", "StarMeteorTail"]))
+	var from := Vector3(x + 6.0, STAR_HEIGHT, z - 4.0)
+	var to := Vector3(x, 0.0, z)
+	if meteor:
+		parent.add_child(meteor)
+		meteor.position = from
+		if from.distance_to(to) > 0.01:
+			meteor.look_at(to, aim_up_for(from, to), true)
+		var tween := meteor.create_tween()
+		tween.tween_property(meteor, "position", to, STAR_FALL)
+		tween.tween_callback(func():
+			if is_instance_valid(meteor):
+				meteor.queue_free()
+			_star_impact(parent, x, z, radius)
+		)
+	else:
+		_star_impact(parent, x, z, radius)
+
+
+static func _star_impact(parent: Node3D, x: float, z: float, radius: float) -> void:
+	if parent == null or not is_instance_valid(parent):
+		return
+	var boom := _clone_parts(FX_STAR, PackedStringArray(["StarShockwave", "StarCraterDecal", "StarImpactBurst", "StarEmbers"]))
+	if boom == null:
+		_ring(parent, Vector3(x, 0.0, z), radius, Color("#ffb050"), 0.5)
+		_puff(parent, Vector3(x, 12.0, z), Color("#ffb050"), 20.0)
+		return
+	parent.add_child(boom)
+	boom.position = Vector3(x, 0.0, z)
+	boom.scale = Vector3.ONE * (maxf(8.0, radius) / STAR_RING_RADIUS)
+	_fade(boom, 0.7, Vector3(1.15, 1.15, 1.15))
+
+
+static func _veil_step(parent: Node3D, event: Dictionary, origin: Vector3, aim: Vector3) -> void:
+	var arrive := Vector3(float(event.get("x", aim.x)), 0.0, float(event.get("y", aim.z)))
+	var depart := origin
+	if event.has("x2") and event.has("y2"):
+		depart = Vector3(float(event.get("x2", origin.x)), 0.0, float(event.get("y2", origin.z)))
+	var smoke := float(event.get("radius", VEIL_SMOKE_RADIUS))
+	if smoke <= 0.0:
+		smoke = VEIL_SMOKE_RADIUS
+	var leave := _clone_parts(FX_VEIL, PackedStringArray(["VeilDepartRing", "VeilSmokeCloud"]))
+	if leave:
+		parent.add_child(leave)
+		leave.position = depart
+		leave.scale = Vector3.ONE * (smoke / VEIL_SMOKE_RADIUS)
+		_fade(leave, 0.55, Vector3(1.2, 1.2, 1.2))
+	else:
+		_puff(parent, depart + Vector3(0, 8, 0), Color("#c8b8e8"), 14.0)
+	_stretch_fx(parent, FX_VEIL, PackedStringArray(["VeilBlinkStreak"]), depart + Vector3(0, 12, 0), arrive + Vector3(0, 12, 0), true, 0.28)
+	var land := _clone_parts(FX_VEIL, PackedStringArray(["VeilArriveRing", "VeilArriveWisps"]))
+	if land:
+		parent.add_child(land)
+		land.position = arrive
+		land.scale = Vector3.ONE * (smoke / VEIL_SMOKE_RADIUS)
+		_fade(land, 0.58, Vector3(1.2, 1.2, 1.2))
+	else:
+		_ring(parent, arrive, smoke, Color("#c8b8e8"), 0.45)
+
+
+static func _scorching_beam(parent: Node3D, event: Dictionary, origin: Vector3, aim: Vector3, actor: Node3D) -> void:
+	var tip := wand_tip_of(actor, origin + Vector3(0, 22, 0))
+	var to := Vector3(float(event.get("x2", aim.x)), 16.0, float(event.get("y2", aim.z)))
+	if not event.has("x2"):
+		var dir := aim - origin
+		dir.y = 0.0
+		if dir.length() < 0.1:
+			dir = Vector3(1, 0, 0)
+		dir = dir.normalized()
+		to = origin + dir * BEAM_LINE + Vector3(0, 16, 0)
+	var tick := event.has("x2")
+	var key := str(event.get("casterId", event.get("id", "?")))
+	if tick and _live_beams.has(key) and is_instance_valid(_live_beams[key]):
+		_aim_beam(_live_beams[key] as Node3D, tip, to)
+		_beam_hit(parent, to)
+		return
+	var beam := Node3D.new()
+	beam.name = "scorching-beam"
+	parent.add_child(beam)
+	var muzzle := _clone_parts(FX_BEAM, PackedStringArray(["BeamMuzzleFlare"]))
+	var core := _clone_parts(FX_BEAM, PackedStringArray(["BeamCore"]))
+	var flame := _clone_parts(FX_BEAM, PackedStringArray(["BeamOuterFlame"]))
+	var scorch := _clone_parts(FX_BEAM, PackedStringArray(["BeamScorchDecal"]))
+	if muzzle:
+		beam.add_child(muzzle)
+	if core:
+		beam.add_child(core)
+	if flame:
+		beam.add_child(flame)
+	if scorch:
+		beam.add_child(scorch)
+	if beam.get_child_count() == 0:
+		beam.queue_free()
+		_bolt(parent, tip, to, Color("#ff7030"), 0.32)
+		_beam_hit(parent, to)
+		return
+	_live_beams[key] = beam
+	_aim_beam(beam, tip, to)
+	_beam_hit(parent, to)
+	_hold_free(beam, BEAM_LIFE)
+
+
+static func _aim_beam(beam: Node3D, tip: Vector3, to: Vector3) -> void:
+	if beam == null or not is_instance_valid(beam):
+		return
+	for child in beam.get_children():
+		if not (child is Node3D):
+			continue
+		var node := child as Node3D
+		var names := PackedStringArray()
+		for part in node.get_children():
+			names.append(str(part.name))
+		if names.has("BeamMuzzleFlare"):
+			node.global_position = tip
+			if tip.distance_to(to) > 0.01:
+				node.look_at(to, aim_up_for(tip, to), true)
+			node.scale = Vector3.ONE
+		elif names.has("BeamScorchDecal"):
+			var ground_from := Vector3(tip.x, 0.2, tip.z)
+			var ground_to := Vector3(to.x, 0.2, to.z)
+			node.global_position = ground_from
+			var delta := ground_to - ground_from
+			var dist := maxf(8.0, delta.length())
+			if delta.length() > 0.01:
+				node.look_at(ground_to, aim_up_for(ground_from, ground_to), true)
+			node.scale = Vector3(1.0, 1.0, dist / BOLT_LENGTH)
+		else:
+			node.global_position = tip
+			var delta := to - tip
+			var dist := maxf(8.0, delta.length())
+			if delta.length() > 0.01:
+				node.look_at(to, aim_up_for(tip, to), true)
+			node.scale = Vector3(1.0, 1.0, dist / BOLT_LENGTH)
+
+
+static func _beam_hit(parent: Node3D, to: Vector3) -> void:
+	var hit := _clone_parts(FX_BEAM, PackedStringArray(["BeamHitBurst", "BeamSparks"]))
+	if hit == null:
+		_puff(parent, to, Color("#ff7030"), 14.0)
+		return
+	parent.add_child(hit)
+	hit.position = Vector3(to.x, 0.0, to.z)
+	_fade(hit, 0.32, Vector3(1.25, 1.25, 1.25))
 
 
 static func _pitch_flash(parent: Node3D, from: Vector3, to: Vector3) -> void:

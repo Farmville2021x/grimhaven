@@ -15,10 +15,14 @@ export const FX_RIME_URL = "/models/fx/fx_rime_ring.glb";
 export const FX_WYRM_URL = "/models/fx/fx_wyrmgall_arrow.glb";
 export const FX_RICOCHET_URL = "/models/fx/fx_ricochet_shot.glb";
 export const FX_STORM_URL = "/models/fx/fx_storm_chain.glb";
+export const FX_STAR_URL = "/models/fx/fx_falling_star.glb";
+export const FX_VEIL_URL = "/models/fx/fx_veil_step.glb";
+export const FX_BEAM_URL = "/models/fx/fx_scorching_beam.glb";
 export const FX_URLS = [
   FX_ARROW_URL, FX_BOLT_URL, FX_SKEWER_URL, FX_RAIN_URL, FX_EMBER_URL,
   FX_PITCH_URL, FX_FROST_URL, FX_RIME_URL,
   FX_WYRM_URL, FX_RICOCHET_URL, FX_STORM_URL,
+  FX_STAR_URL, FX_VEIL_URL, FX_BEAM_URL,
 ];
 
 // Skull tip of Weapon_Wand, in that node's glTF space (metres).
@@ -36,8 +40,8 @@ const SHOT_PARTS = {
   ricochet_shot: ["RicochetArrow", "RicochetTrail"],
 };
 
-const SPELL_GEMS = new Set([...Object.keys(SHOT_PARTS), "arrow_rain", "rime_ring", "storm_chain"]);
-const WAND_GEMS = new Set(["basic_bolt", "emberburst", "rime_ring", "storm_chain"]);
+const SPELL_GEMS = new Set([...Object.keys(SHOT_PARTS), "arrow_rain", "rime_ring", "storm_chain", "falling_star", "veil_step", "scorching_beam"]);
+const WAND_GEMS = new Set(["basic_bolt", "emberburst", "rime_ring", "storm_chain", "falling_star", "scorching_beam"]);
 const BOW_GEMS = new Set(["basic_shot", "split_shot", "skewer_shot", "arrow_rain", "pitch_arrow", "hoarfrost_shot", "wyrmgall_arrow", "ricochet_shot"]);
 
 const FLY_Y = {
@@ -57,9 +61,17 @@ const FROST_PATCH_RADIUS = 24;
 const RIME_RING_RADIUS = 74;
 const WYRM_SPLASH_RADIUS = 28;
 const STORM_RING_RADIUS = 26;
+const STAR_RING_RADIUS = 52;
+const STAR_DELAY = 1;
+const STAR_HEIGHT = 96;
+const STAR_FALL = 0.38;
+const VEIL_SMOKE_RADIUS = 36;
+const BEAM_LINE = 220;
+const BEAM_LIFE = 1.1;
 const PITCH_BURN = 4;
 const RIME_CHARGE = 0.36;
 const STORM_CHARGE = 0.32;
+const STAR_FLARE = 0.36;
 const BOLT_LENGTH = 100;
 const RAIN_COUNT = 8;
 const RAIN_FALL = 0.3;
@@ -78,6 +90,9 @@ let rimeReady = false;
 let wyrmReady = false;
 let ricochetReady = false;
 let stormReady = false;
+let starReady = false;
+let veilReady = false;
+let beamReady = false;
 
 const shotPool = new Map();
 const liveShots = new Map();
@@ -87,6 +102,8 @@ const liveRains = [];
 const livePools = [];
 const liveRimes = [];
 const liveStorms = [];
+const liveStars = [];
+const liveBeams = [];
 const madeShots = new Map();
 const madeBursts = new Map();
 const SHOT_CAP = 16;
@@ -95,6 +112,8 @@ const RAIN_CAP = 4;
 const POOL_CAP = 4;
 const RIME_CAP = 4;
 const STORM_CAP = 6;
+const STAR_CAP = 4;
+const BEAM_CAP = 4;
 
 const castQueue = [];
 const impactQueue = [];
@@ -103,6 +122,9 @@ const poolQueue = [];
 const rimeQueue = [];
 const chainQueue = [];
 const stormQueue = [];
+const starQueue = [];
+const veilQueue = [];
+const beamQueue = [];
 
 export function spellGem(gemId) {
   return SPELL_GEMS.has(gemId);
@@ -120,6 +142,9 @@ export function fxReady(gemId) {
   if (gemId === "wyrmgall_arrow") return wyrmReady;
   if (gemId === "ricochet_shot") return ricochetReady;
   if (gemId === "storm_chain") return stormReady;
+  if (gemId === "falling_star") return starReady;
+  if (gemId === "veil_step") return veilReady;
+  if (gemId === "scorching_beam") return beamReady;
   return false;
 }
 
@@ -150,7 +175,7 @@ function tunePart(obj) {
     const mats = Array.isArray(child.material) ? child.material : [child.material];
     for (const mat of mats) {
       tuneFxMaterial(mat, child.geometry);
-      if ((child.name === "EmberFlamePetals" || child.name === "PitchPoolFlames" || child.name === "RimeFrostMist" || child.name === "FrostImpactBurst" || child.name === "WyrmgallBurst" || child.name === "WyrmgallDroplets" || child.name === "StormChargeArcs" || child.name === "StormHitBurst") && mat) {
+      if ((child.name === "EmberFlamePetals" || child.name === "PitchPoolFlames" || child.name === "RimeFrostMist" || child.name === "FrostImpactBurst" || child.name === "WyrmgallBurst" || child.name === "WyrmgallDroplets" || child.name === "StormChargeArcs" || child.name === "StormHitBurst" || child.name === "StarImpactBurst" || child.name === "StarEmbers" || child.name === "StarMeteorTail" || child.name === "VeilSmokeCloud" || child.name === "VeilArriveWisps" || child.name === "BeamOuterFlame" || child.name === "BeamHitBurst" || child.name === "BeamSparks") && mat) {
         mat.blending = THREE.AdditiveBlending;
         mat.transparent = true;
         mat.depthWrite = false;
@@ -190,6 +215,9 @@ export function adoptFxScene(scene) {
   ricochetReady = SHOT_PARTS.ricochet_shot.every((name) => parts.has(name))
     && ["RicochetReleaseFlash", "RicochetBounceSpark", "RicochetArcTrail"].every((name) => parts.has(name));
   stormReady = ["StormChargeCore", "StormChargeArcs", "StormBoltMain", "StormBoltFork", "StormHitBurst", "StormGroundRing"].every((name) => parts.has(name));
+  starReady = ["StarWandFlare", "StarTargetRing", "StarMeteor", "StarMeteorTail", "StarShockwave", "StarCraterDecal", "StarImpactBurst", "StarEmbers"].every((name) => parts.has(name));
+  veilReady = ["VeilDepartRing", "VeilSmokeCloud", "VeilBlinkStreak", "VeilArriveRing", "VeilArriveWisps"].every((name) => parts.has(name));
+  beamReady = ["BeamMuzzleFlare", "BeamCore", "BeamOuterFlame", "BeamHitBurst", "BeamScorchDecal", "BeamSparks"].every((name) => parts.has(name));
   return n;
 }
 
@@ -251,6 +279,21 @@ export function queueSpellFx(event) {
       if (stormQueue.length > 12) stormQueue.shift();
       return true;
     }
+    if (event.gemId === "falling_star") {
+      starQueue.push(event);
+      if (starQueue.length > 12) starQueue.shift();
+      return true;
+    }
+    if (event.gemId === "veil_step") {
+      veilQueue.push(event);
+      if (veilQueue.length > 8) veilQueue.shift();
+      return true;
+    }
+    if (event.gemId === "scorching_beam") {
+      beamQueue.push(event);
+      if (beamQueue.length > 12) beamQueue.shift();
+      return true;
+    }
     castQueue.push(event);
     if (castQueue.length > 24) castQueue.shift();
     if (event.gemId === "rime_ring") {
@@ -262,6 +305,11 @@ export function queueSpellFx(event) {
   if (event.kind === "mark" && event.gemId === "arrow_rain") {
     rainQueue.push(event);
     if (rainQueue.length > 12) rainQueue.shift();
+    return true;
+  }
+  if (event.kind === "mark" && event.gemId === "falling_star") {
+    starQueue.push(event);
+    if (starQueue.length > 12) starQueue.shift();
     return true;
   }
   if (event.kind === "hit" && (event.gemId === "basic_shot" || event.gemId === "split_shot" || event.gemId === "skewer_shot" || event.gemId === "hoarfrost_shot" || event.gemId === "wyrmgall_arrow" || event.gemId === "ricochet_shot")) {
@@ -780,6 +828,71 @@ function stepBurst(burst, dt, actorById) {
     fadeMeshes(burst.group, fade);
     return true;
   }
+  if (burst.kind === "star-impact") {
+    const wave = burst.group.getObjectByName("StarShockwave");
+    const crater = burst.group.getObjectByName("StarCraterDecal");
+    const boom = burst.group.getObjectByName("StarImpactBurst");
+    const embers = burst.group.getObjectByName("StarEmbers");
+    if (wave) {
+      wave.scale.setScalar(0.25 + Math.min(1, t * 1.4) * 0.75);
+      fadeMeshes(wave, Math.max(0, 1 - t * 1.15));
+    }
+    if (crater) {
+      crater.scale.setScalar(0.3 + Math.min(1, t * 1.3) * 0.7);
+      fadeMeshes(crater, fade * 0.95);
+    }
+    if (boom) {
+      boom.scale.setScalar(0.35 + t * 1.15);
+      fadeMeshes(boom, fade);
+    }
+    if (embers) {
+      embers.scale.setScalar(0.4 + t * 0.9);
+      embers.rotation.y += dt * 1.8;
+      fadeMeshes(embers, fade);
+    }
+    return true;
+  }
+  if (burst.kind === "veil-depart") {
+    const ring = burst.group.getObjectByName("VeilDepartRing");
+    const smoke = burst.group.getObjectByName("VeilSmokeCloud");
+    if (ring) {
+      ring.scale.setScalar(0.35 + Math.min(1, t * 1.4) * 0.65);
+      fadeMeshes(ring, fade);
+    }
+    if (smoke) {
+      smoke.scale.setScalar(0.45 + t * 0.9);
+      smoke.rotation.y += dt * 1.6;
+      fadeMeshes(smoke, fade);
+    }
+    return true;
+  }
+  if (burst.kind === "veil-arrive") {
+    const ring = burst.group.getObjectByName("VeilArriveRing");
+    const wisps = burst.group.getObjectByName("VeilArriveWisps");
+    if (ring) {
+      ring.scale.setScalar(0.3 + Math.min(1, t * 1.5) * 0.7);
+      fadeMeshes(ring, fade);
+    }
+    if (wisps) {
+      wisps.scale.setScalar(0.4 + t * 0.85);
+      wisps.rotation.y += dt * 2.2;
+      fadeMeshes(wisps, fade);
+    }
+    return true;
+  }
+  if (burst.kind === "beam-hit") {
+    const boom = burst.group.getObjectByName("BeamHitBurst");
+    const sparks = burst.group.getObjectByName("BeamSparks");
+    if (boom) {
+      boom.scale.setScalar(0.4 + t * 1.1);
+      fadeMeshes(boom, fade);
+    }
+    if (sparks) {
+      sparks.scale.setScalar(0.45 + t * 0.9);
+      fadeMeshes(sparks, fade);
+    }
+    return true;
+  }
   if (burst.kind === "storm-hit") {
     const boom = burst.group.getObjectByName("StormHitBurst");
     const ring = burst.group.getObjectByName("StormGroundRing");
@@ -884,6 +997,7 @@ function stepBurst(burst, dt, actorById) {
 }
 
 const _zero = new THREE.Vector3();
+const _starTo = new THREE.Vector3();
 
 function retireLaunch(burst) {
   retireBurst(burst, true);
@@ -1047,6 +1161,273 @@ function stretchBolt(group, from, to, plusZ) {
   group.scale.set(1, 1, dist / BOLT_LENGTH);
 }
 
+function starKey(event) {
+  const id = casterOf(event);
+  const x = Math.round(Number(event.x2 != null && event.kind === "skill" && !(Number(event.radius) > 0) ? event.x2 : event.x) || 0);
+  const y = Math.round(Number(event.y2 != null && event.kind === "skill" && !(Number(event.radius) > 0) ? event.y2 : event.y) || 0);
+  return `${id || "?"}:${x}:${y}`;
+}
+
+function starLand(event) {
+  return event && event.gemId === "falling_star" && event.kind === "skill" && Number(event.radius) > 0;
+}
+
+function retireStar(star) {
+  if (!star) return;
+  if (star.ring) {
+    star.ring.visible = false;
+    if (star.ring.parent) star.ring.parent.remove(star.ring);
+    const pool = burstPool.get("star-ring") || [];
+    burstPool.set("star-ring", pool);
+    pool.push(star.ring);
+  }
+  if (star.meteor) {
+    star.meteor.visible = false;
+    if (star.meteor.parent) star.meteor.parent.remove(star.meteor);
+    const pool = burstPool.get("star-meteor") || [];
+    burstPool.set("star-meteor", pool);
+    pool.push(star.meteor);
+  }
+}
+
+function startStar(event, parent, actorById) {
+  const land = starLand(event);
+  const x = Number(land || event.kind === "mark" ? event.x : (event.x2 != null ? event.x2 : event.x)) || 0;
+  const y = Number(land || event.kind === "mark" ? event.y : (event.y2 != null ? event.y2 : event.y)) || 0;
+  const radius = Number(event.radius) > 0 ? Number(event.radius) : STAR_RING_RADIUS;
+  const delay = land ? 0 : Math.max(0, Number(event.delay) || STAR_DELAY);
+  const key = starKey({ ...event, x, y, x2: x, y2: y, radius: land ? radius : 0, kind: land ? "skill" : event.kind });
+  let star = liveStars.find((row) => row.key === key) || liveStars.find((row) => row.casterId === casterOf(event) && row.age < 0.25);
+  if (event.kind === "skill" && !land) {
+    const actor = actorById && casterOf(event) != null ? actorById(casterOf(event)) : null;
+    const flare = takeBurst("star-flare", ["StarWandFlare"]);
+    if (flare) {
+      placeCast(flare, event, actor);
+      parent.add(flare);
+      liveBursts.push({ group: flare, kind: "charge", life: STAR_FLARE, age: 0, event });
+    }
+  }
+  if (star) {
+    if (land) star.delay = Math.min(star.delay, star.age);
+    return star;
+  }
+  if (liveStars.length >= STAR_CAP) retireStar(liveStars.shift());
+  const ring = takeBurst("star-ring", ["StarTargetRing"]);
+  if (!ring) return null;
+  ring.position.set(x, 0.4, y);
+  ring.scale.setScalar(radius / STAR_RING_RADIUS);
+  parent.add(ring);
+  star = {
+    key,
+    casterId: casterOf(event),
+    ring,
+    meteor: null,
+    x,
+    y,
+    radius,
+    delay,
+    age: 0,
+    dropped: false,
+    landed: false,
+    parent,
+    event,
+  };
+  liveStars.push(star);
+  return star;
+}
+
+function dropStar(star) {
+  if (!star || star.dropped) return;
+  const meteor = takeBurst("star-meteor", ["StarMeteor", "StarMeteorTail"]);
+  if (!meteor) return;
+  const from = new THREE.Vector3(star.x + 6, STAR_HEIGHT, star.y - 4);
+  const to = new THREE.Vector3(star.x, 0, star.y);
+  meteor.position.copy(from);
+  const dir = _dir.set(to.x - from.x, to.y - from.y, to.z - from.z);
+  if (dir.lengthSq() > 1) {
+    dir.normalize();
+    meteor.quaternion.setFromUnitVectors(Z_AXIS, dir);
+  }
+  star.parent.add(meteor);
+  star.meteor = meteor;
+  star.dropped = true;
+  star.fallAge = 0;
+  star.from = from;
+}
+
+function impactStar(star) {
+  if (!star || star.landed) return;
+  star.landed = true;
+  if (star.meteor) {
+    star.meteor.visible = false;
+    if (star.meteor.parent) star.meteor.parent.remove(star.meteor);
+    const pool = burstPool.get("star-meteor") || [];
+    burstPool.set("star-meteor", pool);
+    pool.push(star.meteor);
+    star.meteor = null;
+  }
+  const boom = takeBurst("star-impact", ["StarShockwave", "StarCraterDecal", "StarImpactBurst", "StarEmbers"]);
+  if (!boom) return;
+  boom.position.set(star.x, 0, star.y);
+  boom.scale.setScalar(star.radius / STAR_RING_RADIUS);
+  star.parent.add(boom);
+  liveBursts.push({ group: boom, kind: "star-impact", life: 0.7, age: 0, event: star.event });
+}
+
+function stepStar(star, dt) {
+  star.age += dt;
+  if (star.ring) {
+    const pulse = 0.92 + Math.sin(star.age * 8) * 0.08;
+    star.ring.scale.setScalar((star.radius / STAR_RING_RADIUS) * pulse);
+    star.ring.rotation.y += dt * 0.7;
+    const fade = star.landed ? Math.max(0, 1 - (star.age - star.delay) / 0.45) : 1;
+    fadeMeshes(star.ring, fade);
+  }
+  if (!star.dropped && star.age >= star.delay) dropStar(star);
+  if (star.dropped && !star.landed && star.meteor) {
+    star.fallAge += dt;
+    const t = Math.min(1, star.fallAge / STAR_FALL);
+    star.meteor.position.lerpVectors(star.from, _starTo.set(star.x, 0, star.y), t);
+    fadeMeshes(star.meteor, 1);
+    if (t >= 1) impactStar(star);
+  }
+  if (star.landed && star.age > star.delay + STAR_FALL + 0.5) return false;
+  return true;
+}
+
+function startVeil(event, parent) {
+  const arriveX = Number(event.x) || 0;
+  const arriveY = Number(event.y) || 0;
+  const departX = Number(event.x2 != null ? event.x2 : event.x) || 0;
+  const departY = Number(event.y2 != null ? event.y2 : event.y) || 0;
+  const depart = takeBurst("veil-depart", ["VeilDepartRing", "VeilSmokeCloud"]);
+  if (depart) {
+    depart.position.set(departX, 0, departY);
+    parent.add(depart);
+    liveBursts.push({ group: depart, kind: "veil-depart", life: 0.55, age: 0, event });
+  }
+  const streak = takeBurst("veil-streak", ["VeilBlinkStreak"]);
+  if (streak) {
+    const from = new THREE.Vector3(departX, 12, departY);
+    const to = new THREE.Vector3(arriveX, 12, arriveY);
+    stretchBolt(streak, from, to, true);
+    parent.add(streak);
+    liveBursts.push({ group: streak, kind: "chain-arc", life: 0.28, age: 0, event });
+  }
+  const arrive = takeBurst("veil-arrive", ["VeilArriveRing", "VeilArriveWisps"]);
+  if (arrive) {
+    arrive.position.set(arriveX, 0, arriveY);
+    const radius = Number(event.radius) > 0 ? Number(event.radius) : VEIL_SMOKE_RADIUS;
+    arrive.scale.setScalar(radius / VEIL_SMOKE_RADIUS);
+    parent.add(arrive);
+    liveBursts.push({ group: arrive, kind: "veil-arrive", life: 0.58, age: 0, event });
+  }
+}
+
+function beamEnd(event, actor) {
+  if (event.x2 != null && event.y2 != null) {
+    return new THREE.Vector3(Number(event.x2) || 0, 16, Number(event.y2) || 0);
+  }
+  const angle = Number(event.angle) || 0;
+  const reach = BEAM_LINE;
+  const origin = actor ? actor.position : null;
+  const x = origin ? origin.x : Number(event.x) || 0;
+  const z = origin ? origin.z : Number(event.y) || 0;
+  return new THREE.Vector3(x + Math.cos(angle) * reach, 16, z + Math.sin(angle) * reach);
+}
+
+function retireBeam(beam) {
+  if (!beam) return;
+  for (const key of ["muzzle", "core", "flame", "scorch"]) {
+    const group = beam[key];
+    if (!group) continue;
+    group.visible = false;
+    if (group.parent) group.parent.remove(group);
+    const pool = burstPool.get(group.userData.poolKey) || [];
+    burstPool.set(group.userData.poolKey, pool);
+    pool.push(group);
+  }
+}
+
+function startBeam(event, parent, actorById) {
+  const casterId = casterOf(event);
+  const tick = event.x2 != null;
+  let beam = liveBeams.find((row) => row.casterId === casterId);
+  const actor = actorById && casterId != null ? actorById(casterId) : null;
+  const tip = wandTip(actor) || new THREE.Vector3(Number(event.x) || 0, 22, Number(event.y) || 0);
+  const to = beamEnd(event, actor);
+  if (!beam) {
+    if (liveBeams.length >= BEAM_CAP) retireBeam(liveBeams.shift());
+    const muzzle = takeBurst("beam-muzzle", ["BeamMuzzleFlare"]);
+    const core = takeBurst("beam-core", ["BeamCore"]);
+    const flame = takeBurst("beam-flame", ["BeamOuterFlame"]);
+    const scorch = takeBurst("beam-scorch", ["BeamScorchDecal"]);
+    if (muzzle) parent.add(muzzle);
+    if (core) parent.add(core);
+    if (flame) parent.add(flame);
+    if (scorch) parent.add(scorch);
+    beam = { casterId, muzzle, core, flame, scorch, age: 0, life: BEAM_LIFE, event, tip, to, parent };
+    liveBeams.push(beam);
+  } else if (tick) {
+    beam.life = Math.max(beam.life, beam.age + 0.28);
+    beam.event = event;
+  }
+  beam.tip = tip;
+  beam.to = to;
+  if (beam.muzzle) {
+    beam.muzzle.position.copy(tip);
+    const dir = _dir.set(to.x - tip.x, to.y - tip.y, to.z - tip.z);
+    if (dir.lengthSq() > 1) {
+      dir.normalize();
+      beam.muzzle.quaternion.setFromUnitVectors(Z_AXIS, dir);
+    }
+    beam.muzzle.scale.set(1, 1, 1);
+  }
+  if (beam.core) stretchBolt(beam.core, tip, to, true);
+  if (beam.flame) stretchBolt(beam.flame, tip, to, true);
+  if (beam.scorch) {
+    const groundFrom = new THREE.Vector3(tip.x, 0.2, tip.z);
+    const groundTo = new THREE.Vector3(to.x, 0.2, to.z);
+    stretchBolt(beam.scorch, groundFrom, groundTo, true);
+  }
+  if (tick || !beam.hitOnce) {
+    const hit = takeBurst("beam-hit", ["BeamHitBurst", "BeamSparks"]);
+    if (hit) {
+      hit.position.set(to.x, 0, to.z);
+      parent.add(hit);
+      liveBursts.push({ group: hit, kind: "beam-hit", life: 0.32, age: 0, event });
+    }
+    beam.hitOnce = true;
+  }
+  return beam;
+}
+
+function stepBeam(beam, dt, actorById) {
+  beam.age += dt;
+  if (beam.age >= beam.life) return false;
+  const actor = actorById && beam.casterId != null ? actorById(beam.casterId) : null;
+  const tip = wandTip(actor) || beam.tip;
+  const to = beam.to;
+  const fade = beam.age > beam.life - 0.2 ? Math.max(0, (beam.life - beam.age) / 0.2) : 1;
+  if (beam.muzzle) {
+    beam.muzzle.position.copy(tip);
+    fadeMeshes(beam.muzzle, fade);
+  }
+  if (beam.core) {
+    stretchBolt(beam.core, tip, to, true);
+    fadeMeshes(beam.core, fade);
+  }
+  if (beam.flame) {
+    stretchBolt(beam.flame, tip, to, true);
+    fadeMeshes(beam.flame, fade * 0.9);
+  }
+  if (beam.scorch) {
+    stretchBolt(beam.scorch, new THREE.Vector3(tip.x, 0.2, tip.z), new THREE.Vector3(to.x, 0.2, to.z), true);
+    fadeMeshes(beam.scorch, fade * 0.85);
+  }
+  return true;
+}
+
 function spawnChainArc(event, parent) {
   const spark = takeBurst("ricochet-spark", ["RicochetBounceSpark"]);
   if (spark) {
@@ -1134,6 +1515,15 @@ export function tickSpellFx(dt, parent, actorById) {
   while (stormQueue.length) {
     startStorm(stormQueue.shift(), parent, actorById);
   }
+  while (starQueue.length) {
+    startStar(starQueue.shift(), parent, actorById);
+  }
+  while (veilQueue.length) {
+    startVeil(veilQueue.shift(), parent);
+  }
+  while (beamQueue.length) {
+    startBeam(beamQueue.shift(), parent, actorById);
+  }
   while (impactQueue.length) {
     const event = impactQueue.shift();
     const burst = spawnImpact(event, parent);
@@ -1161,6 +1551,18 @@ export function tickSpellFx(dt, parent, actorById) {
     liveRimes.splice(i, 1);
     retireRime(rime);
   }
+  for (let i = liveStars.length - 1; i >= 0; i--) {
+    const star = liveStars[i];
+    if (stepStar(star, dt)) continue;
+    liveStars.splice(i, 1);
+    retireStar(star);
+  }
+  for (let i = liveBeams.length - 1; i >= 0; i--) {
+    const beam = liveBeams[i];
+    if (stepBeam(beam, dt, actorById)) continue;
+    liveBeams.splice(i, 1);
+    retireBeam(beam);
+  }
   for (let i = liveBursts.length - 1; i >= 0; i--) {
     const burst = liveBursts[i];
     if (stepBurst(burst, dt, actorById)) continue;
@@ -1186,6 +1588,10 @@ export function resetSpellFx() {
   for (const rime of liveRimes) retireRime(rime);
   liveRimes.length = 0;
   liveStorms.length = 0;
+  for (const star of liveStars) retireStar(star);
+  liveStars.length = 0;
+  for (const beam of liveBeams) retireBeam(beam);
+  liveBeams.length = 0;
   castQueue.length = 0;
   impactQueue.length = 0;
   rainQueue.length = 0;
@@ -1193,4 +1599,7 @@ export function resetSpellFx() {
   rimeQueue.length = 0;
   chainQueue.length = 0;
   stormQueue.length = 0;
+  starQueue.length = 0;
+  veilQueue.length = 0;
+  beamQueue.length = 0;
 }

@@ -157,6 +157,9 @@ test("the bow string resets off bow clips and when the style changes", () => {
   assert.equal(shouldResetBowDraw("Skill_magic_emberburst"), true);
   assert.equal(shouldResetBowDraw("Skill_magic_rime_ring"), true);
   assert.equal(shouldResetBowDraw("Skill_magic_storm_chain"), true);
+  assert.equal(shouldResetBowDraw("Skill_magic_falling_star"), true);
+  assert.equal(shouldResetBowDraw("Skill_magic_veil_step"), true);
+  assert.equal(shouldResetBowDraw("Skill_magic_scorching_beam"), true);
 });
 
 test("weapon meshes stay out of the fit, and armor slots still toggle", () => {

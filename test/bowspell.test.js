@@ -368,6 +368,85 @@ test("ricochet shot names the bounce after the first hit", () => {
   assert.equal(bounce.fx, "chain");
 });
 
+test("falling star names the telegraph and the landing", () => {
+  const { world, player } = worldOf();
+  world.debug.setLevel(player.id, 16);
+  const gem = giveGem(player, "falling_star", "star");
+  hold(world, player, "ash_staff", [gem]);
+  const rat = quietRat(world);
+  world.debug.place(player.id, rat.x - 70, rat.y);
+  world.consumeEvents();
+  assert.equal(world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y }).ok, true);
+
+  const events = world.consumeEvents();
+  const cast = events.find((event) => event.kind === "skill" && event.gemId === "falling_star" && event.radius == null);
+  const mark = events.find((event) => event.kind === "mark" && event.gemId === "falling_star");
+  assert.ok(cast);
+  assert.equal(cast.casterId, player.id);
+  assert.equal(cast.id, player.id);
+  assert.equal(cast.fx, "meteor");
+  assert.equal(cast.delay, 1);
+  assert.ok(cast.x2 != null);
+  assert.ok(cast.y2 != null);
+  assert.ok(mark);
+  assert.equal(mark.radius, 52);
+  assert.equal(mark.delay, 1);
+
+  for (let i = 0; i < 22; i++) world.step(0.05);
+  const land = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "falling_star" && event.radius === 52);
+  assert.ok(land, "the meteor should name the gem when it lands");
+  assert.equal(land.casterId, player.id);
+  assert.equal(land.delay, 0);
+});
+
+test("veil step names the departure and the arrival", () => {
+  const { world, player } = worldOf();
+  world.debug.setLevel(player.id, 22);
+  const gem = giveGem(player, "veil_step", "veil");
+  hold(world, player, "ash_staff", [gem]);
+  world.debug.place(player.id, player.x, player.y);
+  const fromX = player.x;
+  const fromY = player.y;
+  world.consumeEvents();
+  assert.equal(world.castSkill(player.id, { slot: 0, x: player.x + 80, y: player.y }).ok, true);
+
+  const cast = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "veil_step");
+  assert.ok(cast);
+  assert.equal(cast.casterId, player.id);
+  assert.equal(cast.id, player.id);
+  assert.equal(cast.fx, "step");
+  assert.equal(cast.radius, 36);
+  assert.ok(Math.abs(cast.x2 - fromX) < 1);
+  assert.ok(Math.abs(cast.y2 - fromY) < 1);
+  assert.ok(Math.hypot(cast.x - fromX, cast.y - fromY) > 8);
+});
+
+test("scorching beam names the caster and each barrage tick", () => {
+  const { world, player } = worldOf();
+  world.debug.setLevel(player.id, 28);
+  const gem = giveGem(player, "scorching_beam", "beam");
+  hold(world, player, "ash_staff", [gem]);
+  const rat = quietRat(world);
+  world.debug.place(player.id, rat.x - 70, rat.y);
+  world.consumeEvents();
+  assert.equal(world.castSkill(player.id, { slot: 0, x: rat.x, y: rat.y }).ok, true);
+
+  const opening = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "scorching_beam" && event.x2 == null);
+  assert.ok(opening);
+  assert.equal(opening.casterId, player.id);
+  assert.equal(opening.id, player.id);
+  assert.equal(opening.fx, "beam");
+
+  let tick = null;
+  for (let i = 0; i < 8 && !tick; i++) {
+    world.step(0.05);
+    tick = world.consumeEvents().find((event) => event.kind === "skill" && event.gemId === "scorching_beam" && event.x2 != null);
+  }
+  assert.ok(tick, "the beam tick should name the far end");
+  assert.equal(tick.casterId, player.id);
+  assert.equal(tick.fx, "beam");
+});
+
 test("storm chain names the caster and each jump", () => {
   const { world, player } = worldOf();
   world.debug.setLevel(player.id, 10);
@@ -434,6 +513,9 @@ test("the bow and bolt files are served", async () => {
       "/models/fx/fx_wyrmgall_arrow.glb",
       "/models/fx/fx_ricochet_shot.glb",
       "/models/fx/fx_storm_chain.glb",
+      "/models/fx/fx_falling_star.glb",
+      "/models/fx/fx_veil_step.glb",
+      "/models/fx/fx_scorching_beam.glb",
     ]) {
       const redirect = await get(server.port, urlPath);
       assert.equal(redirect.status, 302, urlPath);

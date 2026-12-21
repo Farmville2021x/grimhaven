@@ -94,6 +94,27 @@ export const SKILL_CLIPS = {
     duration: 0.833333,
     impact: 0.44,
   },
+  falling_star: {
+    clip: "Skill_magic_falling_star",
+    gem: "falling_star",
+    style: "magic",
+    duration: 1.166667,
+    impact: 0.4857,
+  },
+  veil_step: {
+    clip: "Skill_magic_veil_step",
+    gem: "veil_step",
+    style: "magic",
+    duration: 0.8,
+    impact: 0.4167,
+  },
+  scorching_beam: {
+    clip: "Skill_magic_scorching_beam",
+    gem: "scorching_beam",
+    style: "magic",
+    duration: 1.2,
+    impact: 0.25,
+  },
   call_skeleton: {
     clip: "Skill_necro_call_skeleton",
     gem: "call_skeleton",
@@ -331,6 +352,12 @@ export function armSkillCast(state, event) {
   // not another draw of the bow. Pitch Arrow's burning ground ticks the same way.
   if (gemId === "arrow_rain" && Number(event.radius) > 0) return false;
   if (gemId === "pitch_arrow" && Number(event.radius) > 0) return false;
+  // Falling Star lands later as a second skill event. That one is the meteor,
+  // not another lift of the wand.
+  if (gemId === "falling_star" && Number(event.radius) > 0) return false;
+  // Scorching Beam ticks repeat the skill event with the beam end in x2/y2.
+  // The opening cast already started the clip.
+  if (gemId === "scorching_beam" && event.x2 != null) return false;
   // Ricochet bounces send a later skill event with the next foe in x2/y2.
   // That arc is the shot, not another draw of the bow.
   if (gemId === "ricochet_shot" && event.x2 != null) return false;

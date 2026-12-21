@@ -298,6 +298,10 @@ func _skill_checks() -> int:
 	failed += _expect(GrimSkillFx.clip_for("wyrmgall_arrow", "bow")[0] == "Skill_bow_wyrmgall_arrow", "wyrmgall arrow clip")
 	failed += _expect(GrimSkillFx.clip_for("ricochet_shot", "bow")[0] == "Skill_bow_ricochet_shot", "ricochet shot clip")
 	failed += _expect(GrimSkillFx.clip_for("storm_chain", "magic")[0] == "Skill_magic_storm_chain", "storm chain clip")
+	failed += _expect(GrimSkillFx.clip_for("falling_star", "magic")[0] == "Skill_magic_falling_star", "falling star clip")
+	failed += _expect(GrimSkillFx.clip_for("veil_step", "magic")[0] == "Skill_magic_veil_step", "veil step clip")
+	failed += _expect(GrimSkillFx.clip_for("veil_step", "necro")[0] == "Skill_magic_veil_step", "veil step necro clip")
+	failed += _expect(GrimSkillFx.clip_for("scorching_beam", "magic")[0] == "Skill_magic_scorching_beam", "scorching beam clip")
 	failed += _expect(GrimSkillFx.clip_for("raise_archer", "necro").has("Skill_necro_raise_archer"), "raise archer clip")
 	failed += _expect(GrimSkillFx.clip_for("charnel_detonation", "necro").has("Skill_necro_charnel_detonation"), "charnel detonation clip")
 	failed += _expect(GrimSkillFx.clip_for("bone_cage", "necro").has("Skill_necro_bone_cage"), "bone cage clip")
@@ -322,6 +326,10 @@ func _skill_checks() -> int:
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("wyrmgall_arrow", "bow", "ranger"), 0.9333), "wyrmgall arrow duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("ricochet_shot", "bow", "ranger"), 0.8), "ricochet shot duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("storm_chain", "magic", "mage"), 0.8333), "storm chain duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("falling_star", "magic", "mage"), 1.1667), "falling star duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("veil_step", "magic", "mage"), 0.8), "veil step duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("veil_step", "necro", "necromancer"), 0.8), "veil step necro duration")
+	failed += _expect(is_equal_approx(Sim.skill_clip_duration("scorching_beam", "magic", "mage"), 1.2), "scorching beam duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("raise_archer", "necro", "necromancer"), 0.9333), "raise archer duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("charnel_detonation", "necro", "necromancer"), 0.8667), "charnel detonation duration")
 	failed += _expect(is_equal_approx(Sim.skill_clip_duration("bone_cage", "necro", "necromancer"), 0.9), "bone cage duration")
@@ -378,6 +386,14 @@ func _skill_fx_checks() -> int:
 	GrimSkillFx.spawn(parent, {"kind": "skillCast", "gemId": "storm_chain", "x": 0, "y": 0}, origin, aim)
 	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "storm_chain", "fx": "chain", "x": 0, "y": 0, "x2": 40, "y2": 0, "casterId": "self"}, origin, aim)
 	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "storm_chain", "fx": "chain", "x": 40, "y": 0, "x2": 70, "y2": 12, "casterId": "self"}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skillCast", "gemId": "falling_star", "x": 0, "y": 0}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "falling_star", "fx": "meteor", "x": 0, "y": 0, "x2": 40, "y2": 0, "delay": 1, "casterId": "self"}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "mark", "gemId": "falling_star", "x": 40, "y": 0, "radius": 52, "delay": 1, "casterId": "self"}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "falling_star", "fx": "meteor", "x": 40, "y": 0, "radius": 52, "delay": 0, "casterId": "self"}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "veil_step", "fx": "step", "x": 28, "y": 0, "x2": 0, "y2": 0, "radius": 36, "casterId": "self"}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skillCast", "gemId": "scorching_beam", "x": 0, "y": 0}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "scorching_beam", "fx": "beam", "x": 0, "y": 0, "angle": 0, "casterId": "self"}, origin, aim)
+	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "scorching_beam", "fx": "beam", "x": 0, "y": 0, "x2": 80, "y2": 0, "casterId": "self"}, origin, aim)
 	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "charnel_detonation", "x": 12, "y": 8, "radius": 56}, origin, aim)
 	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "raise_archer", "x": 0, "y": 0}, origin, aim)
 	GrimSkillFx.spawn(parent, {"kind": "skill", "gemId": "bone_cage", "x": 0, "y": 0, "radius": 28}, origin, aim)
@@ -394,11 +410,20 @@ func _skill_fx_checks() -> int:
 	failed += _expect(FileAccess.file_exists("res://assets/models/fx/fx_wyrmgall_arrow.glb"), "wyrmgall arrow GLB synced")
 	failed += _expect(FileAccess.file_exists("res://assets/models/fx/fx_ricochet_shot.glb"), "ricochet shot GLB synced")
 	failed += _expect(FileAccess.file_exists("res://assets/models/fx/fx_storm_chain.glb"), "storm chain GLB synced")
+	failed += _expect(FileAccess.file_exists("res://assets/models/fx/fx_falling_star.glb"), "falling star GLB synced")
+	failed += _expect(FileAccess.file_exists("res://assets/models/fx/fx_veil_step.glb"), "veil step GLB synced")
+	failed += _expect(FileAccess.file_exists("res://assets/models/fx/fx_scorching_beam.glb"), "scorching beam GLB synced")
+	failed += _expect(FileAccess.file_exists("res://assets/textures/fx_star_rune.png"), "star rune texture synced")
+	failed += _expect(FileAccess.file_exists("res://assets/textures/fx_veil_smoke.png"), "veil smoke texture synced")
+	failed += _expect(FileAccess.file_exists("res://assets/textures/fx_beam_core.png"), "beam core texture synced")
 	failed += _expect(FileAccess.file_exists("res://assets/textures/fx_venom_trail.png"), "venom trail texture synced")
 	failed += _expect(FileAccess.file_exists("res://assets/textures/fx_lightning_bolt.png"), "lightning bolt texture synced")
 	failed += _expect(FileAccess.file_exists("res://assets/textures/fx_shadow_mist.png"), "shadow mist texture synced")
 	failed += _expect(FileAccess.file_exists("res://assets/textures/fx_thrown_dagger.png"), "thrown dagger texture synced")
 	failed += _expect(GrimSkillFx.aim_up_for(Vector3(0, 74, 0), Vector3(0, 0, 0)) == Vector3.FORWARD, "plunge arrows use a non-colinear up vector")
+	failed += _expect(GrimSkillFx.aim_up_for(Vector3(18, 96, -12), Vector3(0, 0, 0)) == Vector3.UP, "a steep meteor still aims with world up")
+	failed += _expect(GrimSkillFx.aim_up_for(Vector3(0, 96, 0), Vector3(0, 0, 0)) == Vector3.FORWARD, "a vertical meteor uses a non-colinear up vector")
+	failed += _expect(GrimSkillFx.aim_up_for(Vector3(6, 96, -4), Vector3(0, 0, 0)) == Vector3.FORWARD, "a near-vertical meteor uses a non-colinear up vector")
 	failed += _expect(GrimSkillFx.aim_up_for(Vector3(0, 18, 0), Vector3(10, 18, 0)) == Vector3.UP, "level shots still aim with world up")
 	failed += _expect(FileAccess.file_exists("res://assets/textures/fx_poison_drop.png"), "poison drop texture synced")
 	failed += _expect(FileAccess.file_exists("res://assets/textures/fx_wind_ribbon.png"), "wind ribbon texture synced")
@@ -439,6 +464,25 @@ func _skill_fx_checks() -> int:
 		parent.add_child(ricochet)
 		ricochet.look_at(ricochet.global_position + Vector3(10, 0, 0), GrimSkillFx.aim_up_for(ricochet.global_position, ricochet.global_position + Vector3(10, 0, 0)))
 		failed += _expect(GrimSkillFx.missing_materials(ricochet) == 0, "ricochet shot has no null materials")
+	var star_mesh := GrimModels.new().instantiate("res://assets/models/fx/fx_falling_star.glb")
+	failed += _expect(star_mesh != null, "falling star GLB instantiates")
+	if star_mesh:
+		parent.add_child(star_mesh)
+		GrimSkillFx.prepare_fx(star_mesh)
+		failed += _expect(GrimSkillFx.missing_materials(star_mesh) == 0, "falling star has no null materials")
+	var veil_mesh := GrimModels.new().instantiate("res://assets/models/fx/fx_veil_step.glb")
+	failed += _expect(veil_mesh != null, "veil step GLB instantiates")
+	if veil_mesh:
+		parent.add_child(veil_mesh)
+		GrimSkillFx.prepare_fx(veil_mesh)
+		failed += _expect(GrimSkillFx.missing_materials(veil_mesh) == 0, "veil step has no null materials")
+	var beam_mesh := GrimModels.new().instantiate("res://assets/models/fx/fx_scorching_beam.glb")
+	failed += _expect(beam_mesh != null, "scorching beam GLB instantiates")
+	if beam_mesh:
+		parent.add_child(beam_mesh)
+		GrimSkillFx.prepare_fx(beam_mesh)
+		failed += _expect(GrimSkillFx.missing_materials(beam_mesh) == 0, "scorching beam has no null materials")
+		beam_mesh.look_at(beam_mesh.global_position + Vector3(0, -20, 0), GrimSkillFx.aim_up_for(beam_mesh.global_position, beam_mesh.global_position + Vector3(0, -20, 0)), true)
 	var models := GrimModels.new()
 	var charnel := models.instantiate("res://assets/models/fx_charnel_detonation.glb")
 	failed += _expect(charnel != null, "charnel detonation GLB instantiates")
@@ -629,6 +673,9 @@ func _skill_track_checks() -> int:
 		"Skill_magic_emberburst",
 		"Skill_magic_rime_ring",
 		"Skill_magic_storm_chain",
+		"Skill_magic_falling_star",
+		"Skill_magic_veil_step",
+		"Skill_magic_scorching_beam",
 		"Skill_necro_call_skeleton",
 		"Skill_necro_bone_volley",
 		"Skill_necro_raise_archer",
