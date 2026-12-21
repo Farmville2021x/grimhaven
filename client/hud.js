@@ -5,6 +5,7 @@
 
 import { assetUrl } from "./asset-url.js";
 import { gemArtMarkup, iconMarkup, mouseArtMarkup } from "./inventory-icons.js";
+import { skillCastPacket } from "./skillbar.js";
 import { normalizeVisual } from "./uniques.js";
 import { RARITY_COLORS } from "/shared/codex.js";
 
@@ -385,7 +386,7 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree, onTownPort
     const skill = bar?.[slotIndex];
     if (!skill || !skill.gemId || skill.usable === false) return;
     const aim = getAim?.() || { x: 0, y: 0 };
-    send?.({ type: "castSkill", slot: slotIndex, x: Number(aim.x) || 0, y: Number(aim.y) || 0 });
+    send?.(skillCastPacket(slotIndex, aim));
   }
 
   function drinkFlask(n) {

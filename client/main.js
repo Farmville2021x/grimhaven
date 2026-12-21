@@ -48,10 +48,14 @@ const audio = createAudio();
 const musicMemory = { boss: false };
 let inventoryPanel;
 
+let skillHud;
 const vendorUi = mountVendor({
   getState: () => state,
   send(msg) {
     if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
+  },
+  onClose() {
+    skillHud?.close();
   },
 });
 const flaskHud = mountFlasks({
@@ -60,7 +64,7 @@ const flaskHud = mountFlasks({
     if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
   },
 });
-const skillHud = mountSkillBar({
+skillHud = mountSkillBar({
   getState: () => state,
   getAim: () => ({ angle: state.aim || 0, x: state.mouse?.x, y: state.mouse?.y }),
   send(msg) {
@@ -368,6 +372,11 @@ window.addEventListener("keydown", (ev) => {
       quests.close();
       return;
     }
+    if (vendorUi.isOpen() || skillHud.isOpen()) {
+      vendorUi.close();
+      skillHud.close();
+      return;
+    }
     state.focusId = null;
     state.moveTo = null;
     ui.bag.classList.add("hidden");
@@ -586,7 +595,7 @@ const grimHud = mountHud({
   send(message) {
     if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(message));
   },
-  getAim: () => ({ x: state.mouse.x, y: state.mouse.y }),
+  getAim: () => ({ angle: state.aim || 0, x: state.mouse?.x, y: state.mouse?.y }),
   onInventory: () => toggleBag(),
   onMenu: () => ui.help.classList.toggle("hidden"),
   onTree: () => {
@@ -742,6 +751,8 @@ function applyState(msg) {
   state.portals = msg.portals || [];
   if (changedZone) {
     quests.close();
+    vendorUi.close();
+    skillHud.close();
     state.ghost.x = msg.you.x;
     state.ghost.y = msg.you.y;
     state.ghost.ready = true;

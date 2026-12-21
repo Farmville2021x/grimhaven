@@ -50,7 +50,7 @@ The four chosen gem item ids are saved with the character. The snapshot above is
 
 | Message | Meaning |
 | --- | --- |
-| `{ "type": "castSkill", "slot": 0, "x": 120, "y": 80 }` | Cast that slot toward the world point `x`, `y`. The server checks the weapon, the mana, and the cooldown. |
+| `{ "type": "castSkill", "slot": 0, "x": 120, "y": 80, "angle": 0.3 }` | Cast that slot toward the world point `x`, `y`, facing `angle` in radians (0 looks east). The server checks the weapon, the mana, and the cooldown. If `angle` is missing, the server keeps the player's current facing. |
 | `{ "type": "setSkillSlot", "slot": 0, "gemItemId": "<uid>" }` | Put that socketed skill gem on the slot. `gemItemId` is the gem item's `uid`. `null` clears the slot. |
 
 `socketGem` and `unsocketGem` are unchanged. They are in `docs/items-protocol.md`.
