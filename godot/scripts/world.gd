@@ -1879,18 +1879,18 @@ func _apply_mood(zone_id: String, art: String) -> void:
 		_fill.light_energy = float(mood["fill"]) * 0.26
 	elif art == "mill" or zone_id == "drowned_mill":
 		_sun.rotation_degrees = Vector3(-28, 40, 0)
-		_sun.shadow_blur = 0.26
+		_sun.shadow_blur = 0.62
 		_sun.shadow_enabled = true
 		_sun.directional_shadow_max_distance = 980.0
 		_env.environment.tonemap_mode = Environment.TONE_MAPPER_ACES
 		_env.environment.ssao_enabled = true
-		_env.environment.ssao_radius = 1.45
-		_env.environment.ssao_intensity = 2.5
-		_env.environment.ambient_light_energy = float(mood["fill"]) * 0.95
-		_env.environment.glow_intensity = 0.62
-		_env.environment.glow_bloom = 0.14
-		_env.environment.glow_hdr_threshold = 0.62
-		_fill.light_energy = float(mood["fill"]) * 0.42
+		_env.environment.ssao_radius = 1.15
+		_env.environment.ssao_intensity = 0.85
+		_env.environment.ambient_light_energy = float(mood["fill"]) * 1.18
+		_env.environment.glow_intensity = 0.48
+		_env.environment.glow_bloom = 0.10
+		_env.environment.glow_hdr_threshold = 0.72
+		_fill.light_energy = float(mood["fill"]) * 0.62
 	elif art == "crypt" or zone_id == "crypt":
 		_sun.rotation_degrees = Vector3(-52, 28, 0)
 		_sun.shadow_blur = 0.34

@@ -1441,10 +1441,12 @@ func _mill_scatter(map: Dictionary) -> Node3D:
 	var pebbles: Array[Transform3D] = []
 	var stones: Array[Transform3D] = []
 	var twigs: Array[Transform3D] = []
-	var chips: Array[Transform3D] = []
 	var moss: Array[Transform3D] = []
 	var ferns: Array[Transform3D] = []
 	var reeds: Array[Transform3D] = []
+	var trees: Array[Transform3D] = []
+	var trees_b: Array[Transform3D] = []
+	var boulders: Array[Transform3D] = []
 	var step := 11.0
 	var x := step
 	while x < float(cols - 1) * ts:
@@ -1486,8 +1488,6 @@ func _mill_scatter(map: Dictionary) -> Node3D:
 				if hx > 0.24:
 					var edge_pebble := 2.2 + hz * 0.8
 					pebbles.append(_scatter_xform(px, 0.0, pz, hx * TAU, edge_pebble, edge_pebble * 0.36, edge_pebble * 0.76, 0.0))
-				if hz > 0.42:
-					chips.append(_scatter_xform(px + 3.0, 0.02, pz - 2.0, hz * TAU, 1.35 + hx * 0.4, 1.0, 1.15, 0.08))
 				if hx > 0.58:
 					twigs.append(_scatter_xform(px, 0.05, pz, hz * TAU, 0.72 + hx * 0.28, 0.55 + hz * 0.22, 0.78 + hx * 0.18, PI * 0.5 + (hz - 0.5) * 0.16))
 				z += step
@@ -1501,9 +1501,18 @@ func _mill_scatter(map: Dictionary) -> Node3D:
 			if verge and flood < 0.2 and hz > 0.82:
 				var fern_scale := 0.32 + hx * 0.10
 				ferns.append(_scatter_xform(px + 7.0, 0.0, pz - 5.0, hz * TAU, fern_scale, fern_scale, fern_scale, 0.0))
-			if flood > 0.08 and flood < 0.42 and hx > 0.55:
-				var reed_scale := 0.62 + hz * 0.28
+			if flood > 0.06 and flood < 0.48 and hx > 0.38:
+				var reed_scale := 0.72 + hz * 0.32
 				reeds.append(_scatter_xform(px, 0.0, pz, hx * TAU, reed_scale, reed_scale, reed_scale, 0.0))
+			if (near_wall or path_border) and flood < 0.22 and hx > 0.955:
+				var tree_scale := 0.92 + hz * 0.22
+				if hx > 0.93:
+					trees_b.append(_scatter_xform(px, 0.0, pz, hz * TAU, tree_scale, tree_scale, tree_scale, 0.0))
+				else:
+					trees.append(_scatter_xform(px, 0.0, pz, hz * TAU, tree_scale, tree_scale, tree_scale, 0.0))
+			if (near_wall or path_border) and hz > 0.78 and flood < 0.35:
+				var rock_scale := 0.38 + hx * 0.16
+				boulders.append(_scatter_xform(px - 6.0, 0.0, pz + 5.0, hx * TAU, rock_scale, rock_scale, rock_scale, 0.0))
 			if hx > (0.34 if verge else 0.76):
 				var ps2 := 2.05 + hz * 0.9
 				pebbles.append(_scatter_xform(px + 4.0, 0.0, pz - 3.0, hz * TAU, ps2, ps2 * 0.34, ps2 * 0.76, 0.0))
@@ -1518,9 +1527,11 @@ func _mill_scatter(map: Dictionary) -> Node3D:
 	_add_scatter_mesh(root, _yard_pebble_mesh(), pebbles, [])
 	_add_scatter_mesh(root, _yard_stone_mesh(), stones, [])
 	_add_scatter_mesh(root, _mill_twig_mesh(), twigs, [])
-	_add_scatter_mesh(root, _yard_stone_chip_mesh(), chips, [])
 	_add_model_scatter(root, "yard_fern", ferns)
 	_add_model_scatter(root, "road_reed", reeds)
+	_add_model_scatter(root, "mill_dead", trees)
+	_add_model_scatter(root, "mill_dead_b", trees_b)
+	_add_model_scatter(root, "road_rock_a", boulders)
 	return root
 
 
@@ -1693,6 +1704,12 @@ func _add_model_scatter(root: Node3D, model_name: String, spots: Array) -> void:
 			var scaled := Transform3D(Basis.from_scale(Vector3.ONE * METRE), Vector3.ZERO)
 			placed.append(spot * scaled * local)
 		_add_scatter_mesh(root, mesh, placed, [])
+		if _art == "mill" and model_name.contains("rock"):
+			var inst := root.get_child(root.get_child_count() - 1)
+			if inst is MultiMeshInstance3D:
+				var rock := inst as MultiMeshInstance3D
+				_darken_mill_rock_mesh(rock.multimesh.mesh)
+				_bind_multimesh_material(rock, rock.multimesh.mesh)
 
 
 func _grass_clump_mesh(kind: int, yard: bool = false) -> ArrayMesh:
@@ -2651,6 +2668,29 @@ func _tint_bark_mesh(mesh: Mesh) -> void:
 			mesh.surface_set_material(i, copy)
 
 
+func _darken_mill_rock_mesh(mesh: Mesh) -> void:
+	if mesh == null:
+		return
+	for i in mesh.get_surface_count():
+		var mat := mesh.surface_get_material(i)
+		if mat is BaseMaterial3D:
+			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+			copy.albedo_color = Color(0.36, 0.38, 0.32)
+			copy.roughness = 0.94
+			mesh.surface_set_material(i, copy)
+
+
+func _darken_mill_rock_node(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh:
+			_darken_mill_rock_mesh(mesh_node.mesh)
+			for i in mesh_node.mesh.get_surface_count():
+				mesh_node.set_surface_override_material(i, mesh_node.mesh.surface_get_material(i))
+	for child in node.get_children():
+		_darken_mill_rock_node(child)
+
+
 func _darken_barrow_rock_node(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mesh_node := node as MeshInstance3D
@@ -2840,7 +2880,7 @@ func _darken_mill_wall_mesh(mesh: Mesh) -> void:
 		var mat := mesh.surface_get_material(i)
 		if mat is BaseMaterial3D:
 			var copy := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
-			copy.albedo_color = Color(0.62, 0.60, 0.56)
+			copy.albedo_color = Color(0.46, 0.48, 0.42)
 			copy.roughness = 0.92
 			mesh.surface_set_material(i, copy)
 
@@ -2920,6 +2960,8 @@ func _apply_prop_draw(root: Node, model_name: String) -> void:
 		_darken_mill_wall_node(root)
 	if _art == "barrow" and (model_name.begins_with("road_rock") or model_name.begins_with("yard_rock")):
 		_darken_barrow_rock_node(root)
+	if _art == "mill" and (model_name.begins_with("road_rock") or model_name.begins_with("yard_rock")):
+		_darken_mill_rock_node(root)
 	if _art == "crypt" and (model_name.begins_with("crypt_face") or model_name.begins_with("crypt_cap") or model_name == "crypt_corner"):
 		_paint_crypt_wall(root, model_name)
 	if _art == "crypt" and model_name == "iron_grate":

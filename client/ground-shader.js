@@ -287,20 +287,19 @@ vec2 mC = mat2(-0.42, 0.91, -0.91, -0.42) * (vWorld / 54.0);
 vec3 mud = texture2D(uMillMud, mA).rgb * 0.58
   + texture2D(uMillMud, mB).rgb * 0.28
   + texture2D(uMillMud, mC).rgb * 0.14;
-mud *= vec3(0.95, 0.78, 0.55);
+mud *= vec3(0.78, 0.62, 0.44);
 vec2 oA = vWorld / 92.0;
 vec2 oB = mat2(0.78, -0.63, 0.63, 0.78) * (vWorld / 176.0);
 vec3 moss = texture2D(uMillMoss, oA).rgb * 0.64 + texture2D(uMillMoss, oB).rgb * 0.36;
 moss *= vec3(0.52, 0.58, 0.42);
 vec2 pA = vWorld / 74.0;
 vec2 pB = mat2(0.82, -0.57, 0.57, 0.82) * (vWorld / 156.0);
-vec3 plank = texture2D(uMillPlank, pA).rgb * 0.64 + texture2D(uMillPlank, pB).rgb * 0.36;
-plank *= vec3(0.92, 0.74, 0.50);
+vec3 plank = mud * vec3(0.72, 0.58, 0.42) + texture2D(uMillPlank, pA).rgb * 0.0;
 vec2 wA = vWorld / 68.0;
 vec3 water = texture2D(uMillWater, wA).rgb * vec3(0.28, 0.42, 0.48);
 vec2 warp = vWorld + vec2(yardNoise(vWorld / 70.0) - 0.5, yardNoise(vWorld.yx / 64.0) - 0.5) * 150.0;
 float fbm = yardNoise(warp / 22.0) * 0.52 + yardNoise(warp / 11.0) * 0.30 + yardNoise(warp / 6.0) * 0.18;
-float pathMask = clamp(vBlend.x + (fbm - 0.5) * 1.45, 0.0, 1.0);
+float pathMask = clamp(vBlend.x + (fbm - 0.5) * 1.85, 0.0, 1.0);
 float mossT = smoothstep(0.36, 0.64, yardNoise(vWorld / 48.0)) * (1.0 - pathMask);
 float mh = texture2D(uMillMudH, vWorld / 86.0).r;
 float oh = texture2D(uMillMossH, vWorld / 92.0).r;

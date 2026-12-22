@@ -67,7 +67,7 @@ def main():
     mud_a = maps("brown_mud_02", 2048)
     mud_b = maps("mud_forest", 2048)
     mud_c = maps("muddy_tracks", 2048)
-    mud = grade(blend([mud_a[0], mud_b[0], mud_c[0]], [0.46, 0.32, 0.22]), np.array([0.62, 0.52, 0.40]), -6)
+    mud = grade(blend([mud_a[0], mud_b[0], mud_c[0]], [0.50, 0.34, 0.16]), np.array([0.72, 0.58, 0.42]), -4)
     mud_n = blend([mud_a[1], mud_b[1], mud_c[1]], [0.48, 0.30, 0.22])
     mud_r = np.clip(blend([mud_a[2], mud_b[2], mud_c[2]], [0.42, 0.34, 0.24]), 12, 170)
     mud_ao = np.clip(blend([mud_a[3], mud_b[3], mud_c[3]], [0.46, 0.32, 0.22]), 12, 255)

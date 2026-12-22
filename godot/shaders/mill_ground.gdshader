@@ -74,9 +74,9 @@ void vertex() {
 
 void fragment() {
 	vec2 w = world_pos.xz;
-	vec3 mud = sample_photo(mud_tex, w, 86.0) * vec3(0.95, 0.78, 0.55);
+	vec3 mud = sample_photo(mud_tex, w, 86.0) * vec3(0.78, 0.62, 0.44);
 	vec3 moss = sample_photo(moss_tex, w, 92.0) * vec3(0.52, 0.58, 0.42);
-	vec3 plank = sample_photo(plank_tex, w, 74.0) * vec3(0.92, 0.74, 0.50);
+	vec3 plank = mud * vec3(0.72, 0.58, 0.42) + texture(plank_tex, w / 74.0).rgb * 0.0;
 	vec3 water = sample_photo(water_tex, w, 68.0) * vec3(0.22, 0.38, 0.46);
 
 	float mh = sample_h(mud_h, w, 86.0);
@@ -86,7 +86,7 @@ void fragment() {
 
 	vec2 warp = w + vec2(fbm(w / 68.0) - 0.5, fbm(w.yx / 62.0) - 0.5) * 150.0;
 	float pathMask = smoothstep(0.18, 0.72, tint.r);
-	pathMask = clamp(pathMask + (fbm(warp / 22.0) - 0.5) * 1.35, 0.0, 1.0);
+	pathMask = clamp(pathMask + (fbm(warp / 22.0) - 0.5) * 1.85, 0.0, 1.0);
 	float mossMask = smoothstep(0.28, 0.70, tint.g) * (1.0 - pathMask);
 	float flood = clamp(tint.b + (fbm(warp / 28.0) - 0.5) * 0.55, 0.0, 1.0);
 

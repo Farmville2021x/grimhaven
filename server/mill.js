@@ -570,6 +570,13 @@ export function buildMill(spec) {
     { col: 13, row: 54, model: "rock_c", yaw: 1.4, scale: 0.44 },
     { col: 10, row: 49, model: "rock_a", yaw: 0.6, scale: 0.5 },
     { col: 15, row: 56, model: "tree_dead", yaw: 0.8, scale: 0.94 },
+    { col: 42, row: 36, model: "tree_dead", yaw: 0.5, scale: 1.05 },
+    { col: 48, row: 35, model: "tree_pine", yaw: 1.2, scale: 0.98 },
+    { col: 41, row: 40, model: "rock_a", yaw: 0.3, scale: 0.52 },
+    { col: 49, row: 38, model: "rock_b", yaw: 1.1, scale: 0.5 },
+    { col: 44, row: 42, model: "rock_c", yaw: 0.7, scale: 0.46 },
+    { col: 50, row: 41, model: "tree_dead", yaw: 2.1, scale: 1.02 },
+    { col: 39, row: 38, model: "tree_pine", yaw: 0.2, scale: 0.94 },
   ];
   for (const piece of bankDress) {
     if (tiles[idx(piece.col, piece.row)] !== T.WALL) continue;

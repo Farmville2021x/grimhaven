@@ -572,7 +572,7 @@ function tuneMood(view) {
   // Gallows Road is dusk-wood: cool fog, a dark lane, warm lanterns.
   // Town is an overcast sanctuary: cool sky, grounded shadows, warm firelight, still readable.
   const fog = gallows ? 0x1c2630 : mill ? 0x243848 : barrow ? 0x243444 : cryptZone ? 0x141c26 : road ? 0x243848 : yard ? 0x243444 : crypt ? 0x1a1824 : town ? 0x243140 : 0x243848;
-  hemi.intensity = gallows ? 0.92 : mill ? 1.08 : barrow ? 0.92 : cryptZone ? 0.58 : road ? 0.96 : yard ? 0.94 : crypt ? 0.45 : town ? 0.78 : 0.85;
+  hemi.intensity = gallows ? 0.92 : mill ? 1.28 : barrow ? 0.92 : cryptZone ? 0.58 : road ? 0.96 : yard ? 0.94 : crypt ? 0.45 : town ? 0.78 : 0.85;
   hemi.color.set(gallows ? 0x96a8b8 : mill ? 0xb4c8dc : barrow ? 0x9aadc0 : cryptZone ? 0xb7c4dc : road ? 0xb4c8dc : yard ? 0x8aa0b4 : crypt ? 0x8a84b0 : town ? 0x6a7e96 : 0xa4c4ec);
   hemi.groundColor.set(gallows ? 0x241c16 : mill ? 0x2a2820 : barrow ? 0x2a241c : cryptZone ? 0x3a3024 : road ? 0x2c2822 : yard ? 0x3a3228 : town ? 0x3a3228 : crypt ? 0x2c261e : 0x3a3026);
   keyLight.intensity = gallows ? 1.05 : mill ? 1.32 : barrow ? 1.10 : cryptZone ? 0.68 : road ? 1.22 : yard ? 1.12 : crypt ? 0.5 : town ? 1.08 : 1.05;
@@ -586,8 +586,8 @@ function tuneMood(view) {
   if (renderer) renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   scene.fog.density = gallows ? 0.00132 : mill ? 0.00092 : barrow ? 0.00135 : cryptZone ? 0.00092 : road ? 0.00098 : yard ? 0.00105 : crypt ? 0.0024 : town ? 0.00118 : 0.00105;
   if (renderer) {
-    renderer.toneMapping = town || cryptZone || yard || road || barrow ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
-    renderer.toneMappingExposure = town ? 1.18 : cryptZone ? 1.08 : yard ? 1.16 : road ? 1.12 : barrow ? 1.08 : 1;
+    renderer.toneMapping = town || cryptZone || yard || road || barrow || mill ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    renderer.toneMappingExposure = town ? 1.18 : cryptZone ? 1.08 : yard ? 1.16 : road ? 1.12 : barrow ? 1.08 : mill ? 1.16 : 1;
   }
   scene.fog.color.set(fog);
   scene.background.set(fog);
@@ -1776,6 +1776,9 @@ function scatterMillGrass(map) {
   const moss = [];
   const ferns = [];
   const reeds = [];
+  const trees = [];
+  const treesB = [];
+  const boulders = [];
   const anchors = (map.props || []).filter((prop) => millAnchorModel(prop.model || ""));
   const nearAnchor = (x, z, radius) => anchors.some((prop) => {
     const dx = x - prop.x;
@@ -1811,7 +1814,6 @@ function scatterMillGrass(map) {
       if ((placed === T.PATH || placed === T.BRIDGE) && !pathRim && hx < 0.72) continue;
       if (pathRim) {
         if (hx > 0.24) pebbles.push([px, 0, pz, hx * Math.PI * 2, 2.2 + hz * 0.8]);
-        if (hz > 0.42) chips.push([px + 3, 0.02, pz - 2, hz * Math.PI * 2, 1.35 + hx * 0.4]);
         if (hx > 0.58) twigs.push([px, 0.05, pz, hz * Math.PI * 2, 0.72 + hx * 0.28, 0.55 + hz * 0.22]);
         continue;
       }
@@ -1822,7 +1824,12 @@ function scatterMillGrass(map) {
         clumps[kind].push([px, 0, pz, hx * Math.PI * 2, sc, sc * 0.48, 0.58 + hx * 0.06]);
       }
       if (verge && flood < 0.2 && hz > 0.82) ferns.push([px + 7, 0, pz - 5, hz * Math.PI * 2, 0.32 + hx * 0.10]);
-      if (flood > 0.08 && flood < 0.42 && hx > 0.55) reeds.push([px, 0, pz, hx * Math.PI * 2, 0.62 + hz * 0.28]);
+      if (flood > 0.06 && flood < 0.48 && hx > 0.38) reeds.push([px, 0, pz, hx * Math.PI * 2, 0.72 + hz * 0.32]);
+      if ((nearWall || pathBorder) && flood < 0.22 && hx > 0.955) {
+        const treeScale = 0.92 + hz * 0.22;
+        (hx > 0.93 ? treesB : trees).push([px, 0, pz, hz * Math.PI * 2, treeScale]);
+      }
+      if ((nearWall || pathBorder) && hz > 0.78 && flood < 0.35) boulders.push([px - 6, 0, pz + 5, hx * Math.PI * 2, 0.38 + hx * 0.16]);
       if (hx > (verge ? 0.34 : 0.76)) pebbles.push([px + 4, 0, pz - 3, hz * Math.PI * 2, 2.05 + hz * 0.9]);
       if ((verge || drift > 0.60) && hz > (verge ? 0.48 : 0.80)) stones.push([px - 5, 0, pz + 4, hx * Math.PI * 2, 1.6 + hz * 0.5]);
       if (hx > (verge ? 0.48 : 0.84)) twigs.push([px, 0.05, pz, hz * Math.PI * 2, 0.72 + hx * 0.28, 0.55 + hz * 0.22]);
@@ -1860,9 +1867,11 @@ function scatterMillGrass(map) {
   add(new THREE.SphereGeometry(1.3, 6, 4), new THREE.MeshStandardMaterial({ color: 0x4e4a42, roughness: 0.94 }), pebbles, "pebble");
   add(new THREE.SphereGeometry(1.8, 6, 4), new THREE.MeshStandardMaterial({ color: 0x45483e, roughness: 0.94 }), stones, "stone");
   add(new THREE.CylinderGeometry(0.05, 0.11, 4.6, 5), new THREE.MeshStandardMaterial({ color: 0x2a1c12, roughness: 0.94 }), twigs, "twig");
-  add(new THREE.CircleGeometry(1.15, 5), new THREE.MeshStandardMaterial({ color: 0x4a463e, roughness: 0.96, side: THREE.DoubleSide }), chips, "chip");
   terrainGroup.userData.millFerns = ferns;
   terrainGroup.userData.millReeds = reeds;
+  terrainGroup.userData.millTrees = trees;
+  terrainGroup.userData.millTreesB = treesB;
+  terrainGroup.userData.millBoulders = boulders;
   placeMillPlantScatter(map);
 }
 
@@ -1870,9 +1879,15 @@ function placeMillPlantScatter(map) {
   if (terrainGroup.userData.millScatterWait) return;
   const ferns = terrainGroup.userData.millFerns || [];
   const reeds = terrainGroup.userData.millReeds || [];
+  const trees = terrainGroup.userData.millTrees || [];
+  const treesB = terrainGroup.userData.millTreesB || [];
+  const boulders = terrainGroup.userData.millBoulders || [];
   const jobs = [
     ["yard_fern", ferns],
     ["road_reed", reeds],
+    ["mill_dead", trees],
+    ["mill_dead_b", treesB],
+    ["road_rock_a", boulders],
   ];
   const waiting = [];
   const placed = terrainGroup.userData.millScatterPlaced || {};
@@ -1899,6 +1914,8 @@ function placeMillPlantScatter(map) {
       mat.transparent = false;
       mat.depthWrite = true;
       if (model === "yard_fern") mat.color = new THREE.Color(0.16, 0.20, 0.12);
+      if (model === "road_reed") mat.color = new THREE.Color(0.22, 0.26, 0.16);
+      if (model === "road_rock_a") mat.color = new THREE.Color(0.38, 0.40, 0.34);
       const inst = new THREE.InstancedMesh(mesh.geometry, mat, spots.length);
       const local = mesh.matrixWorld.clone();
       spots.forEach((spot, i) => {
@@ -2858,7 +2875,8 @@ function instanceKit(src, list, town, yard) {
     const cryptGrate = mapRef && mapRef.art === "crypt" && modelName === "iron_grate";
     const mat = town ? townKitMaterial(prev, mesh) : cryptWall ? cryptWallMaterial(modelName.startsWith("crypt_cap")) : cryptGrate ? cryptGrateMaterial() : (barrowVoidMaterial(prev) || standardFrom(prev, mesh));
     if (mapRef && mapRef.art === "barrow" && /rock_|cliff_|outcrop/.test(modelName) && mat.color) mat.color.setRGB(0.40, 0.44, 0.36);
-    if (mapRef && mapRef.art === "mill" && /mill_(face|corner|cap)/.test(modelName) && mat.color) mat.color.setRGB(0.62, 0.60, 0.56);
+    if (mapRef && mapRef.art === "mill" && /mill_(face|corner|cap)/.test(modelName) && mat.color) mat.color.setRGB(0.46, 0.48, 0.42);
+    if (mapRef && mapRef.art === "mill" && /rock_/.test(modelName) && mat.color) mat.color.setRGB(0.38, 0.40, 0.34);
     const inst = new THREE.InstancedMesh(mesh.geometry, mat, list.length);
     const fireBowl = (town || yard) && /bowl|ember|brazier|torch|lantern/.test(mesh.name || "");
     inst.castShadow = !fireBowl;

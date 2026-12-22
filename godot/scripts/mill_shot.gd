@@ -27,33 +27,33 @@ func _ready() -> void:
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	environment.ssao_enabled = true
-	environment.ssao_radius = 1.45
-	environment.ssao_intensity = 2.5
+	environment.ssao_radius = 1.15
+	environment.ssao_intensity = 0.85
 	environment.glow_enabled = true
-	environment.glow_intensity = 0.52
-	environment.glow_bloom = 0.12
-	environment.glow_hdr_threshold = 0.68
+	environment.glow_intensity = 0.42
+	environment.glow_bloom = 0.08
+	environment.glow_hdr_threshold = 0.74
 	var mood := GameData.zone_mood("drowned_mill", "mill")
 	environment.background_color = mood["fog"]
 	environment.fog_light_color = mood["fog"]
 	environment.fog_density = float(mood["density"]) * 0.85
 	environment.ambient_light_color = mood["sky"]
-	environment.ambient_light_energy = float(mood["fill"]) * 1.05
+	environment.ambient_light_energy = float(mood["fill"]) * 1.22
 	env.environment = environment
 	world.add_child(env)
 
 	var sun := DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.light_color = mood["sun"]
-	sun.light_energy = float(mood["sun_energy"]) * 1.15
-	sun.rotation_degrees = Vector3(-28, 40, 0)
-	sun.shadow_blur = 0.26
+	sun.light_energy = float(mood["sun_energy"]) * 1.05
+	sun.rotation_degrees = Vector3(-32, 40, 0)
+	sun.shadow_blur = 0.62
 	sun.directional_shadow_max_distance = 980.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	world.add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.light_color = mood["ground"]
-	fill.light_energy = float(mood["fill"]) * 0.48
+	fill.light_energy = float(mood["fill"]) * 0.68
 	fill.rotation_degrees = Vector3(-30, 210, 0)
 	world.add_child(fill)
 
@@ -84,7 +84,7 @@ func _ready() -> void:
 			world.add_child(omni)
 
 	# Muddy marsh trail through a timber walkway, with trees and bank clutter.
-	path_focus = Vector2(1456.0, 1248.0)
+	path_focus = Vector2(2160.0, 1504.0)
 	var door := OmniLight3D.new()
 	door.light_color = Color("#ff9a3c")
 	door.light_energy = 28.0
@@ -100,6 +100,7 @@ func _ready() -> void:
 	world.add_child(camera)
 	await _hero_shot(camera, mill_focus, "/opt/cursor/artifacts/godot-drowned-mill-hero.png")
 	await _path_shot(camera, path_focus, "/opt/cursor/artifacts/godot-drowned-mill-path.png")
+	await _wheel_shot(camera, mill_focus, "/opt/cursor/artifacts/godot-drowned-mill-wheel.png")
 	get_tree().quit(0)
 
 
@@ -125,7 +126,23 @@ func _path_shot(camera: Camera3D, focus: Vector2, path: String) -> void:
 	var look := Vector3(focus.x, 8.0, focus.y)
 	var pitch := deg_to_rad(48.0)
 	var azimuth := deg_to_rad(35.0)
-	var dist := 260.0
+	var dist := 310.0
+	camera.global_position = look + Vector3(sin(azimuth) * cos(pitch), sin(pitch), cos(azimuth) * cos(pitch)) * dist
+	camera.look_at(look, Vector3.UP)
+	for _i in 8:
+		await get_tree().process_frame
+	await get_tree().create_timer(0.45).timeout
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(path)
+	print("MILL_SHOT ", path)
+
+
+func _wheel_shot(camera: Camera3D, focus: Vector2, path: String) -> void:
+	camera.fov = 34.0
+	var look := Vector3(focus.x + 28.0, 36.0, focus.y + 42.0)
+	var pitch := deg_to_rad(28.0)
+	var azimuth := deg_to_rad(38.0)
+	var dist := 210.0
 	camera.global_position = look + Vector3(sin(azimuth) * cos(pitch), sin(pitch), cos(azimuth) * cos(pitch)) * dist
 	camera.look_at(look, Vector3.UP)
 	for _i in 8:

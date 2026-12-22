@@ -1,8 +1,9 @@
 # Build the Drowned Mill watermill, walls, and bank props for Grimhaven.
 # blender --background --python tools/art/cc0_mill.py
 #
-# Surfaces use Poly Haven mossy_brick, medieval_blocks_05, roof_slates_02,
-# weathered_plank_siding, wood_planks_dirt, rusty_metal_02, and mossy_rock.
+# Surfaces use Poly Haven mossy_rock, medieval_blocks_05, roof_slates_02,
+# weathered_plank_siding, wood_planks_dirt, rusty_metal_02, mossy_brick,
+# painted_plaster_wall, and brown_mud_leaves_01.
 # Writes plain GLBs to /tmp/cc0-mill/export.
 
 import math
@@ -175,12 +176,12 @@ def mesh_object(name, verts, faces, mat):
     return obj
 
 
-def gable_triangle(name, y, timber):
-    # Closed gable under the pitched roof. No vertical parapet above the eaves.
+def gable_triangle(name, y, plaster):
+    # Closed plaster gable under the pitched roof. No vertical parapet above the eaves.
     peak = 5.18
     eave = 3.62
     half = 2.22
-    thick = 0.08
+    thick = 0.10
     y0 = y - thick * 0.5
     y1 = y + thick * 0.5
     verts = [
@@ -198,7 +199,7 @@ def gable_triangle(name, y, timber):
         (1, 4, 5, 2),
         (2, 5, 3, 0),
     ]
-    return mesh_object(name, verts, faces, timber)
+    return mesh_object(name, verts, faces, plaster)
 
 
 def bark_mat():
@@ -361,11 +362,11 @@ def export_glb(name):
 def stone_mat():
     return pbr_material(
         "mill_stone",
-        os.path.join(PH, "mossy_brick_diff_2k.jpg"),
-        os.path.join(PH, "mossy_brick_nor_gl_2k.jpg"),
-        os.path.join(PH, "mossy_brick_rough_2k.jpg"),
-        tint=(0.42, 0.44, 0.40),
-        scale=1.6,
+        os.path.join(PH, "mossy_rock_diff_2k.jpg"),
+        os.path.join(PH, "mossy_rock_nor_gl_2k.jpg"),
+        os.path.join(PH, "mossy_rock_rough_2k.jpg"),
+        tint=(0.34, 0.36, 0.32),
+        scale=1.35,
     )
 
 
@@ -375,7 +376,7 @@ def block_mat():
         os.path.join(PH, "medieval_blocks_05_diff_2k.jpg"),
         os.path.join(PH, "medieval_blocks_05_nor_gl_2k.jpg"),
         os.path.join(PH, "medieval_blocks_05_rough_2k.jpg"),
-        tint=(0.38, 0.40, 0.36),
+        tint=(0.30, 0.32, 0.28),
         scale=1.4,
     )
 
@@ -405,12 +406,29 @@ def plank_mat():
 def plaster_mat():
     return pbr_material(
         "mill_plaster",
-        os.path.join(PH, "stone_wall_diff_2k.jpg"),
-        os.path.join(PH, "stone_wall_nor_gl_2k.jpg"),
-        os.path.join(PH, "stone_wall_rough_2k.jpg"),
-        tint=(1.35, 1.18, 0.92),
-        scale=2.6,
+        os.path.join(PH, "painted_plaster_wall_diff_2k.jpg"),
+        os.path.join(PH, "painted_plaster_wall_nor_gl_2k.jpg"),
+        os.path.join(PH, "painted_plaster_wall_rough_2k.jpg"),
+        tint=(0.20, 0.18, 0.14),
+        scale=1.8,
     )
+
+
+def ember_material():
+    mat = bpy.data.materials.new("mill_ember")
+    mat.use_nodes = True
+    mat.blend_method = "OPAQUE"
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (1.0, 0.48, 0.12, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.35
+    bsdf.inputs["Metallic"].default_value = 0.0
+    if "Emission Color" in bsdf.inputs:
+        bsdf.inputs["Emission Color"].default_value = (1.0, 0.55, 0.16, 1.0)
+    elif "Emission" in bsdf.inputs:
+        bsdf.inputs["Emission"].default_value = (1.0, 0.55, 0.16, 1.0)
+    if "Emission Strength" in bsdf.inputs:
+        bsdf.inputs["Emission Strength"].default_value = 6.5
+    return mat
 
 
 def slate_mat():
@@ -419,7 +437,7 @@ def slate_mat():
         os.path.join(PH, "roof_slates_02_diff_2k.jpg"),
         os.path.join(PH, "roof_slates_02_nor_gl_2k.jpg"),
         os.path.join(PH, "roof_slates_02_rough_2k.jpg"),
-        tint=(0.28, 0.30, 0.32),
+        tint=(0.16, 0.17, 0.18),
         scale=2.2,
     )
 
@@ -442,7 +460,7 @@ def moss_mat():
         os.path.join(PH, "mossy_rock_diff_2k.jpg"),
         os.path.join(PH, "mossy_rock_nor_gl_2k.jpg"),
         os.path.join(PH, "mossy_rock_rough_2k.jpg"),
-        tint=(0.28, 0.34, 0.22),
+        tint=(0.22, 0.26, 0.18),
         scale=1.8,
     )
 
@@ -467,27 +485,37 @@ def recess(name, size, loc):
 def build_face(name, shift, mossy):
     reset()
     stone = stone_mat()
-    timber = timber_mat()
+    block = block_mat()
     moss = moss_mat()
-    span = HALF * 2 + 0.04
-    body = cube("face_body", (span, 0.92, H), (0, -0.08, H * 0.5))
-    displace_mesh(body, 0.018, 2.4, 11 + shift)
+    span = TILE + 0.62
+    body = cube("face_body", (span, 1.28, H + 0.08), (0, -0.02, (H + 0.08) * 0.5))
+    displace_mesh(body, 0.028, 2.1, 11 + shift)
     assign(body, stone)
-    for i, y in enumerate((-0.42, 0.0, 0.42)):
-        course = cube(f"course_{i}", (span - 0.08, 0.10, 0.42), (0.02 * ((i + shift) % 2), 0.42, 0.38 + i * 0.52))
-        displace_mesh(course, 0.012, 3.0, 20 + i + shift)
-        assign(course, stone)
-    post_l = cube("post_l", (0.12, 0.12, H * 0.92), (-0.52, 0.48, H * 0.48))
-    post_r = cube("post_r", (0.12, 0.12, H * 0.88), (0.50, 0.48, H * 0.46))
-    beam = cube("beam", (span - 0.08, 0.10, 0.12), (0.0, 0.50, 2.42 + shift * 0.04))
-    sill = cube("sill", (span - 0.10, 0.12, 0.12), (0.0, 0.48, 0.18))
-    for obj in (post_l, post_r, beam, sill):
-        assign(obj, timber)
-    recess("door_void", (0.38, 0.22, 1.48), (0.02, 0.18, 0.90))
-    recess("window_void", (0.24, 0.20, 0.36), (-0.22 if shift else 0.24, 0.20, 2.05))
-    if mossy:
-        patch = cube("moss", (0.46, 0.08, 0.22), (-0.18, 0.50, 0.28))
-        assign(patch, moss)
+    for i, z in enumerate((0.42, 1.15, 1.92, 2.68)):
+        course = cube(
+            f"course_{i}",
+            (span - 0.06, 0.16, 0.28 + (i % 2) * 0.04),
+            (0.03 * ((i + shift) % 2) - 0.015, 0.52, z),
+        )
+        displace_mesh(course, 0.016, 2.6, 20 + i + shift)
+        assign(course, block if i % 2 == 0 else stone)
+    coping = cube("coping", (span + 0.04, 1.28, 0.16), (0.0, 0.0, H + 0.02))
+    displace_mesh(coping, 0.02, 1.8, 33 + shift)
+    assign(coping, block)
+    for i, x in enumerate((-0.42, 0.0, 0.40)):
+        stone_cap = cube(
+            f"cope_{i}",
+            (0.34 + (i % 2) * 0.06, 0.42, 0.12 + (i + shift) % 3 * 0.03),
+            (x, 0.18, H + 0.12 + ((i + shift) % 2) * 0.03),
+            (0.04 * (i - 1), 0.0, 0.08 * ((i + shift) % 2) - 0.04),
+        )
+        assign(stone_cap, block)
+    butt = cube("buttress", (0.28, 0.46, 1.35), (0.18 - shift * 0.12, 0.62, 0.62), (0.18, 0, 0))
+    displace_mesh(butt, 0.02, 2.4, 41 + shift)
+    assign(butt, stone)
+    for i, (x, y) in enumerate(((-0.38, 0.58), (0.22, 0.66), (0.48, 0.50))):
+        rubble = cube(f"rubble_{i}", (0.22, 0.18, 0.12), (x, y, 0.07), (0.2, 0.1 * i, 0.3 * i))
+        assign(rubble, moss if mossy or i == 1 else stone)
     join_all(name)
     ground_and_center()
     export_glb(name)
@@ -496,20 +524,20 @@ def build_face(name, shift, mossy):
 def build_corner():
     reset()
     stone = stone_mat()
-    timber = timber_mat()
+    block = block_mat()
     moss = moss_mat()
-    span = HALF * 2
-    body = cube("corner_body", (span, span, H), (0, 0, H * 0.5))
-    displace_mesh(body, 0.02, 2.2, 31)
+    span = TILE + 0.48
+    body = cube("corner_body", (span, span, H + 0.06), (0, 0, (H + 0.06) * 0.5))
+    displace_mesh(body, 0.026, 2.0, 31)
     assign(body, stone)
-    post_a = cube("cpost_a", (0.13, 0.13, H * 0.9), (-0.48, HALF - 0.08, H * 0.46))
-    post_b = cube("cpost_b", (0.13, 0.13, H * 0.86), (HALF - 0.08, -0.42, H * 0.44))
-    beam_a = cube("cbeam_a", (0.92, 0.10, 0.12), (0.04, HALF - 0.08, 2.38))
-    beam_b = cube("cbeam_b", (0.10, 0.88, 0.12), (HALF - 0.08, 0.02, 2.32))
-    for obj in (post_a, post_b, beam_a, beam_b):
-        assign(obj, timber)
-    patch = cube("cmoss", (0.42, 0.18, 0.16), (-0.16, 0.38, 0.18))
-    assign(patch, moss)
+    coping = cube("corner_cope", (span + 0.06, span + 0.06, 0.18), (0, 0, H + 0.04))
+    assign(coping, block)
+    quoin = cube("quoin", (0.28, 0.28, H * 0.92), (span * 0.28, span * 0.28, H * 0.46))
+    assign(quoin, block)
+    butt = cube("corner_butt", (0.32, 0.42, 1.2), (0.22, 0.48, 0.55), (0.2, 0, 0.1))
+    assign(butt, stone)
+    rubble = cube("corner_rubble", (0.26, 0.22, 0.14), (-0.28, 0.42, 0.08), (0.15, 0.1, 0.4))
+    assign(rubble, moss)
     join_all("mill_corner")
     ground_and_center()
     export_glb("mill_corner")
@@ -517,18 +545,21 @@ def build_corner():
 
 def build_cap(name, tiles):
     reset()
-    stone = block_mat()
+    stone = stone_mat()
+    block = block_mat()
     slate = slate_mat()
-    moss = moss_mat()
-    span = tiles * TILE + 0.06
-    body = cube("cap_body", (span, span, H - 0.28), (0, 0, (H - 0.28) * 0.5))
-    displace_mesh(body, 0.012, 1.6, 40 + tiles)
+    span = tiles * TILE + 0.48
+    body = cube("cap_body", (span, span, H + 0.02), (0, 0, (H + 0.02) * 0.5))
+    displace_mesh(body, 0.016, 1.5, 40 + tiles)
     assign(body, stone)
-    roof = cube("cap_roof", (span + 0.04, span + 0.04, 0.22), (0, 0, H - 0.10))
-    assign(roof, slate)
-    if tiles == 1:
-        patch = cube("cap_moss", (0.42, 0.42, 0.08), (0.12, -0.1, 0.08))
-        assign(patch, moss)
+    roof = cube("cap_roof", (span + 0.10, span + 0.10, 0.20), (0, 0, H + 0.08))
+    assign(roof, stone)
+    lip = cube("cap_lip", (span + 0.14, span + 0.14, 0.08), (0, 0, H - 0.02))
+    assign(lip, block)
+    if tiles <= 2:
+        for i, (x, y) in enumerate(((-0.28, 0.22), (0.31, -0.18))):
+            cope = cube(f"cap_cope_{i}", (0.36, 0.28, 0.10), (x * tiles * 0.35, y * tiles * 0.35, H + 0.20), (0.05, 0.0, 0.2 * i))
+            assign(cope, block)
     join_all(name)
     ground_and_center()
     export_glb(name)
@@ -553,18 +584,18 @@ def build_gear():
     reset()
     timber = timber_mat()
     iron = iron_mat()
-    bpy.ops.mesh.primitive_cylinder_add(vertices=18, radius=0.62, depth=0.14, location=(0, 0, 0.08))
-    disk = bpy.context.active_object
-    disk.name = "gear_disk"
-    assign(disk, timber)
-    hub = cylinder("gear_hub", 0.18, 0.20, (0, 0, 0.12), verts=10)
-    assign(hub, iron)
-    for i in range(8):
-        if i in (3, 6):
-            continue
-        a = (i / 8.0) * math.pi * 2
-        tooth = cube(f"tooth_{i}", (0.18, 0.14, 0.10), (math.cos(a) * 0.70, math.sin(a) * 0.70, 0.08), (0, 0, a))
-        assign(tooth, timber)
+    moss = moss_mat()
+    posts = (
+        ("pile_a", 0.13, 1.55, (-0.28, -0.12, 0.42), (0.08, 0.04, 0.1)),
+        ("pile_b", 0.11, 1.15, (0.22, 0.08, 0.28), (-0.12, 0.06, -0.2)),
+        ("pile_c", 0.12, 0.72, (0.02, 0.26, 0.18), (0.18, -0.1, 0.35)),
+        ("pile_d", 0.10, 1.38, (-0.08, -0.30, 0.36), (0.05, 0.16, 0.22)),
+    )
+    for name, radius, depth, loc, rot in posts:
+        assign(cylinder(name, radius, depth, loc, rot, verts=8), timber)
+        band = cylinder(name + "_band", radius + 0.015, 0.06, (loc[0], loc[1], loc[2] + depth * 0.18), rot, verts=8)
+        assign(band, iron)
+    assign(cube("pile_moss", (0.22, 0.16, 0.08), (-0.28, -0.12, 0.08)), moss)
     join_all("mill_gear")
     ground_and_center()
     export_glb("mill_gear")
@@ -594,44 +625,100 @@ def build_beam():
     reset()
     timber = timber_mat()
     moss = moss_mat()
-    beam = cube("beam", (2.05, 0.22, 0.18), (0, 0.02, 0.12), (0.04, 0.08, 0.02))
-    assign(beam, timber)
-    patch = cube("beam_moss", (0.36, 0.16, 0.06), (-0.48, 0.06, 0.08))
-    assign(patch, moss)
+    iron = iron_mat()
+    pile = cylinder("broken_pile", 0.12, 1.35, (0.0, 0.0, 0.42), (0.22, 0.08, 0.15), verts=8)
+    assign(pile, timber)
+    assign(cylinder("pile_band", 0.135, 0.07, (0.02, 0.01, 0.55), (0.22, 0.08, 0.15), verts=8), iron)
+    stub = cylinder("pile_stub", 0.11, 0.55, (0.38, -0.16, 0.18), (-0.35, 0.1, 0.4), verts=8)
+    assign(stub, timber)
+    assign(cube("pile_moss", (0.20, 0.16, 0.07), (0.0, 0.04, 0.06)), moss)
     join_all("mill_beam")
     ground_and_center()
     export_glb("mill_beam")
 
 
-def add_wheel(cx, cy, hub_z, radius, timber, iron, plank, moss):
-    hub = cylinder("wheel_hub", 0.32, 0.55, (cx, cy, hub_z), (0, math.pi / 2, 0), verts=14)
-    assign(hub, timber)
-    axle = cylinder("wheel_axle", 0.11, 1.55, (cx - 0.55, cy, hub_z), (0, math.pi / 2, 0), verts=10)
-    assign(axle, iron)
-    segs = 18
+def wheel_basis():
+    # Outward normal faces the hero camera: +X and the door side (-Y).
+    normal = Vector((0.80, -0.60, 0.0)).normalized()
+    tangent = Vector((-normal.y, normal.x, 0.0)).normalized()
+    up = Vector((0.0, 0.0, 1.0))
+    return normal, tangent, up
+
+
+def wheel_ring(name, center, radius, tube, mat, segs=40, sides=8):
+    normal, tangent, up = wheel_basis()
+    verts = []
+    faces = []
     for i in range(segs):
-        mid = ((i + 0.5) / segs) * math.pi * 2
-        y = cy + math.cos(mid) * radius
-        z = hub_z + math.sin(mid) * radius
-        rim = cube(f"rim_{i}", (0.14, 0.78, 0.16), (cx, y, z), (mid, 0, 0))
-        assign(rim, timber)
-        band = cube(f"band_{i}", (0.16, 0.16, 0.05), (cx, y, z), (mid, 0, 0))
-        assign(band, iron)
-        if i % 2 == 0:
-            spoke = cube(
-                f"spoke_{i}",
-                (0.07, 0.07, radius - 0.18),
-                (cx, cy + math.cos(mid) * radius * 0.48, hub_z + math.sin(mid) * radius * 0.48),
-                (mid, 0, 0),
-            )
-            assign(spoke, timber)
-        paddle = cube(
+        a = math.tau * i / segs
+        radial = tangent * math.cos(a) + up * math.sin(a)
+        rim = Vector(center) + radial * radius
+        for j in range(sides):
+            b = math.tau * j / sides
+            offset = normal * (math.cos(b) * tube) + radial * (math.sin(b) * tube)
+            p = rim + offset
+            verts.append((p.x, p.y, p.z))
+    for i in range(segs):
+        for j in range(sides):
+            a = i * sides + j
+            b = i * sides + (j + 1) % sides
+            c = ((i + 1) % segs) * sides + (j + 1) % sides
+            d = ((i + 1) % segs) * sides + j
+            faces.append((a, b, c, d))
+    return mesh_object(name, verts, faces, mat)
+
+
+def oriented_box(name, size, center, axis_x, axis_y, axis_z, mat):
+    hx, hy, hz = size[0] * 0.5, size[1] * 0.5, size[2] * 0.5
+    corners = []
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for sz in (-1, 1):
+                p = Vector(center) + axis_x * (sx * hx) + axis_y * (sy * hy) + axis_z * (sz * hz)
+                corners.append((p.x, p.y, p.z))
+    # corner order: sx, sy, sz nested with sz fastest
+    faces = [
+        (0, 1, 3, 2),
+        (4, 6, 7, 5),
+        (0, 4, 5, 1),
+        (2, 3, 7, 6),
+        (0, 2, 6, 4),
+        (1, 5, 7, 3),
+    ]
+    return mesh_object(name, corners, faces, mat)
+
+
+def add_wheel(cx, cy, hub_z, radius, timber, iron, plank, moss):
+    normal, tangent, up = wheel_basis()
+    hub = Vector((cx, cy, hub_z))
+    # Hub and axle run along the wheel normal, into the mill wall.
+    hub_obj = cylinder("wheel_hub", 0.30, 0.70, (cx, cy, hub_z), (0, math.pi / 2, 0), verts=16)
+    hub_obj.rotation_euler = normal.to_track_quat("Z", "Y").to_euler()
+    assign(hub_obj, timber)
+    axle_center = hub - normal * 1.05
+    axle = cylinder("wheel_axle", 0.10, 2.20, (axle_center.x, axle_center.y, axle_center.z), (0, math.pi / 2, 0), verts=12)
+    axle.rotation_euler = normal.to_track_quat("Z", "Y").to_euler()
+    assign(axle, iron)
+    for side, dist in (("l", -0.28), ("r", 0.28)):
+        wheel_ring(f"rim_{side}", hub + normal * dist, radius, 0.095, timber)
+        wheel_ring(f"band_{side}", hub + normal * dist, radius, 0.038, iron, segs=40, sides=6)
+    spokes = 12
+    for i in range(spokes):
+        ang = math.tau * i / spokes
+        radial = tangent * math.cos(ang) + up * math.sin(ang)
+        spoke_center = hub + radial * (radius * 0.5)
+        side = normal.cross(radial).normalized()
+        oriented_box(f"spoke_{i}", (0.09, 0.09, radius - 0.28), spoke_center, normal, side, radial, timber)
+        paddle_center = hub + radial * (radius - 0.04)
+        oriented_box(
             f"paddle_{i}",
-            (0.07, 0.62, 0.38),
-            (cx, cy + math.cos(mid) * (radius + 0.16), hub_z + math.sin(mid) * (radius + 0.16)),
-            (mid, 0, 0),
+            (0.52, 0.12, 0.46),
+            paddle_center,
+            normal,
+            radial.cross(normal).normalized(),
+            radial,
+            moss if i % 3 == 0 else plank,
         )
-        assign(paddle, moss if i % 4 == 0 else plank)
 
 
 def build_mill():
@@ -647,50 +734,69 @@ def build_mill():
     millstone = millstone_mat()
 
     base = cube("stone_base", (6.4, 4.8, 2.2), (0, 0, 1.1))
-    displace_mesh(base, 0.035, 1.6, 11)
+    displace_mesh(base, 0.04, 1.5, 11)
     assign(base, stone)
+    for i, z in enumerate((0.38, 0.92, 1.48, 2.02)):
+        course = cube(f"base_course_{i}", (6.52, 4.92, 0.16), (0.02 * (i % 2), 0.0, z))
+        displace_mesh(course, 0.018, 2.2, 14 + i)
+        assign(course, block if i % 2 == 0 else stone)
     for sx, sy in ((-2.95, -2.15), (2.95, -2.15), (-2.95, 2.15), (2.95, 2.15)):
-        quoin = cube(f"quoin_{sx}_{sy}", (0.55, 0.55, 2.35), (sx, sy, 1.15))
+        quoin = cube(f"quoin_{sx}_{sy}", (0.48, 0.48, 2.28), (sx, sy, 1.12))
         assign(quoin, block)
         butt = cube(
             f"butt_{sx}_{sy}",
-            (0.42, 0.7, 1.55),
-            (sx + (0.35 if sx > 0 else -0.35), sy, 0.7),
-            (0.35 if sy < 0 else -0.35, 0, 0),
+            (0.36, 0.52, 1.35),
+            (sx + (0.28 if sx > 0 else -0.28), sy, 0.62),
+            (0.22 if sy < 0 else -0.22, 0, 0),
         )
-        assign(butt, moss)
-    arch = cube("wheel_arch", (0.85, 2.4, 2.05), (3.05, 0.15, 1.05))
+        displace_mesh(butt, 0.02, 2.2, 18)
+        assign(butt, stone)
+    for i, (x, y) in enumerate(((-2.4, -2.45), (2.2, -2.5), (-2.6, 2.4), (1.8, 2.45))):
+        assign(cube(f"base_rubble_{i}", (0.28, 0.22, 0.14), (x, y, 0.08), (0.2, 0.1, 0.3 * i)), stone)
+    arch = cube("wheel_arch", (0.7, 2.2, 2.05), (3.15, -0.35, 1.05))
     assign(arch, stone)
-    recess("arch_void", (0.7, 1.7, 1.45), (3.15, 0.15, 0.85))
+    recess("arch_void", (0.42, 1.35, 1.35), (3.28, -0.35, 0.82))
 
-    upper = cube("upper_plaster", (7.15, 5.35, 2.05), (0, 0, 3.25))
+    upper = cube("upper_plaster", (7.05, 5.25, 1.95), (0, 0, 3.22))
     assign(upper, plaster)
+    gable_triangle("gable_front", -2.58, plaster)
+    gable_triangle("gable_back", 2.58, plaster)
     jetty = cube("jetty_beam", (7.35, 5.5, 0.18), (0, 0, 2.28))
     assign(jetty, timber)
     for x in (-3.2, -1.6, 0.0, 1.6, 3.2):
-        assign(cube(f"front_stud_{x}", (0.14, 0.14, 1.9), (x, -2.62, 3.25)), timber)
-        assign(cube(f"back_stud_{x}", (0.14, 0.14, 1.9), (x, 2.62, 3.25)), timber)
+        assign(cube(f"front_stud_{x}", (0.16, 0.16, 1.9), (x, -2.68, 3.25)), timber)
+        assign(cube(f"back_stud_{x}", (0.16, 0.16, 1.9), (x, 2.68, 3.25)), timber)
     for y in (-1.4, 0.2, 1.6):
-        assign(cube(f"side_stud_{y}", (0.14, 0.14, 1.9), (3.5, y, 3.25)), timber)
-    assign(cube("mid_rail", (7.2, 0.12, 0.12), (0, -2.64, 3.2)), timber)
-    assign(cube("front_brace", (2.4, 0.08, 0.1), (-1.5, -2.68, 3.55), (0, 0, 0.7)), timber)
-    assign(cube("front_brace_r", (2.2, 0.08, 0.1), (1.7, -2.68, 3.7), (0, 0, -0.65)), timber)
+        assign(cube(f"side_stud_{y}", (0.16, 0.16, 1.9), (3.52, y, 3.25)), timber)
+        assign(cube(f"side_stud_w_{y}", (0.16, 0.16, 1.9), (-3.52, y, 3.25)), timber)
+    assign(cube("mid_rail", (7.2, 0.14, 0.14), (0, -2.70, 3.2)), timber)
+    assign(cube("top_rail", (7.2, 0.14, 0.12), (0, -2.70, 4.12)), timber)
+    assign(cube("front_brace", (2.4, 0.08, 0.1), (-1.5, -2.74, 3.55), (0, 0, 0.7)), timber)
+    assign(cube("front_brace_r", (2.2, 0.08, 0.1), (1.7, -2.74, 3.7), (0, 0, -0.65)), timber)
 
-    recess("door_void", (1.05, 0.45, 1.85), (0.05, -2.15, 1.05))
-    assign(cube("jamb_l", (0.16, 0.22, 1.9), (-0.55, -2.35, 1.05)), stone)
-    assign(cube("jamb_r", (0.16, 0.22, 1.9), (0.62, -2.35, 1.05)), stone)
-    assign(cube("door_arch", (1.35, 0.22, 0.28), (0.05, -2.38, 1.95)), block)
-    assign(cube("door_leaf", (0.72, 0.08, 1.55), (0.18, -2.42, 0.9), (0, 0.28, 0)), timber)
-    assign(cube("door_strap", (0.62, 0.04, 0.08), (0.18, -2.48, 1.15), (0, 0.28, 0)), iron)
-    assign(cube("lantern_arm", (0.08, 0.55, 0.08), (0.85, -2.7, 2.15)), iron)
-    assign(cube("lantern_cage", (0.22, 0.16, 0.28), (0.85, -2.95, 1.85)), iron)
-    glow = cube("lantern_glow", (0.12, 0.08, 0.16), (0.85, -2.95, 1.85))
-    assign(glow, dark_material("lantern_ember", (1.0, 0.55, 0.18)))
+    recess("door_void", (1.15, 0.55, 1.95), (0.0, -2.28, 1.08))
+    assign(cube("jamb_l", (0.18, 0.24, 2.05), (-0.62, -2.48, 1.08)), stone)
+    assign(cube("jamb_r", (0.18, 0.24, 2.05), (0.62, -2.48, 1.08)), stone)
+    assign(cube("door_arch", (1.48, 0.24, 0.28), (0.0, -2.50, 2.08)), block)
+    assign(cube("door_sill", (1.35, 0.28, 0.12), (0.0, -2.52, 0.12)), stone)
+    assign(cube("door_leaf", (0.78, 0.08, 1.72), (0.22, -2.58, 0.98), (0, 0.42, 0)), timber)
+    assign(cube("door_strap", (0.68, 0.04, 0.08), (0.22, -2.64, 1.22), (0, 0.42, 0)), iron)
+    assign(cube("door_strap_b", (0.68, 0.04, 0.08), (0.22, -2.64, 0.72), (0, 0.42, 0)), iron)
+    assign(cube("lantern_arm", (0.10, 0.55, 0.10), (1.05, -2.78, 2.28)), iron)
+    assign(cube("lantern_cage", (0.34, 0.28, 0.46), (1.05, -3.18, 1.96)), iron)
+    glow = cube("lantern_glow", (0.24, 0.20, 0.32), (1.05, -3.18, 1.96))
+    assign(glow, ember_material())
 
     for x in (-2.15, 1.85):
-        recess(f"win_void_{x}", (0.62, 0.22, 0.72), (x, -2.55, 3.45))
-        assign(cube(f"win_frame_{x}", (0.78, 0.1, 0.88), (x, -2.68, 3.45)), timber)
-        assign(cube(f"shutter_{x}", (0.28, 0.06, 0.7), (x + 0.38, -2.74, 3.45), (0, 0.4, 0.15)), timber)
+        recess(f"win_void_{x}", (0.52, 0.16, 0.62), (x, -2.62, 3.42))
+        assign(cube(f"win_frame_l_{x}", (0.10, 0.16, 0.86), (x - 0.38, -2.78, 3.42)), timber)
+        assign(cube(f"win_frame_r_{x}", (0.10, 0.16, 0.86), (x + 0.38, -2.78, 3.42)), timber)
+        assign(cube(f"win_sill_{x}", (0.88, 0.18, 0.10), (x, -2.78, 2.98)), timber)
+        assign(cube(f"win_head_{x}", (0.88, 0.16, 0.10), (x, -2.78, 3.86)), timber)
+        assign(cube(f"shutter_l_{x}", (0.30, 0.05, 0.64), (x - 0.16, -2.84, 3.42)), timber)
+        assign(cube(f"shutter_r_{x}", (0.30, 0.05, 0.64), (x + 0.16, -2.84, 3.42)), timber)
+        assign(cube(f"shutter_rail_l_{x}", (0.26, 0.03, 0.05), (x - 0.16, -2.88, 3.42)), timber)
+        assign(cube(f"shutter_rail_r_{x}", (0.26, 0.03, 0.05), (x + 0.16, -2.88, 3.42)), timber)
 
     pitch = math.radians(48)
     assign(cube("roof_l", (7.6, 3.55, 0.16), (0, -1.15, 5.55), (pitch, 0, 0)), slate)
@@ -702,12 +808,12 @@ def build_mill():
     assign(cube("chimney", (0.55, 0.48, 1.35), (2.7, 0.35, 6.55)), stone)
     assign(cylinder("chimney_pot", 0.12, 0.28, (2.7, 0.35, 7.3), verts=8), block)
 
-    add_wheel(4.15, 0.15, 1.35, 2.15, timber, iron, plank, moss)
-    assign(cube("sluice", (1.6, 0.9, 0.16), (5.15, 0.15, 2.35), (0, 0.15, -0.35)), timber)
-    assign(cube("sluice_gate", (0.1, 0.85, 0.7), (4.55, 0.15, 1.85)), timber)
+    add_wheel(4.05, -0.55, 1.55, 2.35, timber, iron, plank, moss)
+    assign(cube("sluice", (1.35, 0.7, 0.14), (4.85, -0.85, 2.55), (0, 0.12, -0.55)), timber)
     for i, (x, y) in enumerate(((-2.6, -3.15), (-0.8, -3.35), (1.1, -3.25), (2.4, -3.05))):
-        assign(cylinder(f"pile_{i}", 0.11, 1.45, (x, y, 0.35), verts=8), timber)
-    assign(cube("dock", (5.6, 1.15, 0.1), (-0.2, -3.15, 0.06)), plank)
+        assign(cylinder(f"pile_{i}", 0.12, 1.55, (x, y, 0.28), verts=8), timber)
+        assign(cylinder(f"pile_band_{i}", 0.135, 0.06, (x, y, 0.55), verts=8), iron)
+    assign(cube("dock", (5.6, 1.15, 0.08), (-0.2, -3.15, 0.04)), plank)
     for i, loc in enumerate(((-2.4, 2.35, 0.42), (-1.55, 2.55, 0.55))):
         bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.58, depth=0.16, location=loc, rotation=(0.9, 0.2, 0.4))
         stone_wheel = bpy.context.active_object
