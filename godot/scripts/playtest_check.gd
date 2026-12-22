@@ -28,6 +28,7 @@ func _ready() -> void:
 		portal.queue_free()
 		failed += _expect(hud.has_method("show_notice"), "HUD can show loot and socket notices")
 		failed += await _notice_playtest(hud)
+		failed += _skill_tooltip_playtest(hud)
 		failed += await _inventory_playtest(hud)
 		failed += await _tree_playtest(hud)
 		hud.queue_free()
@@ -194,6 +195,37 @@ func _tree_playtest(hud: Node) -> int:
 	failed += _expect(tree.size.x <= 1024.0 and tree.size.y <= 768.0 and tree.all_nodes_in_view(2.0), "Fit All still works at 1024x768")
 	tree.hide_panel()
 	failed += _expect(not tree.visible, "passive tree closes")
+	return failed
+
+
+func _skill_tooltip_playtest(hud: Node) -> int:
+	var failed := 0
+	failed += _expect(hud.has_method("set_vitals") and hud.has_method("skill_slot_tooltip"), "HUD exposes skill slot tooltips")
+	if not hud.has_method("set_vitals") or not hud.has_method("skill_slot_tooltip"):
+		return failed
+	hud.set_vitals({
+		"hp": 40,
+		"maxHp": 40,
+		"mana": 50,
+		"maxMana": 70,
+		"xp": 0,
+		"xpNext": 90,
+		"equipment": {},
+		"flasks": [],
+		"skillBar": [
+			{"name": "Heavy Cleave", "manaCost": 6, "usable": true, "supports": [{"gemId": "ember_touch", "name": "Ember Touch"}]},
+			{"name": "Basic Swing", "manaCost": 0, "usable": true, "supports": []},
+			{"name": "", "manaCost": 0, "usable": false},
+			{"name": "", "manaCost": 0, "usable": false},
+			{"name": "", "manaCost": 0, "usable": false},
+		],
+	}, "Grimhaven", true)
+	var paid := str(hud.skill_slot_tooltip(0))
+	failed += _expect(paid.contains("Heavy Cleave") and paid.contains("6 mana"), "skill bar tooltip shows the linked mana cost")
+	failed += _expect(paid.contains("Ember Touch"), "skill bar tooltip names the linked support")
+	var free := str(hud.skill_slot_tooltip(1))
+	failed += _expect(free.contains("Basic Swing") and free.contains("No mana cost"), "free basic attack tooltip says it costs no mana")
+	failed += _expect(not free.contains("0 mana"), "free basic attack tooltip does not say 0 mana")
 	return failed
 
 

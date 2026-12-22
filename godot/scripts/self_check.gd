@@ -1001,6 +1001,7 @@ func _hud_playtest_checks() -> int:
 	failed += _expect(hud_src.contains("flask.visible = true") and hud_src.contains("btn.visible = true"), "flask slots stay visible")
 	failed += _expect(hud_src.contains("for i in 5:"), "hud builds five flask slots")
 	failed += _expect(hud_src.contains("BasicAttack"), "basic attack stays on the HUD bar")
+	failed += _expect(hud_src.contains("manaCost") and hud_src.contains("No mana cost"), "skill bar tooltip shows the current mana cost")
 	failed += _expect(not hud_src.contains("The stone streets are safe."), "safe-street prose is gone from the top-left")
 	failed += _expect(not hud_src.contains("%d gold"), "gold readout is gone from the top-left")
 	failed += _expect(not hud_src.contains("var _who") and not hud_src.contains("var _zone"), "top-left character and zone labels are gone")
