@@ -261,6 +261,11 @@ export function mountSkillBar({ getState, getAim, send, onCast }) {
           send({ type: "socketGem", from: picked.uid, item: host.uid, socketIndex: sock.index });
           picked = null;
         });
+        if (sock.gem) {
+          btn.addEventListener("mouseenter", (ev) => hoverGem(ev, sock.gem));
+          btn.addEventListener("mousemove", moveTip);
+          btn.addEventListener("mouseleave", hideTip);
+        }
         panel.appendChild(btn);
       }
     }
@@ -298,6 +303,13 @@ export function mountSkillBar({ getState, getAim, send, onCast }) {
     }
   }
 
+  function manaLine(gem) {
+    if (gem?.kind === "support") return "";
+    const cost = Number(gem?.mana);
+    if (!Number.isFinite(cost)) return "";
+    return cost > 0 ? `${cost} mana` : "No mana cost";
+  }
+
   function hoverGem(ev, gem) {
     tip.innerHTML = "";
     const title = document.createElement("strong");
@@ -306,7 +318,7 @@ export function mountSkillBar({ getState, getAim, send, onCast }) {
     body.style.whiteSpace = "pre-wrap";
     body.textContent = [
       gem.kind === "support" ? "Support gem" : "Skill gem",
-      gem.mana ? `${gem.mana} mana` : "",
+      manaLine(gem),
       gem.description || "",
       gem.downside || "",
       (gem.tags || []).join(", "),
