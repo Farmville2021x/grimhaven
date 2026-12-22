@@ -12,7 +12,7 @@ The Necromancer asks for `client/models/necromancer.glb`. The human body, robes,
 
 The Mage asks for `client/models/mage.glb`. The figure, the robes, the weapons, and the hand-painted textures were made in Blender for Grimhaven. The clips are the same KayKit Character Animations set as the orc Warrior, on that skeleton.
 
-Quartermaster Bram and Mira, the Provisioner, are original figures modeled in Blender for Grimhaven. Nothing in those two files comes from another pack. `client/models/npc_bram.glb` and `client/models/npc_mira.glb` are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Quartermaster Bram, Mira the Provisioner, Sister Maud, and Reeve Hollin are original figures modeled in Blender for Grimhaven. Nothing in those four files comes from another pack. `client/models/npc_bram.glb`, `client/models/npc_mira.glb`, `client/models/npc_maud.glb`, and `client/models/npc_hollin.glb` are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 | What you see | File | Author | License | Source |
 | --- | --- | --- | --- | --- |
@@ -39,6 +39,8 @@ Quartermaster Bram and Mira, the Provisioner, are original figures modeled in Bl
 | Knight and Warrior, when the orc file is not here yet. The cape was recolored blue for this game. | `client/models/kaykit_knight.glb` | Kay Lousberg (KayKit), Knight from the Adventurers pack | CC0 1.0 | https://kaylousberg.itch.io/kaykit-adventurers and https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0 |
 | Quartermaster Bram in the town square | `client/models/npc_bram.glb` | Original 3D model made in Blender for Grimhaven | CC0 1.0 | Project original |
 | Mira, Provisioner, in the town square | `client/models/npc_mira.glb` | Original 3D model made in Blender for Grimhaven | CC0 1.0 | Project original |
+| Sister Maud, Chapel Sister, by the chapel | `client/models/npc_maud.glb` | Original 3D model made in Blender for Grimhaven | CC0 1.0 | Project original |
+| Reeve Hollin, Magistrate, by the well | `client/models/npc_hollin.glb` | Original 3D model made in Blender for Grimhaven | CC0 1.0 | Project original |
 | Bram, the quartermaster, when a townsperson does not have their own model yet | `client/models/bram.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
 | Grave rats | `client/models/grave_rat.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |
 | Hounds and wolves | `client/models/hound.glb` | Original work made for Grimhaven | CC0 1.0 | `tools/build-painted.mjs` |

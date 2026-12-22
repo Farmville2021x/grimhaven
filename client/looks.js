@@ -88,11 +88,14 @@ export const ACTORS = {
 
 // Bram is 1.92 m in the Blender file and stands about 40 units tall here.
 // Mira is 1.75 m, so 36.5 keeps that same proportion.
-// Both rigs face glTF +Z. yaw 0 lets the town facing point that nose
+// Sister Maud is 1.74 m, so 36.3. Reeve Hollin is 1.88 m, so 39.2.
+// These rigs face glTF +Z. yaw 0 lets the town facing point that nose
 // toward the player instead of turning them around.
 export const TOWN_NPC_LOOKS = {
   bram: { url: "/models/npc_bram.glb", height: 40, yaw: 0, town: true },
   mira: { url: "/models/npc_mira.glb", height: 36.5, yaw: 0, town: true },
+  sister_maud: { url: "/models/npc_maud.glb", height: 36.3, yaw: 0, town: true },
+  reeve_hollin: { url: "/models/npc_hollin.glb", height: 39.2, yaw: 0, town: true },
 };
 
 // A named townsperson uses their own model. Everyone else still wears
