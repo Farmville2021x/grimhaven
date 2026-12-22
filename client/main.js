@@ -2,6 +2,16 @@
 // The server (server/world.js) decides movement results, hits, and loot.
 
 import { PLAYER_RADIUS, PLAYER_SPEED, attackStopRange, enemyIsTrivial, enemyNameplate, inAttackRange } from "/shared/balance.js";
+import {
+  RETRY_COPY,
+  RETRY_LABEL,
+  RETRY_TITLE,
+  WAKE_COPY,
+  WAKE_TITLE,
+  canResumeCharacter,
+  reconnectDelayMs,
+  resumeAuthPayload,
+} from "/shared/reconnect.js";
 import { isTownPortalHotkey } from "/shared/townPortal.js";
 import { RARITY_COLORS, RARITY_LABELS, STYLE_HINTS, STYLE_LABELS } from "/shared/codex.js";
 import { isSafePosition } from "/shared/move.js";
@@ -105,6 +115,9 @@ const ui = {
   death: document.getElementById("death"),
   deathCount: document.getElementById("death-count"),
   disconnect: document.getElementById("disconnect"),
+  disconnectTitle: document.getElementById("disconnect-title"),
+  disconnectCopy: document.getElementById("disconnect-copy"),
+  disconnectRetry: document.getElementById("disconnect-retry"),
   mute: document.getElementById("btn-mute"),
 };
 
@@ -166,6 +179,13 @@ const state = {
   viewH: 600,
   welcomed: false,
   bannerUntil: 0,
+  reconnecting: false,
+  reconnectAttempt: 0,
+  reconnectTimer: 0,
+  characterId: null,
+  session: null,
+  guest: false,
+  resumeWorld: false,
 };
 
 ui.name.value = localStorage.getItem("grimhaven-name") || "";
@@ -564,9 +584,12 @@ ui.chatForm.addEventListener("submit", (ev) => {
 
 document.getElementById("btn-chars").addEventListener("click", () => {
   if (state.ws && state.ws.readyState === 1 && state.hasAccount) {
+    state.characterId = null;
+    state.resumeWorld = false;
     state.ws.send(JSON.stringify({ type: "characters" }));
   }
 });
+if (ui.disconnectRetry) ui.disconnectRetry.addEventListener("click", () => retryNow());
 document.getElementById("btn-bag").addEventListener("click", toggleBag);
 document.getElementById("bag-close").addEventListener("click", toggleBag);
 document.getElementById("btn-help").addEventListener("click", () => ui.help.classList.toggle("hidden"));
@@ -613,9 +636,90 @@ const grimHud = mountHud({
   onMusicVolume: (value) => audio.setMusicVolume(value),
 });
 
-function connect(payload) {
+function rememberSession(payload) {
   const msg = typeof payload === "string" ? { type: "join", name: payload } : payload;
+  if (!msg || typeof msg !== "object") return;
+  state.guest = msg.type === "join";
   state.hasAccount = msg.type === "login" || msg.type === "register";
+  state.session = {
+    type: msg.type,
+    username: msg.username || "",
+    password: msg.password || "",
+    name: msg.name || "",
+  };
+}
+
+function hideDisconnect() {
+  ui.disconnect.classList.add("hidden");
+  if (ui.disconnectRetry) ui.disconnectRetry.classList.add("hidden");
+}
+
+function showDisconnect({ exhausted } = {}) {
+  if (ui.disconnectTitle) ui.disconnectTitle.textContent = exhausted ? RETRY_TITLE : WAKE_TITLE;
+  if (ui.disconnectCopy) ui.disconnectCopy.textContent = exhausted ? RETRY_COPY : WAKE_COPY;
+  if (ui.disconnectRetry) {
+    ui.disconnectRetry.textContent = RETRY_LABEL;
+    ui.disconnectRetry.classList.remove("hidden");
+  }
+  ui.disconnect.classList.remove("hidden");
+}
+
+function clearReconnectTimer() {
+  if (!state.reconnectTimer) return;
+  clearTimeout(state.reconnectTimer);
+  state.reconnectTimer = 0;
+}
+
+function stopReconnect() {
+  clearReconnectTimer();
+  state.reconnecting = false;
+  state.reconnectAttempt = 0;
+}
+
+function scheduleReconnect() {
+  if (state.leaving) return;
+  const delay = reconnectDelayMs(state.reconnectAttempt);
+  if (delay == null) {
+    state.reconnecting = false;
+    showDisconnect({ exhausted: true });
+    if (typeof onNet.wakeFailed === "function") onNet.wakeFailed(RETRY_COPY);
+    return;
+  }
+  state.reconnecting = true;
+  showDisconnect({ exhausted: false });
+  if (typeof onNet.waking === "function") onNet.waking(WAKE_COPY);
+  clearReconnectTimer();
+  state.reconnectTimer = setTimeout(() => {
+    state.reconnectTimer = 0;
+    state.reconnectAttempt += 1;
+    openSocket(true);
+  }, delay);
+}
+
+function retryNow() {
+  stopReconnect();
+  state.reconnecting = true;
+  showDisconnect({ exhausted: false });
+  openSocket(true);
+}
+
+function connect(payload) {
+  rememberSession(payload);
+  stopReconnect();
+  hideDisconnect();
+  openSocket(false);
+}
+
+function openSocket(resuming) {
+  const payload = resuming ? resumeAuthPayload(state.session) : (
+    state.session?.type === "join"
+      ? { type: "join", name: state.session.name || "Wanderer" }
+      : state.session
+  );
+  if (!payload) {
+    showDisconnect({ exhausted: true });
+    return;
+  }
   state.leaving = false;
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}`);
@@ -625,7 +729,7 @@ function connect(payload) {
   const immediate = new Set(["welcome", "full", "auth", "treeResult", "roster"]);
   ws.addEventListener("open", () => {
     startHealthz();
-    ws.send(JSON.stringify(msg));
+    ws.send(JSON.stringify(payload));
   });
   ws.addEventListener("message", (ev) => {
     const incoming = JSON.parse(ev.data);
@@ -641,18 +745,18 @@ function connect(payload) {
     }
   });
   ws.addEventListener("close", () => {
+    if (state.ws !== ws) return;
     stopHealthz();
     if (state.leaving) {
       state.leaving = false;
+      stopReconnect();
+      hideDisconnect();
       return;
     }
-    if (state.welcomed) ui.disconnect.classList.remove("hidden");
-    else if (state.onRoster && typeof onNet.showLogin === "function") {
-      state.onRoster = false;
-      state.welcomed = false;
-      onNet.showLogin();
-      onNet({ type: "auth", ok: false, error: "The link broke. Log in again." });
-    }
+    scheduleReconnect();
+  });
+  ws.addEventListener("error", () => {
+    /* close follows, and that starts the reconnect */
   });
 }
 
@@ -684,13 +788,35 @@ function leaveWorldView() {
   ui.death.classList.add("hidden");
   ui.bag.classList.add("hidden");
   ui.help.classList.add("hidden");
-  ui.disconnect.classList.add("hidden");
+  if (!state.reconnecting) hideDisconnect();
   state.showBag = false;
   if (inventoryPanel) inventoryPanel.setOpen(false);
 }
 
 function onMessage(msg) {
-  if (msg.type === "roster") leaveWorldView();
+  if (msg.type === "roster") {
+    leaveWorldView();
+    if (state.session?.type === "register") state.session.type = "login";
+    if (state.reconnecting && canResumeCharacter({
+      welcomed: state.resumeWorld,
+      characterId: state.characterId,
+      guest: state.guest,
+    }) && state.ws && state.ws.readyState === 1) {
+      state.ws.send(JSON.stringify({ type: "play", characterId: state.characterId }));
+    } else {
+      stopReconnect();
+      hideDisconnect();
+    }
+  }
+  if (msg.type === "auth" && msg.ok === false && state.reconnecting) {
+    const text = String(msg.error || "");
+    if (/already in the town/i.test(text)) {
+      try { state.ws?.close(); } catch { /* reconnect continues */ }
+      return;
+    }
+    stopReconnect();
+    hideDisconnect();
+  }
   onNet(msg);
   if (msg.type === "full") {
     addChat("The town is full (20 adventurers). Try again in a little while.", "sys");
@@ -727,6 +853,9 @@ function onMessage(msg) {
     state.attackHeld = false;
     state.mouseSkillHeld = false;
     state.welcomed = true;
+    state.resumeWorld = true;
+    stopReconnect();
+    hideDisconnect();
     if (msg.account) state.hasAccount = true;
     document.getElementById("btn-chars").classList.toggle("hidden", !state.hasAccount);
     ui.login.classList.add("hidden");
