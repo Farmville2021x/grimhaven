@@ -68,6 +68,7 @@ var _south_gate: Node3D = null
 
 func _ready() -> void:
 	_build_veil()
+	_build_wake()
 	_show_veil("Entering Grimhaven...")
 	_env = WorldEnvironment.new()
 	var environment := Environment.new()
@@ -131,7 +132,10 @@ func _ready() -> void:
 	_hud.attack_pressed.connect(func(): _attack_pulse = 0.15)
 	_hud.flask_pressed.connect(func(slot): Network.send_msg({"type": "useFlask", "slot": slot}))
 	_hud.respawn_pressed.connect(func(): Network.send_msg({"type": "respawn"}))
-	_hud.characters_pressed.connect(func(): Network.send_msg({"type": "characters"}))
+	_hud.characters_pressed.connect(func():
+		Network.clear_resume()
+		Network.send_msg({"type": "characters"})
+	)
 	_hud.chat_sent.connect(func(text): Network.send_msg({"type": "chat", "text": text}))
 	if _hud.has_signal("town_portal_pressed"):
 		_hud.town_portal_pressed.connect(func(): Network.send_msg({"type": "townPortal"}))
@@ -155,8 +159,59 @@ func _exit_tree() -> void:
 		Network.connection_changed.disconnect(_on_connection)
 
 
+var _wake: CanvasLayer
+var _wake_label: Label
+var _wake_retry: Button
+
+
+func _build_wake() -> void:
+	_wake = CanvasLayer.new()
+	_wake.layer = 80
+	_wake.visible = false
+	add_child(_wake)
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.015, 0.012, 0.72)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_wake.add_child(dim)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_CENTER)
+	box.offset_left = -240
+	box.offset_right = 240
+	box.offset_top = -80
+	box.offset_bottom = 80
+	box.add_theme_constant_override("separation", 12)
+	_wake.add_child(box)
+	_wake_label = Label.new()
+	_wake_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wake_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_wake_label.modulate = Color("#fff4d8")
+	GameData.apply_font(_wake_label, 20)
+	box.add_child(_wake_label)
+	_wake_retry = Button.new()
+	_wake_retry.text = "Retry"
+	_wake_retry.visible = false
+	GameData.style_button(_wake_retry, true)
+	_wake_retry.pressed.connect(func(): Network.retry_now())
+	box.add_child(_wake_retry)
+
+
 func _on_connection(state: String, detail: String) -> void:
-	if state == "closed" or state == "error":
+	if _wake == null:
+		_build_wake()
+	if state == "reconnecting":
+		_wake.visible = true
+		_wake_label.text = detail if detail != "" else Network.WAKE_COPY
+		_wake_retry.visible = true
+	elif state == "retry":
+		_wake.visible = true
+		_wake_label.text = detail if detail != "" else Network.RETRY_COPY
+		_wake_retry.visible = true
+	elif state == "open":
+		# Stay covered until welcome puts the same character back in the world.
+		if not Network.reconnecting and Network.self_id != "":
+			_wake.visible = false
+	elif state == "closed" or state == "error":
 		Network.last_error = detail if detail != "" else "The connection closed."
 		_go_login()
 
@@ -168,12 +223,20 @@ func _on_message(msg: Dictionary) -> void:
 	elif kind == "events":
 		_on_events(msg.get("events", []))
 	elif kind == "roster":
+		# A wake-up login sends the book first, then Play puts the same life back.
+		# Stay in the world so that roster does not kick the player out.
+		if Network.reconnecting and Network.resume_world:
+			return
 		_go("res://scenes/character_select.tscn")
 	elif kind == "auth":
 		_hud.push_log(str(msg.get("error", "")))
 	elif kind == "welcome":
+		if _wake:
+			_wake.visible = false
 		if typeof(msg.get("passives")) == TYPE_DICTIONARY:
 			_hud.tree.load_tree(msg.get("passives"))
+		if typeof(msg.get("map")) == TYPE_DICTIONARY:
+			_rebuild_map(msg.get("map"))
 	elif kind == "treeResult":
 		if not bool(msg.get("ok", false)) and str(msg.get("error", "")) != "":
 			_hud.push_log(str(msg.get("error", "")))

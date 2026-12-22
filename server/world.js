@@ -1494,6 +1494,7 @@ export function createWorld(defs) {
     if (p.moving) {
       p.lastMove = clock;
       p.stillSince = null;
+      touch(p);
     } else if (p.stillSince == null) {
       p.stillSince = clock;
     }
@@ -4108,6 +4109,9 @@ export function createWorld(defs) {
     questAction,
     exportCharacter,
     consumeDirty,
+    markAccountDirty(accountId) {
+      for (const p of players.values()) if (p.accountId === accountId) p.dirty = true;
+    },
     snapshotFor,
     consumeEvents,
     mapPayload: (id) => {
