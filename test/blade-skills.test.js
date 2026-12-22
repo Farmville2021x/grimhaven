@@ -1300,7 +1300,7 @@ test("ram charge, rending strike, and riposte name the caster and keep their num
   assert.equal(byId.ram_charge.shape.distance, 150);
   assert.equal(byId.ram_charge.shape.damage, 1.6);
   assert.equal(byId.ram_charge.shape.radius, 26);
-  assert.equal(byId.ram_charge.mana, 10);
+  assert.equal(byId.ram_charge.mana, 7);
   assert.equal(byId.ram_charge.cooldown, 2.1);
   assert.equal(byId.ram_charge.color, "#e0a050");
   assert.equal(byId.rending_strike.shape.kind, "melee");
@@ -1330,7 +1330,7 @@ test("ram charge, rending strike, and riposte name the caster and keep their num
   const host = player.equipment.mainHand;
 
   const casts = [
-    ["ram_charge", "dash", 10, 2.1],
+    ["ram_charge", "dash", 7, 2.1],
     ["rending_strike", "cut", 10, 1.1],
     ["riposte", "guard", 8, 6],
   ];
@@ -1712,7 +1712,7 @@ test("shadow step, fan of knives, and serrated dance name the caster and keep th
   assert.equal(byId.shadow_step.shape.kind, "blink");
   assert.equal(byId.shadow_step.shape.range, 175);
   assert.equal(byId.shadow_step.shape.damage, 1.55);
-  assert.equal(byId.shadow_step.mana, 6);
+  assert.equal(byId.shadow_step.mana, 4);
   assert.equal(byId.shadow_step.cooldown, 1.35);
   assert.equal(byId.shadow_step.color, "#8a9a88");
   assert.equal(byId.fan_of_knives.shape.kind, "projectile");
@@ -1720,7 +1720,7 @@ test("shadow step, fan of knives, and serrated dance name the caster and keep th
   assert.equal(byId.fan_of_knives.shape.spread, 0.55);
   assert.equal(byId.fan_of_knives.shape.speed, 480);
   assert.equal(byId.fan_of_knives.shape.range, 210);
-  assert.equal(byId.fan_of_knives.mana, 8);
+  assert.equal(byId.fan_of_knives.mana, 5);
   assert.equal(byId.fan_of_knives.cooldown, 1.15);
   assert.equal(byId.fan_of_knives.color, "#c0c8b0");
   assert.equal(byId.serrated_dance.shape.kind, "melee");
@@ -1728,7 +1728,7 @@ test("shadow step, fan of knives, and serrated dance name the caster and keep th
   assert.equal(byId.serrated_dance.shape.range, 48);
   assert.equal(byId.serrated_dance.shape.damage, 1.15);
   assert.equal(byId.serrated_dance.shape.bleed, 0.45);
-  assert.equal(byId.serrated_dance.mana, 10);
+  assert.equal(byId.serrated_dance.mana, 7);
   assert.equal(byId.serrated_dance.cooldown, 1.4);
   assert.equal(byId.serrated_dance.color, "#b04040");
 
@@ -1749,9 +1749,9 @@ test("shadow step, fan of knives, and serrated dance name the caster and keep th
   assert.ok(dualHost.sockets && dualHost.sockets.length >= 1, "twin daggers need a socket");
 
   const dualCasts = [
-    ["shadow_step", "step", 6, 1.35],
-    ["fan_of_knives", "knives", 8, 1.15],
-    ["serrated_dance", "spin", 10, 1.4],
+    ["shadow_step", "step", 4, 1.35],
+    ["fan_of_knives", "knives", 5, 1.15],
+    ["serrated_dance", "spin", 7, 1.4],
   ];
   dualCasts.forEach(([gemId, fx, mana, cooldown], index) => {
     const gem = createGemItem(gemId, { uid: gemId });

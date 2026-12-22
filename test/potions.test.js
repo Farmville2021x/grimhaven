@@ -114,8 +114,8 @@ test("a mana flask refills mana, and slow immunity blocks a slow", () => {
   const world = createWorld(defs);
   const player = world.addPlayer("Ada");
   world.chooseClass(player.id, "mage");
-  assert.equal(player.maxMana, 36);
-  assert.equal(player.mana, 36);
+  assert.equal(player.maxMana, 70);
+  assert.equal(player.mana, 70);
   world.debug.enter(player.id, "graveyard");
   const spot = unsafeSpot(world.debug.zone("graveyard").map);
   world.debug.place(player.id, spot.x, spot.y);
@@ -123,7 +123,7 @@ test("a mana flask refills mana, and slow immunity blocks a slow", () => {
   const before = player.mana;
   world.handleInput(player.id, { attack: true, aim: 0, focusId: null, moveTo: null });
   world.step(0.05);
-  assert.ok(before - player.mana > 7 && before - player.mana < 9, `mana ${player.mana} from ${before}`);
+  assert.equal(player.mana, before, "a staff basic bolt spends no mana");
 
   world.handleInput(player.id, { attack: false, aim: 0, focusId: null, moveTo: null });
   world.debug.resetCombat(player.id);

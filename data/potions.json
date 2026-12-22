@@ -1,9 +1,9 @@
 {
-  "_help": "Reusable flasks for the five flask slots. Tiers run from Small (item level 1) to Divine (item level 82). A normal flask is the tier alone. A magic flask adds at most one prefix and one suffix from the pools below. Those lines last only while the sip is working. active false means the line is saved and shown, but the game does not use it yet. Kills put charges back. A sip spends useCost charges and then waits cooldown seconds. hybrid is the share of the life and mana numbers a hybrid flask restores. Mana did not exist before flasks: staves and charms spend it, and other weapons do not. Restart the server after edits.",
+  "_help": "Reusable flasks for the five flask slots. Tiers run from Small (item level 1) to Divine (item level 82). A normal flask is the tier alone. A magic flask adds at most one prefix and one suffix from the pools below. Those lines last only while the sip is working. active false means the line is saved and shown, but the game does not use it yet. Kills put charges back. A sip spends useCost charges and then waits cooldown seconds. hybrid is the share of the life and mana numbers a hybrid flask restores. Basic attacks spend no mana. Skill gems do. manaRegen is mana per second in the wild. townManaRegen is the same rate on safe stone. Restart the server after edits.",
   "hybrid": 0.6,
-  "manaCost": { "magic": 8, "necro": 8, "summon": 10 },
-  "manaRegen": 1.5,
-  "townManaRegen": 6,
+  "manaCost": { "magic": 0, "necro": 0, "summon": 0 },
+  "manaRegen": 4,
+  "townManaRegen": 12,
   "families": [
     {
       "id": "life",
@@ -13,7 +13,7 @@
     {
       "id": "mana",
       "name": "Mana Flask",
-      "blurb": "Restores {mana} mana over {duration} seconds. Staves and charms spend mana. Swords, blades, and bows do not. Holds {maxCharges} charges. A sip uses {useCost}. Each kill gives {chargesOnKill} back. Ready again after {cooldown} seconds."
+      "blurb": "Restores {mana} mana over {duration} seconds. Skill gems spend mana. Basic attacks do not. Holds {maxCharges} charges. A sip uses {useCost}. Each kill gives {chargesOnKill} back. Ready again after {cooldown} seconds."
     },
     {
       "id": "hybrid",

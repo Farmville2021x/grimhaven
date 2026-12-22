@@ -783,6 +783,7 @@ export function createWorld(defs) {
       autoTalkT: 0,
       autoPortal: false,
       autoPortalT: 0,
+      portalHeld: false,
       townPortal: null,
       portalLock: 0,
       input: blankInput(),
@@ -812,6 +813,7 @@ export function createWorld(defs) {
     if (!record || record.inventory == null) {
       const purse = game.startingGold | 0;
       if (purse > 0 && itemsById[game.currency || "gold"]) giveItem(p, game.currency || "gold", purse);
+      giveStarterFlasks(p);
     }
     if (p.classId) ensureStarter(p);
     clearUnwornSkills(p);
@@ -873,10 +875,13 @@ export function createWorld(defs) {
       p.autoPickup = String(msg.pickupId).slice(0, 24);
       p.autoPickupT = 6;
     }
-    if (msg.portal) {
+    // Portal use is edge-triggered. A held "walk into that gate" flag must not
+    // fire again after Town Portal, or the new return portal sends you straight back.
+    if (msg.portal && !p.portalHeld && (p.portalLock || 0) <= 0) {
       p.autoPortal = true;
       p.autoPortalT = 6;
     }
+    p.portalHeld = !!msg.portal;
   }
 
   function equip(id, uidToEquip) {
@@ -1466,7 +1471,7 @@ export function createWorld(defs) {
         if (!safe && mods.regenCap) p.hp = Math.min(p.hp, p.maxHp * mods.regenCap);
       }
     }
-    const manaRate = safe ? potions?.townManaRegen || 6 : potions?.manaRegen || 1.5;
+    const manaRate = safe ? potions?.townManaRegen || 12 : potions?.manaRegen || 4;
     if ((p.maxMana || 0) > 0 && (p.mana || 0) < p.maxMana && manaRate > 0) {
       p.mana = Math.min(p.maxMana, (p.mana || 0) + manaRate * dt);
     }
@@ -1573,6 +1578,13 @@ export function createWorld(defs) {
       return { ok: false, error: line, inTown: true };
     }
     if ((p.portalLock || 0) > 0) return { ok: false, error: "The portal is still settling." };
+
+    p.autoPortal = false;
+    p.autoPortalT = 0;
+    if (p.input) {
+      p.input.moveTo = null;
+      p.input.focusId = null;
+    }
 
     const field = fieldPortalSpot(current, p.x, p.y);
     const plaza = townPlaza(town);
@@ -1755,10 +1767,13 @@ export function createWorld(defs) {
     p.swing = swingPlay.interval;
     p.attackRate = swingPlay.rate;
 
+    // Basic attacks are free on every weapon, including staves and charms.
+    // A zero in data/potions.json must stay zero (`|| 8` would bring the cost back).
     if (weapon.style === "magic" || weapon.style === "necro") {
       const summoning = weapon.style === "necro" && p.summonCd <= 0 && livingMinions(p.id) < minionCap(p, weapon);
       const costs = potions?.manaCost || {};
-      const cost = weapon.style === "magic" ? costs.magic || 8 : summoning ? costs.summon || 10 : costs.necro || 8;
+      const raw = weapon.style === "magic" ? costs.magic : summoning ? costs.summon : costs.necro;
+      const cost = Number.isFinite(Number(raw)) && Number(raw) > 0 ? Number(raw) : 0;
       p.strikeMana = spendMana(p, cost);
     } else {
       p.strikeMana = 1;
@@ -3819,6 +3834,19 @@ export function createWorld(defs) {
     const main = p.equipment?.mainHand;
     p.weaponId = main ? main.itemId || main.baseId : null;
     p.equippedUid = main ? main.uid : null;
+  }
+
+  function giveStarterFlasks(p) {
+    const starters = [
+      ["life_flask", "flask1"],
+      ["mana_flask", "flask2"],
+    ];
+    for (const [itemId, slot] of starters) {
+      if (!itemsById[itemId] || p.equipment?.[slot]) continue;
+      if (!hasItemId(p, itemId)) giveItem(p, itemId, 1);
+      const held = (p.inventory || []).find((item) => item && (item.itemId === itemId || item.baseId === itemId));
+      if (held) equipFromInventory(p, held.uid, slot, itemsById);
+    }
   }
 
   function ensureStarter(p) {

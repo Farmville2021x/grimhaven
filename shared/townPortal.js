@@ -11,6 +11,14 @@ export function portalLabel(zoneName) {
   return `Portal to ${name}`;
 }
 
+// B opens a Town Portal. Physical KeyB counts too, so a layout or a synthetic
+// event that only sets `code` still works. Repeats and chorded keys do not.
+export function isTownPortalHotkey(event) {
+  if (!event || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return false;
+  if (event.code === "KeyB") return true;
+  return String(event.key || "").toLowerCase() === "b";
+}
+
 export function isTownZone(zoneId, kind) {
   return zoneId === TOWN_ZONE_ID || kind === "town";
 }

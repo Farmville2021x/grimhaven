@@ -293,3 +293,86 @@ test("the Gems panel closes with Mira's shop, its Close button, and toggle", asy
   assert.match(main, /if \(vendorUi\.isOpen\(\) \|\| skillHud\.isOpen\(\)\) \{\s*vendorUi\.close\(\);\s*skillHud\.close\(\);/);
   assert.match(main, /if \(changedZone\) \{\s*quests\.close\(\);\s*vendorUi\.close\(\);\s*skillHud\.close\(\);/);
 });
+
+test("Mira's shop and the Gems panel reopen after Close and Escape", async () => {
+  installDom();
+  const { mountSkillBar } = await import("../client/skillbar.js");
+  const { mountVendor } = await import("../client/vendor-ui.js");
+  let state = shopState();
+  const skillHud = mountSkillBar({
+    getState: () => state,
+    getAim: () => ({ angle: 0, x: 0, y: 0 }),
+    send() {},
+  });
+  const vendorUi = mountVendor({
+    getState: () => state,
+    send() {},
+    onClose: () => skillHud.close(),
+  });
+  const gems = () => document.getElementById("gem-panel");
+  const shop = () => document.getElementById("vendor-panel");
+
+  function openFromServer() {
+    skillHud.openShop();
+    vendorUi.onMessage({ type: "events", events: [{ kind: "vendor", open: true }] });
+    vendorUi.onMessage({ type: "state" });
+  }
+
+  openFromServer();
+  assert.equal(vendorUi.isOpen(), true);
+  assert.equal(skillHud.isOpen(), true);
+
+  shop().querySelector(".vendor-close").click();
+  assert.equal(vendorUi.isOpen(), false);
+  assert.equal(skillHud.isOpen(), false);
+  assert.equal(shop().classList.contains("vendor-hidden"), true);
+  assert.equal(gems().classList.contains("gem-hidden"), true);
+
+  openFromServer();
+  assert.equal(vendorUi.isOpen(), true, "shop stays hidden after talking to Mira again");
+  assert.equal(skillHud.isOpen(), true, "Gems panel stays hidden after talking to Mira again");
+  assert.equal(shop().classList.contains("vendor-hidden"), false);
+  assert.equal(gems().classList.contains("gem-hidden"), false);
+
+  vendorUi.close();
+  skillHud.close();
+  assert.equal(vendorUi.isOpen(), false);
+  assert.equal(skillHud.isOpen(), false);
+  openFromServer();
+  assert.equal(vendorUi.isOpen(), true);
+  assert.equal(skillHud.isOpen(), true);
+
+  gems().querySelector(".gem-close").click();
+  assert.equal(skillHud.isOpen(), false);
+  assert.equal(vendorUi.isOpen(), true);
+});
+
+test("a vendor open is not cancelled by an empty snapshot that arrives first", async () => {
+  installDom();
+  const { mountSkillBar } = await import("../client/skillbar.js");
+  const { mountVendor } = await import("../client/vendor-ui.js");
+  let state = shopState();
+  state = { ...state, you: { ...state.you, vendor: null } };
+  const skillHud = mountSkillBar({
+    getState: () => state,
+    getAim: () => ({ angle: 0, x: 0, y: 0 }),
+    send() {},
+  });
+  const vendorUi = mountVendor({
+    getState: () => state,
+    send() {},
+    onClose: () => skillHud.close(),
+  });
+
+  vendorUi.onMessage({ type: "events", events: [{ kind: "vendor", open: true }] });
+  skillHud.openShop();
+  vendorUi.onMessage({ type: "state" });
+  assert.equal(skillHud.isOpen(), true, "Gems panel closed before Mira's stock arrived");
+  assert.equal(document.getElementById("vendor-panel").classList.contains("vendor-hidden"), true);
+
+  state = shopState();
+  vendorUi.onMessage({ type: "state" });
+  assert.equal(vendorUi.isOpen(), true);
+  assert.equal(skillHud.isOpen(), true);
+  assert.equal(document.getElementById("gem-panel").classList.contains("gem-hidden"), false);
+});

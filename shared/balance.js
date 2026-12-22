@@ -75,11 +75,12 @@ export function maxHpFor(level) {
   return 568 + (lv - EARLY_CAP) * 6;
 }
 
-// Mana is only spent by staves and charms. Other weapons leave it full.
+// Skills spend mana. Basic attacks do not, on any weapon.
+// Level 1 is 70. Each level through 40 adds 6. After that the bar grows slower.
 export function maxManaFor(level) {
   const lv = Math.max(1, level | 0);
-  if (lv <= EARLY_CAP) return 36 + (lv - 1) * 3;
-  return 153 + (lv - EARLY_CAP) * 2;
+  if (lv <= EARLY_CAP) return 70 + (lv - 1) * 6;
+  return 304 + (lv - EARLY_CAP) * 3;
 }
 
 export function levelDamageMult(level) {

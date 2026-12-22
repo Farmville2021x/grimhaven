@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { loadDefs } from "../server/defs.js";
 import { createWorld } from "../server/world.js";
 import { worldToMinimap, SCREEN_UP } from "../shared/minimap.js";
-import { portalLabel } from "../shared/townPortal.js";
+import { isTownPortalHotkey, portalLabel } from "../shared/townPortal.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -151,6 +151,35 @@ test("the field portal can send the player back to town", () => {
   assert.equal(world.debug.player(player.id).zoneId, "grimhaven");
   assert.equal(world.debug.player(player.id).townPortal.x, from.x);
   assert.equal(world.debug.player(player.id).townPortal.y, from.y);
+});
+
+test("B is the Town Portal key even when the event only names the physical key", () => {
+  assert.equal(isTownPortalHotkey({ key: "b", code: "KeyB" }), true);
+  assert.equal(isTownPortalHotkey({ key: "B", code: "KeyB" }), true);
+  assert.equal(isTownPortalHotkey({ key: "", code: "KeyB" }), true);
+  assert.equal(isTownPortalHotkey({ code: "KeyB" }), true);
+  assert.equal(isTownPortalHotkey({ key: "b", code: "KeyB", repeat: true }), false);
+  assert.equal(isTownPortalHotkey({ key: "b", ctrlKey: true }), false);
+  assert.equal(isTownPortalHotkey({ key: "w", code: "KeyW" }), false);
+});
+
+test("a movement portal press does not drag you back to the Graveyard after Town Portal", () => {
+  const { world, player } = boot();
+  world.debug.enter(player.id, "graveyard");
+  const yard = world.debug.zone("graveyard");
+  const spot = yard.enemies().find((enemy) => enemy.kind === "grave_rat" && !enemy.dead);
+  world.debug.place(player.id, spot.x - 40, spot.y);
+  world.handleInput(player.id, { portal: true, up: true, moveTo: { x: spot.x, y: spot.y } });
+  assert.equal(world.castTownPortal(player.id).ok, true);
+  assert.equal(world.debug.player(player.id).zoneId, "grimhaven");
+  for (let i = 0; i < 40; i++) {
+    world.handleInput(player.id, { portal: true, up: true, moveTo: { x: spot.x, y: spot.y } });
+    world.step(0.05);
+  }
+  assert.equal(world.debug.player(player.id).zoneId, "grimhaven");
+  world.handleInput(player.id, { portal: false, up: false, moveTo: null });
+  world.step(0.05);
+  assert.equal(world.debug.player(player.id).zoneId, "grimhaven");
 });
 
 test("minimap axes follow the 35 degree camera so W walks up the map", () => {
