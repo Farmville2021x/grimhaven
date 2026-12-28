@@ -116,6 +116,8 @@ export function bootProgression({ state, connect, ui, unlock }) {
       login.hide();
       create.hide();
       roster.show(msg);
+      roster.showError("");
+      login.showError("");
       syncMenu();
     }
     if (msg.type === "welcome") {
@@ -463,6 +465,7 @@ function mountRoster({ onPlay, onCreate, onDelete, onLogout, onSelect }) {
     show(msg) {
       if (msg) last = msg;
       if (msg) closeErase();
+      if (msg) error.textContent = "";
       root.classList.remove("grim-hidden");
       draw(last || { characters: [], cap: 6 });
     },

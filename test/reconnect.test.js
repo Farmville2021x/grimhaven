@@ -155,16 +155,22 @@ test("browser and Godot clients show a waking state, retry, and keep the passwor
   const book = read("godot/scripts/character_select.gd");
 
   assert.match(html, /The server is waking up/);
+  assert.match(html, /Stay on this page/);
   assert.match(html, /id="disconnect-retry"/);
   assert.match(main, /scheduleReconnect/);
   assert.match(main, /resumeAuthPayload/);
   assert.match(main, /canResumeCharacter/);
   assert.match(login, /state\.characterId = characterId/);
+  assert.match(login, /roster\.showError\(""\)/);
   assert.doesNotMatch(login, /localStorage\.setItem\("grimhaven-pass/);
   assert.doesNotMatch(main, /localStorage\.setItem\([^)]*password/);
 
   assert.match(net, /WAKE_COPY/);
   assert.match(net, /RETRY_COPY/);
+  assert.match(net, /Stay on this page/);
+  assert.match(net, /Your account is still signed in on this page/);
+  assert.match(net, /HANDSHAKE_TIMEOUT/);
+  assert.match(net, /Time\.get_ticks_msec/);
   assert.match(net, /func retry_now/);
   assert.match(net, /remember_auth/);
   assert.match(net, /resume_world/);
@@ -174,6 +180,7 @@ test("browser and Godot clients show a waking state, retry, and keep the passwor
   assert.match(gLogin, /WakeRetry/);
   assert.match(book, /remember_character/);
   assert.match(book, /reconnecting/);
+  assert.match(book, /_status\.text = ""/);
 });
 
 test("a dropped player reconnects to the same character after the server returns", { timeout: 25000 }, async () => {

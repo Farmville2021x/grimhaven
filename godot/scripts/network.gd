@@ -9,10 +9,14 @@ signal message_received(msg: Dictionary)
 signal connection_changed(state: String, detail: String)
 
 const DEFAULT_HTTP := GrimSim.DEFAULT_HTTP
-const WAKE_COPY := "The server is waking up. Reconnecting… A cold start can take about 20 seconds."
-const RETRY_COPY := "The server did not answer. Wait a moment, then press Retry."
+const WAKE_COPY := "The server is waking up. Reconnecting… A cold start can take about 20 seconds. Stay on this page."
+const RETRY_COPY := "The server did not answer. Wait a moment, then press Retry. Your account is still signed in on this page."
 # Same waits as shared/reconnect.js. The sum is over 30 seconds.
 const RECONNECT_DELAYS := [0.4, 0.8, 1.6, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5]
+# A handshake that never opens or never finishes closing would leave the
+# waking overlay up. Time it out and try again. This is reconnect, not a
+# timer that keeps the host awake.
+const HANDSHAKE_TIMEOUT := 8.0
 
 var http_base := DEFAULT_HTTP
 var socket: WebSocketPeer
@@ -34,7 +38,10 @@ var _outbox: Array[String] = []
 var _want_open := false
 var _intentional := false
 var _reconnect_attempt := 0
-var _reconnect_wait := 0.0
+# Wall clock, not frame delta. The desktop window can report a short delta
+# while real time moves faster, which would stretch the wake-up waits.
+var _reconnect_at_msec := 0
+var _handshake_started_msec := 0
 var _session_kind := ""
 var _session_user := ""
 var _session_pass := ""
@@ -80,7 +87,7 @@ func connect_to(base: String) -> void:
 	_intentional = false
 	reconnecting = false
 	_reconnect_attempt = 0
-	_reconnect_wait = 0.0
+	_reconnect_at_msec = 0
 	_open_socket(true)
 
 
@@ -88,7 +95,7 @@ func retry_now() -> void:
 	_intentional = false
 	reconnecting = true
 	_reconnect_attempt = 0
-	_reconnect_wait = 0.0
+	_reconnect_at_msec = 0
 	last_error = WAKE_COPY
 	connection_changed.emit("reconnecting", WAKE_COPY)
 	_open_socket(false)
@@ -130,6 +137,7 @@ func _open_socket(reset_session_view: bool) -> void:
 	socket.outbound_buffer_size = 1024 * 1024
 	var err := socket.connect_to_url(ws_url)
 	_want_open = true
+	_handshake_started_msec = Time.get_ticks_msec()
 	if err != OK:
 		last_error = "Could not open %s." % ws_url
 		_want_open = false
@@ -150,11 +158,12 @@ func _close_socket() -> void:
 		socket.close()
 		socket = null
 	connected = false
+	_handshake_started_msec = 0
 
 
 func _process(dt: float) -> void:
 	_tick_ping(dt)
-	_tick_reconnect(dt)
+	_tick_reconnect()
 	if socket == null:
 		return
 	socket.poll()
@@ -174,8 +183,18 @@ func _process(dt: float) -> void:
 			if typeof(parsed) != TYPE_DICTIONARY:
 				continue
 			_route(parsed)
-	elif state == WebSocketPeer.STATE_CLOSING:
-		return
+	elif state == WebSocketPeer.STATE_CONNECTING or state == WebSocketPeer.STATE_CLOSING:
+		if _handshake_started_msec <= 0:
+			_handshake_started_msec = Time.get_ticks_msec()
+		if Time.get_ticks_msec() - _handshake_started_msec < int(HANDSHAKE_TIMEOUT * 1000.0):
+			return
+		_want_open = false
+		_stop_healthz()
+		_close_socket()
+		if _intentional:
+			return
+		last_error = "The connection closed."
+		_begin_reconnect()
 	elif state == WebSocketPeer.STATE_CLOSED and _want_open:
 		var why := str(socket.get_close_reason())
 		var code := socket.get_close_code()
@@ -183,6 +202,7 @@ func _process(dt: float) -> void:
 		_stop_healthz()
 		socket = null
 		connected = false
+		_handshake_started_msec = 0
 		if _intentional:
 			return
 		if why.is_empty():
@@ -205,17 +225,16 @@ func _begin_reconnect() -> void:
 		last_error = RETRY_COPY
 		connection_changed.emit("retry", RETRY_COPY)
 		return
-	_reconnect_wait = float(RECONNECT_DELAYS[_reconnect_attempt])
+	_reconnect_at_msec = Time.get_ticks_msec() + int(float(RECONNECT_DELAYS[_reconnect_attempt]) * 1000.0)
 	_reconnect_attempt += 1
 	last_error = WAKE_COPY
 	connection_changed.emit("reconnecting", WAKE_COPY)
 
 
-func _tick_reconnect(dt: float) -> void:
+func _tick_reconnect() -> void:
 	if not reconnecting or socket != null:
 		return
-	_reconnect_wait -= dt
-	if _reconnect_wait > 0.0:
+	if Time.get_ticks_msec() < _reconnect_at_msec:
 		return
 	_open_socket(false)
 
@@ -225,6 +244,9 @@ func _send_resume_auth() -> void:
 		send_msg({"type": "join", "name": _session_name if _session_name != "" else "Wanderer"})
 		return
 	if _session_user == "" or _session_pass.length() < 4:
+		reconnecting = false
+		last_error = RETRY_COPY
+		connection_changed.emit("retry", RETRY_COPY)
 		return
 	send_msg({"type": "login", "username": _session_user, "password": _session_pass})
 
@@ -283,6 +305,8 @@ func _route(msg: Dictionary) -> void:
 				return
 			if reconnecting:
 				reconnecting = false
+				last_error = RETRY_COPY
+				connection_changed.emit("retry", RETRY_COPY)
 		"roster":
 			roster = msg
 			self_id = ""
