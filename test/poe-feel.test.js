@@ -36,13 +36,20 @@ test("Godot nameplates stay single, stacked, and readable in a pack", () => {
   const actor = readFileSync(path.join(root, "godot/scripts/actor.gd"), "utf8");
   const chrome = readFileSync(path.join(root, "godot/scripts/world_chrome.gd"), "utf8");
   const data = readFileSync(path.join(root, "godot/scripts/game_data.gd"), "utf8");
+  const world = readFileSync(path.join(root, "godot/scripts/world.gd"), "utf8");
   assert.match(actor, /_name_label\.visible = false/);
   assert.match(actor, /func name_label_3d_visible/);
   assert.match(chrome, /_stack_loot\(pos, slot\.size, placed\)/);
   assert.match(chrome, /apply_font\(name, font_size\)/);
   assert.match(chrome, /_quiet_name/);
   assert.match(data, /skeleton_warrior\.glb/);
+  assert.match(data, /bone_golem\.glb/);
+  assert.match(data, /skeleton_archer\.glb/);
   assert.match(actor, /kind == "enemy" and not _grim_tinted/);
+  assert.match(world, /_land_hit/);
+  assert.match(world, /swing_impact_due/);
+  assert.match(world, /_held_hits/);
+  assert.match(data, /"gait": 0.72 if shambling else 1.0/);
 });
 
 test("the browser still flashes hits and keeps walking through a swing", () => {
@@ -52,4 +59,5 @@ test("the browser still flashes hits and keeps walking through a swing", () => {
   assert.match(main, /state\.shake = 0\.18/);
   assert.match(render, /flashActor/);
   assert.match(main, /audio\.hit\(\)/);
+  assert.match(main, /flushHeldHits/);
 });

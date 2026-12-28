@@ -67,6 +67,8 @@ var _south_gate: Node3D = null
 var _shake := 0.0
 var _hp_seen: Dictionary = {}
 var _sprays: Array = []
+var _held_hits: Array = []
+var _held_hit_age := 0.0
 
 
 func _ready() -> void:
@@ -406,7 +408,8 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 		actor.set_title(label, color)
 		actor.push_server(float(enemy.get("x", 0)), float(enemy.get("y", 0)), float(enemy.get("facing", 0)))
 		var hp := float(enemy.get("hp", 0))
-		actor.play_pose(false, float(enemy.get("windup", 0)) > 0.05, hp <= 0.0)
+		var foe_moving := Vector2(actor.global_position.x, actor.global_position.z).distance_to(Vector2(float(enemy.get("x", 0)), float(enemy.get("y", 0)))) > 1.4
+		actor.play_pose(foe_moving, float(enemy.get("windup", 0)) > 0.05, hp <= 0.0)
 		actor.set_bar(hp / maxf(1.0, float(enemy.get("maxHp", 1))), color)
 		_note_hit(id, actor, hp)
 
@@ -615,9 +618,7 @@ func _on_events(events) -> void:
 				_hud.show_banner(str(event.get("name", event.get("text", ""))))
 				_hud.push_log(str(event.get("text", event.get("name", ""))))
 			"dmg":
-				_floater(float(event.get("x", 0)), float(event.get("y", 0)), str(event.get("amount", "")), Color("#f4e2a8"), 26.0)
-				_blood(float(event.get("x", 0)), float(event.get("y", 0)), false)
-				AudioManager.play_hit()
+				_queue_hit(float(event.get("x", 0)), float(event.get("y", 0)), str(event.get("amount", "")))
 			"hurt":
 				_floater(float(event.get("x", 0)), float(event.get("y", 0)), str(event.get("amount", "")), Color("#ff6a5a"), 36.0)
 				_blood(float(event.get("x", 0)), float(event.get("y", 0)), true)
@@ -701,6 +702,7 @@ func _process(dt: float) -> void:
 	_fade_south_gate()
 	_tick_floaters(dt)
 	_tick_sprays(dt)
+	_flush_held_hits(dt)
 	_shake = maxf(0.0, _shake - dt)
 	_tick_drop_glow()
 	GrimActor.view_focus = Vector3(float(_ghost["x"]), 0.0, float(_ghost["y"]))
@@ -1957,10 +1959,70 @@ func _tick_floaters(dt: float) -> void:
 	_floaters = keep
 
 
+func _queue_hit(x: float, y: float, amount: String) -> void:
+	if _hold_local_hit(x, y):
+		_held_hits.append({"x": x, "y": y, "amount": amount})
+		return
+	_land_hit(x, y, amount)
+
+
+func _hold_local_hit(x: float, y: float) -> bool:
+	if not _actors.has("you"):
+		return false
+	var you: GrimActor = _actors["you"]
+	if you == null or not is_instance_valid(you) or not you.is_swinging() or you.swing_impact_due():
+		return false
+	return Vector2(you.global_position.x, you.global_position.z).distance_to(Vector2(x, y)) < 92.0
+
+
+func _flush_held_hits(dt: float) -> void:
+	if _held_hits.is_empty():
+		_held_hit_age = 0.0
+		return
+	_held_hit_age += dt
+	var you: GrimActor = _actors.get("you") as GrimActor
+	var due := you == null or not is_instance_valid(you) or not you.is_swinging() or you.swing_impact_due() or _held_hit_age >= 0.55
+	if not due:
+		return
+	for hit in _held_hits:
+		_land_hit(float(hit.get("x", 0)), float(hit.get("y", 0)), str(hit.get("amount", "")))
+	_held_hits.clear()
+	_held_hit_age = 0.0
+
+
+func _land_hit(x: float, y: float, amount: String) -> void:
+	_floater(x, y, amount, Color("#f4e2a8"), 26.0)
+	_blood(x, y, false)
+	_spark(x, y)
+	AudioManager.play_hit()
+	_shake = maxf(_shake, 0.12)
+	var struck := _actor_near(x, y)
+	if struck:
+		struck.flash_hit()
+
+
+func _actor_near(x: float, y: float) -> GrimActor:
+	var best: GrimActor = null
+	var best_d := 46.0
+	for id in _actors.keys():
+		var key := str(id)
+		if not key.begins_with("e:") and not key.begins_with("m:"):
+			continue
+		var actor: GrimActor = _actors[id]
+		if actor == null or not is_instance_valid(actor):
+			continue
+		var dist := Vector2(actor.global_position.x, actor.global_position.z).distance_to(Vector2(x, y))
+		if dist < best_d:
+			best_d = dist
+			best = actor
+	return best
+
+
 func _note_hit(id: String, actor: GrimActor, hp: float) -> void:
-	if _hp_seen.has(id) and hp < float(_hp_seen[id]) - 0.05:
-		actor.flash_hit()
-		_spark(actor.global_position.x, actor.global_position.z)
+	if _hp_seen.has(id) and hp < float(_hp_seen[id]) - 0.05 and not actor.flashed_recently():
+		if not _hold_local_hit(actor.global_position.x, actor.global_position.z):
+			actor.flash_hit()
+			_spark(actor.global_position.x, actor.global_position.z)
 	_hp_seen[id] = hp
 
 

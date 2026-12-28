@@ -162,6 +162,7 @@ const state = {
   lockPending: false,
   camera: { x: 0, y: 0 },
   localAnim: 0,
+  heldHits: [],
   localSkillGem: null,
   localSkillLeft: 0,
   localSkillGen: 0,
@@ -970,7 +971,7 @@ function applyState(msg) {
     const prev = state.enemies.get(e.id);
     const ent = prev || { rx: e.x, ry: e.y, flash: 0 };
     const wasWinding = !!(prev && prev.winding);
-    if (prev && e.hp < prev.hp) ent.flash = 0.12;
+    if (prev && e.hp < prev.hp && swingImpactReady()) ent.flash = 0.12;
     Object.assign(ent, e);
     ent.winding = (e.windup || 0) > 0.05;
     if (ent.winding && !wasWinding) ent.attackGen = (ent.attackGen || 0) + 1;
@@ -1020,22 +1021,26 @@ function applyEvent(event) {
     burst(event.x, event.y, "#ffd060", 16);
     if (event.id === state.selfId) audio.level();
   }
-  if (event.kind === "dmg" || event.kind === "hurt") {
+  if (event.kind === "hurt") {
     state.particles.push({
       kind: "text",
       x: event.x + (Math.random() * 10 - 5),
       y: event.y,
       text: String(event.amount),
-      color: event.kind === "hurt" ? "#ff8080" : "#fff2d4",
+      color: "#ff8080",
       life: 0.75,
       max: 0.75,
       rise: 0,
     });
-    spray(event.x, event.y, event.kind === "hurt" ? "#ff4a4a" : "#e02020", event.kind === "hurt" ? 12 : 14, "blood");
-    if (event.kind === "hurt" && event.id === state.selfId) {
+    spray(event.x, event.y, "#ff4a4a", 12, "blood");
+    if (event.id === state.selfId) {
       state.shake = 0.18;
       audio.hurt();
-    } else if (event.kind === "dmg") audio.hit();
+    }
+  }
+  if (event.kind === "dmg") {
+    if (holdLocalHit(event)) state.heldHits.push({ event, age: 0 });
+    else showEnemyHit(event);
   }
   if (event.kind === "skill") armSkillCast(state, event);
   if (event.kind === "skill" && event.gemId === "ram_charge" && event.id === state.selfId && state.ghost.ready) {
@@ -1495,6 +1500,57 @@ function armNearestSwing(x, y) {
   best.attackGen = (best.attackGen || 0) + 1;
 }
 
+function swingImpactReady() {
+  const dur = attackShowDuration(state.you);
+  if (!(dur > 0) || !(state.localAnim > 0.02)) return true;
+  return dur - state.localAnim >= dur * 0.38;
+}
+
+function holdLocalHit(event) {
+  if (!state.you || swingImpactReady()) return false;
+  const x = state.ghost?.ready ? state.ghost.x : state.you.x;
+  const y = state.ghost?.ready ? state.ghost.y : state.you.y;
+  return Math.hypot(x - event.x, y - event.y) < 92;
+}
+
+function showEnemyHit(event) {
+  state.particles.push({
+    kind: "text",
+    x: event.x + (Math.random() * 10 - 5),
+    y: event.y,
+    text: String(event.amount),
+    color: "#fff2d4",
+    life: 0.75,
+    max: 0.75,
+    rise: 0,
+  });
+  spray(event.x, event.y, "#e02020", 14, "blood");
+  audio.hit();
+  let nearest = null;
+  let nearestD = 46;
+  for (const foe of state.enemies.values()) {
+    const dx = (foe.rx ?? foe.x) - event.x;
+    const dy = (foe.ry ?? foe.y) - event.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < nearestD) {
+      nearestD = dist;
+      nearest = foe;
+    }
+  }
+  if (nearest) nearest.flash = 0.12;
+}
+
+function flushHeldHits(dt) {
+  if (!state.heldHits.length) return;
+  const keep = [];
+  for (const row of state.heldHits) {
+    row.age += dt;
+    if (swingImpactReady() || row.age > 0.55) showEnemyHit(row.event);
+    else keep.push(row);
+  }
+  state.heldHits = keep;
+}
+
 function updateParticles(dt) {
   for (const part of state.particles) {
     part.life -= dt;
@@ -1519,6 +1575,7 @@ function updateParticles(dt) {
   if (state.particles.length > 420) state.particles.splice(0, state.particles.length - 420);
   if (state.shake > 0) state.shake -= dt;
   if (state.localAnim > 0) state.localAnim -= dt;
+  flushHeldHits(dt);
   tickSkillCasts(state, dt);
 }
 

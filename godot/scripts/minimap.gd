@@ -32,7 +32,7 @@ func _ready() -> void:
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	GameData.apply_font(_title, 12)
-	_title.modulate = Color("#f3e6c8")
+	_title.modulate = Color("#d8c8a4")
 	add_child(_title)
 	_minus = _tool("-", func(): zoom_out_pressed.emit())
 	_plus = _tool("+", func(): zoom_in_pressed.emit())
@@ -90,8 +90,9 @@ func layout_for(view: Vector2) -> void:
 
 func _draw() -> void:
 	var glass := Rect2(Vector2(0, 18), Vector2(size.x, size.x))
-	draw_rect(glass, Color(0.04, 0.03, 0.035, 0.88), true)
-	draw_rect(glass, Color("#c4a46a"), false, 1.5)
+	draw_rect(glass, Color(0.02, 0.016, 0.012, 0.96), true)
+	draw_rect(glass, Color("#4a3826"), false, 3.0)
+	draw_rect(glass.grow(-2.0), Color("#7a6240"), false, 1.0)
 	if _map.is_empty() or _terrain == null:
 		return
 	var cols := float(_map.get("cols", 1))

@@ -72,7 +72,8 @@ func play_swing() -> void:
 
 
 func play_hit() -> void:
-	_play_tone(240.0, 140.0, 0.05, 0.32, 0.62)
+	_play_tone(150.0, 62.0, 0.11, 0.46, 0.74)
+	_play_tone(380.0, 160.0, 0.045, 0.22, 0.42)
 
 
 func play_hurt() -> void:

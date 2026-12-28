@@ -75,6 +75,9 @@ var _flash_mats: Array = []
 var _flash_emit: Array = []
 var _flash_energy: Array = []
 var _grim_tinted := false
+var _enemy_wash := Color(0.58, 0.52, 0.44)
+var _gait_scale := 1.0
+var _flash_stamp := 0
 
 
 func setup(look: Dictionary, title: String, models: GrimModels) -> void:
@@ -85,6 +88,9 @@ func setup(look: Dictionary, title: String, models: GrimModels) -> void:
 	_class_id = str(look.get("class_id", ""))
 	_weapon_style = str(look.get("weapon_style", GrimWeapons.class_style(_class_id)))
 	_kind = str(look.get("kind", "player" if _class_id != "" else "enemy"))
+	if look.get("wash") is Color:
+		_enemy_wash = look.get("wash")
+	_gait_scale = clampf(float(look.get("gait", 1.0)), 0.55, 1.15)
 	_visual = models.spawn_look(look)
 	add_child(_visual)
 	_model_scale = _visual.scale.x if _visual else 1.0
@@ -158,8 +164,29 @@ func set_speed(speed: float) -> void:
 
 func flash_hit() -> void:
 	_flash = 0.18
+	_flash_stamp = Time.get_ticks_msec()
 	_ensure_flash_mats()
 	_paint_flash()
+
+
+func flashed_recently() -> bool:
+	return Time.get_ticks_msec() - _flash_stamp < 180
+
+
+func is_swinging() -> bool:
+	return _attacking and not _dead
+
+
+func swing_impact_due() -> bool:
+	if not _attacking or _anim == null:
+		return true
+	var chosen := _clip_attack if _clip_attack != "" else _pick_attack()
+	if chosen == "" or not _anim.has_animation(chosen):
+		return true
+	var clip := _anim.get_animation(chosen)
+	if clip == null or clip.length <= 0.01:
+		return true
+	return _anim.current_animation_position >= clip.length * 0.38
 
 
 func name_label_3d_visible() -> bool:
@@ -511,9 +538,9 @@ func _drive_locomotion(speed: float) -> void:
 	_gait = pick_gait(speed, _gait, walk_n, run_n)
 	var rate := 1.0
 	if _gait == "walk":
-		rate = play_rate(speed, walk_n)
+		rate = play_rate(speed, walk_n) * _gait_scale
 	elif _gait == "run":
-		rate = play_rate(speed, run_n)
+		rate = play_rate(speed, run_n) * _gait_scale
 	_play_gait(_gait, rate)
 
 
@@ -1085,7 +1112,7 @@ func _tint_enemy_node(node: Node) -> void:
 						copy.emission_energy_multiplier = 0.42
 						copy.roughness = 0.7
 					else:
-						copy.albedo_color = copy.albedo_color * Color(0.58, 0.52, 0.44, 1.0)
+						copy.albedo_color = copy.albedo_color * Color(_enemy_wash.r, _enemy_wash.g, _enemy_wash.b, 1.0)
 						copy.albedo_color.a = 1.0
 						copy.roughness = maxf(copy.roughness, 0.84)
 						copy.metallic = minf(copy.metallic, 0.06)

@@ -3393,6 +3393,7 @@ function syncActors(view, dt) {
         slam: spec.slam,
         windupMax: spec.windupMax,
         dead: spec.dead,
+        enemy: !!spec.enemy,
         teleport: measured.teleport,
         skill: spec.skill || null,
         skillClips: spec.skillClips || null,
@@ -3473,6 +3474,12 @@ function syncActors(view, dt) {
     const sized = look.procedural ? look : { ...look, height: (look.height || 40) * (enemy.scale || 1) };
     const winding = (enemy.windup || 0) > 0.05;
     const attackLeft = winding ? enemy.windup : enemy.anim || 0;
+    const enemyKey = "e:" + enemy.id;
+    const existingEnemy = actors.get(enemyKey);
+    if (existingEnemy && sized.key && existingEnemy.userData.lookKey !== sized.key && (!sized.url || modelState(sized.url) === "ready")) {
+      actorGroup.remove(existingEnemy);
+      actors.delete(enemyKey);
+    }
     touch(
       "e:" + enemy.id,
       () => spawnEnemy(sized),
@@ -3488,6 +3495,8 @@ function syncActors(view, dt) {
         slam: winding,
         windupMax: enemy.windupMax || 0.62,
         flash: enemy.flash || 0,
+        enemy: true,
+        gait: sized.gait || 1,
       },
     );
   }
@@ -3556,7 +3565,14 @@ function spawnEnemy(look) {
     return tree;
   }
   if (look.procedural === "pillar") return spawnFromLook({ url: PROP_URLS.pillar, height: 48, fit: "max", key: "pillar" }) || makeFallback(0x8a8880, 48);
-  return spawnFromLook(look);
+  const body = spawnFromLook(look);
+  if (body && look.wash && body.userData.mats) {
+    const wash = new THREE.Color(look.wash);
+    for (const mat of body.userData.mats) {
+      if (mat && mat.color) mat.color.multiply(wash);
+    }
+  }
+  return body;
 }
 
 function spawnFromLook(look, style) {

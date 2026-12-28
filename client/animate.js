@@ -123,7 +123,7 @@ export function stepActor(obj, spec, dt) {
     return;
   }
 
-  if (warrior && !obj.userData.didSpawn && !obj.userData.oneshot && actionNamed(obj.userData.actions, "Spawn")) {
+  if (warrior && !spec.enemy && !obj.userData.didSpawn && !obj.userData.oneshot && actionNamed(obj.userData.actions, "Spawn")) {
     obj.userData.didSpawn = true;
     if (spec.attackRestart) obj.userData.pendingAttack = true;
     obj.userData.oneshot = { clip: "Spawn", fadeBack: SKILL_RETURN_FADE };
@@ -207,7 +207,8 @@ export function stepActor(obj, spec, dt) {
   const gait = pickGait(speed, obj.userData.gait, walkN, runN);
   const fallback = gait === "run" ? rig.runClip : gait === "walk" ? rig.walkClip : rig.idle;
   const clip = styleClip(obj, style, gait) || fallback;
-  const rate = gait === "idle" ? 1 : playRate(speed, gait === "run" ? runN : walkN);
+  const gaitScale = Math.max(0.55, Math.min(1.15, Number(spec.gait) || 1));
+  const rate = (gait === "idle" ? 1 : playRate(speed, gait === "run" ? runN : walkN)) * gaitScale;
   const blendBack = obj.userData.blendBack || 0;
   if (blendBack) obj.userData.blendBack = 0;
   const fade = blendBack || (gait === "idle" ? 0.2 : 0.16);

@@ -252,6 +252,19 @@ export function resolveClassLook(classId, stateOf) {
   };
 }
 
+function undeadLook(kind) {
+  // Same bodies as the Godot client. kind is left off so enemies do not
+  // play the summon Spawn clip when they first appear.
+  if (kind === "barrow_wight" || kind === "bone_construct" || kind === "bound_thrall" || kind === "bog_dead") {
+    return { url: BONE_GOLEM_URL, rig: "boneGolem", height: 52, wash: 0x4e4840, key: `${BONE_GOLEM_URL}:${kind}` };
+  }
+  if (kind === "cage_dead" || kind === "crypt_dead" || kind === "kneeling_dead" || kind === "cave_dead") {
+    return { url: SKELETON_ARCHER_URL, rig: "skeletonArcher", height: 40, key: `${SKELETON_ARCHER_URL}:${kind}` };
+  }
+  const shambling = kind === "shambling_dead" || kind === "ghoul";
+  return { url: SKELETON_WARRIOR_URL, rig: "skeletonWarrior", height: shambling ? 39 : 43, gait: shambling ? 0.72 : 1, key: `${SKELETON_WARRIOR_URL}:${kind}` };
+}
+
 export function lookForEnemy(kind) {
   if (kind === "crypt_warden") return { ...ACTORS.warden, key: ACTORS.warden.url };
   if (kind === "old_tom") return { ...ACTORS.reaver, height: 70, key: "old_tom" };
@@ -260,7 +273,7 @@ export function lookForEnemy(kind) {
   if (kind === "stone_gargoyle") return { procedural: "pillar", key: "pillar" };
   if (RATS.has(kind)) return { ...ACTORS.rat, key: ACTORS.rat.url };
   if (HOUNDS.has(kind)) return { ...ACTORS.hound, key: ACTORS.hound.url };
-  if (UNDEAD.has(kind)) return { ...ACTORS.skeleton, key: `${ACTORS.skeleton.url}:${kind}` };
+  if (UNDEAD.has(kind)) return undeadLook(kind);
   if (CASTERS.has(kind)) return { ...ACTORS.mage, key: `${ACTORS.mage.url}:caster` };
   if (BANDITS.has(kind)) return { ...ACTORS.bandit, key: ACTORS.bandit.url };
   return { ...ACTORS.bandit, key: `bandit:${kind}` };

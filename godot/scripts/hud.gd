@@ -109,6 +109,7 @@ func _ready() -> void:
 	_root.add_child(_mana)
 
 	_life_tray = _tray()
+	_life_tray.modulate = Color(0.62, 0.58, 0.52)
 	_root.add_child(_life_tray)
 	var life_box := VBoxContainer.new()
 	life_box.add_theme_constant_override("separation", 4)
@@ -131,6 +132,7 @@ func _ready() -> void:
 		_flask_buttons.append(flask)
 
 	_mana_tray = _tray()
+	_mana_tray.modulate = Color(0.62, 0.58, 0.52)
 	_root.add_child(_mana_tray)
 	var mana_box := HBoxContainer.new()
 	mana_box.add_theme_constant_override("separation", 4)
@@ -806,19 +808,19 @@ func _tray() -> PanelContainer:
 
 func _style_slot(button: Button) -> void:
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color("#120e0b")
-	box.border_color = Color("#b8924e")
-	box.border_width_top = 1
-	box.border_width_left = 1
-	box.border_width_bottom = 1
-	box.border_width_right = 1
+	box.bg_color = Color("#070605")
+	box.border_color = Color("#4e3c24")
+	box.border_width_top = 2
+	box.border_width_left = 2
+	box.border_width_bottom = 2
+	box.border_width_right = 2
 	box.content_margin_left = 4
 	box.content_margin_right = 4
 	box.content_margin_top = 4
 	box.content_margin_bottom = 4
 	button.add_theme_stylebox_override("normal", box)
 	var hover := box.duplicate() as StyleBoxFlat
-	hover.border_color = Color("#f0d090")
+	hover.border_color = Color("#c4a46a")
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", box)
 	button.add_theme_color_override("font_color", Color("#f0e2c4"))

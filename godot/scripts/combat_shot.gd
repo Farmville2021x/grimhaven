@@ -60,9 +60,9 @@ func _ready() -> void:
 		{"kind": "grave_rat", "name": "Grave Rat  Lv. 2", "dx": 46.0, "dy": -18.0, "hp": 0.42, "rarity": "common"},
 		{"kind": "grave_rat", "name": "Grave Rat  Lv. 2", "dx": 62.0, "dy": 8.0, "hp": 0.78, "rarity": "common"},
 		{"kind": "shambling_dead", "name": "Shambling Dead  Lv. 2", "dx": 28.0, "dy": 52.0, "hp": 0.61, "rarity": "magic"},
-		{"kind": "shambling_dead", "name": "Shambling Dead  Lv. 2", "dx": -36.0, "dy": 44.0, "hp": 1.0, "rarity": "common"},
+		{"kind": "cage_dead", "name": "Cage Dead  Lv. 2", "dx": -36.0, "dy": 44.0, "hp": 1.0, "rarity": "common"},
 		{"kind": "grave_rat", "name": "Grave Rat  Lv. 1", "dx": 80.0, "dy": -40.0, "hp": 0.9, "rarity": "common"},
-		{"kind": "shambling_dead", "name": "Boneclad Dead  Lv. 3", "dx": -18.0, "dy": -58.0, "hp": 0.33, "rarity": "rare"},
+		{"kind": "barrow_wight", "name": "Barrow Wight  Lv. 3", "dx": -18.0, "dy": -58.0, "hp": 0.33, "rarity": "rare"},
 	]
 	for i in pack.size():
 		var row: Dictionary = pack[i]

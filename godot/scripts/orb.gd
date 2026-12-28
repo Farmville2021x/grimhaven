@@ -39,10 +39,11 @@ func _draw() -> void:
 	var origin := Vector2((size.x - side) * 0.5, (size.y - side) * 0.5)
 	var center := origin + Vector2(side, side) * 0.5
 	var radius := side * 0.225
-	draw_circle(center, radius + 2.0, Color(0.03, 0.02, 0.02, 0.95))
-	var liquid := Color("#c20e18") if not mana else Color("#1658c8")
-	var deep := Color("#3a0408") if not mana else Color("#040c22")
-	var light := Color("#ff5c48") if not mana else Color("#7ec4ff")
+	draw_circle(center, radius + 5.0, Color(0.015, 0.012, 0.01, 0.98))
+	draw_arc(center, radius + 3.2, 0, TAU, 48, Color(0.28, 0.22, 0.14, 0.95), 2.4, true)
+	var liquid := Color("#4a080e") if not mana else Color("#0a2454")
+	var deep := Color("#120204") if not mana else Color("#02050c")
+	var light := Color("#8e2c24") if not mana else Color("#2e6498")
 	draw_circle(center, radius, deep)
 	if ratio > 0.01:
 		var inner := radius * 0.96
@@ -62,16 +63,17 @@ func _draw() -> void:
 			points.append(center + Vector2(cos(a), sin(a)) * inner)
 		if points.size() >= 3:
 			draw_colored_polygon(points, liquid)
-		draw_circle(center + Vector2(-radius * 0.22, -radius * 0.28), radius * 0.22, Color(light, 0.28))
-		draw_circle(center + Vector2(-radius * 0.08, -radius * 0.38), radius * 0.08, Color(1, 1, 1, 0.35))
+		draw_circle(center + Vector2(-radius * 0.22, -radius * 0.28), radius * 0.18, Color(light, 0.16))
+		draw_circle(center + Vector2(-radius * 0.08, -radius * 0.38), radius * 0.06, Color(1, 1, 1, 0.16))
 	if _frame:
 		var frame_size := Vector2(side, side)
+		var iron := Color(0.56, 0.50, 0.42)
 		if mana:
 			draw_set_transform(origin + Vector2(side, 0), 0.0, Vector2(-1, 1))
-			draw_texture_rect(_frame, Rect2(Vector2.ZERO, frame_size), false)
+			draw_texture_rect(_frame, Rect2(Vector2.ZERO, frame_size), false, iron)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		else:
-			draw_texture_rect(_frame, Rect2(origin, frame_size), false)
+			draw_texture_rect(_frame, Rect2(origin, frame_size), false, iron)
 	else:
 		draw_arc(center, radius + 8.0, 0, TAU, 64, Color("#e4c56a"), 4.0, true)
 	var font := GameData.font if GameData.font else ThemeDB.fallback_font

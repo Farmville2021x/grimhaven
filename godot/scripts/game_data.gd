@@ -260,9 +260,14 @@ func enemy_look(kind: String) -> Dictionary:
 	if HOUNDS.has(kind):
 		return {"path": model_file("hound.glb"), "fallback": "", "height": 22.0, "yaw": PI, "hide": []}
 	if UNDEAD.has(kind):
-		# The KayKit minion reads as a pale toy from the gameplay camera.
-		# Godot undead use the original weathered warrior mesh instead.
-		return {"path": model_file("skeleton_warrior.glb"), "fallback": model_file("skeleton.glb"), "height": 42.0, "yaw": 0.0, "hide": []}
+		# Graveyard packs need more than one body. Hulks wear the golem,
+		# lurkers wear the hooded archer, and the rest wear the warrior.
+		if kind == "barrow_wight" or kind == "bone_construct" or kind == "bound_thrall" or kind == "bog_dead":
+			return {"path": model_file("bone_golem.glb"), "fallback": model_file("skeleton_warrior.glb"), "height": 52.0, "yaw": 0.0, "hide": [], "wash": Color(0.30, 0.28, 0.26)}
+		if kind == "cage_dead" or kind == "crypt_dead" or kind == "kneeling_dead" or kind == "cave_dead":
+			return {"path": model_file("skeleton_archer.glb"), "fallback": model_file("skeleton_warrior.glb"), "height": 40.0, "yaw": 0.0, "hide": [], "wash": Color(0.42, 0.38, 0.34)}
+		var shambling := kind == "shambling_dead" or kind == "ghoul"
+		return {"path": model_file("skeleton_warrior.glb"), "fallback": model_file("skeleton.glb"), "height": 39.0 if shambling else 43.0, "yaw": 0.0, "hide": [], "wash": Color(0.50, 0.42, 0.34) if shambling else Color(0.56, 0.50, 0.42), "gait": 0.72 if shambling else 1.0}
 	if CASTERS.has(kind):
 		return {"path": model_file("mage.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": [], "weapon_style": "magic"}
 	return {
