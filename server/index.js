@@ -266,7 +266,10 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
   let acc = 0;
   const saveTimer = setInterval(() => {
     for (const blob of world.consumeDirty()) {
-      accounts.save(blob).catch((err) => console.error("Grimhaven could not save that character.", err.message));
+      accounts.save(blob).catch((err) => {
+        console.error("Grimhaven could not save that character.", err.message);
+        world.markAccountDirty(blob.accountId);
+      });
     }
   }, 15000);
 
@@ -314,6 +317,7 @@ export async function startServer({ port = 3000, databaseUrl = process.env.DATAB
   return {
     port: bound,
     world,
+    accounts,
     close: async () => {
       clearInterval(timer);
       clearInterval(saveTimer);

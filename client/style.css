@@ -62,7 +62,9 @@ canvas#labels {
 }
 
 #login { background: rgba(5, 4, 3, 0.45); z-index: 6; }
-#death, #disconnect { background: rgba(5, 4, 3, 0.62); z-index: 7; }
+#death, #disconnect { background: rgba(5, 4, 3, 0.62); z-index: 8; }
+#disconnect .panel { pointer-events: auto; }
+#disconnect-retry { margin-top: 12px; }
 
 .panel {
   pointer-events: auto;

@@ -48,6 +48,8 @@ export function bootProgression({ state, connect, ui, unlock }) {
       stage.setClass(character?.classId || null);
     },
     onPlay(characterId) {
+      state.characterId = characterId;
+      state.resumeWorld = true;
       send({ type: "play", characterId });
     },
     onCreate() {
@@ -63,6 +65,10 @@ export function bootProgression({ state, connect, ui, unlock }) {
       state.hasAccount = false;
       state.onRoster = false;
       state.welcomed = false;
+      state.characterId = null;
+      state.session = null;
+      state.reconnecting = false;
+      state.resumeWorld = false;
       if (state.ws) state.ws.close();
       state.ws = null;
       roster.hide();
@@ -148,6 +154,14 @@ export function bootProgression({ state, connect, ui, unlock }) {
     classes.hide();
     login.show();
     syncMenu();
+  };
+  handle.waking = (text) => {
+    if (!login.isHidden()) login.showError(text);
+    else if (!roster.isHidden()) roster.showError(text);
+  };
+  handle.wakeFailed = (text) => {
+    if (!login.isHidden()) login.showError(text);
+    else if (!roster.isHidden()) roster.showError(text);
   };
   syncMenu();
   return handle;
@@ -288,7 +302,9 @@ function mountLogin({ onSubmit }) {
           setBusy(false);
           return;
         }
-        showError("The link broke. Try again.");
+        // The page overlay explains a wake-up. Keep the form from flashing a
+        // generic "link broke" while reconnect is still trying.
+        setBusy(false);
       });
     },
   };

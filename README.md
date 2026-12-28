@@ -201,6 +201,8 @@ Until that variable is set, the game still runs. Accounts work, but a restart fo
 
 The process listens on `PORT` (3000 if that variable is missing) and answers `GET /healthz`. A host that sleeps sends SIGTERM; Grimhaven saves whoever is still connected, then exits. The world in memory does not survive that sleep. Characters do, when `DATABASE_URL` is set.
 
+If the link drops, both the browser and the desktop client say the server is waking up and try again for more than 30 seconds. Press **Retry** if it still cannot enter. After a successful sign-in, the same character walks back in. The password for that retry stays in memory for this visit only.
+
 `docs/` (screenshots, about 43 MB) and `assets-src/` (about 8.5 MB) are not part of the running game. The server never sends them. They stay in the repository so this README can show pictures. If a host lets you omit folders from the upload, leave those two out. Players still get `client/`, `shared/`, `server/`, `data/`, and `node_modules`.
 
 ## What is not in this version

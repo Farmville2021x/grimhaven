@@ -18,6 +18,7 @@ var _leaving := false
 var _updater: GrimUpdater
 var _update_status: Label
 var _update_retry: Button
+var _retry_btn: Button
 
 
 func _ready() -> void:
@@ -333,8 +334,10 @@ func _submit(kind: String) -> void:
 	_busy = true
 	_status.text = "Opening the gate..."
 	GameData.set_setting("session", "username", username)
+	Network.remember_auth(kind, username, password)
 	Network.connect_to(_server.text)
 	Network.send_msg({"type": kind, "username": username, "password": password})
+	_ensure_retry()
 
 
 func _valid_account(username: String) -> bool:
@@ -348,12 +351,44 @@ func _valid_account(username: String) -> bool:
 	return true
 
 
+func _ensure_retry() -> void:
+	if _retry_btn != null:
+		return
+	_retry_btn = Button.new()
+	_retry_btn.name = "WakeRetry"
+	_retry_btn.text = "Retry"
+	_retry_btn.visible = false
+	_style_brass(_retry_btn)
+	_retry_btn.pressed.connect(func(): Network.retry_now())
+	if _status and _status.get_parent():
+		_status.get_parent().add_child(_retry_btn)
+		_status.get_parent().move_child(_retry_btn, _status.get_index() + 1)
+
+
 func _on_connection(state: String, detail: String) -> void:
+	_ensure_retry()
 	if state == "connecting":
 		_status.text = "Reaching the server..."
+		if _retry_btn:
+			_retry_btn.visible = false
+	elif state == "reconnecting":
+		_busy = true
+		_status.text = detail if detail != "" else Network.WAKE_COPY
+		if _retry_btn:
+			_retry_btn.visible = true
+	elif state == "retry":
+		_busy = false
+		_status.text = detail if detail != "" else Network.RETRY_COPY
+		if _retry_btn:
+			_retry_btn.visible = true
+	elif state == "open":
+		if _retry_btn:
+			_retry_btn.visible = false
 	elif state == "error" or state == "closed":
 		_busy = false
 		_status.text = detail if detail != "" else "The server did not answer. Check the address, then try again."
+		if _retry_btn:
+			_retry_btn.visible = detail != ""
 
 
 func _on_message(msg: Dictionary) -> void:

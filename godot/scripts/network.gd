@@ -2,11 +2,17 @@ extends Node
 
 # One WebSocket to the live Grimhaven server. Messages are JSON text.
 # Login, characters, and the world all talk through this autoload.
+# After a drop, this node waits and tries again. It does not ping the host
+# on a timer to keep a free app awake.
 
 signal message_received(msg: Dictionary)
 signal connection_changed(state: String, detail: String)
 
 const DEFAULT_HTTP := GrimSim.DEFAULT_HTTP
+const WAKE_COPY := "The server is waking up. Reconnecting… A cold start can take about 20 seconds."
+const RETRY_COPY := "The server did not answer. Wait a moment, then press Retry."
+# Same waits as shared/reconnect.js. The sum is over 30 seconds.
+const RECONNECT_DELAYS := [0.4, 0.8, 1.6, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5]
 
 var http_base := DEFAULT_HTTP
 var socket: WebSocketPeer
@@ -21,8 +27,18 @@ var map_data: Dictionary = {}
 var items_by_id: Dictionary = {}
 var passives: Dictionary = {}
 var last_error := ""
+var character_id := 0
+var resume_world := false
+var reconnecting := false
 var _outbox: Array[String] = []
 var _want_open := false
+var _intentional := false
+var _reconnect_attempt := 0
+var _reconnect_wait := 0.0
+var _session_kind := ""
+var _session_user := ""
+var _session_pass := ""
+var _session_name := ""
 var _ping: HTTPRequest
 var _ping_wait := 0.0
 const PING_EVERY := 150.0
@@ -38,37 +54,44 @@ func _ready() -> void:
 	_ping.request_completed.connect(_on_ping)
 
 
+func remember_auth(kind: String, username: String, password: String, guest_name: String = "") -> void:
+	_session_kind = kind
+	_session_user = username
+	_session_pass = password
+	_session_name = guest_name
+	# Password stays in memory for this run only. It is never written to disk.
+
+
+func remember_character(id: int) -> void:
+	character_id = id
+	resume_world = id > 0
+
+
+func clear_resume() -> void:
+	resume_world = false
+
+
 func connect_to(base: String) -> void:
 	var cleaned := base.strip_edges()
 	if cleaned.is_empty():
 		cleaned = DEFAULT_HTTP
 	http_base = cleaned
 	GameData.set_setting("session", "url", http_base)
-	_close_socket()
-	self_id = ""
-	roster = {}
-	welcome = {}
-	you = {}
-	world_state = {}
-	map_data = {}
-	last_error = ""
-	ws_url = GrimSim.ws_url_from(http_base)
-	socket = WebSocketPeer.new()
-	# The welcome packet carries the passive tree and a full tile map.
-	socket.inbound_buffer_size = 8 * 1024 * 1024
-	socket.outbound_buffer_size = 1024 * 1024
-	var err := socket.connect_to_url(ws_url)
-	_want_open = true
-	if err != OK:
-		last_error = "Could not open %s." % ws_url
-		connection_changed.emit("error", last_error)
-		_want_open = false
-		_stop_healthz()
-		_close_socket()
-		return
-	connection_changed.emit("connecting", ws_url)
-	_ping_wait = PING_EVERY
-	_send_healthz()
+	_intentional = false
+	reconnecting = false
+	_reconnect_attempt = 0
+	_reconnect_wait = 0.0
+	_open_socket(true)
+
+
+func retry_now() -> void:
+	_intentional = false
+	reconnecting = true
+	_reconnect_attempt = 0
+	_reconnect_wait = 0.0
+	last_error = WAKE_COPY
+	connection_changed.emit("reconnecting", WAKE_COPY)
+	_open_socket(false)
 
 
 func send_msg(msg: Dictionary) -> void:
@@ -80,11 +103,45 @@ func send_msg(msg: Dictionary) -> void:
 
 
 func close_link() -> void:
+	_intentional = true
 	_want_open = false
+	reconnecting = false
 	_stop_healthz()
 	_close_socket()
 	connected = false
+	_session_pass = ""
 	connection_changed.emit("closed", "")
+
+
+func _open_socket(reset_session_view: bool) -> void:
+	_close_socket()
+	if reset_session_view:
+		self_id = ""
+		roster = {}
+		welcome = {}
+		you = {}
+		world_state = {}
+		map_data = {}
+		last_error = ""
+	ws_url = GrimSim.ws_url_from(http_base)
+	socket = WebSocketPeer.new()
+	# The welcome packet carries the passive tree and a full tile map.
+	socket.inbound_buffer_size = 8 * 1024 * 1024
+	socket.outbound_buffer_size = 1024 * 1024
+	var err := socket.connect_to_url(ws_url)
+	_want_open = true
+	if err != OK:
+		last_error = "Could not open %s." % ws_url
+		_want_open = false
+		_stop_healthz()
+		_close_socket()
+		_reconnect_attempt += 1
+		_begin_reconnect()
+		return
+	if not reconnecting:
+		connection_changed.emit("connecting", ws_url)
+	_ping_wait = PING_EVERY
+	_send_healthz()
 
 
 func _close_socket() -> void:
@@ -97,6 +154,7 @@ func _close_socket() -> void:
 
 func _process(dt: float) -> void:
 	_tick_ping(dt)
+	_tick_reconnect(dt)
 	if socket == null:
 		return
 	socket.poll()
@@ -105,6 +163,8 @@ func _process(dt: float) -> void:
 		if not connected:
 			connected = true
 			connection_changed.emit("open", ws_url)
+			if reconnecting:
+				_send_resume_auth()
 			for text in _outbox:
 				socket.send_text(text)
 			_outbox.clear()
@@ -123,10 +183,50 @@ func _process(dt: float) -> void:
 		_stop_healthz()
 		socket = null
 		connected = false
+		if _intentional:
+			return
 		if why.is_empty():
-			why = "The connection closed (%s). The server may have gone to sleep. Sign in again." % code
+			why = "The connection closed (%s)." % code
 		last_error = why
-		connection_changed.emit("closed", why)
+		_begin_reconnect()
+
+
+func _begin_reconnect() -> void:
+	if _intentional:
+		connection_changed.emit("closed", last_error)
+		return
+	if _session_kind == "" and not reconnecting:
+		# First boot, before the player signed in. Keep the old error.
+		connection_changed.emit("closed", last_error if last_error != "" else "The server did not answer. Check the address, then try again.")
+		return
+	reconnecting = true
+	if _reconnect_attempt >= RECONNECT_DELAYS.size():
+		reconnecting = false
+		last_error = RETRY_COPY
+		connection_changed.emit("retry", RETRY_COPY)
+		return
+	_reconnect_wait = float(RECONNECT_DELAYS[_reconnect_attempt])
+	_reconnect_attempt += 1
+	last_error = WAKE_COPY
+	connection_changed.emit("reconnecting", WAKE_COPY)
+
+
+func _tick_reconnect(dt: float) -> void:
+	if not reconnecting or socket != null:
+		return
+	_reconnect_wait -= dt
+	if _reconnect_wait > 0.0:
+		return
+	_open_socket(false)
+
+
+func _send_resume_auth() -> void:
+	if _session_kind == "join":
+		send_msg({"type": "join", "name": _session_name if _session_name != "" else "Wanderer"})
+		return
+	if _session_user == "" or _session_pass.length() < 4:
+		return
+	send_msg({"type": "login", "username": _session_user, "password": _session_pass})
 
 
 static func healthz_url(base: String) -> String:
@@ -176,11 +276,24 @@ func _route(msg: Dictionary) -> void:
 	match kind:
 		"auth":
 			last_error = str(msg.get("error", "The account book refused that."))
+			if reconnecting and last_error.findn("already in the town") >= 0:
+				_want_open = false
+				_close_socket()
+				_begin_reconnect()
+				return
+			if reconnecting:
+				reconnecting = false
 		"roster":
 			roster = msg
 			self_id = ""
 			you = {}
 			world_state = {}
+			_session_kind = "login" if _session_kind != "join" else _session_kind
+			if reconnecting and resume_world and character_id > 0:
+				send_msg({"type": "play", "characterId": character_id})
+			else:
+				reconnecting = false
+				_reconnect_attempt = 0
 		"welcome":
 			welcome = msg
 			self_id = str(msg.get("id", ""))
@@ -190,6 +303,9 @@ func _route(msg: Dictionary) -> void:
 			if typeof(msg.get("passives")) == TYPE_DICTIONARY:
 				passives = msg.get("passives")
 			last_error = ""
+			reconnecting = false
+			_reconnect_attempt = 0
+			resume_world = true
 		"full":
 			last_error = "The town is full. Wait for someone to leave, then try again."
 		"state":

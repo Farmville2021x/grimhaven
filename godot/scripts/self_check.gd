@@ -826,6 +826,10 @@ func _combat_checks() -> int:
 	failed += _expect(net_src.contains("PING_EVERY := 150.0") and net_src.contains("/healthz"), "health ping is every 150 seconds")
 	failed += _expect(net_src.contains("_stop_healthz") and net_src.contains("cancel_request"), "health ping stops when the link closes")
 	failed += _expect(net_src.contains("https://") and net_src.contains("/healthz"), "healthz url from https")
+	failed += _expect(net_src.contains("WAKE_COPY") and net_src.contains("reconnecting"), "drop shows that the server is waking")
+	failed += _expect(net_src.contains("RECONNECT_DELAYS") and net_src.contains("retry_now"), "reconnect uses backoff and a Retry button")
+	failed += _expect(net_src.contains("remember_auth") and not net_src.contains("set_setting(\"session\", \"password\""), "password is not written to the settings file")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("The server is waking up") or FileAccess.get_file_as_string("res://scripts/network.gd").contains("The server is waking up"), "world can show the waking copy")
 	var models := GrimModels.new()
 	var actor := GrimActor.new()
 	var look := {"path": "res://assets/models/grave_rat.glb", "fallback": "", "height": 13.0, "yaw": PI, "hide": [], "kind": "enemy"}

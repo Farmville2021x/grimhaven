@@ -17,6 +17,7 @@ var _selected := -1
 var _delete_armed := false
 var _leaving := false
 var _models := GrimModels.new()
+var _retry_btn: Button
 
 
 func _ready() -> void:
@@ -456,6 +457,7 @@ func _play_pressed() -> void:
 		_play_hint.visible = false
 		_play_hint.text = ""
 	var row: Dictionary = rows[_selected]
+	Network.remember_character(int(row.get("id", 0)))
 	Network.send_msg({"type": "play", "characterId": int(row.get("id", 0))})
 	_status.text = "Walking into the world..."
 
@@ -509,8 +511,31 @@ func _on_message(msg: Dictionary) -> void:
 		_status.text = "The town is full. Wait, then press Play again."
 
 
+func _ensure_retry() -> void:
+	if _retry_btn != null:
+		return
+	_retry_btn = Button.new()
+	_retry_btn.name = "WakeRetry"
+	_retry_btn.text = "Retry"
+	_retry_btn.visible = false
+	GameData.style_button(_retry_btn, true)
+	_retry_btn.pressed.connect(func(): Network.retry_now())
+	add_child(_retry_btn)
+
+
 func _on_connection(state: String, detail: String) -> void:
-	if state == "closed" or state == "error":
+	_ensure_retry()
+	if state == "reconnecting":
+		_status.text = detail if detail != "" else Network.WAKE_COPY
+		_retry_btn.visible = true
+		_retry_btn.position = Vector2(36, 560)
+	elif state == "retry":
+		_status.text = detail if detail != "" else Network.RETRY_COPY
+		_retry_btn.visible = true
+		_retry_btn.position = Vector2(36, 560)
+	elif state == "open" or state == "connecting":
+		_retry_btn.visible = false
+	elif state == "closed" or state == "error":
 		Network.last_error = detail if detail != "" else "The connection closed."
 		_go("res://scenes/login.tscn")
 
