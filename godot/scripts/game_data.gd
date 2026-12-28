@@ -260,7 +260,9 @@ func enemy_look(kind: String) -> Dictionary:
 	if HOUNDS.has(kind):
 		return {"path": model_file("hound.glb"), "fallback": "", "height": 22.0, "yaw": PI, "hide": []}
 	if UNDEAD.has(kind):
-		return {"path": model_file("skeleton.glb"), "fallback": "", "height": 40.0, "yaw": 0.0, "hide": []}
+		# The KayKit minion reads as a pale toy from the gameplay camera.
+		# Godot undead use the original weathered warrior mesh instead.
+		return {"path": model_file("skeleton_warrior.glb"), "fallback": model_file("skeleton.glb"), "height": 42.0, "yaw": 0.0, "hide": []}
 	if CASTERS.has(kind):
 		return {"path": model_file("mage.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": [], "weapon_style": "magic"}
 	return {
@@ -295,13 +297,13 @@ func rarity_color(rarity: String) -> Color:
 func beam_height(rarity: String) -> float:
 	match rarity:
 		"magic":
-			return 78.0
+			return 52.0
 		"rare":
-			return 120.0
+			return 74.0
 		"unique":
-			return 190.0
+			return 108.0
 		_:
-			return 42.0
+			return 30.0
 
 
 func zone_mood(zone_id: String, art: String) -> Dictionary:
@@ -310,7 +312,7 @@ func zone_mood(zone_id: String, art: String) -> Dictionary:
 		"kit", "grimhaven":
 			return _mood(Color("#1a1614"), 0.00118, Color("#8a7460"), Color("#2c241c"), Color("#e8d2b0"), 1.12, 0.70, true)
 		"graveyard":
-			return _mood(Color("#1a2024"), 0.00108, Color("#7a8894"), Color("#322a22"), Color("#e0d2ba"), 1.16, 0.82, false)
+			return _mood(Color("#1c2224"), 0.00088, Color("#a8b0b4"), Color("#3c342a"), Color("#f0e2cc"), 1.28, 0.96, false)
 		"road", "north_road":
 			return _mood(Color("#161c24"), 0.00112, Color("#8aa0b4"), Color("#241e18"), Color("#d4c8b4"), 1.16, 0.74, false)
 		"crypt":
@@ -381,18 +383,19 @@ func apply_zone_look(environment: Environment, sun: DirectionalLight3D, fill: Di
 		if fill:
 			fill.light_energy = float(mood["fill"]) * 0.38
 	elif key == "graveyard" or zone_id == "graveyard":
-		environment.ssao_radius = 1.4
-		environment.ssao_intensity = 2.5
-		environment.ambient_light_energy = float(mood["fill"]) * 0.84
-		environment.glow_intensity = 0.56
-		environment.glow_bloom = 0.12
-		environment.glow_hdr_threshold = 0.66
+		environment.ssao_radius = 1.25
+		environment.ssao_intensity = 1.9
+		environment.ambient_light_energy = float(mood["fill"]) * 0.98
+		environment.glow_intensity = 0.42
+		environment.glow_bloom = 0.08
+		environment.glow_hdr_threshold = 0.78
+		environment.adjustment_brightness = 1.04
 		if sun:
-			sun.rotation_degrees = Vector3(-32, 44, 0)
-			sun.shadow_blur = 0.22
+			sun.rotation_degrees = Vector3(-36, 42, 0)
+			sun.shadow_blur = 0.28
 			sun.directional_shadow_max_distance = 980.0
 		if fill:
-			fill.light_energy = float(mood["fill"]) * 0.34
+			fill.light_energy = float(mood["fill"]) * 0.48
 	elif key == "road" or zone_id == "north_road":
 		environment.ssao_radius = 1.4
 		environment.ssao_intensity = 2.5
@@ -477,7 +480,7 @@ func lantern_look(zone_id: String, art: String) -> Dictionary:
 	if key == "crypt" or zone_id == "crypt":
 		return {"color": Color("#d8c8b0"), "energy": 2.1, "range": 150.0}
 	if key == "graveyard" or zone_id == "graveyard":
-		return {"color": Color("#e0d0b4"), "energy": 1.55, "range": 150.0}
+		return {"color": Color("#e8d4b4"), "energy": 1.85, "range": 168.0}
 	if key == "mill" or zone_id == "drowned_mill":
 		return {"color": Color("#e4d2b8"), "energy": 1.7, "range": 150.0}
 	return {"color": Color("#d4c8b8"), "energy": 1.85, "range": 155.0}

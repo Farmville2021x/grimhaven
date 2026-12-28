@@ -500,18 +500,18 @@ func _make_drop(drop: Dictionary) -> Node3D:
 	var color := GameData.rarity_color(rarity)
 	var height := GameData.beam_height(rarity)
 	var mesh := CylinderMesh.new()
-	mesh.top_radius = 1.2
-	mesh.bottom_radius = 2.4
+	mesh.top_radius = 0.28
+	mesh.bottom_radius = 0.72
 	mesh.height = height
 	var beam := MeshInstance3D.new()
 	beam.mesh = mesh
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(color.r, color.g, color.b, 0.48)
+	mat.albedo_color = Color(color.r, color.g, color.b, 0.22 if rarity == "unique" else (0.16 if rarity == "rare" or rarity == "magic" else 0.10))
 	mat.emission_enabled = true
 	mat.emission = color
-	mat.emission_energy_multiplier = 1.85 if rarity == "unique" else (1.15 if rarity == "rare" or rarity == "magic" else 0.95)
+	mat.emission_energy_multiplier = 0.72 if rarity == "unique" else (0.42 if rarity == "rare" or rarity == "magic" else 0.22)
 	beam.material_override = mat
 	beam.position.y = height * 0.5
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -529,15 +529,16 @@ func _make_drop(drop: Dictionary) -> Node3D:
 	else:
 		var gem := MeshInstance3D.new()
 		var gem_mesh := SphereMesh.new()
-		gem_mesh.radius = 3.2
-		gem_mesh.height = 6.4
+		gem_mesh.radius = 2.1
+		gem_mesh.height = 4.2
 		gem.mesh = gem_mesh
 		var gem_mat := StandardMaterial3D.new()
 		gem_mat.albedo_color = color
 		gem_mat.emission_enabled = true
 		gem_mat.emission = color
+		gem_mat.emission_energy_multiplier = 0.55
 		gem.material_override = gem_mat
-		gem.position.y = 6.0
+		gem.position.y = 4.2
 		root.add_child(gem)
 	return root
 
@@ -1959,12 +1960,40 @@ func _tick_floaters(dt: float) -> void:
 func _note_hit(id: String, actor: GrimActor, hp: float) -> void:
 	if _hp_seen.has(id) and hp < float(_hp_seen[id]) - 0.05:
 		actor.flash_hit()
+		_spark(actor.global_position.x, actor.global_position.z)
 	_hp_seen[id] = hp
 
 
+func _spark(x: float, y: float) -> void:
+	for i in 4:
+		var bit := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.55 + float(i % 2) * 0.2
+		mesh.height = mesh.radius * 2.0
+		bit.mesh = mesh
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color("#f6e2b8")
+		mat.emission_enabled = true
+		mat.emission = Color("#f6e2b8")
+		mat.emission_energy_multiplier = 0.95
+		bit.material_override = mat
+		bit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var ang := float(i) * 1.4 + randf() * 0.3
+		bit.position = Vector3(x, 12.0, y)
+		_fx_root.add_child(bit)
+		_sprays.append({
+			"node": bit,
+			"age": 0.0,
+			"vx": cos(ang) * 14.0,
+			"vz": sin(ang) * 14.0,
+			"vy": 16.0 + float(i),
+		})
+
+
 func _blood(x: float, y: float, hurt: bool) -> void:
-	var color := Color("#ff4a4a") if hurt else Color("#c41818")
-	for i in 7:
+	var color := Color("#c43a32") if hurt else Color("#8e1c18")
+	for i in 5:
 		var bit := MeshInstance3D.new()
 		var mesh := SphereMesh.new()
 		mesh.radius = 1.1 + float(i % 3) * 0.35

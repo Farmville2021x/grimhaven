@@ -32,6 +32,19 @@ test("Godot lighting covers later Act 1 zones with the same grim look", () => {
   assert.doesNotMatch(world, /glow_hdr_threshold = 1\.05/);
 });
 
+test("Godot nameplates stay single, stacked, and readable in a pack", () => {
+  const actor = readFileSync(path.join(root, "godot/scripts/actor.gd"), "utf8");
+  const chrome = readFileSync(path.join(root, "godot/scripts/world_chrome.gd"), "utf8");
+  const data = readFileSync(path.join(root, "godot/scripts/game_data.gd"), "utf8");
+  assert.match(actor, /_name_label\.visible = false/);
+  assert.match(actor, /func name_label_3d_visible/);
+  assert.match(chrome, /_stack_loot\(pos, slot\.size, placed\)/);
+  assert.match(chrome, /apply_font\(name, font_size\)/);
+  assert.match(chrome, /_quiet_name/);
+  assert.match(data, /skeleton_warrior\.glb/);
+  assert.match(actor, /kind == "enemy" and not _grim_tinted/);
+});
+
 test("the browser still flashes hits and keeps walking through a swing", () => {
   const main = readFileSync(path.join(root, "client/main.js"), "utf8");
   const render = readFileSync(path.join(root, "client/render.js"), "utf8");

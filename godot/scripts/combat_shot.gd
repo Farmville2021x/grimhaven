@@ -76,6 +76,7 @@ func _ready() -> void:
 		world.add_child(foe)
 		if i == 0:
 			foe.flash_hit()
+			_hit_sparks(world, focus.x + float(row["dx"]), focus.y + float(row["dy"]))
 		actors["e:%d" % i] = foe
 
 	var drops: Dictionary = {}
@@ -151,8 +152,11 @@ func _ready() -> void:
 		chrome.sync(actors)
 		chrome.sync_loot(drops)
 	await get_tree().create_timer(0.45).timeout
+	if actors.has("e:0"):
+		(actors["e:0"] as GrimActor).flash_hit()
 	chrome.sync(actors)
 	chrome.sync_loot(drops)
+	await get_tree().process_frame
 	var path := OS.get_environment("GRIM_COMBAT_SHOT")
 	if path == "":
 		path = "/opt/cursor/artifacts/godot-graveyard-combat.png"
@@ -167,33 +171,54 @@ func _make_drop(drop: Dictionary) -> Node3D:
 	var color := GameData.rarity_color(rarity)
 	var height := GameData.beam_height(rarity)
 	var mesh := CylinderMesh.new()
-	mesh.top_radius = 1.2
-	mesh.bottom_radius = 2.4
+	mesh.top_radius = 0.28
+	mesh.bottom_radius = 0.72
 	mesh.height = height
 	var beam := MeshInstance3D.new()
 	beam.mesh = mesh
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(color.r, color.g, color.b, 0.48)
+	mat.albedo_color = Color(color.r, color.g, color.b, 0.22 if rarity == "unique" else (0.16 if rarity == "rare" or rarity == "magic" else 0.10))
 	mat.emission_enabled = true
 	mat.emission = color
-	mat.emission_energy_multiplier = 1.85 if rarity == "unique" else (1.15 if rarity == "rare" or rarity == "magic" else 0.95)
+	mat.emission_energy_multiplier = 0.72 if rarity == "unique" else (0.42 if rarity == "rare" or rarity == "magic" else 0.22)
 	beam.material_override = mat
 	beam.position.y = height * 0.5
 	root.add_child(beam)
 	var gem := MeshInstance3D.new()
 	var gem_mesh := SphereMesh.new()
-	gem_mesh.radius = 3.2
-	gem_mesh.height = 6.4
+	gem_mesh.radius = 2.1
+	gem_mesh.height = 4.2
 	gem.mesh = gem_mesh
 	var gem_mat := StandardMaterial3D.new()
 	gem_mat.albedo_color = color
 	gem_mat.emission_enabled = true
 	gem_mat.emission = color
+	gem_mat.emission_energy_multiplier = 0.55
 	gem.material_override = gem_mat
-	gem.position.y = 6.0
+	gem.position.y = 4.2
 	root.add_child(gem)
 	root.position = Vector3(float(drop.get("x", 0)), 0.0, float(drop.get("y", 0)))
 	root.set_meta("drop", drop)
 	return root
+
+
+func _hit_sparks(world: Node3D, x: float, y: float) -> void:
+	for i in 4:
+		var bit := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.45 + float(i % 2) * 0.15
+		mesh.height = mesh.radius * 2.0
+		bit.mesh = mesh
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color("#f6e2b8")
+		mat.emission_enabled = true
+		mat.emission = Color("#f6e2b8")
+		mat.emission_energy_multiplier = 0.9
+		bit.material_override = mat
+		bit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var ang := float(i) * 1.4
+		bit.position = Vector3(x + cos(ang) * 4.0, 14.0 + float(i), y + sin(ang) * 4.0)
+		world.add_child(bit)

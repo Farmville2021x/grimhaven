@@ -74,6 +74,7 @@ var _flash := 0.0
 var _flash_mats: Array = []
 var _flash_emit: Array = []
 var _flash_energy: Array = []
+var _grim_tinted := false
 
 
 func setup(look: Dictionary, title: String, models: GrimModels) -> void:
@@ -112,6 +113,7 @@ func setup(look: Dictionary, title: String, models: GrimModels) -> void:
 		if font is Font:
 			_name_label.font = font
 	add_child(_name_label)
+	_name_label.visible = false
 	_build_bar()
 	_place_chrome()
 	_play_gait("idle", 1.0)
@@ -121,8 +123,12 @@ func set_kind(kind: String, boss: bool = false) -> void:
 	_kind = kind
 	_boss = boss
 	_bar_always = kind == "enemy" or kind == "minion"
+	if kind == "enemy" and not _grim_tinted:
+		_tint_enemy()
 	_place_chrome()
 	_refresh_bar_visibility()
+	if _name_label:
+		_name_label.visible = false
 
 
 func set_title(title: String, color: Color = Color("#f3e6c8")) -> void:
@@ -151,9 +157,13 @@ func set_speed(speed: float) -> void:
 
 
 func flash_hit() -> void:
-	_flash = 0.14
+	_flash = 0.18
 	_ensure_flash_mats()
 	_paint_flash()
+
+
+func name_label_3d_visible() -> bool:
+	return _name_label != null and _name_label.visible
 
 
 func hide_life() -> void:
@@ -205,9 +215,11 @@ func wants_chrome() -> bool:
 
 
 func chrome_anchor() -> Vector3:
-	if _bar_root:
+	if _bar_root and _bar_root.is_inside_tree():
 		return _bar_root.global_position
-	return global_position + Vector3(0, _head + 4.0, 0)
+	if is_inside_tree():
+		return global_position + Vector3(0, _head + 4.0, 0)
+	return Vector3(0, _head + 4.0, 0)
 
 
 func push_server(x: float, y: float, facing: float) -> void:
@@ -427,6 +439,8 @@ func _process(dt: float) -> void:
 	_skill_hold = maxf(0.0, _skill_hold - dt)
 	_spawn_hold = maxf(0.0, _spawn_hold - dt)
 	_minion_attack_hold = maxf(0.0, _minion_attack_hold - dt)
+	if _name_label and _name_label.visible:
+		_name_label.visible = false
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - dt)
 		_paint_flash()
@@ -1024,15 +1038,15 @@ func _collect_flash_mats(node: Node, under_unique: bool) -> void:
 
 func _paint_flash() -> void:
 	var on := _flash > 0.0
-	var punch := clampf(_flash / 0.14, 0.0, 1.0)
+	var punch := clampf(_flash / 0.18, 0.0, 1.0)
 	for i in _flash_mats.size():
 		var mat: StandardMaterial3D = _flash_mats[i]
 		if mat == null:
 			continue
 		if on:
 			mat.emission_enabled = true
-			mat.emission = Color("#fff4e8")
-			mat.emission_energy_multiplier = 0.85 * punch
+			mat.emission = Color("#ffe7c4")
+			mat.emission_energy_multiplier = 1.45 * punch
 		else:
 			mat.emission = _flash_emit[i]
 			mat.emission_energy_multiplier = float(_flash_energy[i])
@@ -1045,3 +1059,36 @@ func _clear_flash_mats() -> void:
 	_flash_mats.clear()
 	_flash_emit.clear()
 	_flash_energy.clear()
+
+
+func _tint_enemy() -> void:
+	if _visual == null:
+		return
+	_grim_tinted = true
+	_clear_flash_mats()
+	_tint_enemy_node(_visual)
+
+
+func _tint_enemy_node(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh := node as MeshInstance3D
+		var glow := str(mesh.name).to_lower().contains("glow") or str(mesh.name).to_lower().contains("eye")
+		if mesh.mesh != null:
+			for i in mesh.mesh.get_surface_count():
+				var src := mesh.get_active_material(i)
+				if src is BaseMaterial3D:
+					var copy := (src as BaseMaterial3D).duplicate() as BaseMaterial3D
+					if glow or copy.emission_enabled:
+						copy.albedo_color = Color(0.16, 0.05, 0.04, 1.0)
+						copy.emission_enabled = true
+						copy.emission = Color("#7a2418")
+						copy.emission_energy_multiplier = 0.42
+						copy.roughness = 0.7
+					else:
+						copy.albedo_color = copy.albedo_color * Color(0.58, 0.52, 0.44, 1.0)
+						copy.albedo_color.a = 1.0
+						copy.roughness = maxf(copy.roughness, 0.84)
+						copy.metallic = minf(copy.metallic, 0.06)
+					mesh.set_surface_override_material(i, copy)
+	for child in node.get_children():
+		_tint_enemy_node(child)
