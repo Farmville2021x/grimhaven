@@ -214,7 +214,7 @@ static func tooltip_card(item: Dictionary) -> Dictionary:
 	elif str(row.get("name", "")) != "" and str(row.get("name", "")) != str(item.get("name", "")):
 		body.append(str(row.get("name")))
 	var need := int(item.get("requiredLevel", row.get("requiredLevel", 0)))
-	if need > 1:
+	if need > 1 and not is_gem(item):
 		body.append("Requires level %d" % need)
 	if is_gem(item):
 		var gem_id := str(item.get("gemId", ""))

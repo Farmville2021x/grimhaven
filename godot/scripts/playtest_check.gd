@@ -228,6 +228,21 @@ func _skill_tooltip_playtest(hud: Node) -> int:
 	var free := str(hud.skill_slot_tooltip(1))
 	failed += _expect(free.contains("Basic Swing") and free.contains("No mana cost"), "free basic attack tooltip says it costs no mana")
 	failed += _expect(not free.contains("0 mana"), "free basic attack tooltip does not say 0 mana")
+	failed += _expect(hud.has_method("weapon_slot_tooltip"), "HUD exposes the weapon slot tooltip")
+	if hud.has_method("weapon_slot_tooltip"):
+		hud.set_vitals({
+			"hp": 40,
+			"maxHp": 40,
+			"mana": 50,
+			"maxMana": 70,
+			"xp": 0,
+			"xpNext": 90,
+			"equipment": {"mainHand": {"uid": "sword-worn", "baseId": "rusty_sword", "name": "Rusty Sword", "rarity": "common", "style": "sword"}},
+			"flasks": [],
+			"skillBar": [],
+		}, "Grimhaven", true)
+		var weapon_tip := str(hud.weapon_slot_tooltip())
+		failed += _expect(weapon_tip.contains("Basic attack") and weapon_tip.contains("No mana cost"), "weapon slot tooltip says the basic attack has no mana cost")
 	return failed
 
 

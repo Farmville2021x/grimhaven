@@ -241,7 +241,7 @@ func _sell_row(entry: Dictionary) -> Control:
 	name.modulate = GameData.rarity_color(str(entry.get("rarity", "common")))
 	GameData.apply_font(name, 14)
 	if str(entry.get("gemId", "")) != "" or str(entry.get("type", "")) == "gem":
-		var tip := GrimItems.tooltip_text(entry)
+		var tip := GrimItems.tooltip_text(_sell_tip_item(entry))
 		name.tooltip_text = tip
 		row.tooltip_text = tip
 	var icon := TextureRect.new()
@@ -259,6 +259,14 @@ func _sell_row(entry: Dictionary) -> Control:
 	sell.pressed.connect(func(): Network.send_msg(GrimItems.sell_message(uid)))
 	line.add_child(sell)
 	return row
+
+
+func _sell_tip_item(entry: Dictionary) -> Dictionary:
+	var packed := GrimItems.find_pack(_you, str(entry.get("uid", "")))
+	var held := GrimItems.item_of(packed)
+	if not held.is_empty():
+		return held
+	return entry
 
 
 func _empty(text: String) -> Label:

@@ -326,6 +326,12 @@ func skill_slot_tooltip(slot: int) -> String:
 	return str(_skill_buttons[slot].tooltip_text)
 
 
+func weapon_slot_tooltip() -> String:
+	if _attack == null:
+		return ""
+	return str(_attack.tooltip_text)
+
+
 func skill_slot_center(slot: int) -> Vector2:
 	if slot < 0 or slot >= _skill_buttons.size() or _skill_buttons[slot] == null:
 		return Vector2.ZERO
@@ -527,12 +533,12 @@ func _paint_weapon(you: Dictionary) -> void:
 	if typeof(weapon) != TYPE_DICTIONARY:
 		_attack.icon = GameData.slot_icon("mainHand")
 		_attack.text = "" if _attack.icon else "RMB"
-		_attack.tooltip_text = "Unarmed. Basic attack, range %d." % int(resolved.get("range", 40))
+		_attack.tooltip_text = "Unarmed. Basic attack, range %d.\nNo mana cost" % int(resolved.get("range", 40))
 		return
 	var tex := GameData.item_icon(weapon)
 	_attack.icon = tex
 	_attack.text = "RMB" if tex == null else ""
-	_attack.tooltip_text = "%s\nBasic attack. Hold Space, click a foe, or right-click." % GrimItems.tooltip_text(weapon)
+	_attack.tooltip_text = "%s\nBasic attack. Hold Space, click a foe, or right-click.\nNo mana cost" % GrimItems.tooltip_text(weapon)
 
 
 func _paint_skills(bar) -> void:

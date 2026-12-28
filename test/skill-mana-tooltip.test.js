@@ -312,6 +312,12 @@ test("Godot gem tooltips use the charged or level-scaled mana cost", () => {
   assert.match(items, /No mana cost/);
   const vendor = readFileSync(path.join(root, "godot/scripts/vendor_panel.gd"), "utf8");
   assert.match(vendor, /tooltip_text/);
+  assert.match(vendor, /_sell_tip_item/);
+  assert.match(vendor, /find_pack/);
+  assert.match(items, /need > 1 and not is_gem\(item\)/);
+  const hud = readFileSync(path.join(root, "godot/scripts/hud.gd"), "utf8");
+  assert.match(hud, /func weapon_slot_tooltip/);
+  assert.match(hud, /No mana cost/);
   const model = readFileSync(path.join(root, "client/inventory-model.js"), "utf8");
   assert.match(model, /No mana cost/);
   const shop = readFileSync(path.join(root, "client/vendor-ui.js"), "utf8");
