@@ -160,8 +160,13 @@ test("browser and Godot clients show a waking state, retry, and keep the passwor
   assert.match(main, /scheduleReconnect/);
   assert.match(main, /resumeAuthPayload/);
   assert.match(main, /canResumeCharacter/);
+  assert.match(main, /quietArrival/);
+  assert.match(main, /Stay on the town reconnect overlay/);
   assert.match(login, /state\.characterId = characterId/);
   assert.match(login, /roster\.showError\(""\)/);
+  assert.match(login, /grim-roster-retry/);
+  assert.match(login, /showRetry/);
+  assert.match(login, /roster\.showRetry\(true\)/);
   assert.doesNotMatch(login, /localStorage\.setItem\("grimhaven-pass/);
   assert.doesNotMatch(main, /localStorage\.setItem\([^)]*password/);
 

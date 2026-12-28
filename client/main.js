@@ -186,6 +186,7 @@ const state = {
   session: null,
   guest: false,
   resumeWorld: false,
+  quietArrival: false,
 };
 
 ui.name.value = localStorage.getItem("grimhaven-name") || "";
@@ -700,6 +701,7 @@ function retryNow() {
   stopReconnect();
   state.reconnecting = true;
   showDisconnect({ exhausted: false });
+  if (typeof onNet.waking === "function") onNet.waking(WAKE_COPY);
   openSocket(true);
 }
 
@@ -795,15 +797,19 @@ function leaveWorldView() {
 
 function onMessage(msg) {
   if (msg.type === "roster") {
-    leaveWorldView();
     if (state.session?.type === "register") state.session.type = "login";
-    if (state.reconnecting && canResumeCharacter({
+    const resume = state.reconnecting && canResumeCharacter({
       welcomed: state.resumeWorld,
       characterId: state.characterId,
       guest: state.guest,
-    }) && state.ws && state.ws.readyState === 1) {
+    }) && state.ws && state.ws.readyState === 1;
+    if (resume) {
+      // Stay on the town reconnect overlay. The book packet is only a step
+      // back into the same character, not a trip out to WHO WALKS.
+      state.quietArrival = true;
       state.ws.send(JSON.stringify({ type: "play", characterId: state.characterId }));
     } else {
+      leaveWorldView();
       stopReconnect();
       hideDisconnect();
     }
@@ -1008,7 +1014,16 @@ function applyState(msg) {
 
 function applyEvent(event) {
   if (event.kind === "zone" && event.text) addChat(event.text, "sys");
-  if (event.kind === "chat") addChat(event.system ? event.text : event.text, event.system ? "sys" : "say", event.name);
+  if (event.kind === "chat") {
+    if (state.quietArrival && event.system && / arrived in /.test(event.text || "")) {
+      const name = state.you?.name;
+      if (!name || String(event.text).startsWith(`${name} arrived in `)) {
+        state.quietArrival = false;
+        return;
+      }
+    }
+    addChat(event.system ? event.text : event.text, event.system ? "sys" : "say", event.name);
+  }
   if (event.kind === "dialogue") quests.show(event);
   if (event.kind === "announce") {
     addChat(event.text, "rare");
@@ -1607,5 +1622,5 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-onNet = bootProgression({ state, connect, ui, unlock: () => audio.unlock() });
+onNet = bootProgression({ state, connect, ui, unlock: () => audio.unlock(), onRetry: () => retryNow() });
 syncMusic();
