@@ -165,8 +165,8 @@ func _make_loot_pill() -> Button:
 
 
 func _paint_slot(slot: Control, actor: GrimActor, screen: Vector2) -> void:
-	var wide := 78.0 if actor.is_boss() else 58.0
-	var tall := 8.0 if actor.is_boss() else 6.0
+	var wide := 86.0 if actor.is_boss() else 64.0
+	var tall := 9.0 if actor.is_boss() else 7.0
 	var show_name := actor.wants_name()
 	if show_name:
 		var text_w := 18.0 + float(actor.display_name.length()) * 7.2
@@ -201,6 +201,10 @@ func _paint_slot(slot: Control, actor: GrimActor, screen: Vector2) -> void:
 	fill.position = Vector2(6, bar_y + 2.0)
 	fill.size = Vector2(maxf(1.0, (wide - 4.0) * ratio), tall - 4.0)
 	fill.color = actor.life_color()
+	if ratio < 0.35:
+		fill.color = Color("#d44538")
+	elif ratio < 0.65:
+		fill.color = Color("#c46a32")
 
 
 func _paint_loot(pill: Button, drop: Dictionary, screen: Vector2, placed: Array[Rect2]) -> void:

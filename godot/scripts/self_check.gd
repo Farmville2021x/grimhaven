@@ -863,6 +863,12 @@ func _combat_checks() -> int:
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/world_chrome.gd").contains("display_name.length()"), "nameplates widen for the level label")
 	failed += _expect(FileAccess.get_file_as_string("res://scripts/hud.gd").contains("toggle_fps_debug"), "F8 toggles the FPS debug readout")
 	failed += _expect(FileAccess.get_file_as_string("res://project.godot").contains("msaa_3d=1"), "MSAA stays at 2x")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/actor.gd").contains("func flash_hit"), "hits flash the struck model")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("_shake"), "taking a hit punches the camera")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/world.gd").contains("apply_zone_look"), "every zone uses the shared grim lighting")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/audio_manager.gd").contains("func play_hit"), "hits have their own sound")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/hud.gd").contains("GameData.item_icon"), "bound skills show a gem icon")
+	failed += _expect(FileAccess.get_file_as_string("res://scripts/game_data.gd").contains("adjustment_contrast"), "zone lighting raises contrast")
 	return failed
 
 

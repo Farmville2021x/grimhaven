@@ -70,6 +70,10 @@ var _title_color := Color("#f3e6c8")
 var _spawning := false
 var _spawn_hold := 0.0
 var _minion_attack_hold := 0.0
+var _flash := 0.0
+var _flash_mats: Array = []
+var _flash_emit: Array = []
+var _flash_energy: Array = []
 
 
 func setup(look: Dictionary, title: String, models: GrimModels) -> void:
@@ -144,6 +148,12 @@ func set_local(on: bool) -> void:
 
 func set_speed(speed: float) -> void:
 	_speed_override = maxf(0.0, speed)
+
+
+func flash_hit() -> void:
+	_flash = 0.14
+	_ensure_flash_mats()
+	_paint_flash()
 
 
 func hide_life() -> void:
@@ -331,6 +341,7 @@ func apply_gear(visual: Dictionary, off_visual: Dictionary, flask_visual: Dictio
 	if key == _gear_key:
 		return
 	_gear_key = key
+	_clear_flash_mats()
 	_weapon_style = resolved
 	_clip_attack = ""
 	_clear_unique()
@@ -416,6 +427,9 @@ func _process(dt: float) -> void:
 	_skill_hold = maxf(0.0, _skill_hold - dt)
 	_spawn_hold = maxf(0.0, _spawn_hold - dt)
 	_minion_attack_hold = maxf(0.0, _minion_attack_hold - dt)
+	if _flash > 0.0:
+		_flash = maxf(0.0, _flash - dt)
+		_paint_flash()
 	if _spawning and _spawn_hold <= 0.0:
 		_spawning = false
 	if not _local and _blend < 1.0:
@@ -983,3 +997,51 @@ static func play_idle(player: AnimationPlayer, style: String) -> void:
 		return
 	if anims.size() > 0:
 		player.play(anims[0])
+
+
+func _ensure_flash_mats() -> void:
+	if _flash_mats.size() > 0 or _visual == null:
+		return
+	_collect_flash_mats(_visual, false)
+
+
+func _collect_flash_mats(node: Node, under_unique: bool) -> void:
+	var unique := under_unique or str(node.name).begins_with("unique_") or node.has_meta("unique_model")
+	if not unique and node is MeshInstance3D:
+		var mesh := node as MeshInstance3D
+		if mesh.mesh != null:
+			for i in mesh.mesh.get_surface_count():
+				var src := mesh.get_active_material(i)
+				if src is StandardMaterial3D:
+					var copy := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+					mesh.set_surface_override_material(i, copy)
+					_flash_mats.append(copy)
+					_flash_emit.append(copy.emission)
+					_flash_energy.append(copy.emission_energy_multiplier if copy.emission_enabled else 0.0)
+	for child in node.get_children():
+		_collect_flash_mats(child, unique)
+
+
+func _paint_flash() -> void:
+	var on := _flash > 0.0
+	var punch := clampf(_flash / 0.14, 0.0, 1.0)
+	for i in _flash_mats.size():
+		var mat: StandardMaterial3D = _flash_mats[i]
+		if mat == null:
+			continue
+		if on:
+			mat.emission_enabled = true
+			mat.emission = Color("#fff4e8")
+			mat.emission_energy_multiplier = 0.85 * punch
+		else:
+			mat.emission = _flash_emit[i]
+			mat.emission_energy_multiplier = float(_flash_energy[i])
+			mat.emission_enabled = float(_flash_energy[i]) > 0.0
+
+
+func _clear_flash_mats() -> void:
+	_flash = 0.0
+	_paint_flash()
+	_flash_mats.clear()
+	_flash_emit.clear()
+	_flash_energy.clear()

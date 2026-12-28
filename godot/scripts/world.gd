@@ -64,6 +64,9 @@ var _veil_label: Label
 var _veil_token := 0
 var _zone_ready := false
 var _south_gate: Node3D = null
+var _shake := 0.0
+var _hp_seen: Dictionary = {}
+var _sprays: Array = []
 
 
 func _ready() -> void:
@@ -77,14 +80,18 @@ func _ready() -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("#c4a888")
 	environment.ambient_light_energy = 0.45
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	environment.fog_density = 0.001
 	environment.glow_enabled = true
-	environment.glow_intensity = 0.28
-	environment.glow_bloom = 0.04
-	environment.glow_hdr_threshold = 1.05
+	environment.glow_intensity = 0.50
+	environment.glow_bloom = 0.10
+	environment.glow_hdr_threshold = 0.72
+	environment.adjustment_enabled = true
+	environment.adjustment_contrast = 1.08
+	environment.adjustment_saturation = 0.92
+	environment.adjustment_brightness = 1.02
 	_env.environment = environment
 	add_child(_env)
 
@@ -100,8 +107,8 @@ func _ready() -> void:
 	_fill.rotation_degrees = Vector3(-30, 210, 0)
 	add_child(_fill)
 	_player_light = OmniLight3D.new()
-	_player_light.light_color = Color("#c5d6ee")
-	_player_light.omni_range = 140
+	_player_light.light_color = Color("#e0d0b4")
+	_player_light.omni_range = 150
 	_player_light.shadow_enabled = false
 	add_child(_player_light)
 
@@ -356,6 +363,7 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 	self_actor.play_pose(moving, attacking, bool(you.get("dead", false)), _attack_restart)
 	_attack_restart = false
 	self_actor.set_bar(float(you.get("hp", 0)) / maxf(1.0, float(you.get("maxHp", 1))), Color("#c4472f"))
+	_note_hit("you", self_actor, float(you.get("hp", 0)))
 	self_actor.apply_gear(_gear_visual(you, "visual"), _gear_visual(you, "offHandVisual"), _flask_visual(you), str(you.get("style", "")), _main_hand(you))
 
 	for other in msg.get("players", []):
@@ -371,6 +379,7 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 		actor.set_attack_rate(float(other.get("attackRate", 1.0)))
 		actor.play_pose(int(other.get("moving", 0)) == 1, float(other.get("swing", 0)) > 0.0 or int(other.get("casting", 0)) == 1, bool(other.get("dead", false)))
 		actor.set_bar(float(other.get("hp", 0)) / maxf(1.0, float(other.get("maxHp", 1))), Color("#c4472f"))
+		_note_hit(id, actor, float(other.get("hp", 0)))
 		actor.apply_gear(_gear_visual(other, "visual"), _gear_visual(other, "offHandVisual"), _gear_visual(other, "flaskVisual"), str(other.get("style", "")), _main_hand(other))
 
 	for enemy in msg.get("enemies", []):
@@ -399,6 +408,7 @@ func _sync_actors(msg: Dictionary, you: Dictionary) -> void:
 		var hp := float(enemy.get("hp", 0))
 		actor.play_pose(false, float(enemy.get("windup", 0)) > 0.05, hp <= 0.0)
 		actor.set_bar(hp / maxf(1.0, float(enemy.get("maxHp", 1))), color)
+		_note_hit(id, actor, hp)
 
 	for minion in msg.get("minions", []):
 		if typeof(minion) != TYPE_DICTIONARY:
@@ -498,10 +508,10 @@ func _make_drop(drop: Dictionary) -> Node3D:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(color.r, color.g, color.b, 0.35)
+	mat.albedo_color = Color(color.r, color.g, color.b, 0.48)
 	mat.emission_enabled = true
 	mat.emission = color
-	mat.emission_energy_multiplier = 1.4 if rarity == "unique" else 0.7
+	mat.emission_energy_multiplier = 1.85 if rarity == "unique" else (1.15 if rarity == "rare" or rarity == "magic" else 0.95)
 	beam.material_override = mat
 	beam.position.y = height * 0.5
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -605,14 +615,23 @@ func _on_events(events) -> void:
 				_hud.push_log(str(event.get("text", event.get("name", ""))))
 			"dmg":
 				_floater(float(event.get("x", 0)), float(event.get("y", 0)), str(event.get("amount", "")), Color("#f4e2a8"), 26.0)
+				_blood(float(event.get("x", 0)), float(event.get("y", 0)), false)
+				AudioManager.play_hit()
 			"hurt":
 				_floater(float(event.get("x", 0)), float(event.get("y", 0)), str(event.get("amount", "")), Color("#ff6a5a"), 36.0)
+				_blood(float(event.get("x", 0)), float(event.get("y", 0)), true)
+				if str(event.get("id", "")) == Network.self_id:
+					_shake = 0.18
+					AudioManager.play_hurt()
+					if _actors.has("you"):
+						(_actors["you"] as GrimActor).flash_hit()
 			"level":
 				_hud.push_log("%s reached level %s." % [event.get("name", "You"), str(event.get("level", ""))])
 			"announce":
 				_hud.push_log(str(event.get("text", "A unique item fell.")))
 			"pickup":
-				pass
+				if str(event.get("id", "")) == Network.self_id:
+					AudioManager.play_pickup()
 			"dialogue":
 				var lines = event.get("lines", [])
 				if typeof(lines) == TYPE_ARRAY:
@@ -642,11 +661,18 @@ func _on_events(events) -> void:
 				_play_skill_event(event)
 				if str(event.get("minionId", "")) != "":
 					_minion_swing["m:" + str(event.get("minionId", ""))] = 0.55
+			"slam":
+				if _ghost_ready and Vector2(float(event.get("x", 0)) - float(_ghost["x"]), float(event.get("y", 0)) - float(_ghost["y"])).length() < float(event.get("radius", 80.0)) + 30.0:
+					_shake = 0.28
 			"summon":
 				_rise_fx(Vector3(float(event.get("x", 0)), 0.0, float(event.get("y", 0))), "m:" + str(event.get("minionId", event.get("ownerId", ""))), str(event.get("minionKind", "")))
 			"death":
 				if str(event.get("id", "")) == Network.self_id:
 					_hud.show_banner("You fell.")
+					_shake = 0.28
+					AudioManager.play_hurt()
+				elif str(event.get("foe", "")) != "":
+					AudioManager.play_death()
 
 
 func _process(dt: float) -> void:
@@ -673,6 +699,8 @@ func _process(dt: float) -> void:
 	_follow_camera(dt)
 	_fade_south_gate()
 	_tick_floaters(dt)
+	_tick_sprays(dt)
+	_shake = maxf(0.0, _shake - dt)
 	_tick_drop_glow()
 	GrimActor.view_focus = Vector3(float(_ghost["x"]), 0.0, float(_ghost["y"]))
 	GrimActor.view_camera = _camera
@@ -759,10 +787,12 @@ func _face_you(dt: float, you: Dictionary) -> void:
 		if not foe.is_empty():
 			_aim = atan2(float(foe.get("y", 0)) - aim_from.y, float(foe.get("x", 0)) - aim_from.x)
 	_player_light.global_position = Vector3(float(_ghost["x"]), 18, float(_ghost["y"]))
-	var town := str(Network.map_data.get("art", "")) == "kit" or _zone_id == "grimhaven"
+	var lantern := GameData.lantern_look(_zone_id, str(Network.map_data.get("art", "")))
+	var town := float(lantern.get("energy", 0.0)) <= 0.0
 	_player_light.visible = not town and not bool(you.get("dead", false))
-	var yard := str(Network.map_data.get("art", "")) == "graveyard"
-	_player_light.light_energy = 0.0 if town else (0.85 if yard else 1.4)
+	_player_light.light_color = lantern.get("color", Color("#e0d0b4"))
+	_player_light.omni_range = float(lantern.get("range", 150.0))
+	_player_light.light_energy = 0.0 if town else float(lantern.get("energy", 1.6))
 
 
 func _send_input(you: Dictionary) -> void:
@@ -1812,6 +1842,11 @@ func _follow_camera(dt: float) -> void:
 	_camera.fov = GameData.CAM_FOV
 	var eye := GrimSim.camera_eye()
 	var look := Vector3(_cam.x, 0.0, _cam.y)
+	if _shake > 0.0:
+		var punch := minf(1.0, _shake / 0.18)
+		var t := Time.get_ticks_msec() / 1000.0
+		look.x += sin(t * 46.0) * 4.0 * punch
+		look.z += cos(t * 38.0) * 3.0 * punch
 	_camera.global_position = look + eye * dist
 	_camera.look_at(look, Vector3.UP)
 
@@ -1871,97 +1906,7 @@ func _fade_south_gate() -> void:
 
 
 func _apply_mood(zone_id: String, art: String) -> void:
-	var mood := GameData.zone_mood(zone_id, art)
-	_env.environment.background_color = mood["fog"]
-	_env.environment.fog_light_color = mood["fog"]
-	_env.environment.fog_density = float(mood["density"])
-	_env.environment.ambient_light_color = mood["sky"]
-	var town := bool(mood.get("town", false))
-	_env.environment.ssao_enabled = false
-	_env.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	_env.environment.ambient_light_energy = float(mood["fill"]) * (0.85 if town else 0.45)
-	_sun.light_color = mood["sun"]
-	_sun.light_energy = float(mood["sun_energy"])
-	_fill.light_color = mood["ground"]
-	_fill.light_energy = float(mood["fill"]) * (0.55 if town else 0.35)
-	var yard := art == "graveyard" or zone_id == "graveyard"
-	var road := art == "road" or zone_id == "north_road"
-	var barrow := art == "barrow" or zone_id == "barrow_downs"
-	if town:
-		_sun.rotation_degrees = Vector3(-42, 48, 0)
-		_sun.shadow_blur = 0.28
-		_sun.shadow_enabled = true
-		_env.environment.tonemap_mode = Environment.TONE_MAPPER_ACES
-		_env.environment.ssao_enabled = true
-		_env.environment.ssao_radius = 1.35
-		_env.environment.ssao_intensity = 2.2
-		_env.environment.ambient_light_energy = float(mood["fill"]) * 0.82
-		_env.environment.glow_intensity = 0.50
-		_env.environment.glow_bloom = 0.10
-		_env.environment.glow_hdr_threshold = 0.72
-		_fill.light_energy = float(mood["fill"]) * 0.42
-	elif yard:
-		_sun.rotation_degrees = Vector3(-32, 44, 0)
-		_sun.shadow_blur = 0.22
-		_sun.shadow_enabled = true
-		_sun.directional_shadow_max_distance = 980.0
-		_env.environment.tonemap_mode = Environment.TONE_MAPPER_ACES
-		_env.environment.ssao_enabled = true
-		_env.environment.ssao_radius = 1.4
-		_env.environment.ssao_intensity = 2.4
-		_env.environment.ambient_light_energy = float(mood["fill"]) * 0.74
-		_env.environment.glow_intensity = 0.52
-		_env.environment.glow_bloom = 0.11
-		_env.environment.glow_hdr_threshold = 0.70
-		_fill.light_energy = float(mood["fill"]) * 0.30
-	elif road:
-		_sun.rotation_degrees = Vector3(-28, 48, 0)
-		_sun.shadow_blur = 0.22
-		_sun.shadow_enabled = true
-		_sun.directional_shadow_max_distance = 980.0
-		_env.environment.tonemap_mode = Environment.TONE_MAPPER_ACES
-		_env.environment.ssao_enabled = true
-		_env.environment.ssao_radius = 1.4
-		_env.environment.ssao_intensity = 2.4
-		_env.environment.ambient_light_energy = float(mood["fill"]) * 0.70
-		_env.environment.glow_intensity = 0.55
-		_env.environment.glow_bloom = 0.12
-		_env.environment.glow_hdr_threshold = 0.68
-		_fill.light_energy = float(mood["fill"]) * 0.28
-	elif barrow:
-		_sun.rotation_degrees = Vector3(-26, 42, 0)
-		_sun.shadow_blur = 0.24
-		_sun.shadow_enabled = true
-		_sun.directional_shadow_max_distance = 980.0
-		_env.environment.tonemap_mode = Environment.TONE_MAPPER_ACES
-		_env.environment.ssao_enabled = true
-		_env.environment.ssao_radius = 1.45
-		_env.environment.ssao_intensity = 2.5
-		_env.environment.ambient_light_energy = float(mood["fill"]) * 0.74
-		_env.environment.glow_intensity = 0.54
-		_env.environment.glow_bloom = 0.12
-		_env.environment.glow_hdr_threshold = 0.68
-		_fill.light_energy = float(mood["fill"]) * 0.26
-	elif art == "crypt" or zone_id == "crypt":
-		_sun.rotation_degrees = Vector3(-52, 28, 0)
-		_sun.shadow_blur = 0.34
-		_sun.shadow_enabled = true
-		_env.environment.tonemap_mode = Environment.TONE_MAPPER_ACES
-		_env.environment.ssao_enabled = true
-		_env.environment.ssao_radius = 1.45
-		_env.environment.ssao_intensity = 2.6
-		_env.environment.ambient_light_energy = float(mood["fill"]) * 0.58
-		_env.environment.glow_intensity = 0.64
-		_env.environment.glow_bloom = 0.14
-		_env.environment.glow_hdr_threshold = 0.58
-		_fill.light_energy = float(mood["fill"]) * 0.28
-		_sun.light_energy = float(mood["sun_energy"]) * 0.85
-	else:
-		_sun.rotation_degrees = Vector3(-48, 32, 0)
-		_sun.shadow_blur = 0.6
-		_env.environment.glow_intensity = 0.28
-		_env.environment.glow_bloom = 0.04
-		_env.environment.glow_hdr_threshold = 1.05
+	GameData.apply_zone_look(_env.environment, _sun, _fill, zone_id, art)
 
 
 func _floater(x: float, y: float, text: String, color: Color, height: float) -> void:
@@ -1973,9 +1918,10 @@ func _floater(x: float, y: float, text: String, color: Color, height: float) -> 
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	label.outline_size = 10
-	label.font_size = 64
-	label.pixel_size = 0.018
+	label.font_size = 72
+	label.pixel_size = 0.020
 	label.position = Vector3(x, height, y)
+	label.scale = Vector3(1.28, 1.28, 1.28)
 	if GameData.font:
 		label.font = GameData.font
 	_fx_root.add_child(label)
@@ -1997,14 +1943,73 @@ func _tick_floaters(dt: float) -> void:
 		var node: Label3D = entry["node"]
 		if not is_instance_valid(node):
 			continue
-		node.position.y += 22.0 * dt
-		var life := 1.0 - float(entry["age"]) / 0.85
+		node.position.y += 28.0 * dt
+		var age := float(entry["age"])
+		var pop := 1.0 + maxf(0.0, 0.28 - age) * 1.1
+		node.scale = Vector3(pop, pop, pop)
+		var life := 1.0 - age / 0.95
 		node.modulate.a = clampf(life, 0.0, 1.0)
-		if float(entry["age"]) < 0.85:
+		if age < 0.95:
 			keep.append(entry)
 		else:
 			node.queue_free()
 	_floaters = keep
+
+
+func _note_hit(id: String, actor: GrimActor, hp: float) -> void:
+	if _hp_seen.has(id) and hp < float(_hp_seen[id]) - 0.05:
+		actor.flash_hit()
+	_hp_seen[id] = hp
+
+
+func _blood(x: float, y: float, hurt: bool) -> void:
+	var color := Color("#ff4a4a") if hurt else Color("#c41818")
+	for i in 7:
+		var bit := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 1.1 + float(i % 3) * 0.35
+		mesh.height = mesh.radius * 2.0
+		bit.mesh = mesh
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = color
+		mat.emission_enabled = true
+		mat.emission = color
+		mat.emission_energy_multiplier = 0.55
+		bit.material_override = mat
+		bit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var ang := float(i) * 0.9 + randf() * 0.4
+		bit.position = Vector3(x, 10.0 + float(i % 3), y)
+		_fx_root.add_child(bit)
+		_sprays.append({
+			"node": bit,
+			"age": 0.0,
+			"vx": cos(ang) * (18.0 + float(i) * 2.0),
+			"vz": sin(ang) * (18.0 + float(i) * 2.0),
+			"vy": 22.0 + float(i) * 1.4,
+		})
+
+
+func _tick_sprays(dt: float) -> void:
+	var keep: Array = []
+	for entry in _sprays:
+		entry["age"] = float(entry["age"]) + dt
+		var node: MeshInstance3D = entry["node"]
+		if not is_instance_valid(node):
+			continue
+		entry["vy"] = float(entry["vy"]) - 70.0 * dt
+		node.position.x += float(entry["vx"]) * dt
+		node.position.z += float(entry["vz"]) * dt
+		node.position.y = maxf(1.2, node.position.y + float(entry["vy"]) * dt)
+		var mat := node.material_override as StandardMaterial3D
+		if mat:
+			mat.albedo_color.a = clampf(1.0 - float(entry["age"]) / 0.38, 0.0, 1.0)
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		if float(entry["age"]) < 0.38:
+			keep.append(entry)
+		else:
+			node.queue_free()
+	_sprays = keep
 
 
 func _ring(color: Color, radius: float) -> MeshInstance3D:

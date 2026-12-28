@@ -150,6 +150,7 @@ func _ready() -> void:
 		var btn := Button.new()
 		btn.text = hints[i]
 		btn.custom_minimum_size = Vector2(48, 52)
+		btn.expand_icon = true
 		_style_slot(btn)
 		btn.focus_mode = Control.FOCUS_NONE
 		_bind_skill(btn, i)
@@ -532,11 +533,15 @@ func _paint_skills(bar) -> void:
 			row = bar[i]
 		var skill := str(row.get("name", ""))
 		if skill == "":
+			btn.icon = null
 			btn.text = hints[i]
 			btn.modulate = Color(1, 1, 1, 0.65)
 		else:
 			var cd := int(row.get("cooldownRemainingMs", 0))
-			btn.text = hints[i] if cd <= 50 else "%0.1f" % (float(cd) / 1000.0)
+			var gem := {"type": "gem", "gemId": str(row.get("gemId", "")), "kind": "skill", "name": skill}
+			btn.icon = GameData.item_icon(gem)
+			btn.expand_icon = true
+			btn.text = "" if btn.icon and cd <= 50 else (hints[i] if cd <= 50 else "%0.1f" % (float(cd) / 1000.0))
 			btn.tooltip_text = skill
 			btn.modulate = Color(1, 1, 1, 0.55) if not bool(row.get("usable", true)) else Color.WHITE
 

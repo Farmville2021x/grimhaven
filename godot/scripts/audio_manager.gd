@@ -68,28 +68,53 @@ func play_menu() -> void:
 
 
 func play_swing() -> void:
+	_play_tone(180.0, 90.0, 0.07, 0.35, 0.55)
+
+
+func play_hit() -> void:
+	_play_tone(240.0, 140.0, 0.05, 0.32, 0.62)
+
+
+func play_hurt() -> void:
+	_play_tone(110.0, 60.0, 0.14, 0.38, 0.70)
+
+
+func play_pickup() -> void:
+	_play_tone(620.0, 880.0, 0.07, 0.28, 0.50)
+
+
+func play_death() -> void:
+	_play_tone(160.0, 70.0, 0.16, 0.30, 0.58)
+
+
+func _play_tone(start_hz: float, end_hz: float, dur: float, amp: float, gain: float) -> void:
 	if _headless_audio():
 		return
 	var player := AudioStreamPlayer.new()
-	player.stream = _swing_stream()
-	player.volume_db = linear_to_db(maxf(0.04, volume * 0.55))
+	player.stream = _tone_stream(start_hz, end_hz, dur, amp)
+	player.volume_db = linear_to_db(maxf(0.04, volume * gain))
 	add_child(player)
 	player.finished.connect(player.queue_free)
 	player.play()
 
 
 func _swing_stream() -> AudioStreamWAV:
+	return _tone_stream(180.0, 90.0, 0.07, 0.35)
+
+
+func _tone_stream(start_hz: float, end_hz: float, dur: float, amp: float) -> AudioStreamWAV:
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_8_BITS
 	stream.mix_rate = 22050
 	stream.stereo = false
-	var frames := 1543
+	var frames := maxi(64, int(22050.0 * dur))
 	var data := PackedByteArray()
 	data.resize(frames)
 	for i in frames:
 		var t := float(i) / 22050.0
-		var env := maxf(0.0, 1.0 - t / 0.07)
-		var sample := sin(TAU * (180.0 - 90.0 * t / 0.07) * t) * env * 0.35
+		var env := maxf(0.0, 1.0 - t / dur)
+		var hz := lerpf(start_hz, end_hz, t / maxf(dur, 0.001))
+		var sample := sin(TAU * hz * t) * env * amp
 		data[i] = int(clampf(sample * 127.0 + 128.0, 0.0, 255.0))
 	stream.data = data
 	return stream
