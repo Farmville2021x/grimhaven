@@ -79,9 +79,11 @@ import {
   setSkillSlot as setSkillSlotBar,
   auraOnHit,
   buildGemBoard,
+  chargedGemMana,
   checkSocket,
   clearUnwornSkills,
   ensureFirstLink,
+  gemLevelOf,
   grantSocketedXp,
   guardHit,
   normalizeSkillBar,
@@ -3472,8 +3474,8 @@ export function createWorld(defs) {
         castingTime: r(Math.max(0, p.casting)),
         gotKit,
         respawnIn: r(Math.max(0, p.respawnIn)),
-        inventory: inventoryView(p.inventory),
-        equipment: equipmentView(p.equipment),
+        inventory: stampInventoryMana(inventoryView(p.inventory), p, baseWeapon, clock),
+        equipment: stampEquipmentMana(equipmentView(p.equipment), p, baseWeapon, clock),
         bulwark: Math.round((p.bulwark || 0) + (p.flaskShield || 0)),
         bulwarkMax: Math.round((p.bulwarkMax || 0) + (p.flaskShieldMax || 0)),
         mana: Math.ceil(p.mana || 0),
@@ -3481,7 +3483,7 @@ export function createWorld(defs) {
         skillBar: buildSkillBar(p, baseWeapon, clock),
         gemBoard: buildGemBoard(p, baseWeapon, clock),
         flasks: flaskView(p, clock),
-        vendor: vendorView(p),
+        vendor: stampVendorMana(vendorView(p), p, baseWeapon, clock),
         difficulty: difficultyId,
         questTracker: questData ? trackerFor(questData, p, difficultyId) : [],
         questMarkers: questData ? markersFor(questData, p, difficultyId) : {},
@@ -3605,7 +3607,14 @@ export function createWorld(defs) {
         ...(d.itemLevel ? { itemLevel: d.itemLevel } : {}),
         ...(d.name ? { name: d.name } : {}),
         ...(d.gemItem?.gemKind === "support" || d.gemItem?.gemKind === "skill"
-          ? { gemKind: d.gemItem.gemKind, name: d.name || d.gemItem.name }
+          ? {
+              type: "gem",
+              gemKind: d.gemItem.gemKind,
+              gemId: d.gemItem.gemId || "",
+              gemLevel: gemLevelOf(d.gemItem),
+              mana: chargedGemMana(d.gemItem, p, baseWeapon, clock),
+              name: d.name || d.gemItem.name,
+            }
           : {}),
         ...dropVisualFields(d.itemId, itemsById),
       })),
@@ -3933,6 +3942,38 @@ export function createWorld(defs) {
     touch(p);
     whisper(p, `You sell ${item.name || itemId} for ${price} gold.`);
     return { ok: true, price };
+  }
+
+  function stampItemMana(item, player, weapon, clock) {
+    if (!item || typeof item !== "object") return item;
+    if (item.type === "gem" || item.gemId) item.mana = chargedGemMana(item, player, weapon, clock);
+    for (const sock of item.sockets || []) {
+      if (sock?.gem) stampItemMana(sock.gem, player, weapon, clock);
+    }
+    return item;
+  }
+
+  function stampInventoryMana(rows, player, weapon, clock) {
+    for (const row of rows || []) stampItemMana(row?.item, player, weapon, clock);
+    return rows;
+  }
+
+  function stampEquipmentMana(equipment, player, weapon, clock) {
+    for (const item of Object.values(equipment || {})) stampItemMana(item, player, weapon, clock);
+    return equipment;
+  }
+
+  function stampVendorMana(vendor, player, weapon, clock) {
+    if (!vendor) return vendor;
+    for (const offer of vendor.offers || []) stampItemMana(offer?.item, player, weapon, clock);
+    for (const row of vendor.sell || []) {
+      if (!row?.gemId) continue;
+      const gem = (player.inventory || []).find((item) => item && item.uid === row.uid);
+      row.type = "gem";
+      row.gemLevel = gemLevelOf(gem || row);
+      row.mana = chargedGemMana(gem || row, player, weapon, clock);
+    }
+    return vendor;
   }
 
   function vendorView(p) {

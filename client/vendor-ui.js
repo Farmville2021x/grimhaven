@@ -2,7 +2,7 @@
 // This file draws itself and does not restyle the rest of the page.
 
 import { gemArtMarkup } from "./inventory-icons.js";
-import { gemPresentation } from "./inventory-model.js";
+import { gemManaLine, gemPresentation } from "./inventory-model.js";
 
 export function mountVendor({ getState, send, onClose } = {}) {
   const style = document.createElement("style");
@@ -197,7 +197,7 @@ export function mountVendor({ getState, send, onClose } = {}) {
       gem.role,
       info?.description || "",
       info?.downside || "",
-      info?.mana ? `${info.mana} mana` : "",
+      gem.kind === "support" ? "" : gemManaLine(item.mana != null ? item.mana : info?.mana),
       `${price} gold`,
     ].filter(Boolean).join("\n");
     tip.append(title, kind, body);

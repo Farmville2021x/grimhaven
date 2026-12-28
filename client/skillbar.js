@@ -137,7 +137,7 @@ export function mountSkillBar({ getState, getAim, send, onCast }) {
     title.textContent = row.name || "Empty";
     tip.appendChild(title);
     const body = document.createElement("div");
-    const mana = row.manaCost ? `${row.manaCost} mana` : "No mana";
+    const mana = row.manaCost ? `${row.manaCost} mana` : "No mana cost";
     const cd = row.cooldownMs ? `${(row.cooldownMs / 1000).toFixed(1)}s cooldown` : "";
     const tags = (row.tags || []).join(", ");
     const why = row.reason === "weapon" ? "The weapon in your hand cannot use this."
@@ -335,7 +335,10 @@ export function mountSkillBar({ getState, getAim, send, onCast }) {
     title.textContent = offer.item.name;
     const body = document.createElement("div");
     body.style.whiteSpace = "pre-wrap";
-    const mana = info?.mana ? `${info.mana} mana` : info?.manaMultiplier ? `Mana ×${info.manaMultiplier}` : "";
+    const offerMana = offer.item?.mana != null ? offer.item.mana : info?.mana;
+    const mana = info?.kind === "support" || offer.item?.gemKind === "support"
+      ? (info?.manaMultiplier ? `Mana ×${info.manaMultiplier}` : "")
+      : (Number(offerMana) > 0 ? `${offerMana} mana` : "No mana cost");
     body.textContent = [
       `${offer.price} gold`,
       info?.kind === "support" ? "Support gem" : "Skill gem",

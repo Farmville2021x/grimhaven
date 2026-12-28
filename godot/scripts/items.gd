@@ -217,14 +217,18 @@ static func tooltip_card(item: Dictionary) -> Dictionary:
 	if need > 1:
 		body.append("Requires level %d" % need)
 	if is_gem(item):
-		var gem := _gem_row(str(item.get("gemId", item.get("baseId", ""))))
+		var gem_id := str(item.get("gemId", ""))
+		if gem_id == "":
+			gem_id = str(item.get("baseId", item.get("itemId", ""))).trim_prefix("gem_")
+		var gem := _gem_row(gem_id)
 		var kind := "Support gem" if str(item.get("gemKind", gem.get("gemKind", ""))) == "support" else "Skill gem"
 		body.append("%s  ·  gem level %d" % [kind, int(item.get("gemLevel", 1))])
 		var gem_need := int(item.get("requiredLevel", gem.get("requiredLevel", 1)))
 		if gem_need > 1:
 			body.append("Requires level %d" % gem_need)
-		if gem.has("mana") or item.has("mana"):
-			body.append("Mana %s" % str(item.get("mana", gem.get("mana"))))
+		if str(item.get("gemKind", gem.get("gemKind", gem.get("kind", "")))) != "support":
+			var mana_cost := gem_mana_cost(item, gem)
+			body.append("No mana cost" if mana_cost <= 0 else "Mana %d" % mana_cost)
 		if gem.has("cooldown") or item.has("cooldown"):
 			body.append("Cooldown %ss" % str(item.get("cooldown", gem.get("cooldown"))))
 		var gem_desc := str(item.get("description", gem.get("description", "")))
@@ -351,6 +355,19 @@ static func affix_lines(item: Dictionary) -> PackedStringArray:
 		if not lines.has(text):
 			lines.append(text)
 	return lines
+
+
+static func gem_mana_cost(item: Dictionary, gem: Dictionary = {}) -> int:
+	if item.has("mana"):
+		return maxi(0, int(item.get("mana", 0)))
+	var row := gem if not gem.is_empty() else _gem_row(str(item.get("gemId", item.get("baseId", ""))).trim_prefix("gem_"))
+	var base := float(row.get("mana", 0))
+	var level := maxi(1, int(item.get("gemLevel", 1)))
+	var per := 0.0
+	var per_level = row.get("perLevel", {})
+	if typeof(per_level) == TYPE_DICTIONARY:
+		per = float(per_level.get("mana", 0))
+	return maxi(0, int(round(base * (1.0 + float(level - 1) * per))))
 
 
 static func tooltip_text(item: Dictionary) -> String:

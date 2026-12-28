@@ -4,7 +4,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadDefs } from "../server/defs.js";
-import { buildGemBoard, buildSkillBar, createGemItem, previewMana } from "../server/gems.js";
+import { buildGemBoard, buildSkillBar, chargedGemMana, createGemItem, previewMana } from "../server/gems.js";
+import { describeItem, normalizeItem } from "../client/inventory-model.js";
 import { createWorld } from "../server/world.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -237,6 +238,59 @@ test("hovering a Gems panel skill shows the current mana cost", async () => {
   assert.doesNotMatch(tip.textContent, /5 mana/);
 });
 
+test("bag, vendor, and skill bar gem mana match the charged cost at gem level 10", () => {
+  const world = createWorld(loadDefs(root));
+  const player = world.addPlayer("Ada");
+  world.chooseClass(player.id, "knight");
+  world.debug.setLevel(player.id, 20);
+  const cleave = createGemItem("heavy_cleave", { uid: "cleave", gemLevel: 10 });
+  const swing = createGemItem("basic_swing", { uid: "swing", gemLevel: 10 });
+  cleave.x = 0;
+  cleave.y = 4;
+  swing.x = 1;
+  swing.y = 4;
+  player.inventory.push(cleave, swing);
+  assert.equal(chargedGemMana(cleave, player, { style: "sword", damage: 8 }, 0), 6);
+  assert.equal(chargedGemMana(swing, player, { style: "sword", damage: 8 }, 0), 0);
+  const snap = world.snapshotFor(player.id);
+  const bagCleave = snap.you.inventory.find((row) => row.item.uid === "cleave").item;
+  const bagSwing = snap.you.inventory.find((row) => row.item.uid === "swing").item;
+  assert.equal(bagCleave.mana, 6);
+  assert.equal(bagSwing.mana, 0);
+  assert.equal(snap.you.gemBoard.pack.find((gem) => gem.uid === "cleave").mana, 6);
+  const bagTip = describeItem(normalizeItem(bagCleave));
+  assert.equal(bagTip.lines.includes("Mana 6"), true);
+  assert.equal(bagTip.lines.includes("Mana 5"), false);
+  const freeTip = describeItem(normalizeItem(bagSwing));
+  assert.equal(freeTip.lines.includes("No mana cost"), true);
+
+  const host = player.equipment.mainHand;
+  host.links = [[0, 1]];
+  const touch = createGemItem("ember_touch", { uid: "touch" });
+  touch.x = 2;
+  touch.y = 4;
+  player.inventory.push(touch);
+  assert.equal(world.socketGem(player.id, { from: "cleave", item: host.uid, socketIndex: 0 }).ok, true);
+  assert.equal(world.socketGem(player.id, { from: "touch", item: host.uid, socketIndex: 1 }).ok, true);
+  assert.equal(world.setSkillSlot(player.id, { slot: 0, gemItemId: "cleave" }).ok, true);
+  const linked = world.snapshotFor(player.id);
+  const worn = linked.you.equipment.mainHand.sockets[0].gem;
+  assert.equal(worn.mana, linked.you.skillBar[0].manaCost);
+  assert.ok(worn.mana > 6);
+
+  const vendorNpc = world.debug.map.npcs.find((npc) => npc.role === "vendor");
+  world.debug.place(player.id, vendorNpc.x, vendorNpc.y);
+  const shop = world.snapshotFor(player.id).you.vendor;
+  assert.ok(shop, "standing next to Mira opens her shop snapshot");
+  const sold = (shop.sell || []).find((row) => row.gemId === "basic_swing");
+  assert.equal(sold.mana, 0);
+  const offer = (shop.offers || []).find((row) => row.item?.type === "gem" && row.item?.gemKind === "skill");
+  if (offer) {
+    assert.equal(offer.item.mana, chargedGemMana(offer.item, player, player.equipment.mainHand, 0));
+    assert.notEqual(offer.item.mana, undefined);
+  }
+});
+
 test("Godot skill bar tooltips read the live mana cost", () => {
   const hud = readFileSync(path.join(root, "godot/scripts/hud.gd"), "utf8");
   assert.match(hud, /manaCost/);
@@ -250,4 +304,16 @@ test("browser skill bar refreshes when linked mana cost changes", () => {
   assert.match(hud, /skill\.title/);
   assert.match(hud, /skill\.manaCost/);
   assert.match(hud, /No mana cost/);
+});
+
+test("Godot gem tooltips use the charged or level-scaled mana cost", () => {
+  const items = readFileSync(path.join(root, "godot/scripts/items.gd"), "utf8");
+  assert.match(items, /func gem_mana_cost/);
+  assert.match(items, /No mana cost/);
+  const vendor = readFileSync(path.join(root, "godot/scripts/vendor_panel.gd"), "utf8");
+  assert.match(vendor, /tooltip_text/);
+  const model = readFileSync(path.join(root, "client/inventory-model.js"), "utf8");
+  assert.match(model, /No mana cost/);
+  const shop = readFileSync(path.join(root, "client/vendor-ui.js"), "utf8");
+  assert.match(shop, /gemManaLine/);
 });

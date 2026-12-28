@@ -185,6 +185,8 @@ export function normalizeItem(raw, catalog = {}) {
     flask: source.flask || "",
     gem: isGem,
     gemKind: isGem ? (source.gemKind === "support" ? "support" : "skill") : "",
+    gemLevel: isGem ? Math.max(1, Math.floor(Number(source.gemLevel) || 1)) : 0,
+    mana: isGem && source.mana != null && source.mana !== "" ? Number(source.mana) : null,
     color: source.color || (isGem ? stubGemColor(source.uid || source.name) : ""),
     twoHand: !!(source.twoHand || source.hands === 2),
     stats: statsOf(source),
@@ -312,7 +314,7 @@ export function describeItem(item) {
       shape: gem.shape,
       role: gem.role,
       baseName: item.baseName || "",
-      lines: item.stats || [],
+      lines: gemTooltipLines(item),
       description: item.description || "",
     };
   }
@@ -325,6 +327,24 @@ export function describeItem(item) {
     lines: item.stats || [],
     description: item.description || "",
   };
+}
+
+export function gemManaLine(mana) {
+  const cost = Number(mana);
+  if (!Number.isFinite(cost)) return "";
+  return cost > 0 ? `Mana ${cost}` : "No mana cost";
+}
+
+function gemTooltipLines(item) {
+  const lines = [];
+  if (item.gemKind !== "support") {
+    const manaLine = gemManaLine(item.mana);
+    if (manaLine) lines.push(manaLine);
+  }
+  for (const line of item.stats || []) {
+    if (line && !lines.includes(line)) lines.push(line);
+  }
+  return lines;
 }
 
 function cloneItem(item) {

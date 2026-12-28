@@ -118,6 +118,8 @@ func _inventory_playtest(hud: Node) -> int:
 	failed += _expect(bool(inventory.tooltip_visible()) and str(inventory.tooltip_plain_text()).contains("Life Flask"), "hovering a flask shows its tooltip")
 	inventory.hover_uid("gem-worn")
 	failed += _expect(bool(inventory.tooltip_visible()) and str(inventory.tooltip_plain_text()).contains("Bleed"), "hovering a socketed gem shows its tooltip")
+	inventory.hover_uid("gem-1")
+	failed += _expect(bool(inventory.tooltip_visible()) and str(inventory.tooltip_plain_text()).contains("Mana 6"), "hovering a level 10 bag gem shows the scaled mana cost")
 	failed += _expect(inventory.has_method("pick_up_uid") and inventory.has_method("cursor_item_visible"), "inventory exposes cursor pickup helpers")
 	inventory.pick_up_uid("ring-1")
 	await get_tree().process_frame
@@ -251,7 +253,7 @@ func _sample_you() -> Dictionary:
 			{"item": {"uid": "ring-1", "baseId": "copper_ring", "name": "Stalwart Copper Ring", "rarity": "magic", "itemLevel": 6, "w": 1, "h": 1, "slot": "ring", "affixes": [{"text": "+12 to maximum Life", "active": true}]}, "x": 1, "y": 0},
 			{"item": {"uid": "flask-1", "baseId": "mana_flask", "name": "Mana Flask", "rarity": "common", "w": 1, "h": 1, "maxCharges": 24}, "x": 2, "y": 0},
 			{"item": {"uid": "helm-1", "baseId": "ashen_visor", "name": "Ashen Visor", "rarity": "rare", "w": 2, "h": 2, "slot": "helmet", "equip": "helmet"}, "x": 3, "y": 0},
-			{"item": {"uid": "gem-1", "type": "gem", "gemId": "heavy_cleave", "gemKind": "skill", "name": "Heavy Cleave", "rarity": "common", "w": 1, "h": 1, "color": "#d23a3a"}, "x": 5, "y": 0},
+			{"item": {"uid": "gem-1", "type": "gem", "gemId": "heavy_cleave", "gemKind": "skill", "name": "Heavy Cleave", "rarity": "common", "w": 1, "h": 1, "color": "#d23a3a", "gemLevel": 10, "mana": 6}, "x": 5, "y": 0},
 			{"item": {"uid": "sword-bag", "baseId": "iron_sword", "name": "Iron Sword", "rarity": "unique", "w": 1, "h": 3, "style": "sword", "equip": "weapon", "sockets": [{"gem": null}, {"gem": null}], "links": [[0, 1]]}, "x": 6, "y": 0},
 			{"item": {"uid": "bow-1", "baseId": "hunters_bow", "name": "Hunter's Bow", "rarity": "magic", "w": 2, "h": 3, "style": "bow", "equip": "weapon", "sockets": [{"gem": null}, {"gem": null}, {"gem": null}], "links": [[0, 1, 2]]}, "x": 8, "y": 0},
 		],

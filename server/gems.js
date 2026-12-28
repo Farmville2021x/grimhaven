@@ -617,11 +617,15 @@ export function clearUnwornSkills(player) {
 function currentGemMana(gem, player, weapon, clock) {
   const def = defFor(gem);
   if (!def) return 0;
-  if (def.kind === "skill" && player) {
-    const view = describeSkill(player, gem, weapon, clock);
-    if (view) return view.mana || 0;
-  }
-  return def.mana || 0;
+  if (def.kind !== "skill") return 0;
+  const view = describeSkill(player, gem, weapon, clock);
+  if (view) return view.mana || 0;
+  const per = def.perLevel?.mana || 0;
+  return Math.max(0, Math.round((def.mana || 0) * (1 + (gemLevelOf(gem) - 1) * per)));
+}
+
+export function chargedGemMana(gem, player, weapon, clock) {
+  return currentGemMana(gem, player, weapon, clock);
 }
 
 function publicGem(gem, player = null, weapon = null, clock = 0) {
