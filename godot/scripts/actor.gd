@@ -78,6 +78,8 @@ var _grim_tinted := false
 var _enemy_wash := Color(0.58, 0.52, 0.44)
 var _gait_scale := 1.0
 var _flash_stamp := 0
+var _recoil := 0.0
+var _undead_kit := ""
 
 
 func setup(look: Dictionary, title: String, models: GrimModels) -> void:
@@ -91,6 +93,7 @@ func setup(look: Dictionary, title: String, models: GrimModels) -> void:
 	if look.get("wash") is Color:
 		_enemy_wash = look.get("wash")
 	_gait_scale = clampf(float(look.get("gait", 1.0)), 0.55, 1.15)
+	_undead_kit = str(look.get("kit", ""))
 	_visual = models.spawn_look(look)
 	add_child(_visual)
 	_model_scale = _visual.scale.x if _visual else 1.0
@@ -131,6 +134,7 @@ func set_kind(kind: String, boss: bool = false) -> void:
 	_bar_always = kind == "enemy" or kind == "minion"
 	if kind == "enemy" and not _grim_tinted:
 		_tint_enemy()
+		_dress_undead()
 	_place_chrome()
 	_refresh_bar_visibility()
 	if _name_label:
@@ -163,10 +167,12 @@ func set_speed(speed: float) -> void:
 
 
 func flash_hit() -> void:
-	_flash = 0.18
+	_flash = 0.22
 	_flash_stamp = Time.get_ticks_msec()
 	_ensure_flash_mats()
 	_paint_flash()
+	if _kind == "enemy" or _kind == "minion":
+		_recoil = 0.16
 
 
 func flashed_recently() -> bool:
@@ -478,8 +484,13 @@ func _process(dt: float) -> void:
 		global_position = _from.lerp(_to, _blend)
 	_facing = damp_angle(_facing, _facing_target, 12.0 if _attacking else 8.4, dt)
 	rotation.y = yaw_for_facing(_facing, model_yaw)
+	if _recoil > 0.0:
+		_recoil = maxf(0.0, _recoil - dt)
+		if _anim and (_kind == "enemy" or _kind == "minion"):
+			_anim.speed_scale = 0.06 if _recoil > 0.07 else maxf(_rate_applied, 0.2)
 	if _visual:
-		_visual.position = Vector3.ZERO
+		var kick := 7.0 * clampf(_recoil / 0.16, 0.0, 1.0) if _recoil > 0.0 else 0.0
+		_visual.position = Vector3(0.0, 0.0, -kick)
 	_measure_speed(dt)
 	_tick_bar(dt)
 	_near = _is_near()
@@ -1086,6 +1097,60 @@ func _clear_flash_mats() -> void:
 	_flash_mats.clear()
 	_flash_emit.clear()
 	_flash_energy.clear()
+
+
+func _dress_undead() -> void:
+	if _undead_kit == "" or _skel == null or _models == null:
+		return
+	var knight := _models.instantiate("res://assets/models/kaykit_knight.glb")
+	if knight == null:
+		return
+	var shield := ""
+	if _undead_kit.contains("rect"):
+		shield = "Rectangle_Shield"
+	elif _undead_kit.contains("spike"):
+		shield = "Spike_Shield"
+	elif _undead_kit.contains("round"):
+		shield = "Round_Shield"
+	if shield != "":
+		_wear_piece(knight, shield, "forearm_L", Vector3(0.12, 0.02, 0.08), Vector3(0.2, 1.4, 0.4), 0.62)
+	knight.queue_free()
+
+
+func _wear_piece(source: Node, piece_name: String, bone_name: String, offset: Vector3, tilt: Vector3, piece_scale: float) -> void:
+	var found := source.find_child(piece_name, true, false)
+	if found == null or not (found is Node3D):
+		return
+	var bone := _skel.find_bone(bone_name)
+	if bone < 0:
+		return
+	var piece := (found as Node3D).duplicate() as Node3D
+	piece.name = "undead_" + piece_name
+	_darken_piece(piece)
+	var attach := BoneAttachment3D.new()
+	attach.name = "undead_" + bone_name + "_" + piece_name
+	attach.bone_idx = bone
+	_skel.add_child(attach)
+	piece.position = offset
+	piece.rotation = tilt
+	piece.scale = Vector3.ONE * piece_scale
+	attach.add_child(piece)
+
+
+func _darken_piece(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh := node as MeshInstance3D
+		if mesh.mesh != null:
+			for i in mesh.mesh.get_surface_count():
+				var src := mesh.get_active_material(i)
+				if src is BaseMaterial3D:
+					var copy := (src as BaseMaterial3D).duplicate() as BaseMaterial3D
+					copy.albedo_color = copy.albedo_color * Color(0.22, 0.18, 0.14, 1.0)
+					copy.roughness = maxf(copy.roughness, 0.78)
+					copy.metallic = minf(maxf(copy.metallic, 0.18), 0.42)
+					mesh.set_surface_override_material(i, copy)
+	for child in node.get_children():
+		_darken_piece(child)
 
 
 func _tint_enemy() -> void:

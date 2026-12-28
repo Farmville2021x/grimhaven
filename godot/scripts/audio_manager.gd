@@ -72,6 +72,10 @@ func play_swing() -> void:
 
 
 func play_hit() -> void:
+	var path := "res://assets/sfx/hit_flesh.wav"
+	if ResourceLoader.exists(path):
+		_play_stream(load(path), 0.92)
+		return
 	_play_tone(150.0, 62.0, 0.11, 0.46, 0.74)
 	_play_tone(380.0, 160.0, 0.045, 0.22, 0.42)
 
@@ -86,6 +90,17 @@ func play_pickup() -> void:
 
 func play_death() -> void:
 	_play_tone(160.0, 70.0, 0.16, 0.30, 0.58)
+
+
+func _play_stream(stream: AudioStream, gain: float) -> void:
+	if _headless_audio() or stream == null:
+		return
+	var player := AudioStreamPlayer.new()
+	player.stream = stream
+	player.volume_db = linear_to_db(maxf(0.04, volume * gain))
+	add_child(player)
+	player.finished.connect(player.queue_free)
+	player.play()
 
 
 func _play_tone(start_hz: float, end_hz: float, dur: float, amp: float, gain: float) -> void:

@@ -109,7 +109,7 @@ func _ready() -> void:
 	_root.add_child(_mana)
 
 	_life_tray = _tray()
-	_life_tray.modulate = Color(0.62, 0.58, 0.52)
+	_life_tray.modulate = Color(0.46, 0.42, 0.36)
 	_root.add_child(_life_tray)
 	var life_box := VBoxContainer.new()
 	life_box.add_theme_constant_override("separation", 4)
@@ -132,7 +132,7 @@ func _ready() -> void:
 		_flask_buttons.append(flask)
 
 	_mana_tray = _tray()
-	_mana_tray.modulate = Color(0.62, 0.58, 0.52)
+	_mana_tray.modulate = Color(0.46, 0.42, 0.36)
 	_root.add_child(_mana_tray)
 	var mana_box := HBoxContainer.new()
 	mana_box.add_theme_constant_override("separation", 4)
@@ -808,12 +808,12 @@ func _tray() -> PanelContainer:
 
 func _style_slot(button: Button) -> void:
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color("#070605")
-	box.border_color = Color("#4e3c24")
-	box.border_width_top = 2
-	box.border_width_left = 2
-	box.border_width_bottom = 2
-	box.border_width_right = 2
+	box.bg_color = Color("#040302")
+	box.border_color = Color("#3a2c1a")
+	box.border_width_top = 3
+	box.border_width_left = 3
+	box.border_width_bottom = 3
+	box.border_width_right = 3
 	box.content_margin_left = 4
 	box.content_margin_right = 4
 	box.content_margin_top = 4

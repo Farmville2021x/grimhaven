@@ -1995,10 +1995,11 @@ func _land_hit(x: float, y: float, amount: String) -> void:
 	_blood(x, y, false)
 	_spark(x, y)
 	AudioManager.play_hit()
-	_shake = maxf(_shake, 0.12)
+	_shake = maxf(_shake, 0.16)
 	var struck := _actor_near(x, y)
 	if struck:
 		struck.flash_hit()
+		_blood_pool(struck.global_position.x, struck.global_position.z)
 
 
 func _actor_near(x: float, y: float) -> GrimActor:
@@ -2027,10 +2028,10 @@ func _note_hit(id: String, actor: GrimActor, hp: float) -> void:
 
 
 func _spark(x: float, y: float) -> void:
-	for i in 4:
+	for i in 8:
 		var bit := MeshInstance3D.new()
 		var mesh := SphereMesh.new()
-		mesh.radius = 0.55 + float(i % 2) * 0.2
+		mesh.radius = 0.72 + float(i % 3) * 0.22
 		mesh.height = mesh.radius * 2.0
 		bit.mesh = mesh
 		var mat := StandardMaterial3D.new()
@@ -2038,27 +2039,27 @@ func _spark(x: float, y: float) -> void:
 		mat.albedo_color = Color("#f6e2b8")
 		mat.emission_enabled = true
 		mat.emission = Color("#f6e2b8")
-		mat.emission_energy_multiplier = 0.95
+		mat.emission_energy_multiplier = 1.15
 		bit.material_override = mat
 		bit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var ang := float(i) * 1.4 + randf() * 0.3
-		bit.position = Vector3(x, 12.0, y)
+		var ang := float(i) * 0.78 + randf() * 0.3
+		bit.position = Vector3(x, 13.0, y)
 		_fx_root.add_child(bit)
 		_sprays.append({
 			"node": bit,
 			"age": 0.0,
-			"vx": cos(ang) * 14.0,
-			"vz": sin(ang) * 14.0,
-			"vy": 16.0 + float(i),
+			"vx": cos(ang) * 22.0,
+			"vz": sin(ang) * 22.0,
+			"vy": 20.0 + float(i),
 		})
 
 
 func _blood(x: float, y: float, hurt: bool) -> void:
-	var color := Color("#c43a32") if hurt else Color("#8e1c18")
-	for i in 5:
+	var color := Color("#c43a32") if hurt else Color("#7a1412")
+	for i in 9:
 		var bit := MeshInstance3D.new()
 		var mesh := SphereMesh.new()
-		mesh.radius = 1.1 + float(i % 3) * 0.35
+		mesh.radius = 1.45 + float(i % 3) * 0.45
 		mesh.height = mesh.radius * 2.0
 		bit.mesh = mesh
 		var mat := StandardMaterial3D.new()
@@ -2066,7 +2067,7 @@ func _blood(x: float, y: float, hurt: bool) -> void:
 		mat.albedo_color = color
 		mat.emission_enabled = true
 		mat.emission = color
-		mat.emission_energy_multiplier = 0.55
+		mat.emission_energy_multiplier = 0.42
 		bit.material_override = mat
 		bit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var ang := float(i) * 0.9 + randf() * 0.4
@@ -2081,6 +2082,24 @@ func _blood(x: float, y: float, hurt: bool) -> void:
 		})
 
 
+func _blood_pool(x: float, y: float) -> void:
+	var pool := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 6.2
+	mesh.bottom_radius = 6.8
+	mesh.height = 0.08
+	pool.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.16, 0.02, 0.02, 0.62)
+	pool.material_override = mat
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pool.position = Vector3(x, 0.25, y)
+	_fx_root.add_child(pool)
+	_sprays.append({"node": pool, "age": 0.0, "vx": 0.0, "vz": 0.0, "vy": 0.0, "pool": true})
+
+
 func _tick_sprays(dt: float) -> void:
 	var keep: Array = []
 	for entry in _sprays:
@@ -2088,15 +2107,18 @@ func _tick_sprays(dt: float) -> void:
 		var node: MeshInstance3D = entry["node"]
 		if not is_instance_valid(node):
 			continue
-		entry["vy"] = float(entry["vy"]) - 70.0 * dt
-		node.position.x += float(entry["vx"]) * dt
-		node.position.z += float(entry["vz"]) * dt
-		node.position.y = maxf(1.2, node.position.y + float(entry["vy"]) * dt)
+		var pool := bool(entry.get("pool", false))
+		if not pool:
+			entry["vy"] = float(entry["vy"]) - 70.0 * dt
+			node.position.x += float(entry["vx"]) * dt
+			node.position.z += float(entry["vz"]) * dt
+			node.position.y = maxf(1.2, node.position.y + float(entry["vy"]) * dt)
+		var life := 1.15 if pool else 0.46
 		var mat := node.material_override as StandardMaterial3D
 		if mat:
-			mat.albedo_color.a = clampf(1.0 - float(entry["age"]) / 0.38, 0.0, 1.0)
+			mat.albedo_color.a = clampf(1.0 - float(entry["age"]) / life, 0.0, 1.0)
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		if float(entry["age"]) < 0.38:
+		if float(entry["age"]) < life:
 			keep.append(entry)
 		else:
 			node.queue_free()

@@ -49,7 +49,9 @@ test("Godot nameplates stay single, stacked, and readable in a pack", () => {
   assert.match(world, /_land_hit/);
   assert.match(world, /swing_impact_due/);
   assert.match(world, /_held_hits/);
-  assert.match(data, /"gait": 0.72 if shambling else 1.0/);
+  assert.match(actor, /_dress_undead/);
+  assert.match(actor, /_recoil/);
+  assert.match(data, /"kit": "rect"/);
 });
 
 test("the browser still flashes hits and keeps walking through a swing", () => {

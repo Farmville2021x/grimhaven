@@ -256,13 +256,19 @@ function undeadLook(kind) {
   // Same bodies as the Godot client. kind is left off so enemies do not
   // play the summon Spawn clip when they first appear.
   if (kind === "barrow_wight" || kind === "bone_construct" || kind === "bound_thrall" || kind === "bog_dead") {
-    return { url: BONE_GOLEM_URL, rig: "boneGolem", height: 52, wash: 0x4e4840, key: `${BONE_GOLEM_URL}:${kind}` };
+    const hulk = kind === "bone_construct" ? 64 : kind === "barrow_wight" ? 58 : 54;
+    return { url: BONE_GOLEM_URL, rig: "boneGolem", height: hulk, wash: kind === "bog_dead" ? 0x4a5644 : 0x484440, key: `${BONE_GOLEM_URL}:${kind}` };
   }
   if (kind === "cage_dead" || kind === "crypt_dead" || kind === "kneeling_dead" || kind === "cave_dead") {
-    return { url: SKELETON_ARCHER_URL, rig: "skeletonArcher", height: 40, key: `${SKELETON_ARCHER_URL}:${kind}` };
+    const lurk = kind === "kneeling_dead" ? 36 : kind === "crypt_dead" ? 42 : 38;
+    return { url: SKELETON_ARCHER_URL, rig: "skeletonArcher", height: lurk, wash: kind === "cage_dead" ? 0x6a4034 : 0x4a5244, key: `${SKELETON_ARCHER_URL}:${kind}` };
   }
   const shambling = kind === "shambling_dead" || kind === "ghoul";
-  return { url: SKELETON_WARRIOR_URL, rig: "skeletonWarrior", height: shambling ? 39 : 43, gait: shambling ? 0.72 : 1, key: `${SKELETON_WARRIOR_URL}:${kind}` };
+  if (shambling) {
+    return { url: SKELETON_WARRIOR_URL, rig: "skeletonWarrior", height: kind === "ghoul" ? 34 : 36, gait: 0.68, wash: 0x7a4638, key: `${SKELETON_WARRIOR_URL}:${kind}` };
+  }
+  const tall = kind === "plague_knight" ? 48 : kind === "revenant" ? 45 : 42;
+  return { url: SKELETON_WARRIOR_URL, rig: "skeletonWarrior", height: tall, wash: kind === "plague_knight" ? 0x6a5040 : 0x7a6c58, key: `${SKELETON_WARRIOR_URL}:${kind}` };
 }
 
 export function lookForEnemy(kind) {

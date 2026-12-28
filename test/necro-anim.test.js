@@ -144,7 +144,9 @@ test("sheet frames, cast names, and minion looks stay specific", () => {
   assert.equal(yawForVelocity(0, 0), null);
 
   assert.equal(lookForEnemy("shambling_dead").url, "/models/skeleton_warrior.glb");
-  assert.equal(lookForEnemy("shambling_dead").gait, 0.72);
+  assert.equal(lookForEnemy("shambling_dead").gait, 0.68);
+  assert.equal(lookForEnemy("barrow_wight").height, 58);
+  assert.equal(lookForEnemy("ghoul").height, 34);
   assert.equal(lookForEnemy("barrow_wight").url, "/models/bone_golem.glb");
   assert.equal(lookForEnemy("cage_dead").url, "/models/skeleton_archer.glb");
   assert.equal(lookForEnemy("shambling_dead").kind, undefined);

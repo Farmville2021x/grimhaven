@@ -85,6 +85,7 @@ const uniqueIcons = copyTree("client/icons/uniques", "icons/uniques");
 const keptUniques = copyUniquesIntoProject();
 const paintedIcons = await exportItemIcons();
 const music = copyTree("client/assets/music", "music");
+const sfx = copyTree("client/assets/sfx", "sfx");
 const data = copyTree("data", "data");
 await dumpNorthRoadMap();
 
@@ -135,6 +136,7 @@ console.log(`  ui art:   ${uiArt} files from the dragon HUD and login branches`)
 console.log(`  icons:    ${icons} files, ${uniqueIcons} unique pictures, ${uniquePng} .png`);
 console.log(`  painted:  ${paintedIcons} item icons, ${keptUniques} unique pictures kept in godot/icons`);
 console.log(`  music:    ${music} files`);
+console.log(`  sfx:      ${sfx} files`);
 console.log(`  data:     ${data} files`);
 console.log(`  fonts:    ${fonts} files`);
 

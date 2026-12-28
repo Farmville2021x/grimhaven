@@ -263,11 +263,21 @@ func enemy_look(kind: String) -> Dictionary:
 		# Graveyard packs need more than one body. Hulks wear the golem,
 		# lurkers wear the hooded archer, and the rest wear the warrior.
 		if kind == "barrow_wight" or kind == "bone_construct" or kind == "bound_thrall" or kind == "bog_dead":
-			return {"path": model_file("bone_golem.glb"), "fallback": model_file("skeleton_warrior.glb"), "height": 52.0, "yaw": 0.0, "hide": [], "wash": Color(0.30, 0.28, 0.26)}
+			var hulk := 64.0 if kind == "bone_construct" else (58.0 if kind == "barrow_wight" else 54.0)
+			var iron := "helm_rect" if kind == "barrow_wight" or kind == "bone_construct" else "helm_spike"
+			var stone := Color(0.20, 0.19, 0.18) if kind != "bog_dead" else Color(0.24, 0.28, 0.22)
+			return {"path": model_file("bone_golem.glb"), "fallback": model_file("skeleton_warrior.glb"), "height": hulk, "yaw": 0.0, "hide": [], "wash": stone, "kit": "rect" if iron == "helm_rect" else "spike"}
 		if kind == "cage_dead" or kind == "crypt_dead" or kind == "kneeling_dead" or kind == "cave_dead":
-			return {"path": model_file("skeleton_archer.glb"), "fallback": model_file("skeleton_warrior.glb"), "height": 40.0, "yaw": 0.0, "hide": [], "wash": Color(0.42, 0.38, 0.34)}
+			var lurk_h := 36.0 if kind == "kneeling_dead" else (42.0 if kind == "crypt_dead" else 38.0)
+			var lurk_wash := Color(0.34, 0.22, 0.18) if kind == "cage_dead" else Color(0.26, 0.28, 0.24)
+			return {"path": model_file("skeleton_archer.glb"), "fallback": model_file("skeleton_warrior.glb"), "height": lurk_h, "yaw": 0.0, "hide": [], "wash": lurk_wash}
 		var shambling := kind == "shambling_dead" or kind == "ghoul"
-		return {"path": model_file("skeleton_warrior.glb"), "fallback": model_file("skeleton.glb"), "height": 39.0 if shambling else 43.0, "yaw": 0.0, "hide": [], "wash": Color(0.50, 0.42, 0.34) if shambling else Color(0.56, 0.50, 0.42), "gait": 0.72 if shambling else 1.0}
+		if shambling:
+			return {"path": model_file("skeleton_warrior.glb"), "fallback": model_file("skeleton.glb"), "height": 34.0 if kind == "ghoul" else 36.0, "yaw": 0.0, "hide": [], "wash": Color(0.46, 0.24, 0.18), "gait": 0.68, "kit": "round" if kind == "ghoul" else ""}
+		var kit := "round" if kind == "plague_knight" else ("spike" if kind == "revenant" else "round")
+		var wash := Color(0.40, 0.30, 0.24) if kind == "plague_knight" else Color(0.48, 0.42, 0.34)
+		var tall := 48.0 if kind == "plague_knight" else (45.0 if kind == "revenant" else 42.0)
+		return {"path": model_file("skeleton_warrior.glb"), "fallback": model_file("skeleton.glb"), "height": tall, "yaw": 0.0, "hide": [], "wash": wash, "kit": kit}
 	if CASTERS.has(kind):
 		return {"path": model_file("mage.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": [], "weapon_style": "magic"}
 	return {

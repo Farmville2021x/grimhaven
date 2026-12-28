@@ -39,11 +39,12 @@ func _draw() -> void:
 	var origin := Vector2((size.x - side) * 0.5, (size.y - side) * 0.5)
 	var center := origin + Vector2(side, side) * 0.5
 	var radius := side * 0.225
-	draw_circle(center, radius + 5.0, Color(0.015, 0.012, 0.01, 0.98))
-	draw_arc(center, radius + 3.2, 0, TAU, 48, Color(0.28, 0.22, 0.14, 0.95), 2.4, true)
-	var liquid := Color("#4a080e") if not mana else Color("#0a2454")
-	var deep := Color("#120204") if not mana else Color("#02050c")
-	var light := Color("#8e2c24") if not mana else Color("#2e6498")
+	draw_circle(center, radius + 8.0, Color(0.01, 0.008, 0.006, 0.98))
+	draw_arc(center, radius + 5.4, 0, TAU, 56, Color(0.16, 0.12, 0.08, 0.98), 4.2, true)
+	draw_arc(center, radius + 2.2, 0, TAU, 48, Color(0.42, 0.32, 0.18, 0.9), 1.6, true)
+	var liquid := Color("#32060a") if not mana else Color("#071a3c")
+	var deep := Color("#0c0102") if not mana else Color("#01040a")
+	var light := Color("#6e221c") if not mana else Color("#245888")
 	draw_circle(center, radius, deep)
 	if ratio > 0.01:
 		var inner := radius * 0.96
@@ -67,7 +68,7 @@ func _draw() -> void:
 		draw_circle(center + Vector2(-radius * 0.08, -radius * 0.38), radius * 0.06, Color(1, 1, 1, 0.16))
 	if _frame:
 		var frame_size := Vector2(side, side)
-		var iron := Color(0.56, 0.50, 0.42)
+		var iron := Color(0.42, 0.36, 0.28)
 		if mana:
 			draw_set_transform(origin + Vector2(side, 0), 0.0, Vector2(-1, 1))
 			draw_texture_rect(_frame, Rect2(Vector2.ZERO, frame_size), false, iron)

@@ -74,9 +74,10 @@ func _ready() -> void:
 		foe.set_bar(float(row["hp"]), GameData.rarity_color(str(row["rarity"])))
 		foe.play_pose(true, false, false)
 		world.add_child(foe)
-		if i == 0:
+		if i == 2:
 			foe.flash_hit()
 			_hit_sparks(world, focus.x + float(row["dx"]), focus.y + float(row["dy"]))
+			_hit_blood(world, focus.x + float(row["dx"]), focus.y + float(row["dy"]))
 		actors["e:%d" % i] = foe
 
 	var drops: Dictionary = {}
@@ -204,11 +205,40 @@ func _make_drop(drop: Dictionary) -> Node3D:
 	return root
 
 
-func _hit_sparks(world: Node3D, x: float, y: float) -> void:
-	for i in 4:
+func _hit_blood(world: Node3D, x: float, y: float) -> void:
+	var pool := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 6.4
+	disc.bottom_radius = 7.0
+	disc.height = 0.08
+	pool.mesh = disc
+	var pool_mat := StandardMaterial3D.new()
+	pool_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pool_mat.albedo_color = Color(0.16, 0.02, 0.02, 0.7)
+	pool_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pool.material_override = pool_mat
+	pool.position = Vector3(x, 0.3, y)
+	world.add_child(pool)
+	for i in 8:
 		var bit := MeshInstance3D.new()
 		var mesh := SphereMesh.new()
-		mesh.radius = 0.45 + float(i % 2) * 0.15
+		mesh.radius = 1.5 + float(i % 3) * 0.4
+		mesh.height = mesh.radius * 2.0
+		bit.mesh = mesh
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color("#7a1412")
+		bit.material_override = mat
+		var ang := float(i) * 0.8
+		bit.position = Vector3(x + cos(ang) * 6.0, 12.0 + float(i % 3), y + sin(ang) * 6.0)
+		world.add_child(bit)
+
+
+func _hit_sparks(world: Node3D, x: float, y: float) -> void:
+	for i in 8:
+		var bit := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.7 + float(i % 3) * 0.2
 		mesh.height = mesh.radius * 2.0
 		bit.mesh = mesh
 		var mat := StandardMaterial3D.new()
