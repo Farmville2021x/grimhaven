@@ -252,6 +252,25 @@ export function resolveClassLook(classId, stateOf) {
   };
 }
 
+function undeadLook(kind) {
+  // Same bodies as the Godot client. kind is left off so enemies do not
+  // play the summon Spawn clip when they first appear.
+  if (kind === "barrow_wight" || kind === "bone_construct" || kind === "bound_thrall" || kind === "bog_dead") {
+    const hulk = kind === "bone_construct" ? 64 : kind === "barrow_wight" ? 58 : 54;
+    return { url: BONE_GOLEM_URL, rig: "boneGolem", height: hulk, wash: kind === "bog_dead" ? 0x4a5644 : 0x484440, key: `${BONE_GOLEM_URL}:${kind}` };
+  }
+  if (kind === "cage_dead" || kind === "crypt_dead" || kind === "kneeling_dead" || kind === "cave_dead") {
+    const lurk = kind === "kneeling_dead" ? 36 : kind === "crypt_dead" ? 42 : 38;
+    return { url: SKELETON_ARCHER_URL, rig: "skeletonArcher", height: lurk, wash: kind === "cage_dead" ? 0x6a4034 : 0x4a5244, key: `${SKELETON_ARCHER_URL}:${kind}` };
+  }
+  const shambling = kind === "shambling_dead" || kind === "ghoul";
+  if (shambling) {
+    return { url: SKELETON_WARRIOR_URL, rig: "skeletonWarrior", height: kind === "ghoul" ? 34 : 36, gait: 0.68, wash: 0x7a4638, key: `${SKELETON_WARRIOR_URL}:${kind}` };
+  }
+  const tall = kind === "plague_knight" ? 48 : kind === "revenant" ? 45 : 42;
+  return { url: SKELETON_WARRIOR_URL, rig: "skeletonWarrior", height: tall, wash: kind === "plague_knight" ? 0x6a5040 : 0x7a6c58, key: `${SKELETON_WARRIOR_URL}:${kind}` };
+}
+
 export function lookForEnemy(kind) {
   if (kind === "crypt_warden") return { ...ACTORS.warden, key: ACTORS.warden.url };
   if (kind === "old_tom") return { ...ACTORS.reaver, height: 70, key: "old_tom" };
@@ -260,7 +279,7 @@ export function lookForEnemy(kind) {
   if (kind === "stone_gargoyle") return { procedural: "pillar", key: "pillar" };
   if (RATS.has(kind)) return { ...ACTORS.rat, key: ACTORS.rat.url };
   if (HOUNDS.has(kind)) return { ...ACTORS.hound, key: ACTORS.hound.url };
-  if (UNDEAD.has(kind)) return { ...ACTORS.skeleton, key: `${ACTORS.skeleton.url}:${kind}` };
+  if (UNDEAD.has(kind)) return undeadLook(kind);
   if (CASTERS.has(kind)) return { ...ACTORS.mage, key: `${ACTORS.mage.url}:caster` };
   if (BANDITS.has(kind)) return { ...ACTORS.bandit, key: ACTORS.bandit.url };
   return { ...ACTORS.bandit, key: `bandit:${kind}` };

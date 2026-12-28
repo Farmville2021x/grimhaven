@@ -21,40 +21,16 @@ func _ready() -> void:
 
 	var env := WorldEnvironment.new()
 	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
-	environment.fog_enabled = true
-	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	environment.ssao_enabled = true
-	environment.ssao_radius = 1.35
-	environment.ssao_intensity = 2.2
-	environment.glow_enabled = true
-	environment.glow_intensity = 0.52
-	environment.glow_bloom = 0.11
-	environment.glow_hdr_threshold = 0.70
-	var mood := GameData.zone_mood("grimhaven", "kit")
-	environment.background_color = mood["fog"]
-	environment.fog_light_color = mood["fog"]
-	environment.fog_density = float(mood["density"]) * 1.2
-	environment.ambient_light_color = mood["sky"]
-	environment.ambient_light_energy = float(mood["fill"]) * 0.82
 	env.environment = environment
 	world.add_child(env)
 
 	var sun := DirectionalLight3D.new()
-	sun.shadow_enabled = true
-	sun.light_color = mood["sun"]
-	sun.light_energy = float(mood["sun_energy"])
-	sun.rotation_degrees = Vector3(-42, 48, 0)
-	sun.shadow_blur = 0.28
 	sun.directional_shadow_max_distance = 980.0
 	world.add_child(sun)
 	var fill := DirectionalLight3D.new()
-	fill.light_color = mood["ground"]
-	fill.light_energy = float(mood["fill"]) * 0.42
 	fill.rotation_degrees = Vector3(-30, 210, 0)
 	world.add_child(fill)
+	GameData.apply_zone_look(environment, sun, fill, "grimhaven", "kit")
 
 	var built := GrimMapBuilder.new().build(map)
 	world.add_child(built)

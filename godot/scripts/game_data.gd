@@ -260,7 +260,24 @@ func enemy_look(kind: String) -> Dictionary:
 	if HOUNDS.has(kind):
 		return {"path": model_file("hound.glb"), "fallback": "", "height": 22.0, "yaw": PI, "hide": []}
 	if UNDEAD.has(kind):
-		return {"path": model_file("skeleton.glb"), "fallback": "", "height": 40.0, "yaw": 0.0, "hide": []}
+		# Graveyard packs need more than one body. Hulks wear the golem,
+		# lurkers wear the hooded archer, and the rest wear the warrior.
+		if kind == "barrow_wight" or kind == "bone_construct" or kind == "bound_thrall" or kind == "bog_dead":
+			var hulk := 64.0 if kind == "bone_construct" else (58.0 if kind == "barrow_wight" else 54.0)
+			var iron := "helm_rect" if kind == "barrow_wight" or kind == "bone_construct" else "helm_spike"
+			var stone := Color(0.20, 0.19, 0.18) if kind != "bog_dead" else Color(0.24, 0.28, 0.22)
+			return {"path": model_file("bone_golem.glb"), "fallback": model_file("skeleton_warrior.glb"), "height": hulk, "yaw": 0.0, "hide": [], "wash": stone, "kit": "rect" if iron == "helm_rect" else "spike"}
+		if kind == "cage_dead" or kind == "crypt_dead" or kind == "kneeling_dead" or kind == "cave_dead":
+			var lurk_h := 36.0 if kind == "kneeling_dead" else (42.0 if kind == "crypt_dead" else 38.0)
+			var lurk_wash := Color(0.34, 0.22, 0.18) if kind == "cage_dead" else Color(0.26, 0.28, 0.24)
+			return {"path": model_file("skeleton_archer.glb"), "fallback": model_file("skeleton_warrior.glb"), "height": lurk_h, "yaw": 0.0, "hide": [], "wash": lurk_wash}
+		var shambling := kind == "shambling_dead" or kind == "ghoul"
+		if shambling:
+			return {"path": model_file("skeleton_warrior.glb"), "fallback": model_file("skeleton.glb"), "height": 34.0 if kind == "ghoul" else 36.0, "yaw": 0.0, "hide": [], "wash": Color(0.46, 0.24, 0.18), "gait": 0.68, "kit": "round" if kind == "ghoul" else ""}
+		var kit := "round" if kind == "plague_knight" else ("spike" if kind == "revenant" else "round")
+		var wash := Color(0.40, 0.30, 0.24) if kind == "plague_knight" else Color(0.48, 0.42, 0.34)
+		var tall := 48.0 if kind == "plague_knight" else (45.0 if kind == "revenant" else 42.0)
+		return {"path": model_file("skeleton_warrior.glb"), "fallback": model_file("skeleton.glb"), "height": tall, "yaw": 0.0, "hide": [], "wash": wash, "kit": kit}
 	if CASTERS.has(kind):
 		return {"path": model_file("mage.glb"), "fallback": "", "height": FIGHTER, "yaw": 0.0, "hide": [], "weapon_style": "magic"}
 	return {
@@ -295,36 +312,36 @@ func rarity_color(rarity: String) -> Color:
 func beam_height(rarity: String) -> float:
 	match rarity:
 		"magic":
-			return 78.0
+			return 52.0
 		"rare":
-			return 120.0
+			return 74.0
 		"unique":
-			return 190.0
+			return 108.0
 		_:
-			return 42.0
+			return 30.0
 
 
 func zone_mood(zone_id: String, art: String) -> Dictionary:
 	var key := art if art != "" else zone_id
 	match key:
 		"kit", "grimhaven":
-			return _mood(Color("#243140"), 0.00105, Color("#6a7e96"), Color("#3a3228"), Color("#c5d4e6"), 1.08, 0.78, true)
+			return _mood(Color("#1a1614"), 0.00118, Color("#8a7460"), Color("#2c241c"), Color("#e8d2b0"), 1.12, 0.70, true)
 		"graveyard":
-			return _mood(Color("#243444"), 0.00105, Color("#8aa0b4"), Color("#3a3228"), Color("#c5d4e6"), 1.12, 0.82, false)
+			return _mood(Color("#1c2224"), 0.00088, Color("#a8b0b4"), Color("#3c342a"), Color("#f0e2cc"), 1.28, 0.96, false)
 		"road", "north_road":
-			return _mood(Color("#243848"), 0.00098, Color("#b4c8dc"), Color("#2c2822"), Color("#d0deee"), 1.22, 0.96, false)
+			return _mood(Color("#161c24"), 0.00112, Color("#8aa0b4"), Color("#241e18"), Color("#d4c8b4"), 1.16, 0.74, false)
 		"crypt":
-			return _mood(Color("#141c26"), 0.00105, Color("#8aa0b8"), Color("#241c16"), Color("#c5d0de"), 0.82, 0.64, false)
+			return _mood(Color("#10141a"), 0.00118, Color("#7a8898"), Color("#241c16"), Color("#d0c4b0"), 0.88, 0.70, false)
 		"barrow", "barrow_downs":
-			return _mood(Color("#243444"), 0.00135, Color("#9aadc0"), Color("#2a241c"), Color("#d0dae6"), 1.10, 0.92, false)
+			return _mood(Color("#14181c"), 0.00142, Color("#7e8c9a"), Color("#241e18"), Color("#d0c8b8"), 1.06, 0.72, false)
 		"mill", "drowned_mill":
-			return _mood(Color("#2a3330"), 0.00048, Color("#d2c4ae"), Color("#3a2c20"), Color("#ffe2c4"), 1.08, 1.0, false)
+			return _mood(Color("#1c221e"), 0.00072, Color("#b8a890"), Color("#2c2218"), Color("#f0d4b0"), 1.04, 0.82, false)
 		"gallows", "gallows_road", "gibbet_fields":
-			return _mood(Color("#1c2630"), 0.00132, Color("#96a8b8"), Color("#241c16"), Color("#c3d0de"), 1.05, 0.92, false)
+			return _mood(Color("#14181e"), 0.00142, Color("#7e8c9a"), Color("#221c16"), Color("#cfc4b4"), 1.02, 0.74, false)
 		"chapel", "hanged_chapel", "pilgrims_rest":
-			return _mood(Color("#241c28"), 0.0014, Color("#b0a0c0"), Color("#2a221c"), Color("#e4d4c0"), 0.9, 0.7, false)
+			return _mood(Color("#18141c"), 0.00148, Color("#9a8aa4"), Color("#241c18"), Color("#e0ccb4"), 0.92, 0.66, false)
 		_:
-			return _mood(Color("#243848"), 0.00105, Color("#a4c4ec"), Color("#3a3026"), Color("#b7d4f4"), 1.05, 0.85, false)
+			return _mood(Color("#161c24"), 0.00118, Color("#8aa0b4"), Color("#2a241c"), Color("#d4c8b4"), 1.04, 0.72, false)
 
 
 func _mood(fog: Color, density: float, sky: Color, ground: Color, sun: Color, sun_energy: float, fill: float, town: bool) -> Dictionary:
@@ -339,6 +356,149 @@ func _mood(fog: Color, density: float, sky: Color, ground: Color, sun: Color, su
 		"town": town,
 		"cam_dist": CAM_DIST_TOWN if town else CAM_DIST_WILD,
 	}
+
+
+func apply_zone_look(environment: Environment, sun: DirectionalLight3D, fill: DirectionalLight3D, zone_id: String, art: String) -> void:
+	if environment == null:
+		return
+	var mood := zone_mood(zone_id, art)
+	var town := bool(mood.get("town", false))
+	var key := art if art != "" else zone_id
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = mood["fog"]
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = mood["sky"]
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	environment.fog_light_color = mood["fog"]
+	environment.fog_density = float(mood["density"])
+	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	environment.glow_enabled = true
+	environment.ssao_enabled = true
+	environment.adjustment_enabled = true
+	environment.adjustment_contrast = 1.08
+	environment.adjustment_saturation = 0.92
+	environment.adjustment_brightness = 1.02
+	if sun:
+		sun.light_color = mood["sun"]
+		sun.light_energy = float(mood["sun_energy"])
+		sun.shadow_enabled = true
+	if fill:
+		fill.light_color = mood["ground"]
+	if town:
+		environment.ssao_radius = 1.35
+		environment.ssao_intensity = 2.3
+		environment.ambient_light_energy = float(mood["fill"]) * 0.78
+		environment.glow_intensity = 0.56
+		environment.glow_bloom = 0.12
+		environment.glow_hdr_threshold = 0.68
+		if sun:
+			sun.rotation_degrees = Vector3(-42, 48, 0)
+			sun.shadow_blur = 0.28
+		if fill:
+			fill.light_energy = float(mood["fill"]) * 0.38
+	elif key == "graveyard" or zone_id == "graveyard":
+		environment.ssao_radius = 1.25
+		environment.ssao_intensity = 1.9
+		environment.ambient_light_energy = float(mood["fill"]) * 0.98
+		environment.glow_intensity = 0.42
+		environment.glow_bloom = 0.08
+		environment.glow_hdr_threshold = 0.78
+		environment.adjustment_brightness = 1.04
+		if sun:
+			sun.rotation_degrees = Vector3(-36, 42, 0)
+			sun.shadow_blur = 0.28
+			sun.directional_shadow_max_distance = 980.0
+		if fill:
+			fill.light_energy = float(mood["fill"]) * 0.48
+	elif key == "road" or zone_id == "north_road":
+		environment.ssao_radius = 1.4
+		environment.ssao_intensity = 2.5
+		environment.ambient_light_energy = float(mood["fill"]) * 0.76
+		environment.glow_intensity = 0.58
+		environment.glow_bloom = 0.13
+		environment.glow_hdr_threshold = 0.64
+		if sun:
+			sun.rotation_degrees = Vector3(-28, 48, 0)
+			sun.shadow_blur = 0.22
+			sun.directional_shadow_max_distance = 980.0
+		if fill:
+			fill.light_energy = float(mood["fill"]) * 0.24
+	elif key == "barrow" or zone_id == "barrow_downs":
+		environment.ssao_radius = 1.45
+		environment.ssao_intensity = 2.6
+		environment.ambient_light_energy = float(mood["fill"]) * 0.78
+		environment.glow_intensity = 0.58
+		environment.glow_bloom = 0.13
+		environment.glow_hdr_threshold = 0.64
+		if sun:
+			sun.rotation_degrees = Vector3(-26, 42, 0)
+			sun.shadow_blur = 0.24
+			sun.directional_shadow_max_distance = 980.0
+		if fill:
+			fill.light_energy = float(mood["fill"]) * 0.22
+	elif key == "crypt" or zone_id == "crypt":
+		environment.ssao_radius = 1.45
+		environment.ssao_intensity = 2.6
+		environment.ambient_light_energy = float(mood["fill"]) * 0.76
+		environment.glow_intensity = 0.68
+		environment.glow_bloom = 0.15
+		environment.glow_hdr_threshold = 0.54
+		if sun:
+			sun.rotation_degrees = Vector3(-52, 28, 0)
+			sun.shadow_blur = 0.34
+			sun.light_energy = float(mood["sun_energy"]) * 0.88
+		if fill:
+			fill.light_energy = float(mood["fill"]) * 0.30
+	elif key == "mill" or zone_id == "drowned_mill":
+		environment.ssao_radius = 1.4
+		environment.ssao_intensity = 2.4
+		environment.ambient_light_energy = float(mood["fill"]) * 0.70
+		environment.glow_intensity = 0.58
+		environment.glow_bloom = 0.13
+		environment.glow_hdr_threshold = 0.64
+		if sun:
+			sun.rotation_degrees = Vector3(-36, 40, 0)
+			sun.shadow_blur = 0.26
+		if fill:
+			fill.light_energy = float(mood["fill"]) * 0.28
+	elif key == "gallows" or zone_id == "gallows_road" or zone_id == "gibbet_fields":
+		environment.ssao_radius = 1.42
+		environment.ssao_intensity = 2.5
+		environment.ambient_light_energy = float(mood["fill"]) * 0.64
+		environment.glow_intensity = 0.56
+		environment.glow_bloom = 0.12
+		environment.glow_hdr_threshold = 0.66
+		if sun:
+			sun.rotation_degrees = Vector3(-30, 46, 0)
+			sun.shadow_blur = 0.24
+		if fill:
+			fill.light_energy = float(mood["fill"]) * 0.24
+	else:
+		environment.ssao_radius = 1.4
+		environment.ssao_intensity = 2.4
+		environment.ambient_light_energy = float(mood["fill"]) * 0.66
+		environment.glow_intensity = 0.54
+		environment.glow_bloom = 0.12
+		environment.glow_hdr_threshold = 0.68
+		if sun:
+			sun.rotation_degrees = Vector3(-40, 36, 0)
+			sun.shadow_blur = 0.28
+		if fill:
+			fill.light_energy = float(mood["fill"]) * 0.26
+
+
+func lantern_look(zone_id: String, art: String) -> Dictionary:
+	var key := art if art != "" else zone_id
+	if key == "kit" or zone_id == "grimhaven":
+		return {"color": Color("#ffc090"), "energy": 0.0, "range": 80.0}
+	if key == "crypt" or zone_id == "crypt":
+		return {"color": Color("#d8c8b0"), "energy": 2.1, "range": 150.0}
+	if key == "graveyard" or zone_id == "graveyard":
+		return {"color": Color("#e8d4b4"), "energy": 1.85, "range": 168.0}
+	if key == "mill" or zone_id == "drowned_mill":
+		return {"color": Color("#e4d2b8"), "energy": 1.7, "range": 150.0}
+	return {"color": Color("#d4c8b8"), "energy": 1.85, "range": 155.0}
 
 
 func ground_texture(tile: int, art: String) -> String:

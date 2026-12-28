@@ -109,6 +109,7 @@ func _ready() -> void:
 	_root.add_child(_mana)
 
 	_life_tray = _tray()
+	_life_tray.modulate = Color(0.46, 0.42, 0.36)
 	_root.add_child(_life_tray)
 	var life_box := VBoxContainer.new()
 	life_box.add_theme_constant_override("separation", 4)
@@ -131,6 +132,7 @@ func _ready() -> void:
 		_flask_buttons.append(flask)
 
 	_mana_tray = _tray()
+	_mana_tray.modulate = Color(0.46, 0.42, 0.36)
 	_root.add_child(_mana_tray)
 	var mana_box := HBoxContainer.new()
 	mana_box.add_theme_constant_override("separation", 4)
@@ -150,6 +152,7 @@ func _ready() -> void:
 		var btn := Button.new()
 		btn.text = hints[i]
 		btn.custom_minimum_size = Vector2(48, 52)
+		btn.expand_icon = true
 		_style_slot(btn)
 		btn.focus_mode = Control.FOCUS_NONE
 		_bind_skill(btn, i)
@@ -532,11 +535,15 @@ func _paint_skills(bar) -> void:
 			row = bar[i]
 		var skill := str(row.get("name", ""))
 		if skill == "":
+			btn.icon = null
 			btn.text = hints[i]
 			btn.modulate = Color(1, 1, 1, 0.65)
 		else:
 			var cd := int(row.get("cooldownRemainingMs", 0))
-			btn.text = hints[i] if cd <= 50 else "%0.1f" % (float(cd) / 1000.0)
+			var gem := {"type": "gem", "gemId": str(row.get("gemId", "")), "kind": "skill", "name": skill}
+			btn.icon = GameData.item_icon(gem)
+			btn.expand_icon = true
+			btn.text = "" if btn.icon and cd <= 50 else (hints[i] if cd <= 50 else "%0.1f" % (float(cd) / 1000.0))
 			btn.tooltip_text = skill
 			btn.modulate = Color(1, 1, 1, 0.55) if not bool(row.get("usable", true)) else Color.WHITE
 
@@ -801,19 +808,19 @@ func _tray() -> PanelContainer:
 
 func _style_slot(button: Button) -> void:
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color("#120e0b")
-	box.border_color = Color("#b8924e")
-	box.border_width_top = 1
-	box.border_width_left = 1
-	box.border_width_bottom = 1
-	box.border_width_right = 1
+	box.bg_color = Color("#040302")
+	box.border_color = Color("#3a2c1a")
+	box.border_width_top = 3
+	box.border_width_left = 3
+	box.border_width_bottom = 3
+	box.border_width_right = 3
 	box.content_margin_left = 4
 	box.content_margin_right = 4
 	box.content_margin_top = 4
 	box.content_margin_bottom = 4
 	button.add_theme_stylebox_override("normal", box)
 	var hover := box.duplicate() as StyleBoxFlat
-	hover.border_color = Color("#f0d090")
+	hover.border_color = Color("#c4a46a")
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", box)
 	button.add_theme_color_override("font_color", Color("#f0e2c4"))

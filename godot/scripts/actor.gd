@@ -70,6 +70,16 @@ var _title_color := Color("#f3e6c8")
 var _spawning := false
 var _spawn_hold := 0.0
 var _minion_attack_hold := 0.0
+var _flash := 0.0
+var _flash_mats: Array = []
+var _flash_emit: Array = []
+var _flash_energy: Array = []
+var _grim_tinted := false
+var _enemy_wash := Color(0.58, 0.52, 0.44)
+var _gait_scale := 1.0
+var _flash_stamp := 0
+var _recoil := 0.0
+var _undead_kit := ""
 
 
 func setup(look: Dictionary, title: String, models: GrimModels) -> void:
@@ -80,6 +90,10 @@ func setup(look: Dictionary, title: String, models: GrimModels) -> void:
 	_class_id = str(look.get("class_id", ""))
 	_weapon_style = str(look.get("weapon_style", GrimWeapons.class_style(_class_id)))
 	_kind = str(look.get("kind", "player" if _class_id != "" else "enemy"))
+	if look.get("wash") is Color:
+		_enemy_wash = look.get("wash")
+	_gait_scale = clampf(float(look.get("gait", 1.0)), 0.55, 1.15)
+	_undead_kit = str(look.get("kit", ""))
 	_visual = models.spawn_look(look)
 	add_child(_visual)
 	_model_scale = _visual.scale.x if _visual else 1.0
@@ -108,6 +122,7 @@ func setup(look: Dictionary, title: String, models: GrimModels) -> void:
 		if font is Font:
 			_name_label.font = font
 	add_child(_name_label)
+	_name_label.visible = false
 	_build_bar()
 	_place_chrome()
 	_play_gait("idle", 1.0)
@@ -117,8 +132,13 @@ func set_kind(kind: String, boss: bool = false) -> void:
 	_kind = kind
 	_boss = boss
 	_bar_always = kind == "enemy" or kind == "minion"
+	if kind == "enemy" and not _grim_tinted:
+		_tint_enemy()
+		_dress_undead()
 	_place_chrome()
 	_refresh_bar_visibility()
+	if _name_label:
+		_name_label.visible = false
 
 
 func set_title(title: String, color: Color = Color("#f3e6c8")) -> void:
@@ -144,6 +164,39 @@ func set_local(on: bool) -> void:
 
 func set_speed(speed: float) -> void:
 	_speed_override = maxf(0.0, speed)
+
+
+func flash_hit() -> void:
+	_flash = 0.22
+	_flash_stamp = Time.get_ticks_msec()
+	_ensure_flash_mats()
+	_paint_flash()
+	if _kind == "enemy" or _kind == "minion":
+		_recoil = 0.16
+
+
+func flashed_recently() -> bool:
+	return Time.get_ticks_msec() - _flash_stamp < 180
+
+
+func is_swinging() -> bool:
+	return _attacking and not _dead
+
+
+func swing_impact_due() -> bool:
+	if not _attacking or _anim == null:
+		return true
+	var chosen := _clip_attack if _clip_attack != "" else _pick_attack()
+	if chosen == "" or not _anim.has_animation(chosen):
+		return true
+	var clip := _anim.get_animation(chosen)
+	if clip == null or clip.length <= 0.01:
+		return true
+	return _anim.current_animation_position >= clip.length * 0.38
+
+
+func name_label_3d_visible() -> bool:
+	return _name_label != null and _name_label.visible
 
 
 func hide_life() -> void:
@@ -195,9 +248,11 @@ func wants_chrome() -> bool:
 
 
 func chrome_anchor() -> Vector3:
-	if _bar_root:
+	if _bar_root and _bar_root.is_inside_tree():
 		return _bar_root.global_position
-	return global_position + Vector3(0, _head + 4.0, 0)
+	if is_inside_tree():
+		return global_position + Vector3(0, _head + 4.0, 0)
+	return Vector3(0, _head + 4.0, 0)
 
 
 func push_server(x: float, y: float, facing: float) -> void:
@@ -331,6 +386,7 @@ func apply_gear(visual: Dictionary, off_visual: Dictionary, flask_visual: Dictio
 	if key == _gear_key:
 		return
 	_gear_key = key
+	_clear_flash_mats()
 	_weapon_style = resolved
 	_clip_attack = ""
 	_clear_unique()
@@ -416,6 +472,11 @@ func _process(dt: float) -> void:
 	_skill_hold = maxf(0.0, _skill_hold - dt)
 	_spawn_hold = maxf(0.0, _spawn_hold - dt)
 	_minion_attack_hold = maxf(0.0, _minion_attack_hold - dt)
+	if _name_label and _name_label.visible:
+		_name_label.visible = false
+	if _flash > 0.0:
+		_flash = maxf(0.0, _flash - dt)
+		_paint_flash()
 	if _spawning and _spawn_hold <= 0.0:
 		_spawning = false
 	if not _local and _blend < 1.0:
@@ -423,8 +484,13 @@ func _process(dt: float) -> void:
 		global_position = _from.lerp(_to, _blend)
 	_facing = damp_angle(_facing, _facing_target, 12.0 if _attacking else 8.4, dt)
 	rotation.y = yaw_for_facing(_facing, model_yaw)
+	if _recoil > 0.0:
+		_recoil = maxf(0.0, _recoil - dt)
+		if _anim and (_kind == "enemy" or _kind == "minion"):
+			_anim.speed_scale = 0.06 if _recoil > 0.07 else maxf(_rate_applied, 0.2)
 	if _visual:
-		_visual.position = Vector3.ZERO
+		var kick := 7.0 * clampf(_recoil / 0.16, 0.0, 1.0) if _recoil > 0.0 else 0.0
+		_visual.position = Vector3(0.0, 0.0, -kick)
 	_measure_speed(dt)
 	_tick_bar(dt)
 	_near = _is_near()
@@ -483,9 +549,9 @@ func _drive_locomotion(speed: float) -> void:
 	_gait = pick_gait(speed, _gait, walk_n, run_n)
 	var rate := 1.0
 	if _gait == "walk":
-		rate = play_rate(speed, walk_n)
+		rate = play_rate(speed, walk_n) * _gait_scale
 	elif _gait == "run":
-		rate = play_rate(speed, run_n)
+		rate = play_rate(speed, run_n) * _gait_scale
 	_play_gait(_gait, rate)
 
 
@@ -983,3 +1049,138 @@ static func play_idle(player: AnimationPlayer, style: String) -> void:
 		return
 	if anims.size() > 0:
 		player.play(anims[0])
+
+
+func _ensure_flash_mats() -> void:
+	if _flash_mats.size() > 0 or _visual == null:
+		return
+	_collect_flash_mats(_visual, false)
+
+
+func _collect_flash_mats(node: Node, under_unique: bool) -> void:
+	var unique := under_unique or str(node.name).begins_with("unique_") or node.has_meta("unique_model")
+	if not unique and node is MeshInstance3D:
+		var mesh := node as MeshInstance3D
+		if mesh.mesh != null:
+			for i in mesh.mesh.get_surface_count():
+				var src := mesh.get_active_material(i)
+				if src is StandardMaterial3D:
+					var copy := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+					mesh.set_surface_override_material(i, copy)
+					_flash_mats.append(copy)
+					_flash_emit.append(copy.emission)
+					_flash_energy.append(copy.emission_energy_multiplier if copy.emission_enabled else 0.0)
+	for child in node.get_children():
+		_collect_flash_mats(child, unique)
+
+
+func _paint_flash() -> void:
+	var on := _flash > 0.0
+	var punch := clampf(_flash / 0.18, 0.0, 1.0)
+	for i in _flash_mats.size():
+		var mat: StandardMaterial3D = _flash_mats[i]
+		if mat == null:
+			continue
+		if on:
+			mat.emission_enabled = true
+			mat.emission = Color("#ffe7c4")
+			mat.emission_energy_multiplier = 1.45 * punch
+		else:
+			mat.emission = _flash_emit[i]
+			mat.emission_energy_multiplier = float(_flash_energy[i])
+			mat.emission_enabled = float(_flash_energy[i]) > 0.0
+
+
+func _clear_flash_mats() -> void:
+	_flash = 0.0
+	_paint_flash()
+	_flash_mats.clear()
+	_flash_emit.clear()
+	_flash_energy.clear()
+
+
+func _dress_undead() -> void:
+	if _undead_kit == "" or _skel == null or _models == null:
+		return
+	var knight := _models.instantiate("res://assets/models/kaykit_knight.glb")
+	if knight == null:
+		return
+	var shield := ""
+	if _undead_kit.contains("rect"):
+		shield = "Rectangle_Shield"
+	elif _undead_kit.contains("spike"):
+		shield = "Spike_Shield"
+	elif _undead_kit.contains("round"):
+		shield = "Round_Shield"
+	if shield != "":
+		_wear_piece(knight, shield, "forearm_L", Vector3(0.12, 0.02, 0.08), Vector3(0.2, 1.4, 0.4), 0.62)
+	knight.queue_free()
+
+
+func _wear_piece(source: Node, piece_name: String, bone_name: String, offset: Vector3, tilt: Vector3, piece_scale: float) -> void:
+	var found := source.find_child(piece_name, true, false)
+	if found == null or not (found is Node3D):
+		return
+	var bone := _skel.find_bone(bone_name)
+	if bone < 0:
+		return
+	var piece := (found as Node3D).duplicate() as Node3D
+	piece.name = "undead_" + piece_name
+	_darken_piece(piece)
+	var attach := BoneAttachment3D.new()
+	attach.name = "undead_" + bone_name + "_" + piece_name
+	attach.bone_idx = bone
+	_skel.add_child(attach)
+	piece.position = offset
+	piece.rotation = tilt
+	piece.scale = Vector3.ONE * piece_scale
+	attach.add_child(piece)
+
+
+func _darken_piece(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh := node as MeshInstance3D
+		if mesh.mesh != null:
+			for i in mesh.mesh.get_surface_count():
+				var src := mesh.get_active_material(i)
+				if src is BaseMaterial3D:
+					var copy := (src as BaseMaterial3D).duplicate() as BaseMaterial3D
+					copy.albedo_color = copy.albedo_color * Color(0.22, 0.18, 0.14, 1.0)
+					copy.roughness = maxf(copy.roughness, 0.78)
+					copy.metallic = minf(maxf(copy.metallic, 0.18), 0.42)
+					mesh.set_surface_override_material(i, copy)
+	for child in node.get_children():
+		_darken_piece(child)
+
+
+func _tint_enemy() -> void:
+	if _visual == null:
+		return
+	_grim_tinted = true
+	_clear_flash_mats()
+	_tint_enemy_node(_visual)
+
+
+func _tint_enemy_node(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh := node as MeshInstance3D
+		var glow := str(mesh.name).to_lower().contains("glow") or str(mesh.name).to_lower().contains("eye")
+		if mesh.mesh != null:
+			for i in mesh.mesh.get_surface_count():
+				var src := mesh.get_active_material(i)
+				if src is BaseMaterial3D:
+					var copy := (src as BaseMaterial3D).duplicate() as BaseMaterial3D
+					if glow or copy.emission_enabled:
+						copy.albedo_color = Color(0.16, 0.05, 0.04, 1.0)
+						copy.emission_enabled = true
+						copy.emission = Color("#7a2418")
+						copy.emission_energy_multiplier = 0.42
+						copy.roughness = 0.7
+					else:
+						copy.albedo_color = copy.albedo_color * Color(_enemy_wash.r, _enemy_wash.g, _enemy_wash.b, 1.0)
+						copy.albedo_color.a = 1.0
+						copy.roughness = maxf(copy.roughness, 0.84)
+						copy.metallic = minf(copy.metallic, 0.06)
+					mesh.set_surface_override_material(i, copy)
+	for child in node.get_children():
+		_tint_enemy_node(child)

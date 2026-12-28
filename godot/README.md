@@ -51,7 +51,7 @@ Install [Godot 4.4](https://godotengine.org/download) (4.3 also opens the projec
 node godot/sync-assets.mjs
 ```
 
-That copies `client/models`, `client/models/uniques`, `client/icons`, `client/icons/uniques`, `client/textures`, `client/assets/music`, `client/fonts`, and `data/` into `godot/assets/`. The copy step also unpacks the Meshopt models, and the unique models that store pictures as WebP, so Godot can read them. The originals in `client/` are not changed. Run `npm install` once before the first copy so that unpacker is present. Then open `godot/project.godot` in Godot and press Play.
+That copies `client/models`, `client/models/uniques`, `client/icons`, `client/icons/uniques`, `client/textures`, `client/assets/music`, `client/assets/sfx`, `client/fonts`, and `data/` into `godot/assets/`. The copy step also unpacks the Meshopt models, and the unique models that store pictures as WebP, so Godot can read them. The originals in `client/` are not changed. Run `npm install` once before the first copy so that unpacker is present. Then open `godot/project.godot` in Godot and press Play.
 
 If you add or replace a model or a music file, run that same command again before you play.
 

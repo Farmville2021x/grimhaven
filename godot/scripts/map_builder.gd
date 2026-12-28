@@ -38,6 +38,7 @@ func build(map: Dictionary) -> Node3D:
 		root.add_child(_barrow_scatter(map))
 	if _art == "kit":
 		root.add_child(_town_scatter(map))
+		root.add_child(_town_dress(map))
 	if _art == "crypt":
 		root.add_child(_crypt_scatter(map))
 	root.add_child(_props(map))
@@ -1329,6 +1330,35 @@ func _barrow_mound_growth(root: Node3D, map: Dictionary) -> void:
 
 func _town_anchor(model_name: String) -> bool:
 	return model_name.begins_with("tree_") or model_name.begins_with("rock_") or model_name.begins_with("bush_") or model_name.begins_with("house_") or model_name == "inn" or model_name == "chapel" or model_name == "town_wall" or model_name == "town_gate" or model_name == "well" or model_name == "market_stall" or model_name == "road_beech" or model_name == "road_alder" or model_name.begins_with("road_rock")
+
+
+func _town_dress(map: Dictionary) -> Node3D:
+	# Extra square dressing. These pieces are visual only, so the walkable
+	# plaza and the realistic town buildings stay as they are.
+	var root := Node3D.new()
+	root.name = "TownDress"
+	var well := _town_prop(map, "well")
+	var wx := float(well.get("x", 856.0))
+	var wy := float(well.get("y", 826.0))
+	var spots := [
+		{"model": "town_brazier", "x": wx - 92.0, "y": wy - 48.0, "yaw": 0.3},
+		{"model": "town_brazier", "x": wx + 96.0, "y": wy - 40.0, "yaw": 1.1},
+		{"model": "town_brazier", "x": wx - 70.0, "y": wy + 88.0, "yaw": 2.2},
+		{"model": "town_barrel", "x": wx - 118.0, "y": wy + 18.0, "yaw": 0.4, "scale": 0.92},
+		{"model": "town_barrel", "x": wx - 104.0, "y": wy + 36.0, "yaw": 1.3, "scale": 0.84},
+		{"model": "town_crate", "x": wx + 112.0, "y": wy + 28.0, "yaw": 0.7, "scale": 0.9},
+		{"model": "town_crate", "x": wx + 128.0, "y": wy + 12.0, "yaw": 1.6, "scale": 0.78},
+		{"model": "cart_broken", "x": wx + 36.0, "y": wy + 118.0, "yaw": 0.8, "scale": 0.85},
+		{"model": "town_banner", "x": wx - 48.0, "y": wy - 108.0, "yaw": 0.2},
+		{"model": "town_banner", "x": wx + 58.0, "y": wy - 112.0, "yaw": -0.3},
+		{"model": "town_barrel", "x": wx + 78.0, "y": wy + 96.0, "yaw": 2.4, "scale": 0.88},
+		{"model": "town_crate", "x": wx - 130.0, "y": wy - 16.0, "yaw": 0.5, "scale": 0.86},
+	]
+	for prop in spots:
+		_spawn_single(root, prop)
+		if str(prop.get("model", "")) == "town_brazier":
+			_attach_prop_fx(root, prop)
+	return root
 
 
 func _town_scatter(map: Dictionary) -> Node3D:
