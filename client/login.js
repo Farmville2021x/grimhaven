@@ -1,12 +1,13 @@
 // Login, the character book, and the first class choice.
 // Builds its own screens so the game page underneath can be restyled freely.
 
+import { RETRY_COPY } from "/shared/reconnect.js";
 import { assetUrl } from "./asset-url.js";
 import { classIcon } from "./charicons.js";
 import { mountCharStage } from "./charstage.js";
 import { mountTree } from "./tree.js";
 
-export function bootProgression({ state, connect, ui, unlock }) {
+export function bootProgression({ state, connect, ui, unlock, onRetry }) {
   const stage = mountCharStage();
   const tree = mountTree({
     send(msg) {
@@ -44,10 +45,18 @@ export function bootProgression({ state, connect, ui, unlock }) {
   });
   stage.attachPreview(create.previewCanvas());
   const roster = mountRoster({
+    onRetry() {
+      onRetry?.();
+    },
     onSelect(character) {
       stage.setClass(character?.classId || null);
     },
     onPlay(characterId) {
+      if (!state.ws || state.ws.readyState !== 1) {
+        roster.showError(RETRY_COPY);
+        roster.showRetry(true);
+        return;
+      }
       state.characterId = characterId;
       state.resumeWorld = true;
       send({ type: "play", characterId });
@@ -109,6 +118,9 @@ export function bootProgression({ state, connect, ui, unlock }) {
       else login.showError(text);
     }
     if (msg.type === "roster") {
+      // In-town reconnect signs in, then the server sends the book before
+      // the same character is played back in. Stay on the town overlay.
+      if (state.reconnecting && state.resumeWorld && state.characterId) return;
       tree.dismiss();
       classList = msg.classes || classList;
       choosing = false;
@@ -116,6 +128,9 @@ export function bootProgression({ state, connect, ui, unlock }) {
       login.hide();
       create.hide();
       roster.show(msg);
+      roster.showError("");
+      roster.showRetry(false);
+      login.showError("");
       syncMenu();
     }
     if (msg.type === "welcome") {
@@ -157,11 +172,17 @@ export function bootProgression({ state, connect, ui, unlock }) {
   };
   handle.waking = (text) => {
     if (!login.isHidden()) login.showError(text);
-    else if (!roster.isHidden()) roster.showError(text);
+    else if (!roster.isHidden()) {
+      roster.showError(text);
+      roster.showRetry(true);
+    }
   };
   handle.wakeFailed = (text) => {
     if (!login.isHidden()) login.showError(text);
-    else if (!roster.isHidden()) roster.showError(text);
+    else if (!roster.isHidden()) {
+      roster.showError(text);
+      roster.showRetry(true);
+    }
   };
   syncMenu();
   return handle;
@@ -310,7 +331,7 @@ function mountLogin({ onSubmit }) {
   };
 }
 
-function mountRoster({ onPlay, onCreate, onDelete, onLogout, onSelect }) {
+function mountRoster({ onPlay, onCreate, onDelete, onLogout, onSelect, onRetry }) {
   const root = document.createElement("section");
   root.id = "grim-roster";
   root.className = "grim-hidden";
@@ -325,6 +346,7 @@ function mountRoster({ onPlay, onCreate, onDelete, onLogout, onSelect }) {
         <p class="grim-count"></p>
         <p class="grim-error"></p>
         <div class="grim-row">
+          <button type="button" id="grim-roster-retry" class="grim-hidden" data-act="retry">Retry</button>
           <button type="button" data-act="create">Create new</button>
           <button type="button" class="grim-ghost" data-act="logout">Log out</button>
         </div>
@@ -347,6 +369,7 @@ function mountRoster({ onPlay, onCreate, onDelete, onLogout, onSelect }) {
   const empty = root.querySelector(".grim-empty");
   const count = root.querySelector(".grim-count");
   const error = root.querySelector(".grim-error");
+  const retryBtn = root.querySelector("[data-act=retry]");
   const createBtn = root.querySelector("[data-act=create]");
   const erase = root.querySelector(".grim-erase");
   const eraseName = root.querySelector(".grim-erase-name");
@@ -444,6 +467,7 @@ function mountRoster({ onPlay, onCreate, onDelete, onLogout, onSelect }) {
     }
   }
 
+  retryBtn.addEventListener("click", () => onRetry?.());
   createBtn.addEventListener("click", () => onCreate());
   root.querySelector("[data-act=logout]").addEventListener("click", () => onLogout());
   erase.querySelector("[data-act=erase]").addEventListener("click", () => {
@@ -463,12 +487,15 @@ function mountRoster({ onPlay, onCreate, onDelete, onLogout, onSelect }) {
     show(msg) {
       if (msg) last = msg;
       if (msg) closeErase();
+      if (msg) error.textContent = "";
+      if (msg) retryBtn.classList.add("grim-hidden");
       root.classList.remove("grim-hidden");
       draw(last || { characters: [], cap: 6 });
     },
     hide() { root.classList.add("grim-hidden"); },
     isHidden() { return root.classList.contains("grim-hidden"); },
     showError(text) { error.textContent = text || ""; },
+    showRetry(on) { retryBtn.classList.toggle("grim-hidden", !on); },
   };
 }
 

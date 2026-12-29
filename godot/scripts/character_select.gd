@@ -501,6 +501,9 @@ func _on_message(msg: Dictionary) -> void:
 		_selected = -1
 		_delete_armed = false
 		_refresh()
+		_status.text = ""
+		if _retry_btn:
+			_retry_btn.visible = false
 		if _play_hint:
 			_play_hint.visible = false
 	elif kind == "welcome":

@@ -306,6 +306,10 @@
   cursor: default;
 }
 
+#grim-roster .grim-page .grim-row .grim-hidden {
+  display: none !important;
+}
+
 #grim-roster .grim-page .grim-row .grim-ghost {
   background: linear-gradient(180deg, #3a2a20, #241810);
   color: #e4d2b8;
