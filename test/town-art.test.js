@@ -79,9 +79,13 @@ test("the kit town keeps its people, its gate, and a solid set of buildings", ()
     assert.ok(map.props.some((prop) => prop.model === model), model);
   }
   const chapel = map.props.find((prop) => prop.model === "chapel");
+  const well = map.props.find((prop) => prop.model === "well");
   const col = Math.floor(chapel.x / map.tileSize);
   const row = Math.floor(chapel.y / map.tileSize);
   assert.equal(map.tiles[row * map.cols + col], T.WALL);
+  assert.ok(well);
+  assert.ok(Math.hypot(maud.x - chapel.x, maud.y - chapel.y) < 180, "Sister Maud stands by the chapel");
+  assert.ok(Math.hypot(hollin.x - well.x, hollin.y - well.y) < 120, "Reeve Hollin stands by the well");
 
   let edge = 0;
   for (let row = 0; row < map.rows; row++) {
