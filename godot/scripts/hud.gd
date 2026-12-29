@@ -320,6 +320,24 @@ func basic_attack_visible() -> bool:
 	return _attack != null and _attack.visible
 
 
+func skill_slot_tooltip(slot: int) -> String:
+	if slot < 0 or slot >= _skill_buttons.size() or _skill_buttons[slot] == null:
+		return ""
+	return str(_skill_buttons[slot].tooltip_text)
+
+
+func weapon_slot_tooltip() -> String:
+	if _attack == null:
+		return ""
+	return str(_attack.tooltip_text)
+
+
+func skill_slot_center(slot: int) -> Vector2:
+	if slot < 0 or slot >= _skill_buttons.size() or _skill_buttons[slot] == null:
+		return Vector2.ZERO
+	return _skill_buttons[slot].get_global_rect().get_center()
+
+
 func blocks_world() -> bool:
 	return (inventory != null and inventory.visible) or (tree != null and tree.visible) or (vendor != null and vendor.visible) or (gems != null and gems.visible) or (_minimap != null and _minimap.overlay() and _minimap.visible)
 
@@ -515,12 +533,12 @@ func _paint_weapon(you: Dictionary) -> void:
 	if typeof(weapon) != TYPE_DICTIONARY:
 		_attack.icon = GameData.slot_icon("mainHand")
 		_attack.text = "" if _attack.icon else "RMB"
-		_attack.tooltip_text = "Unarmed. Basic attack, range %d." % int(resolved.get("range", 40))
+		_attack.tooltip_text = "Unarmed. Basic attack, range %d.\nNo mana cost" % int(resolved.get("range", 40))
 		return
 	var tex := GameData.item_icon(weapon)
 	_attack.icon = tex
 	_attack.text = "RMB" if tex == null else ""
-	_attack.tooltip_text = "%s\nBasic attack. Hold Space, click a foe, or right-click." % GrimItems.tooltip_text(weapon)
+	_attack.tooltip_text = "%s\nBasic attack. Hold Space, click a foe, or right-click.\nNo mana cost" % GrimItems.tooltip_text(weapon)
 
 
 func _paint_skills(bar) -> void:
@@ -531,14 +549,43 @@ func _paint_skills(bar) -> void:
 		if typeof(bar) == TYPE_ARRAY and i < bar.size() and typeof(bar[i]) == TYPE_DICTIONARY:
 			row = bar[i]
 		var skill := str(row.get("name", ""))
+		btn.tooltip_text = _skill_tooltip(row, hints[i])
 		if skill == "":
 			btn.text = hints[i]
 			btn.modulate = Color(1, 1, 1, 0.65)
 		else:
 			var cd := int(row.get("cooldownRemainingMs", 0))
 			btn.text = hints[i] if cd <= 50 else "%0.1f" % (float(cd) / 1000.0)
-			btn.tooltip_text = skill
 			btn.modulate = Color(1, 1, 1, 0.55) if not bool(row.get("usable", true)) else Color.WHITE
+
+
+func _skill_tooltip(row: Dictionary, hint: String) -> String:
+	var skill := str(row.get("name", ""))
+	if skill == "":
+		return "%s. Empty. Bind a socketed skill gem." % hint
+	var mana := int(row.get("manaCost", 0))
+	var cost := "No mana cost" if mana <= 0 else "%d mana" % mana
+	var lines: PackedStringArray = PackedStringArray([skill, cost])
+	var names: PackedStringArray = PackedStringArray()
+	var supports = row.get("supports", [])
+	if typeof(supports) == TYPE_ARRAY:
+		for sup in supports:
+			if typeof(sup) != TYPE_DICTIONARY:
+				continue
+			var label := str(sup.get("name", sup.get("gemId", "")))
+			if label != "":
+				names.append(label)
+	if names.size() > 0:
+		lines.append("Linked supports: %s" % ", ".join(names))
+	if row.get("usable", true) == false:
+		var reason := str(row.get("reason", ""))
+		if reason == "mana":
+			lines.append("Not enough mana")
+		elif reason == "weapon":
+			lines.append("This weapon cannot cast it")
+		elif reason == "cooldown":
+			lines.append("Cooling down")
+	return "\n".join(lines)
 
 
 func _paint_flasks(flasks, equipment) -> void:

@@ -337,7 +337,7 @@ export function mountHud({ send, getAim, onInventory, onMenu, onTree, onTownPort
     const shown = gems
       ? [weaponAttack(you, catalog), ...SKILL_LABELS.map((_, index) => normalizeGem(gems[index], index))]
       : pad(skillsFrom(you, catalog), SKILL_SLOTS);
-    const sig = shown.map((skill) => skill ? `${skill.name}:${skill.key}:${skill.gemId || ""}:${skill.icon || ""}:${skill.usable}:${skill.reason}` : "").join("|");
+    const sig = shown.map((skill) => skill ? `${skill.title}:${skill.manaCost}:${skill.usable}:${skill.reason}` : "").join("|");
     if (sig !== skillSig) {
       skillSig = sig;
       skillButtons.forEach((btn, index) => {
@@ -654,7 +654,7 @@ function normalizeGem(raw, index) {
   if (raw?.gemLevel) bits.push(`Level ${raw.gemLevel}`);
   if (tags.length) bits.push(tags.join(", "));
   if (supports.length) bits.push(`Supports: ${supports.map((row) => row?.name || row?.gemId).filter(Boolean).join(", ")}`);
-  if (Number(raw?.manaCost) > 0) bits.push(`Mana ${raw.manaCost}`);
+  if (gemId) bits.push(Number(raw?.manaCost) > 0 ? `Mana ${raw.manaCost}` : "No mana cost");
   if (raw?.usable === false) bits.push(reasonText(raw.reason));
   return {
     key,

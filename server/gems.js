@@ -614,7 +614,21 @@ export function clearUnwornSkills(player) {
   return names;
 }
 
-function publicGem(gem) {
+function currentGemMana(gem, player, weapon, clock) {
+  const def = defFor(gem);
+  if (!def) return 0;
+  if (def.kind !== "skill") return 0;
+  const view = describeSkill(player, gem, weapon, clock);
+  if (view) return view.mana || 0;
+  const per = def.perLevel?.mana || 0;
+  return Math.max(0, Math.round((def.mana || 0) * (1 + (gemLevelOf(gem) - 1) * per)));
+}
+
+export function chargedGemMana(gem, player, weapon, clock) {
+  return currentGemMana(gem, player, weapon, clock);
+}
+
+function publicGem(gem, player = null, weapon = null, clock = 0) {
   const def = defFor(gem);
   if (!gem || !def) return null;
   return {
@@ -625,7 +639,7 @@ function publicGem(gem) {
     level: gemLevelOf(gem),
     quality: gemQualityOf(gem),
     tags: def.tags,
-    mana: def.mana || 0,
+    mana: currentGemMana(gem, player, weapon, clock),
     cooldown: def.cooldown || 0,
     description: def.description || "",
     downside: def.downside || "",
@@ -665,7 +679,7 @@ export function buildGemBoard(player, weapon, clock) {
     };
   });
   const socketed = eachSocketed(player).map((spot) => ({
-    ...publicGem(spot.gem),
+    ...publicGem(spot.gem, player, weapon, clock),
     hostUid: spot.host.uid,
     hostName: spot.host.name || spot.slot,
     slot: spot.slot,
@@ -682,11 +696,11 @@ export function buildGemBoard(player, weapon, clock) {
       links: item.links || [],
       sockets: item.sockets.map((sock, index) => ({
         index,
-        gem: sock?.gem ? publicGem(sock.gem) : null,
+        gem: sock?.gem ? publicGem(sock.gem, player, weapon, clock) : null,
       })),
     });
   }
-  const pack = (player?.inventory || []).filter((item) => item?.type === "gem" || item?.gemId).map(publicGem).filter(Boolean);
+  const pack = (player?.inventory || []).filter((item) => item?.type === "gem" || item?.gemId).map((gem) => publicGem(gem, player, weapon, clock)).filter(Boolean);
   return { skills, socketed, hosts, pack };
 }
 
