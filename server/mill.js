@@ -26,6 +26,10 @@ export const MILL_MODELS = [
   "mill_beam",
   "mill_wheel_broken",
   "rock_a",
+  "rock_b",
+  "rock_c",
+  "tree_dead",
+  "tree_pine",
   "barrel",
   "crate",
   "lantern_post",
@@ -337,7 +341,7 @@ export function buildMill(spec) {
     x: wheelX,
     y: wheelZ,
     yaw: 0.2,
-    scale: 1.35,
+    scale: 1.0,
     overhang: true,
     blocks: wheelBlocks,
   });
@@ -525,6 +529,72 @@ export function buildMill(spec) {
   for (const [col, row] of gears) {
     if (dress("mill_gear", col, row, 0.4, 1.05)) gearCount += 1;
   }
+  let trees = 0;
+  let rocks = 0;
+  for (let row = 3; row < rows - 3; row++) {
+    for (let col = 3; col < cols - 3; col++) {
+      if (tiles[idx(col, row)] !== T.WALL) continue;
+      const dirs = openDirs(col, row);
+      if (!dirs.length) continue;
+      const h = hash(col, row);
+      const yaw = ((h % 360) * Math.PI) / 180;
+      if (trees < 18 && h % 17 === 2) {
+        props.push({
+          model: h % 2 ? "tree_dead" : "tree_pine",
+          x: (col + 0.5) * TILE_SIZE,
+          y: (row + 0.5) * TILE_SIZE,
+          yaw,
+          scale: 1.08,
+          overhang: true,
+          blocks: [],
+        });
+        trees += 1;
+      } else if (rocks < 22 && h % 13 === 4) {
+        props.push({
+          model: h % 3 === 0 ? "rock_a" : h % 3 === 1 ? "rock_b" : "rock_c",
+          x: (col + 0.5) * TILE_SIZE,
+          y: (row + 0.5) * TILE_SIZE,
+          yaw,
+          scale: 0.42 + (h % 5) * 0.04,
+          overhang: true,
+          blocks: [],
+        });
+        rocks += 1;
+      }
+    }
+  }
+  const bankDress = [
+    { col: 10, row: 46, model: "tree_dead", yaw: 0.4, scale: 0.96 },
+    { col: 11, row: 54, model: "tree_pine", yaw: 1.1, scale: 0.9 },
+    { col: 8, row: 48, model: "rock_b", yaw: 0.3, scale: 0.48 },
+    { col: 13, row: 54, model: "rock_c", yaw: 1.4, scale: 0.44 },
+    { col: 10, row: 49, model: "rock_a", yaw: 0.6, scale: 0.5 },
+    { col: 15, row: 56, model: "tree_dead", yaw: 0.8, scale: 0.94 },
+    { col: 42, row: 36, model: "tree_dead", yaw: 0.5, scale: 1.05 },
+    { col: 48, row: 35, model: "tree_pine", yaw: 1.2, scale: 0.98 },
+    { col: 41, row: 40, model: "rock_a", yaw: 0.3, scale: 0.52 },
+    { col: 49, row: 38, model: "rock_b", yaw: 1.1, scale: 0.5 },
+    { col: 44, row: 42, model: "rock_c", yaw: 0.7, scale: 0.46 },
+    { col: 50, row: 41, model: "tree_dead", yaw: 2.1, scale: 1.02 },
+    { col: 39, row: 38, model: "tree_pine", yaw: 0.2, scale: 0.94 },
+  ];
+  for (const piece of bankDress) {
+    if (tiles[idx(piece.col, piece.row)] !== T.WALL) continue;
+    props.push({
+      model: piece.model,
+      x: (piece.col + 0.5) * TILE_SIZE,
+      y: (piece.row + 0.5) * TILE_SIZE,
+      yaw: piece.yaw,
+      scale: piece.scale,
+      overhang: true,
+      blocks: [],
+    });
+    if (piece.model.startsWith("tree")) trees += 1;
+    else rocks += 1;
+  }
+  if (trees < 6) throw new Error(`The mill only grew ${trees} marsh trees.`);
+  if (rocks < 8) throw new Error(`The mill only set ${rocks} mossy boulders.`);
+
   if (lanterns < 8) throw new Error(`The mill only lit ${lanterns} lanterns.`);
   if (clutter < 6) throw new Error(`The mill only set ${clutter} sacks and barrels.`);
   if (gearCount < 1) throw new Error("The mill wheel has no broken gears.");

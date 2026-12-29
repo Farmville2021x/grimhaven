@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "url";
@@ -135,10 +136,12 @@ test("the drowned mill is a flooded timber dungeon with one broken wheel", () =>
     if (map.tiles[i] !== T.WALL) continue;
     assert.equal(covered[i], 1, `solid tile ${i % map.cols},${(i / map.cols) | 0} has no piece`);
   }
-  for (const model of ["mill_face", "mill_corner", "mill_cap", "mill_wheel_broken", "shrine", "exit_arch", "lantern_post"]) {
+  for (const model of ["mill_face", "mill_corner", "mill_cap", "mill_wheel_broken", "shrine", "exit_arch", "lantern_post", "tree_dead", "rock_a"]) {
     assert.equal(used.has(model), true, model);
   }
   assert.equal(map.props.filter((prop) => prop.model === "mill_wheel_broken").length, 1);
+  assert.ok(map.props.filter((prop) => prop.model === "tree_dead" || prop.model === "tree_pine").length >= 6);
+  assert.ok(map.props.filter((prop) => prop.model === "rock_a" || prop.model === "rock_b" || prop.model === "rock_c").length >= 8);
   const sacks = map.props.filter((prop) => prop.model === "mill_sack" || prop.model === "barrel").length;
   assert.ok(sacks >= 6, `only ${sacks} waterlogged sacks and barrels`);
   assert.ok(map.props.filter((prop) => prop.light === "lantern" || prop.light === "torch").length >= 8);
@@ -177,5 +180,24 @@ test("the drowned mill is a flooded timber dungeon with one broken wheel", () =>
     const col = Math.floor(enemy.x / map.tileSize);
     const row = Math.floor(enemy.y / map.tileSize);
     assert.equal(isSolid(map.tiles[row * map.cols + col]), false, enemy.kind);
+  }
+});
+
+test("drowned mill ground uses 2K photo mud, moss, plank, and millpond maps", () => {
+  for (const name of [
+    "mill_mud_albedo.jpg",
+    "mill_mud_normal.jpg",
+    "mill_moss_albedo.jpg",
+    "mill_moss_normal.jpg",
+    "mill_plank_albedo.jpg",
+    "mill_plank_normal.jpg",
+    "mill_water_albedo.jpg",
+    "mill_water_normal.jpg",
+    "mill_mud_height.png",
+    "mill_plank_height.png",
+  ]) {
+    const file = path.join(root, "client/textures", name);
+    assert.equal(existsSync(file), true, name);
+    assert.ok(readFileSync(file).length > 80000, name);
   }
 });

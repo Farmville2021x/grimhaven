@@ -12,7 +12,7 @@ The crypt bone niche, iron grate, and brazier are built the same way. `node tool
 
 The Barrow Downs heather is `node tools/art/moor_ground.mjs`. It writes `client/textures/moor.png`.
 
-The Drowned Mill walls, collapsed wheel, posts, gears, sacks, and beams are `node tools/art/mill_pieces.mjs`. The dried-bed picture is `node tools/art/mill_flood.mjs`, which writes `client/textures/mill_flood.png`. The rubble pile is the kit piece `mill_wheel_broken.glb`.
+The Drowned Mill watermill, walls, posts, gears, sacks, and beams are built in Blender with `blender --background --python tools/art/cc0_mill.py`, then packed with `node tools/art/pack_cc0_mill.mjs`. `python3 tools/art/photo_mill.py` writes the 2K mill mud, moss, plank, and millpond maps. The older kit scripts `tools/art/mill_pieces.mjs` and `tools/art/mill_flood.mjs` remain as the previous mill drop.
 
 Gallows Road's leaning noose trees, perched crow, dead bramble, cracked milestone, and mossy bank are `node tools/art/gallows_pieces.mjs`. The same pieces are described for Blender in `tools/art/pieces_gallows.py`. Both paint from `kit_atlas.jpg`.
 
